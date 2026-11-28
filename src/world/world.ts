@@ -33,6 +33,9 @@ import { AirportBuildings } from "./buildings.ts";
 import { LandmarkMarkers } from "./landmarks.ts";
 import { PlaceLabels } from "./places.ts";
 import { ALL_AIRPORTS } from "../data/airports.ts";
+
+const DEG_W = Math.PI / 180;
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 import { detailBudget, deviceClass } from "./device.ts";
 import { DetailGovernor, TileLimiter, shareTextureCounts, speedStep, steadyTileDetail } from "./governor.ts";
 import { TreeTrimmer, type PrunableTileset } from "./tilePruner.ts";
@@ -377,7 +380,36 @@ async function createGoogleWorld(container: HTMLElement, key: string, q: "high" 
   const limiter = new TileLimiter(b.maxTiles, 4, b.maxTiles > 0 ? 1.6 : 1);
   let tileK = limiter.scale;
   const FAR_BASE = 24;
-  const farRelief = () => (benchSse !== null ? FAR_BASE : FAR_BASE + (Math.min(tileK, 2) - 1) * 136);
+  // Height above the ground (iPads, phones): Cesium's own distance easing is meant to adapt to
+  // the camera's height, but it measures that against the whole tileset (the Earth, for
+  // Google's map), so it was the same at 30 m as at 3,000 m. Low down, distant ground is hidden
+  // by buildings and haze: ease it more and from closer in (owner's idea). Higher up the whole
+  // city is in view from far away: ease the whole view gradually. Measured over New York
+  // (fixed detail 14): at 600 m far relief 24 -> 60 took 212 -> 137 tiles; at 2,000 m 141 -> 66,
+  // and detail x1.5 everywhere 141 -> 104.
+  const altRules = b.maxTiles > 0;
+  let camAgl = 300;
+  const altFar = () => (altRules ? 40 * clamp(1 - camAgl / 1500, 0, 1) : 0);
+  const altSse = () => (altRules ? 1 + 0.6 * clamp((camAgl - 500) / 2000, 0, 1) : 1);
+  const altDensity = () => 2e-4 * (altRules ? 1 + 2 * clamp(1 - camAgl / 800, 0, 1) : 1);
+  let altCheck = 0;
+  scene.postRender.addEventListener(() => {
+    if (!altRules || ++altCheck % 15) return;
+    // The camera's height above the nearest airport (good enough to tell low from high).
+    const c = scene.camera.positionCartographic;
+    const lat = c.latitude / DEG_W, lon = c.longitude / DEG_W;
+    let best = Infinity, elev = 0;
+    for (const a of ALL_AIRPORTS) {
+      const d = (a.lat - lat) ** 2 + ((a.lon - lon) * Math.cos(c.latitude)) ** 2;
+      if (d < best) [best, elev] = [d, a.elevFt * 0.3048];
+    }
+    const agl = Math.max(0, c.height - elev);
+    if (Math.abs(agl - camAgl) > Math.max(20, camAgl * 0.08)) {
+      camAgl = agl;
+      applyDetail();
+    }
+  });
+  const farRelief = () => (benchSse !== null ? FAR_BASE : FAR_BASE + altFar() + (Math.min(tileK, 2) - 1) * 136);
   // Only when far relief is at its most and there are still too many tiles (looking across a
   // downtown or New York from the ground, where most tiles are close by): ease the whole view
   // too, up to 2x.
@@ -393,7 +425,8 @@ async function createGoogleWorld(container: HTMLElement, key: string, q: "high" 
   });
   const applyDetail = () => {
     tileset.dynamicScreenSpaceErrorFactor = farRelief();
-    const target = benchSse ?? Math.min(72, b.tilesSse * govK * speedK * nearRelief());
+    tileset.dynamicScreenSpaceErrorDensity = benchSse !== null ? 2e-4 : altDensity();
+    const target = benchSse ?? Math.min(72, b.tilesSse * govK * speedK * nearRelief() * altSse());
     if (Math.abs(target - tileset.maximumScreenSpaceError) < target * 0.04) return;
     setSseKeepingMemoryRelief(tileset, target);
   };
@@ -606,7 +639,7 @@ async function createGoogleWorld(container: HTMLElement, key: string, q: "high" 
       const mb = (b: number) => Math.round(b / 1048576);
       return [
         `tiles ${mb(tileset.totalMemoryUsageInBytes)}/${mb(tileset.cacheBytes)} MB  tree ${st.numberOfTilesTotal ?? "?"}${treeBaseline ? ` (start ${treeBaseline})` : ""}`,
-        `detail ${tileset.maximumScreenSpaceError.toFixed(0)}→${(t._memoryAdjustedScreenSpaceError ?? 0).toFixed(0)}  gov ${govK.toFixed(2)}  far ${farRelief().toFixed(0)}  near×${nearRelief().toFixed(2)}  speed ${speedK}`,
+        `detail ${tileset.maximumScreenSpaceError.toFixed(0)}→${(t._memoryAdjustedScreenSpaceError ?? 0).toFixed(0)}  gov ${govK.toFixed(2)}  far ${farRelief().toFixed(0)}  near×${nearRelief().toFixed(2)}  height ${camAgl.toFixed(0)} m×${altSse().toFixed(2)}  speed ${speedK}`,
         `loading ${st.numberOfPendingRequests ?? 0}+${st.numberOfTilesProcessing ?? 0}  fresh starts ${recycles}${recycling ? " (now)" : ""}  ${(travel / 1000).toFixed(0)} km`,
         `drawn ${st.selected ?? "?"} tiles  ${st.numberOfCommands ?? "?"} draws`,
         `trimmed ${trimmed}  trim ${trimMs.toFixed(0)} ms  ground reads ${groundReadRate.toFixed(1)}/s`,

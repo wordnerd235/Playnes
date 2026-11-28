@@ -594,6 +594,16 @@ If the owner can supply any of those drawings, add them to tools/photofit/drawin
   _statistics holds the LAST pass (a ground read is a pass), so the overlay can show a pick
   pass's tiny count; the limiter reads in postRender, after the render pass, so it is fine.
 
+- Owner asked not to give up realism (no satellite mode yet) and to use altitude: less far
+  detail when low, ease dense areas as you climb. Found: Cesium's dynamic screen-space error
+  measures height against the tileset's bounding volume, the Earth for Google's map, so it was
+  the same at 30 m and 3,000 m. Now on iPads/phones (Google mode) the camera's height above the
+  nearest airport drives: far relief +40 at the ground fading to 0 by 1,500 m, distance-easing
+  density 6e-4 at the ground fading to 2e-4 by 800 m (starts ~1 km out instead of ~4), and the
+  whole-view detail x1 below 500 m rising to x1.6 by 2,500 m; the tile limit stays on top.
+  Overlay shows "height N m×K". Checked headless: runway far 64, 600 m far 48 ×1.03, 2,000 m
+  far 24 ×1.45; home-screen orbit included.
+
 Still to do:
 - iPad speed test v4 (skipping off): compare flicker by eye between "FULL: automatic" and
   "FULL: OLD skipping"; automatic should hold ~55-60 fps near 175 tiles. from the owner, then tune the iPad budgets from them.
