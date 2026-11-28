@@ -127,7 +127,9 @@ export class TileLimiter {
   // and fighting the frame-rate governor, overshot to a third of the budget and back).
   // Up to 2 the scale eases only the far tiles (cheap to look at), so it steps faster there;
   // beyond 2 it also eases detail everywhere (see world.ts), in small steps.
-  constructor(private budget: number, private max = 4) {}
+  constructor(private budget: number, private max = 4, start = 1) {
+    this.scale = start;
+  }
 
   frame(now: number, tilesDrawn: number): number | null {
     if (this.budget <= 0) return null;
@@ -142,7 +144,8 @@ export class TileLimiter {
     if (avg > this.budget * 1.1) {
       // Too many for two windows in a row (4 s): ease a small step.
       this.calm = 0;
-      if (++this.over >= 2) {
+      // Far over budget (New York): act every window (2 s) instead of every other.
+      if (++this.over >= (avg > this.budget * 1.5 ? 1 : 2)) {
         // Bigger steps the further over budget (New York from the ground wanted twice the
         // budget): far tiles 8-30% a step, then the whole view 5-15%.
         const r = Math.sqrt(avg / this.budget);

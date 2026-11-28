@@ -208,12 +208,13 @@ describe("tile limit", () => {
     t = feed(l, t, 3, 240);
     expect(l.scale).toBeCloseTo(1.095, 2); // a little over: a small far-tile step
     const big = new TileLimiter(200);
-    feed(big, 0, 6, 400);
-    expect(big.scale).toBeCloseTo(1.3, 5); // twice the budget: the biggest far-tile step
-    t = feed(big, 6000, 8, 400);
-    expect(big.scale).toBe(2); // far relief at its most within ~14 s
-    t = feed(big, t, 4, 400);
-    expect(big.scale).toBeGreaterThan(2.2); // then the whole view
+    let tb = feed(big, 0, 2.1, 400);
+    expect(big.scale).toBeCloseTo(1.3, 5); // twice the budget: acts every window, biggest step
+    tb = feed(big, tb, 6, 400);
+    expect(big.scale).toBeGreaterThanOrEqual(2); // far relief at its most within ~8 s
+    tb = feed(big, tb, 4, 400);
+    expect(big.scale).toBeGreaterThan(2.4); // then the whole view
+    t = tb;
     feed(big, t, 300, 400);
     expect(big.scale).toBeLessThanOrEqual(4);
   });
@@ -238,6 +239,12 @@ describe("tile limit", () => {
     t = feed(l, t, 6, 60);
     expect(l.scale).toBeLessThan(eased); // after ~6 s, not 10
     expect(l.scale).toBeCloseTo(eased / 1.12, 1);
+  });
+  it("can start already eased (iPads, phones) and sharpen back soon with room", () => {
+    const l = new TileLimiter(175, 4, 1.6);
+    expect(l.scale).toBe(1.6);
+    feed(l, 0, 9, 60);
+    expect(l.scale).toBeLessThan(1.6);
   });
   it("does nothing with no budget (computers)", () => {
     const l = new TileLimiter(0);

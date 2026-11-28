@@ -371,14 +371,17 @@ async function createGoogleWorld(container: HTMLElement, key: string, q: "high" 
   // found sharper tiles popping in close to the playne distracting, far ones much less so.
   // Measured over Charlotte: far relief 24 -> 60 halves the tiles drawn (148 -> 77); easing the
   // whole view instead (detail 14 -> 21) only got to 93 and softened the ground nearby.
-  let tileK = 1;
+  // iPads and phones start with the far tiles already eased (a flight starting in New York was
+  // very slow for its first half-minute while the limit worked its way down); with room to
+  // spare it sharpens back within seconds.
+  const limiter = new TileLimiter(b.maxTiles, 4, b.maxTiles > 0 ? 1.6 : 1);
+  let tileK = limiter.scale;
   const FAR_BASE = 24;
   const farRelief = () => (benchSse !== null ? FAR_BASE : FAR_BASE + (Math.min(tileK, 2) - 1) * 136);
   // Only when far relief is at its most and there are still too many tiles (looking across a
   // downtown or New York from the ground, where most tiles are close by): ease the whole view
   // too, up to 2x.
   const nearRelief = () => (tileK > 2 ? 1 + (tileK - 2) * 0.5 : 1);
-  const limiter = new TileLimiter(b.maxTiles);
   scene.postRender.addEventListener(() => {
     if (benchSse !== null) return; // speed test at a fixed detail: the limit waits
     const st = (tileset as unknown as { _statistics?: { selected?: number } })._statistics;
@@ -485,6 +488,9 @@ async function createGoogleWorld(container: HTMLElement, key: string, q: "high" 
     else if (used < 0.85) memSiblings = true;
     if (memSiblings !== was) applySiblings();
   });
+  let groundReads = 0;
+  let groundReadsAt = performance.now();
+  let groundReadRate = 0;
   let lastPrune = 0;
   let trimmed = 0;
   let trimMs = 0;
@@ -568,6 +574,7 @@ async function createGoogleWorld(container: HTMLElement, key: string, q: "high" 
       for (const m of heightMemo) {
         if (now - m.t < 150 && Math.abs(m.lat - p.lat) < 6e-5 && Math.abs(m.lon - p.lon) < 6e-5) return m.h;
       }
+      groundReads++;
       const h = onlyTheMap(() => scene.sampleHeight(Cartographic.fromDegrees(p.lon, p.lat), exclude, 1));
       heightMemo[memoNext] = { lat: p.lat, lon: p.lon, h, t: now };
       memoNext = (memoNext + 1) % heightMemo.length;
@@ -588,6 +595,12 @@ async function createGoogleWorld(container: HTMLElement, key: string, q: "high" 
       tileset.show = v;
     },
     perfStats() {
+      const nowR = performance.now();
+      if (nowR - groundReadsAt > 1000) {
+        groundReadRate = (groundReads * 1000) / (nowR - groundReadsAt);
+        groundReads = 0;
+        groundReadsAt = nowR;
+      }
       const t = tileset as unknown as { _memoryAdjustedScreenSpaceError?: number; _statistics?: { numberOfTilesTotal?: number; numberOfPendingRequests?: number; numberOfTilesProcessing?: number; selected?: number; numberOfCommands?: number } };
       const st = t._statistics ?? {};
       const mb = (b: number) => Math.round(b / 1048576);
@@ -596,7 +609,7 @@ async function createGoogleWorld(container: HTMLElement, key: string, q: "high" 
         `detail ${tileset.maximumScreenSpaceError.toFixed(0)}→${(t._memoryAdjustedScreenSpaceError ?? 0).toFixed(0)}  gov ${govK.toFixed(2)}  far ${farRelief().toFixed(0)}  near×${nearRelief().toFixed(2)}  speed ${speedK}`,
         `loading ${st.numberOfPendingRequests ?? 0}+${st.numberOfTilesProcessing ?? 0}  fresh starts ${recycles}${recycling ? " (now)" : ""}  ${(travel / 1000).toFixed(0)} km`,
         `drawn ${st.selected ?? "?"} tiles  ${st.numberOfCommands ?? "?"} draws`,
-        `trimmed ${trimmed}  trim ${trimMs.toFixed(0)} ms`,
+        `trimmed ${trimmed}  trim ${trimMs.toFixed(0)} ms  ground reads ${groundReadRate.toFixed(1)}/s`,
       ].join("\n");
     },
     afterTeleport() {

@@ -583,6 +583,17 @@ If the owner can supply any of those drawings, add them to tools/photofit/drawin
   lots of room (under half the budget) it sharpens after 6 s in 12% steps (else 10 s, 4%).
   iPad tuning is essentially done.
 
+- Owner: real flights out of LaGuardia and JFK->LGA were very slow even though speed test 7
+  showed 60 fps. The test flattered it: its automatic phases started already eased (the limit
+  had worked during the fixed phases), while a real flight starts at full detail and took ~30 s
+  to ease down in New York (and takeoff streams sharp near tiles fast). Now: iPads/phones start
+  each Google flight with far tiles eased (TileLimiter start 1.6; sharpens within seconds with
+  room); far over budget (1.5x+) it acts every 2 s (full far relief in ~8 s); ground-height
+  reads (each a pick render plus a GPU sync) drop to every 45 frames while parked or barely
+  moving, for the physics and the camera. Overlay adds "ground reads N/s". Note: the tileset's
+  _statistics holds the LAST pass (a ground read is a pass), so the overlay can show a pick
+  pass's tiny count; the limiter reads in postRender, after the render pass, so it is fine.
+
 Still to do:
 - iPad speed test v4 (skipping off): compare flicker by eye between "FULL: automatic" and
   "FULL: OLD skipping"; automatic should hold ~55-60 fps near 175 tiles. from the owner, then tune the iPad budgets from them.

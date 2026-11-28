@@ -453,14 +453,20 @@ export class PlaneView {
     else {
       // Only matters when the camera is near the ground: high up, check once a second.
       const clearance = this.tileGround === undefined ? 0 : h - this.tileGround;
-      const every = clearance < 60 ? 8 : clearance < 300 ? 20 : 60;
-      if (this.tileGroundAge++ % every === 0) this.tileGround = this.world.groundHeight({ lat, lon });
+      // The camera hardly moved (parked, or slow taxi): no need to read again so often.
+      const still = this.tileGroundAt !== null && Math.abs(lat - this.tileGroundAt.lat) * 111320 + Math.abs(lon - this.tileGroundAt.lon) * 91000 < 2;
+      const every = still ? 45 : clearance < 60 ? 8 : clearance < 300 ? 20 : 60;
+      if (this.tileGroundAge++ % every === 0) {
+        this.tileGround = this.world.groundHeight({ lat, lon });
+        this.tileGroundAt = { lat, lon };
+      }
       g = this.tileGround;
     }
     return g !== undefined && Number.isFinite(g) ? Math.max(h, g + 1.2) : h;
   }
   private tileGround: number | undefined;
   private tileGroundAge = 0;
+  private tileGroundAt: { lat: number; lon: number } | null = null;
 
   destroy(): void {
     const scene = this.world.widget.scene;

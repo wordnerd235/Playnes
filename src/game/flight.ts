@@ -2038,7 +2038,9 @@ export class FlightSession {
     // How often to re-read: often near the ground, rarely high up (in Google's 3D world every
     // reading is an extra render of the tiles below, which adds up on an iPad).
     const agl = gc.valid && this.s ? this.s.alt - gc.h : 0;
-    const every = agl < 80 ? 6 : agl < 400 ? 12 : 60;
+    // Parked or barely moving: the ground under the wheels hasn't changed (each reading makes an
+    // iPad wait for its graphics chip; parked on the runway it was reading every 6 frames).
+    const every = moved < 1.5 ? 45 : agl < 80 ? 6 : agl < 400 ? 12 : 60;
     if (this.frame - gc.frame >= every || !gc.valid || moved > (agl < 400 ? 200 : 2500)) {
       const h = this.d.world.groundHeight(p);
       this.groundCache.frame = this.frame;
