@@ -576,6 +576,13 @@ If the owner can supply any of those drawings, add them to tools/photofit/drawin
   steps grow with the excess (far relief 8-30% a step, then whole view 5-15%), and the last
   resort goes to 2x less detail (TileLimiter max 4).
 
+- iPad speed test 7 (LGA, version 60557a0): automatic 59-60 fps everywhere (LGA runway 170 tiles,
+  over New York 70, memory full 103) vs fixed 48-55 (229-358 tiles). Over New York automatic
+  was too coarse (70 tiles): the limit had kept easing during the fixed-detail phases, and it
+  sharpens slowly. Now the limit pauses while the speed test forces a fixed detail, and with
+  lots of room (under half the budget) it sharpens after 6 s in 12% steps (else 10 s, 4%).
+  iPad tuning is essentially done.
+
 Still to do:
 - iPad speed test v4 (skipping off): compare flicker by eye between "FULL: automatic" and
   "FULL: OLD skipping"; automatic should hold ~55-60 fps near 175 tiles. from the owner, then tune the iPad budgets from them.

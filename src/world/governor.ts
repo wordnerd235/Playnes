@@ -150,10 +150,13 @@ export class TileLimiter {
         this.over = 0;
       }
     } else if (avg < this.budget * 0.75) {
-      // Room for more for five windows in a row (10 s): sharpen a small step.
+      // Room for more: sharpen a small step after 10 s; with lots of room (under half the
+      // budget, e.g. climbing away from New York after easing hard on the runway) sooner and in
+      // bigger steps. From above 2 this brings back the detail near the playne first.
       this.over = 0;
-      if (++this.calm >= 5) {
-        this.scale = Math.max(1, this.scale / 1.04);
+      const lots = avg < this.budget * 0.5;
+      if (++this.calm >= (lots ? 3 : 5)) {
+        this.scale = Math.max(1, this.scale / (lots ? 1.12 : 1.04));
         this.calm = 0;
       }
     } else this.over = this.calm = 0;

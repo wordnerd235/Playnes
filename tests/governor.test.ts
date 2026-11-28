@@ -225,10 +225,19 @@ describe("tile limit", () => {
     expect(eased).toBeGreaterThan(1);
     t = feed(l, t, 20, 180); // inside the band: holds
     expect(l.scale).toBe(eased);
-    t = feed(l, t, 8, 100);
+    t = feed(l, t, 8, 120);
     expect(l.scale).toBe(eased); // not before 10 s of room
-    feed(l, t, 200, 100);
+    feed(l, t, 200, 120);
     expect(l.scale).toBe(1);
+  });
+  it("sharpens back sooner with lots of room", () => {
+    const l = new TileLimiter(200);
+    let t = feed(l, 0, 40, 400);
+    const eased = l.scale;
+    t = feed(l, t, 2, 60); // (straddling window)
+    t = feed(l, t, 6, 60);
+    expect(l.scale).toBeLessThan(eased); // after ~6 s, not 10
+    expect(l.scale).toBeCloseTo(eased / 1.12, 1);
   });
   it("does nothing with no budget (computers)", () => {
     const l = new TileLimiter(0);

@@ -380,6 +380,7 @@ async function createGoogleWorld(container: HTMLElement, key: string, q: "high" 
   const nearRelief = () => (tileK > 2 ? 1 + (tileK - 2) * 0.5 : 1);
   const limiter = new TileLimiter(b.maxTiles);
   scene.postRender.addEventListener(() => {
+    if (benchSse !== null) return; // speed test at a fixed detail: the limit waits
     const st = (tileset as unknown as { _statistics?: { selected?: number } })._statistics;
     const k = limiter.frame(performance.now(), st?.selected ?? 0);
     if (k !== null) {
