@@ -201,18 +201,21 @@ describe("tile limit", () => {
     for (let i = 0; i < secs * 60; i++) l.frame((t += 1000 / 60), tiles);
     return t;
   };
-  it("eases detail in small steps only after a few seconds over budget", () => {
+  it("eases detail only after a few seconds over budget, in steps that grow with the excess", () => {
     const l = new TileLimiter(200);
-    let t = feed(l, 0, 3, 300);
+    let t = feed(l, 0, 3, 240);
     expect(l.scale).toBe(1); // one window over: waits
-    t = feed(l, t, 3, 300);
-    expect(l.scale).toBeCloseTo(1.15, 5); // far tiles: bigger steps
-    t = feed(l, t, 16, 400);
-    expect(l.scale).toBe(2); // far relief at its most within ~20 s
-    t = feed(l, t, 4, 400);
-    expect(l.scale).toBeCloseTo(2.12, 5); // then the whole view, in small steps
-    feed(l, t, 300, 400);
-    expect(l.scale).toBeLessThanOrEqual(3);
+    t = feed(l, t, 3, 240);
+    expect(l.scale).toBeCloseTo(1.095, 2); // a little over: a small far-tile step
+    const big = new TileLimiter(200);
+    feed(big, 0, 6, 400);
+    expect(big.scale).toBeCloseTo(1.3, 5); // twice the budget: the biggest far-tile step
+    t = feed(big, 6000, 8, 400);
+    expect(big.scale).toBe(2); // far relief at its most within ~14 s
+    t = feed(big, t, 4, 400);
+    expect(big.scale).toBeGreaterThan(2.2); // then the whole view
+    feed(big, t, 300, 400);
+    expect(big.scale).toBeLessThanOrEqual(4);
   });
   it("holds inside the band and sharpens back slowly with room", () => {
     const l = new TileLimiter(200);

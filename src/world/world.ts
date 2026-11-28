@@ -375,7 +375,8 @@ async function createGoogleWorld(container: HTMLElement, key: string, q: "high" 
   const FAR_BASE = 24;
   const farRelief = () => (benchSse !== null ? FAR_BASE : FAR_BASE + (Math.min(tileK, 2) - 1) * 136);
   // Only when far relief is at its most and there are still too many tiles (looking across a
-  // downtown, where most tiles are close by): ease the whole view too, up to 1.5x.
+  // downtown or New York from the ground, where most tiles are close by): ease the whole view
+  // too, up to 2x.
   const nearRelief = () => (tileK > 2 ? 1 + (tileK - 2) * 0.5 : 1);
   const limiter = new TileLimiter(b.maxTiles);
   scene.postRender.addEventListener(() => {

@@ -570,6 +570,12 @@ If the owner can supply any of those drawings, add them to tools/photofit/drawin
   Midtown. Headless: ~350 tiles and 313 MB on the LGA runway at fixed detail (vs ~210 over
   Charlotte), which is why LaGuardia was slow.
 
+- Owner: a charter out of JFK was very slow. The cruise above the clouds hides the ground, so it
+  is takeoff and climb-out over New York (as at LaGuardia): ~2x the tile budget at ground level,
+  and the tile limit only went to 1.5x less detail and took about a minute to get there. Now:
+  steps grow with the excess (far relief 8-30% a step, then whole view 5-15%), and the last
+  resort goes to 2x less detail (TileLimiter max 4).
+
 Still to do:
 - iPad speed test v4 (skipping off): compare flicker by eye between "FULL: automatic" and
   "FULL: OLD skipping"; automatic should hold ~55-60 fps near 175 tiles. from the owner, then tune the iPad budgets from them.
