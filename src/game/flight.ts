@@ -251,6 +251,10 @@ export class FlightSession {
   private mem = createMemory();
   private phase: Phase = "loading";
   private phaseTime = 0;
+  /** True once a Free Flight is up and running (lined up or flying). */
+  get freeReady(): boolean {
+    return this.phase === "free";
+  }
   private time = 0;
   private view: PlaneView;
   private cockpit: Cockpit;
@@ -1323,7 +1327,8 @@ export class FlightSession {
     // Rolling over rough ground (steep, water, or into something) is a crash; a flat open field is
     // fine. Taking off from a field, only really steep ground or water counts (a field that was
     // fine to land on gets bumpier further along).
-    if (s.onGround && this.phase === "free" && crashes && !overRunway && s.speed > 20 * KT && this.frame % 4 === 0 && !this.fieldOk(s, this.fieldRoll ? 0.25 : 0.09)) this.crash();
+    // (Taxiways, aprons and an airport's other runways are never rough ground.)
+    if (s.onGround && this.phase === "free" && crashes && !overRunway && s.speed > 20 * KT && this.frame % 4 === 0 && !this.airportGrounds(s) && !this.fieldOk(s, this.fieldRoll ? 0.25 : 0.09)) this.crash();
     // Bumping into trees, houses and airport buildings (crashes on; only near the ground).
     if (crashes && this.phase === "free" && s.speed > 20 * KT && agl < 90) {
       const top = this.d.world.obstacleTop(s, this.ac.shape.span * 0.4);
@@ -1587,9 +1592,24 @@ export class FlightSession {
   /**
    * Could a playne land here? Flat (under ~5 degrees), dry, and clear of trees and buildings.
    */
+  /**
+   * The runway of the airport whose grounds this point is on (taxiways, aprons, other runways:
+   * the game models only each airport's longest runway), or null.
+   */
+  private airportGrounds(p: LatLon): RunwayInUse | null {
+    for (const r of this.allRunways) {
+      if (Math.abs(r.end.lat - p.lat) > 0.06 || Math.abs(r.end.lon - p.lon) > 0.1) continue;
+      const c = runwayCoords(r, p);
+      if (c.s > -900 && c.s < r.length + 900 && Math.abs(c.x) < 1300) return r;
+    }
+    return null;
+  }
+
   private fieldOk(p: LatLon, maxSlope = 0.09): boolean {
     const data = this.d.world.cartoon;
-    if (data) {
+    // The offline map's terrain and water only where it has data (outside its area it reports
+    // water everywhere, which made any roll off a runway in the rest of the country a crash).
+    if (data && data.inside(p.lat, p.lon)) {
       if (data.landAt(p.lat, p.lon) === 1) return false;
       const h = (dx: number, dy: number) => data.height(p.lat + dy / 111320, p.lon + dx / (111320 * Math.cos(p.lat * DEG)));
       const c = h(0, 0);
@@ -1609,6 +1629,16 @@ export class FlightSession {
       return;
     }
     const gentle = sink < 700 && Math.abs(s.bank) < 15;
+    // On an airport's other runway or a taxiway: a landing at that airport like any other
+    // (the game models only each airport's longest runway).
+    if (!overRunway || !near) {
+      const grounds = this.airportGrounds(s);
+      if (grounds && sink < 900 && Math.abs(s.bank) < 25) {
+        const c = runwayCoords(grounds, s);
+        near = { r: grounds, s: c.s, x: c.x };
+        overRunway = true;
+      }
+    }
     if (!overRunway || !near) {
       // Off the runway: an emergency landing works on flat, open, dry ground.
       if (gentle && this.fieldOk(s)) {

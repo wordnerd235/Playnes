@@ -1,5 +1,5 @@
-// Speed test (grown-up settings, Google mode): flies a fixed loop over downtown Charlotte and
-// measures how smoothly this device draws Google's 3D map with a few different settings, so the
+// Speed test (grown-up settings, Google mode): starts on the runway at New York LaGuardia, then
+// flies a fixed loop over Queens and Manhattan, and measures how smoothly this device draws Google's 3D map with a few different settings, so the
 // detail budgets can be tuned from real numbers instead of guesses. About 4-5 minutes. The
 // results card is meant to be screenshotted and sent to whoever tunes the game.
 
@@ -8,8 +8,8 @@ import { deviceClass, detailBudget } from "../world/device.ts";
 
 export interface SpeedTestHost {
   world: World;
-  /** Starts the Free Flight for the test; resolves once the playne is flying. */
-  startFlight(start: { lat: number; lon: number; alt: number; heading: number; speed: number }): Promise<boolean>;
+  /** Starts the Free Flight for the test, lined up on this airport's runway; resolves once ready. */
+  startFlight(airport: string): Promise<boolean>;
   /** Puts the playne exactly here, flying level. */
   setPose(p: { lat: number; lon: number; alt: number; heading: number; speed: number }): void;
   /** Called every frame while the test runs (dt in seconds); return false to stop. */
@@ -25,6 +25,8 @@ interface Phase {
   clouds: boolean;
   /** Run once the tile memory has filled up. */
   full?: boolean;
+  /** On the runway (before the flying loop). */
+  ground?: boolean;
 }
 
 export interface PhaseResult {
@@ -38,10 +40,13 @@ export interface PhaseResult {
   tileMB: number;
 }
 
-const CENTER = { lat: 35.2271, lon: -80.8431 };
-const RADIUS = 4000; // m
+// Version 6: New York (the owner found Free Flight out of LaGuardia very slow). The loop passes
+// over LaGuardia and Midtown Manhattan.
+const AIRPORT = "LGA";
+const CENTER = { lat: 40.765, lon: -73.93 };
+const RADIUS = 5000; // m
 const SPEED = 65; // m/s (about 125 kt)
-const ALT = 230 + 600; // m: about 2,000 ft above the city
+const ALT = 600; // m: about 2,000 ft above the city
 
 function poseAt(t: number): { lat: number; lon: number; alt: number; heading: number; speed: number } {
   const ang = (SPEED * t) / RADIUS; // radians around the loop, clockwise from north
@@ -67,17 +72,20 @@ export async function runSpeedTest(host: SpeedTestHost, progress: (msg: string) 
   const auto: BenchSettings = { ...normal, sse: 0 };
   // Version 4: also the old level-of-detail skipping, to compare flicker by eye.
   // Version 5: the tile limit now eases only distant tiles (near ones stay sharp).
+  // Version 6: on the runway at LaGuardia, then over New York.
   const phases: Phase[] = [
-    { name: "Normal (fixed)", set: normal, clouds: true },
-    { name: "Automatic (far tiles eased)", set: auto, clouds: true },
+    { name: "LGA runway: fixed detail", set: normal, clouds: true, ground: true },
+    { name: "LGA runway: automatic", set: auto, clouds: true, ground: true },
+    { name: "Over New York: fixed detail", set: normal, clouds: true },
+    { name: "Over New York: automatic", set: auto, clouds: true },
     { name: "FULL: fixed detail", set: normal, clouds: true, full: true },
-    { name: "FULL: automatic (watch near the playne)", set: auto, clouds: true, full: true },
+    { name: "FULL: automatic", set: auto, clouds: true, full: true },
     { name: "FULL: less detail everywhere (x1.5)", set: { ...normal, sse: base * 1.5 }, clouds: true, full: true },
-    { name: "FULL: automatic again", set: auto, clouds: true, full: true },
   ];
-  progress("Getting to Charlotte...");
+  progress("Getting to LaGuardia...");
   let t = 0;
-  if (!(await host.startFlight(poseAt(0)))) return null;
+  let flying = false;
+  if (!(await host.startFlight(AIRPORT))) return null;
   const scene = w.widget.scene;
   // Frame times and processor time per frame.
   let frames: number[] = [];
@@ -94,13 +102,14 @@ export async function runSpeedTest(host: SpeedTestHost, progress: (msg: string) 
     cpu.push(now - cpuStart);
   });
   host.onFrame((dt) => {
+    if (!flying) return; // sitting on the runway
     t += dt;
     host.setPose(poseAt(t));
   });
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const results: PhaseResult[] = [];
   try {
-    // Let the city load first (up to 40 s), flying the loop.
+    // Let the city load first (up to 40 s).
     progress("Loading the city...");
     w.benchmark(normal);
     const t0 = performance.now();
@@ -109,6 +118,13 @@ export async function runSpeedTest(host: SpeedTestHost, progress: (msg: string) 
     for (let i = 0; i < phases.length; i++) {
       if (!host.stillFlying()) return null;
       const ph = phases[i];
+      if (!ph.ground && !flying) {
+        flying = true;
+        progress("Taking off over New York...");
+        const t2 = performance.now();
+        await wait(3000);
+        while (!w.groundReady() && performance.now() - t2 < 30_000) await wait(500);
+      }
       if (ph.full && !phases[i - 1]?.full) {
         // Keep flying the loop until the tile memory is (nearly) full, up to 3 minutes.
         w.benchmark(normal);

@@ -558,6 +558,18 @@ If the owner can supply any of those drawings, add them to tools/photofit/drawin
   far relief in ~20 s), then, only if still over budget, the whole view eases up to 1.5x in 6%
   steps (TileLimiter scale 2-3 -> nearRelief). Overlay shows "far N  near×K".
 
+- Owner: Free Flight out of LaGuardia was very slow; taxiing the F-16 and turning registered a
+  crash. Crash cause: the rough-ground check (rolling >20 kt off the runway) used the offline
+  map's data, which reports water everywhere outside its area, so any roll off a runway in the
+  rest of the country was a crash (and taxiways in the Southeast could trip the slope test).
+  Now: fieldOk uses that data only inside its area; airportGrounds() (within ~900 m of a runway
+  end / 1.3 km to the side) is never rough ground; a gentle landing on an airport's other runway
+  or a taxiway counts as a landing there (only the longest runway is modelled). Checked: F-16
+  rolling and turning at ~30 kt, 300 m off the LGA runway, 25 s, no crash.
+- Speed test v6 starts on the LGA runway (fixed and automatic) and then loops over Queens and
+  Midtown. Headless: ~350 tiles and 313 MB on the LGA runway at fixed detail (vs ~210 over
+  Charlotte), which is why LaGuardia was slow.
+
 Still to do:
 - iPad speed test v4 (skipping off): compare flicker by eye between "FULL: automatic" and
   "FULL: OLD skipping"; automatic should hold ~55-60 fps near 175 tiles. from the owner, then tune the iPad budgets from them.

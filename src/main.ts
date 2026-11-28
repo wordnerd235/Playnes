@@ -376,15 +376,15 @@ class Game implements ScreenHost {
       {
         world,
         quality: qualityLevel(this.settings.quality),
-        startFlight: async (p) => {
-          this.startMission({ kind: "sandbox", airport: "CLT", resume: { v: 1, aircraft: "c172", airport: "CLT", worldKind: "google", refHeight: 0, lat: p.lat, lon: p.lon, alt: p.alt, heading: p.heading, pitch: 0, bank: 0, gamma: 0, speed: p.speed, vs: 0, throttle: 0.7, flaps: 0, gearDown: true, onGround: false, navTarget: null, landedAt: null, from: null, savedAt: Date.now() } });
+        startFlight: async (airport) => {
+          this.startMission({ kind: "sandbox", airport });
           flight = this.flight;
-          // The resumed flight starts paused once it's ready: then carry straight on.
+          // Ready once it's lined up on the runway (any pop-up out of the way).
           const t0 = performance.now();
           while (performance.now() - t0 < 120_000) {
             if (this.flight !== flight || !flight) return false;
-            if (this.pauseEl) {
-              this.hidePause();
+            if (this.pauseEl) this.hidePause();
+            if (flight.freeReady && !flight.paused && this.screens.root.hidden) {
               this.hud.toast("Speed test", "big");
               return true;
             }
