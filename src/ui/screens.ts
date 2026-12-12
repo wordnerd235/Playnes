@@ -31,6 +31,9 @@ export interface ScreenHost {
   completeLesson1(): void;
   /** Grown-up settings: the Google-mode speed test (see game/speedTest.ts). */
   runSpeedTest(): void;
+  /** Flying with friends: open the group panel; the button's label (code and players when in a group). */
+  openGroup(): void;
+  groupLabel(): string;
 }
 
 const STATE_NAMES: Record<string, string> = { AL: "Alabama", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut", DE: "Delaware", DC: "Washington, D.C.", FL: "Florida", GA: "Georgia", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland", MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey", NM: "New Mexico", NY: "New York", NC: "North Carolina", ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island", SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah", VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming" };
@@ -525,11 +528,18 @@ export class Screens {
         (walkToggle.lastElementChild as HTMLElement).textContent = st.walkStart ? "On" : "Off";
       },
     }, [h("span.walk-start-icon", { html: ICONS.person }), h("span", {}, "Start outside your playne"), h("b", {}, st.walkStart ? "On" : "Off")]);
+    const groupBtn = h("button.group-btn", {
+      type: "button",
+      onclick: () => {
+        this.host.sfx("click");
+        this.host.openGroup();
+      },
+    }, [h("span.walk-start-icon", {}, "👥"), h("span.group-btn-label", {}, this.host.groupLabel())]);
     this.show(
       h("div.free-pick", {}, [
         this.topBar("Free Flight", () => this.home()),
         resume,
-        walkToggle,
+        h("div.free-options", {}, [walkToggle, groupBtn]),
         h("p.hint", {}, AIRPORTS.length > 30 ? `Pick an airport to take off from (${AIRPORTS.length} across the country):` : "Pick an airport to take off from:"),
         finder,
         grid,

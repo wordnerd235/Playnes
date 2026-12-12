@@ -552,10 +552,11 @@ export class PlaneView {
   private tileGroundAge = 0;
   private tileGroundAt: { lat: number; lon: number } | null = null;
 
-  destroy(): void {
+  /** Remove the playne from the world (`camera`: also put the camera's lens back to normal). */
+  destroy(camera = true): void {
     const scene = this.world.widget.scene;
     const frustum = scene.camera.frustum as PerspectiveFrustum;
-    if (frustum.fov !== undefined) frustum.fov = 60 * DEG;
+    if (camera && frustum.fov !== undefined) frustum.fov = 60 * DEG;
     if (this.model) scene.primitives.remove(this.model);
     if (this.shadow) scene.primitives.remove(this.shadow);
     if (this.vapor) scene.primitives.remove(this.vapor);

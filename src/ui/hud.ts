@@ -105,10 +105,13 @@ export class Hud {
   onOpenMap: () => void = () => {};
   /** The "Names" button (Google mode): town and city names on or off. */
   onPlaceNames: () => void = () => {};
+  /** Flying with friends: the group button. */
+  onGroup: () => void = () => {};
   /** "Get out" (stopped on the ground in Free Flight): walk around as your avatar. */
   onGetOut: () => void = () => {};
   private getOutBtn!: HTMLButtonElement;
   private namesBtn!: HTMLButtonElement;
+  private groupBtn!: HTMLButtonElement;
   private minimap: Minimap;
   private bigmap: BigMap;
   private leverDragging = false;
@@ -285,7 +288,15 @@ export class Hud {
     });
     this.bigmap = new BigMap(parent);
 
-    this.root.append(top, this.caption, this.yoke, rightCtl, look, this.getOutBtn, this.minimap.el, this.namesBtn, this.toastEl, this.warpEl, this.hoopsEl, this.hintEl);
+    this.groupBtn = el("button", "group-hud-btn", `<b>👥</b><span>Friends</span>`) as HTMLButtonElement;
+    this.groupBtn.type = "button";
+    this.groupBtn.setAttribute("aria-label", "Flying with friends");
+    this.groupBtn.hidden = true;
+    this.groupBtn.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      this.onGroup();
+    });
+    this.root.append(top, this.caption, this.yoke, rightCtl, look, this.getOutBtn, this.minimap.el, this.namesBtn, this.groupBtn, this.toastEl, this.warpEl, this.hoopsEl, this.hintEl);
     parent.append(this.root, this.whiteEl);
   }
 
@@ -566,6 +577,15 @@ export class Hud {
   }
 
   /** The "Get out" button (only while stopped on the ground in Free Flight). */
+  /** Flying with friends: show the group button with how many are in the group (0 = hide). */
+  setGroup(players: number): void {
+    const on = players > 0;
+    if (this.groupBtn.hidden === on) this.groupBtn.hidden = !on;
+    const span = this.groupBtn.querySelector("span")!;
+    const text = players > 1 ? `Friends ${players - 1}` : "Friends";
+    if (span.textContent !== text) span.textContent = text;
+  }
+
   /** Show the "Get out" button (or with another label, such as "Stand up"), or hide it. */
   setGetOut(on: boolean | string): void {
     if (this.getOutBtn.hidden === !!on) this.getOutBtn.hidden = !on;

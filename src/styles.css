@@ -407,6 +407,31 @@ svg { display: block; }
 .names-btn svg { width: 26px; height: 26px; }
 .names-btn span { font-size: 11px; font-weight: 900; letter-spacing: .04em; }
 .names-btn.on { background: #ffcc00; color: #1d2733; border-color: #fff; }
+.group-hud-btn {
+  position: absolute; right: calc(max(16px, var(--safe-r)) + 80px); top: calc(300px + var(--safe-t)); width: 70px; height: 62px; border-radius: 18px;
+  border: 3px solid rgba(255,255,255,.8); background: #8a3fd1; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 4px;
+}
+.group-hud-btn b { font-size: 22px; line-height: 1; }
+.group-hud-btn span { font-size: 11px; font-weight: 900; letter-spacing: .02em; }
+.group-hud-btn:active { transform: scale(.94); }
+.bigmap-friend { position: absolute; transform: translate(-50%, -50%); pointer-events: none; display: flex; flex-direction: column; align-items: center; }
+.bigmap-friend svg { width: 40px; height: 40px; filter: drop-shadow(0 2px 4px rgba(0,0,0,.6)); }
+.bigmap-friend span { font-weight: 900; font-size: 14px; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.9); }
+.free-options { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.group-btn { display: flex; align-items: center; gap: 10px; border: none; border-radius: 999px; padding: 8px 18px 8px 12px; background: #8a3fd1; color: #fff; font-size: 18px; font-weight: 800; box-shadow: 0 4px 0 rgba(0,0,0,.15); }
+.group-btn .walk-start-icon { color: #fff; font-size: 22px; display: grid; place-items: center; }
+.group-card { max-width: 560px; }
+.group-code-label { margin: 0; font-weight: 800; color: #5b6b7d; }
+.group-code { font-size: 40px; font-weight: 900; letter-spacing: .06em; color: #8a3fd1; background: #f3eafd; border-radius: 16px; padding: 8px 18px; margin: 4px 0 6px; user-select: all; }
+.group-choices { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin: 10px 0; }
+.group-input { font-size: 30px; font-weight: 900; letter-spacing: .05em; text-transform: uppercase; text-align: center; width: min(420px, 100%); padding: 10px 14px; border-radius: 14px; border: 3px solid #c9d6e6; }
+.group-error { color: #c8262e; font-weight: 800; margin: 6px 0; }
+.group-list { display: flex; flex-direction: column; gap: 6px; width: 100%; margin: 8px 0; }
+.group-row { display: flex; align-items: center; gap: 10px; background: #f2f6fb; border-radius: 12px; padding: 8px 12px; text-align: left; }
+.group-row.empty { color: #5b6b7d; font-weight: 700; justify-content: center; }
+.group-name { font-weight: 900; }
+.group-info { flex: 1; color: #5b6b7d; font-weight: 700; font-size: 15px; }
+.group-row .btn.small { padding: 6px 14px; font-size: 15px; }
 .names-btn:active { transform: scale(.94); }
 
 /* Big map */
@@ -641,6 +666,9 @@ svg { display: block; }
 @media (max-height: 520px) {
   .minimap { width: 108px; height: 108px; top: calc(100px + var(--safe-t)); }
   .names-btn { top: calc(216px + var(--safe-t)); width: 56px; height: 50px; border-radius: 14px; }
+  .group-hud-btn { top: calc(216px + var(--safe-t)); right: calc(max(16px, var(--safe-r)) + 64px); width: 56px; height: 50px; border-radius: 14px; }
+  .group-hud-btn b { font-size: 18px; }
+  .group-hud-btn span { font-size: 9px; }
   .names-btn svg { width: 20px; height: 20px; }
   .names-btn span { font-size: 9px; }
   .minimap-label { font-size: 10px; bottom: 5px; padding: 1px 7px; }

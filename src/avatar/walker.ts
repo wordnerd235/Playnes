@@ -158,6 +158,11 @@ export class Walker {
     return EYE_HEIGHT * this.scale;
   }
 
+  /** How fast you're walking, m/s (for friends' screens). */
+  get speed(): number {
+    return this.stride;
+  }
+
   /** Inside the playne (its frame carries you). */
   get inside(): boolean {
     return this.where !== "ground";

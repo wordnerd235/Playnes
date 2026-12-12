@@ -20,6 +20,9 @@ import { HELI_TOUR, TOUR } from "./ui/tour.ts";
 import { LESSONS, Screens, type ScreenHost } from "./ui/screens.ts";
 import { createWorld, qualityLevel, setGraphicsRecoveredHandler, type World } from "./world/world.ts";
 import { runSpeedTest, type PhaseResult } from "./game/speedTest.ts";
+import { NetSession } from "./net/session.ts";
+import { GroupPanel } from "./ui/group.ts";
+import { loadLook } from "./avatar/look.ts";
 
 const app = document.getElementById("app") as HTMLElement;
 
@@ -92,9 +95,24 @@ class Game implements ScreenHost {
   private orbit = 0;
   private frameErrors = 0;
   private lastFrame = performance.now();
+  /** Flying with friends: the group (stays while you go between flights) and its panel. */
+  net = new NetSession();
+  private groupPanel = new GroupPanel();
 
   constructor() {
     this.hud = new Hud(app, this.controls);
+    this.hud.onGroup = () => this.openGroup();
+    this.net.listen(() => {
+      this.hud.setGroup(this.net.status === "ready" ? this.net.friends.size + 1 : 0);
+      const label = document.querySelector(".group-btn-label");
+      if (label) label.textContent = this.groupLabel();
+    });
+    // The group's leader picked an airport: guests waiting in the menus start there too.
+    this.net.onWhere = (ap) => {
+      if (this.flight || this.net.isHost) return;
+      this.groupPanel.close();
+      this.startMission({ kind: "sandbox", airport: ap });
+    };
     this.screens = new Screens(app, this);
     this.screens.onParent = () => this.openParent();
     this.audio.onCaption = (l) => this.hud.setCaption(l);
@@ -292,6 +310,27 @@ class Game implements ScreenHost {
     }
   }
 
+  openGroup(): void {
+    const flight = this.mission === "sandbox" ? this.flight : null;
+    this.groupPanel.show({
+      net: this.net,
+      look: loadLook(),
+      me: flight ? () => flight.position : undefined,
+      flyTo: flight ? (id) => {
+        if (!flight.joinFriend(id)) this.hud.toast?.("Can't join up right now.");
+      } : undefined,
+      sfx: () => this.audio.sfx("click"),
+    });
+  }
+
+  groupLabel(): string {
+    return this.net.status === "ready" ? `Friends: ${this.net.code} (${this.net.friends.size + 1})` : "Fly with friends";
+  }
+
+  private get mission(): string | null {
+    return this.flight ? this.flight.mission.kind : null;
+  }
+
   startMission(m: Mission): void {
     if (!this.world) return;
     if (this.breakDue()) return;
@@ -300,7 +339,7 @@ class Game implements ScreenHost {
     const planeId = m.kind === "lesson" ? "c172" : m.kind === "sandbox" ? (m.resume ? m.resume.aircraft : this.progress.selectedPlane) : charterPlaneId(this.progress);
     const ac = aircraftById(planeId);
     const flight = new FlightSession(
-      { world: this.world, audio: this.audio, controls: this.controls, hud: this.hud, aircraft: ac, assistLevel: this.settings.assistLevel, crashes: this.settings.crashes, autoSpeed: this.settings.freeAutoSpeed, solo: m.kind === "charter" && this.settings.soloCharters !== false && landedBefore(this.progress, m.to), firstLanding: (code) => !this.progress.freeLandedAt.includes(code), freeHelp: this.settings.freeLandingHelp === true, realControls: this.settings.realControls === true, realStalls: this.settings.realStalls === true, realism: this.settings.realism === true, wind: this.settings.wind ?? "off", freeTips: this.settings.freeTips === true, walkStart: m.kind === "sandbox" && !m.resume && this.settings.walkStart === true },
+      { world: this.world, audio: this.audio, controls: this.controls, hud: this.hud, aircraft: ac, assistLevel: this.settings.assistLevel, crashes: this.settings.crashes, autoSpeed: this.settings.freeAutoSpeed, solo: m.kind === "charter" && this.settings.soloCharters !== false && landedBefore(this.progress, m.to), firstLanding: (code) => !this.progress.freeLandedAt.includes(code), freeHelp: this.settings.freeLandingHelp === true, realControls: this.settings.realControls === true, realStalls: this.settings.realStalls === true, realism: this.settings.realism === true, wind: this.settings.wind ?? "off", freeTips: this.settings.freeTips === true, walkStart: m.kind === "sandbox" && !m.resume && this.settings.walkStart === true, net: m.kind === "sandbox" ? this.net : null, spawnSlot: m.kind === "sandbox" && this.net.status === "ready" ? this.net.slot : 0 },
       m,
     );
     this.flight = flight;

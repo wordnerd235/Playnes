@@ -1,0 +1,14 @@
+{
+  "name": "playnes-relay",
+  "private": true,
+  "type": "module",
+  "description": "Playnes multiplayer relay: introduces players in a room to each other (and passes messages when a direct connection can't be made).",
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261210.1",
+    "wrangler": "4.173.1"
+  }
+}

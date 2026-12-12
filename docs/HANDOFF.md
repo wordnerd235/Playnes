@@ -67,12 +67,49 @@ and the model section of `docs/SETUP.md`.
         buildings at more airports.
   - [ ] Housekeeping: split src/game/flight.ts, a linter, shared helpers for the test scripts,
         trim the site.
-  - [ ] Local multiplayer (same Wi-Fi first; internet private sessions on the back burner).
-        Plan: docs/PLAN-multiplayer-and-avatars.md. Decisions made; Cloudflare token saved.
+  - [ ] Owner: try "Fly with friends" on two iPads (see "Multiplayer M1" below).
+  - [ ] Multiplayer next (M2): quick messages, watch a friend's playne, friends' engine
+        sounds, walking in a friend's cabin (boarding), lessons/charters stay solo.
   - [ ] First-person avatars: creator, walking, doors/entry for each playne, seats, stable
         in flight, later boarding a friend's playne. Same plan file. Step A1 (creator +
         walking) and A2 (doors, entry, seats, walking in the cabin in flight; Cessna 172 and
         Phenom 300E) done 12 Dec 2026, see "Avatars" below; next is A3 (the other 13 playnes).
+- **Multiplayer M1 (12 Dec 2026): "Fly with friends".**
+  - *Relay* (`worker/`, Cloudflare Worker `relay` + Durable Object `Room` per code, SQLite
+    class, free plan): https://relay.playnes-relay.workers.dev. `/room/<CODE>?mode=host|join
+    &name=&v=` upgrades to a WebSocket. It introduces players (WebRTC offers / answers /
+    candidates as `signal`) and passes `relay` messages for pairs that can't connect
+    directly. Max 4 players, 16 KB messages, 60 messages/s per player, Origin allowlist
+    (wordnerd235.github.io, localhost, 127.0.0.1), codes `WORD-WORD-NN`, version check
+    (`NET_VERSION` in src/net/session.ts; bump it when the messages change). Errors: taken,
+    nobody, full, version. Host leaves: the longest-present player becomes host. Keep-alive
+    pings are auto-answered (the room can sleep). Nothing is stored. Deploy:
+    `cd worker && npm install && CLOUDFLARE_API_TOKEN=proxy-injected
+    CLOUDFLARE_ACCOUNT_ID=<id from GET /accounts> WRANGLER_SEND_METRICS=false npx wrangler deploy`.
+    Local: `npx wrangler dev --port 8787` and set localStorage `playnes.relay` to
+    `ws://127.0.0.1:8787`. relay.playnes-relay.workers.dev is on the environment's allowed
+    hosts (browsers in tests go through the proxy; Node's own WebSocket does not).
+  - *Client* (`src/net/session.ts` NetSession, one per app, kept between flights):
+    newcomers call everyone already there (no glare); two negotiated data channels per pair
+    ("fast": unordered, no resends, positions 15/s; "sure": hello with name + avatar look,
+    "where" = the airport you're flying from). Falls back to the relay per pair if the
+    direct line isn't open after 8 s (or there's no WebRTC). Received states are checked
+    (`readState`), looks go through `cleanLook`. Friends are drawn 150 ms in the past,
+    interpolated (`stateOf`), extrapolated up to 0.5 s.
+  - *In the world* (`src/net/friends.ts` FriendsView, per Free Flight): a `PlaneView` per
+    friend (their playne, moving parts, door, their own avatar in the seat), a name tag
+    (Cesium label, seen to 60 km), their avatar walking about when they get out. Minimap
+    and big map show purple playnes with names (`MapState.friends`).
+  - *UI* (`src/ui/group.ts` GroupPanel): "Fly with friends" on the Free Flight picker and a
+    purple "Friends" HUD button (left of Names): Start a group (shows the code), Join a group
+    (type the code; "blue tiger 42" works), list with distance and "Fly to" (joins up 120 m
+    behind, 40 m right, 10 m above in the air; on the ground: starts at their airport),
+    Leave group. Guests waiting in the menus start where the host is flying from
+    (`onWhere`); each player lines up 110 m further along the runway (`spawnSlot`).
+    Free Flight only. No collisions between players.
+  - *Tests.* tests/net.test.ts; tools/smoke-multi.cjs (two browsers; `RELAY=ws://127.0.0.1:8787`
+    for a local relay, `FORCE_RELAY=1` to test the relay fallback). Headless: direct WebRTC
+    connects on one machine; real two-iPad testing is the owner's.
 - **Owner's decisions (12 Dec 2026) on the plan.** Multiplayer = separate devices on the same
   Wi-Fi (iPads first; computers too if easy). Joining by room code with a small Cloudflare
   relay (the owner will make the free account when multiplayer starts). Toy-figure avatars

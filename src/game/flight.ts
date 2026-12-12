@@ -61,6 +61,8 @@ import type { World } from "../world/world.ts";
 import { frameMatrix, PlaneView } from "./planeView.ts";
 import { Walker, type PlayneLink } from "../avatar/walker.ts";
 import { RIGS } from "../data/rigs.ts";
+import type { NetSession } from "../net/session.ts";
+import { FriendsView } from "../net/friends.ts";
 import { loadLook } from "../avatar/look.ts";
 import { playneFootprint } from "../avatar/footprint.ts";
 import { WalkPad } from "../ui/walkPad.ts";
@@ -228,6 +230,10 @@ export interface FlightDeps {
   firstLanding?: (code: string) => boolean;
   /** Free Flight: start outside, standing beside the playne (walk to the door to climb in). */
   walkStart?: boolean;
+  /** Flying with friends (Free Flight): the group, if you're in one. */
+  net?: NetSession | null;
+  /** Flying with friends: start this many places further along the runway (so playnes don't overlap). */
+  spawnSlot?: number;
 }
 
 export interface FreeLanding {
@@ -283,6 +289,8 @@ export class FlightSession {
   private frame = 0;
   /** Walking around as the avatar (null while in the seat). */
   private walker: Walker | null = null;
+  /** Friends' playnes (flying with friends, Free Flight). */
+  private friends: FriendsView | null = null;
   /** Walking about the cabin in flight: the autopilot holds the playne (cleared on sitting back down). */
   private walkAutopilot = false;
   /** Getting out of a car-style door: climb out once it's open. */
@@ -976,7 +984,11 @@ export class FlightSession {
     this.d.hud.setHeli(this.heli);
     this.d.hud.setAutoFlaps(this.autoFlaps);
     this.d.hud.setRudder(!!this.d.realism && !this.heli);
-    this.startFreeAt(airportByCode(code));
+    this.startFreeAt(airportByCode(code), this.d.spawnSlot ?? 0);
+    if (this.d.net?.inGroup) {
+      this.friends = new FriendsView(this.d.world, this.d.net);
+      this.d.net.setWhere(code);
+    }
     this.wind = pickWind(this.d.wind ?? "off");
     if (resume) this.applySnapshot(resume);
     else if (this.d.walkStart) this.walkStartPending = true;
@@ -1049,18 +1061,19 @@ export class FlightSession {
   }
 
   /** Line up on the airport's preferred runway, ready to go. */
-  private startFreeAt(ap: Airport): void {
+  private startFreeAt(ap: Airport, slot = 0): void {
     const base = this.allRunways.find((r) => r.airport.code === ap.code)!;
     const pref = base.end.id === ap.runway.preferred ? base : makeRunway(ap, base.other, base.end, base.hOther, base.hEnd);
-    this.lineUp(pref);
+    // Flying with friends: each player a little further along (up to a third of the runway).
+    this.lineUp(pref, Math.min(60 + slot * 110, Math.max(60, pref.length / 3)));
   }
 
   /** Free Flight: lined up at the start of this runway, engine idling, ready to go. */
-  private lineUp(r: RunwayInUse): void {
+  private lineUp(r: RunwayInUse, along = 60): void {
     const ap = r.airport;
     this.dep = r;
     this.d.world.afterTeleport?.();
-    const pos = runwayPoint(r, 60);
+    const pos = runwayPoint(r, along);
     this.s = createState({ lat: pos.lat, lon: pos.lon, alt: this.groundHeightAt(pos), heading: r.heading, flaps: this.heli ? 0 : 1, gearDown: true, onGround: true });
     this.view.resetCameraHeading(r.heading);
     this.d.controls.reset();
@@ -1987,6 +2000,7 @@ export class FlightSession {
     if (!this.s || this.phase === "loading" || this.destroyed) return;
     const dt = Math.min(dtRaw, 0.1);
     this.frame++;
+    this.netTick(dt);
     if (this.paused) {
       // A flight can start paused (the tour, a resumed Free Flight): put the playne in place
       // so it's on screen, not waiting for the first unpaused frame.
@@ -2558,7 +2572,7 @@ export class FlightSession {
     this.d.hud.setGetOut(this.getOutLabel());
     const s = this.s;
     this.d.world.setMotion?.(s.speed);
-    if (this.mission.kind === "sandbox") this.d.hud.updateMaps({ pos: s, heading: s.heading, target: this.navTarget, route: this.route ? this.route.points.slice(this.routeIndex + 1) : null, direct: this.heli });
+    if (this.mission.kind === "sandbox") this.d.hud.updateMaps({ pos: s, heading: s.heading, target: this.navTarget, route: this.route ? this.route.points.slice(this.routeIndex + 1) : null, direct: this.heli, friends: this.friends?.positions() });
     const ref = this.arr && this.cruiseProgressFraction() > 0.5 ? this.arr : this.dep;
     const altFt = (s.alt + ref.mslOffset) / FT;
     const inCruise = this.phase === "cruise";
@@ -2862,6 +2876,83 @@ export class FlightSession {
     this.d.world.updateScenery(pos, pos.height, 1.7);
   }
 
+  // ------------------------------------------------------------------ flying with friends
+
+  /** Send where you are (15 times a second) and move friends' playnes. */
+  private netTick(dt: number): void {
+    const net = this.d.net;
+    if (!net || this.mission.kind !== "sandbox") return;
+    if (!net.inGroup) {
+      if (this.friends) {
+        this.friends.destroy();
+        this.friends = null;
+      }
+      return;
+    }
+    if (!this.friends) this.friends = new FriendsView(this.d.world, net);
+    const s = this.s;
+    const w = this.walker;
+    const ws = w && !w.inside ? { lat: w.lat, lon: w.lon, h: w.h, hd: w.heading, sp: w.speed } : undefined;
+    const c = this.d.controls.state;
+    net.sendState({
+      ac: this.ac.id, lat: s.lat, lon: s.lon, alt: s.alt, hd: s.heading, p: s.pitch, b: s.bank, spd: s.speed, thr: s.throttle, fl: s.flaps, gr: s.gearDown, og: s.onGround,
+      in: [clamp((this.lastCmd.targetBank - s.bank) / 12, -1, 1), s.onGround ? c.pitch : clamp((this.lastCmd.targetVs - s.vs) / 4, -1, 1), s.onGround ? c.roll : 0, Math.max(this.speedbrakeOut ? 1 : 0, this.spoilersOut)],
+      dr: this.view.door, away: !!w, w: ws, ap: this.landedAt ?? undefined,
+    });
+    this.friends.update(dt);
+  }
+
+  /** Where your playne is (for the friends list). */
+  get position(): LatLon | null {
+    return this.s ? { lat: this.s.lat, lon: this.s.lon } : null;
+  }
+
+  /** Join up with a friend: in the air, just behind and beside them at their speed. */
+  joinFriend(id: string): boolean {
+    const net = this.d.net;
+    const f = net?.friends.get(id);
+    const fs = f && net!.stateOf(f);
+    if (!fs || this.walker || this.mission.kind !== "sandbox" || this.phase !== "free") return false;
+    const s = this.s;
+    if (fs.og) {
+      // On the ground: start on the runway where they are (the nearest airport to them).
+      this.startFreeAt(this.nearestAirportTo(fs), 1);
+      return true;
+    }
+    // 120 m behind, 40 m to the right, 10 m above.
+    const hr = fs.hd * DEG;
+    const back = -120, right = 40;
+    const dn = back * Math.cos(hr) - right * Math.sin(hr);
+    const de = back * Math.sin(hr) + right * Math.cos(hr);
+    s.lat = fs.lat + dn / 111320;
+    s.lon = fs.lon + de / (111320 * Math.cos(fs.lat * DEG));
+    s.alt = fs.alt + 10;
+    s.heading = fs.hd;
+    s.pitch = 0;
+    s.bank = 0;
+    s.vs = 0;
+    s.speed = Math.max(fs.spd, this.p.vapp * 1.2);
+    s.onGround = false;
+    s.gearDown = false;
+    this.d.controls.reset();
+    this.d.world.afterTeleport?.();
+    this.view.resetCameraHeading(fs.hd);
+    this.groundCache.valid = false;
+    return true;
+  }
+
+  private nearestAirportTo(p: LatLon): Airport {
+    let best = AIRPORTS[0], bd = Infinity;
+    for (const a of AIRPORTS) {
+      const d = distance(p, a);
+      if (d < bd) {
+        bd = d;
+        best = a;
+      }
+    }
+    return best;
+  }
+
   setPaused(p: boolean): void {
     this.paused = p;
   }
@@ -2872,6 +2963,8 @@ export class FlightSession {
     this.walker = null;
     this.walkPad?.destroy();
     this.walkPad = null;
+    this.friends?.destroy();
+    this.friends = null;
     this.cockpit.el.remove();
     this.hudGlass.el.remove();
     this.paxWindow.el.remove();

@@ -88,6 +88,8 @@ export interface MapState {
   route?: LatLon[] | null;
   /** Helicopter: routes go straight to the airport. */
   direct?: boolean;
+  /** Flying with friends: where they are. */
+  friends?: { name: string; lat: number; lon: number; heading: number }[];
 }
 
 /** Round, heading-up minimap with nearby airports and landmarks. Tap to open the big map. */
@@ -213,6 +215,36 @@ export class Minimap {
         c.strokeStyle = "rgba(16,35,58,.85)";
         c.strokeText(a.code, 0, 19 * dpr);
         c.fillText(a.code, 0, 19 * dpr);
+      });
+    }
+    // Friends' playnes (purple), pointing their way, with their names.
+    for (const f of s.friends ?? []) {
+      if (distance(s.pos, f) > this.rangeM * 1.5) continue;
+      const q = toCanvas(f);
+      c.save();
+      c.translate(q.x, q.y);
+      c.rotate((f.heading * Math.PI) / 180);
+      c.fillStyle = "#b25cff";
+      c.strokeStyle = "#fff";
+      c.lineWidth = 2 * dpr;
+      c.beginPath();
+      c.moveTo(0, -10 * dpr);
+      c.lineTo(8 * dpr, 8 * dpr);
+      c.lineTo(0, 3 * dpr);
+      c.lineTo(-8 * dpr, 8 * dpr);
+      c.closePath();
+      c.fill();
+      c.stroke();
+      c.restore();
+      upright(q.x, q.y, () => {
+        c.font = `800 ${11 * dpr}px system-ui`;
+        c.textAlign = "center";
+        c.textBaseline = "middle";
+        c.lineWidth = 3 * dpr;
+        c.strokeStyle = "rgba(16,35,58,.85)";
+        c.fillStyle = "#fff";
+        c.strokeText(f.name, 0, 18 * dpr);
+        c.fillText(f.name, 0, 18 * dpr);
       });
     }
     c.restore();
@@ -548,6 +580,28 @@ export class BigMap {
     plane.style.left = `${q.x}px`;
     plane.style.top = `${q.y}px`;
     plane.style.transform = `translate(-50%, -50%) rotate(${s.heading}deg)`;
+    // Friends: a purple playne each, with their name.
+    const fs = s.friends ?? [];
+    const els = Array.from(this.layer.querySelectorAll(".bigmap-friend")) as HTMLElement[];
+    for (let i = 0; i < Math.max(fs.length, els.length); i++) {
+      let el = els[i];
+      const f = fs[i];
+      if (!f) {
+        el?.remove();
+        continue;
+      }
+      if (!el) {
+        el = document.createElement("div");
+        el.className = "bigmap-friend";
+        el.innerHTML = `<svg viewBox="0 0 48 48"><path d="M24 4c2 0 3 3 3 6v9l15 9v4l-15-4v9l5 4v3l-8-2-8 2v-3l5-4v-9L6 32v-4l15-9v-9c0-3 1-6 3-6z" fill="#b25cff" stroke="#fff" stroke-width="2.5"/></svg><span></span>`;
+        this.layer.append(el);
+      }
+      const p = this.toScreen(f);
+      el.style.left = `${p.x}px`;
+      el.style.top = `${p.y}px`;
+      (el.firstElementChild as HTMLElement).style.transform = `rotate(${f.heading}deg)`;
+      (el.lastElementChild as HTMLElement).textContent = f.name;
+    }
   }
 
   private updateInfo(): void {
