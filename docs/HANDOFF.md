@@ -4,6 +4,54 @@ Written at the end of the first stage of the "make the graphics excellent" work.
 first, then `docs/AUDIT.md` (what is and isn't realistic in the game, with a suggested order)
 and the model section of `docs/SETUP.md`.
 
+## Start here (state on 12 Dec 2026)
+
+- **Versions.** Main game (`.../Playnes/`) = `.stable-ref` = `b6af96b` (promoted 12 Dec 2026 at
+  the owner's request). Branch `v1` = `d16eec6`, the previous main game ("initial working
+  copy"). Branch `good-2026-11-27` = `cacf95c`, the last Southeast-only version. Test copy
+  (`.../Playnes/test/`) = the tip of `claude/awesome-pasteur-jvhruw`, where all work goes.
+- **Deploying.** The GitHub MCP tools are retired. Push the branch, then start the workflow:
+  `gh api -X POST repos/wordnerd235/Playnes/actions/workflows/deploy.yml/dispatches -f ref=claude/awesome-pasteur-jvhruw`;
+  check it with `gh api "repos/wordnerd235/Playnes/actions/workflows/deploy.yml/runs?per_page=1" --jq '.workflow_runs[0]|.status+" "+.conclusion'`.
+  Creating refs through the API is refused; a branch the owner asks for can be made with
+  `git push origin <sha>:refs/heads/<name>`. Tag pushes are refused.
+- **Google mode in the cloud.** The "playnes" cloud environment adds the Google key to
+  requests; tools/diag-google.cjs, diag-google-view.cjs and the scratch scripts point the
+  browser at the proxy, send the game's site as referrer and strip the placeholder key. Test a
+  *built* copy (`npx vite build --outDir <dir>` + `python3 -m http.server`): the Vite dev server
+  reloads the page on every edit and kills long tests. Headless drawing is software (1-3 fps):
+  never judge smoothness there; the owner's iPad speed test is the measuring tool.
+- **The owner.** Plays on an 11" iPad (drawing 1180x688), mostly in Google mode; wants realism
+  (said no to a lighter "satellite" map for now), smooth frames, sharp ground near the playne,
+  no flicker. Likes plain-language reports with pictures and a checklist at the end. Repo is
+  public: never commit keys; callsign PLAYNE123; no personal details.
+- **iPad Google-mode performance, as built (src/world/world.ts, governor.ts, device.ts).**
+  Frame rate follows tiles on screen (~60 fps up to ~175-210 on the owner's iPad). Tablet
+  budget: detail 14, 256 MB tiles (+64), maxTiles 175 (phone 135). Layers, all multiplying:
+  height rules (camera height above the nearest airport: far relief +40 at the ground fading
+  by 1,500 m, distance-easing density 6e-4 -> 2e-4 by 800 m, whole-view x1 -> x1.6 from 500 to
+  2,500 m); TileLimiter (starts at 1.6 on mobile, far relief first up to 160, then the whole
+  view up to 2x; steps grow with the excess, every 2 s when 1.5x over; sharpens after 10 s, or
+  6 s in bigger steps with lots of room; paused while the speed test forces fixed detail);
+  frame governor (counts frames over 32 ms on mobile, 24 on computers); skipLevelOfDetail off
+  (flicker); progressive-resolution pass off; neighbour pre-loading off above 95% tile memory;
+  ground-height reads every 45 frames while parked. Speed test (grown-up settings, Google
+  mode, src/game/speedTest.ts) v6: LGA runway then a loop over Queens/Midtown. Owner's last
+  test (version 60557a0): automatic 59-60 fps everywhere; but real flights out of LGA / JFK and
+  even the home screen at LGA were still choppy before the height rules (b6af96b), which the
+  owner has not tried yet.
+- **Checklist (owner-facing, 12 Dec 2026).**
+  - [ ] Try New York on the new main version (home screen at LGA, takeoff from LGA, JFK->LGA);
+        a screenshot of the performance overlay at a slow moment shows "height ... m×", "far",
+        "near×", "tiles", "ground reads".
+  - [ ] Satellite map mode for iPads near big cities: on hold (owner wants to keep realism).
+  - [ ] Continental US step 2: the offline cartoon world for the whole country (terrain in
+        ~1-degree chunks loaded as you fly; offline download of a home region only).
+  - [ ] Recorded voice lines for the 424 new airport names (now the device's voice); 3D
+        buildings at more airports.
+  - [ ] Housekeeping: split src/game/flight.ts, a linter, shared helpers for the test scripts,
+        trim the site.
+
 ## Where things stand
 
 - **Two published copies.** The stable game is at `.../Playnes/` and is built from the commit
@@ -604,8 +652,4 @@ If the owner can supply any of those drawings, add them to tools/photofit/drawin
   Overlay shows "height N m×K". Checked headless: runway far 64, 600 m far 48 ×1.03, 2,000 m
   far 24 ×1.45; home-screen orbit included.
 
-Still to do:
-- iPad speed test v4 (skipping off): compare flicker by eye between "FULL: automatic" and
-  "FULL: OLD skipping"; automatic should hold ~55-60 fps near 175 tiles. from the owner, then tune the iPad budgets from them.
-- Housekeeping: split src/game/flight.ts, add a linter, shared helpers for the test scripts,
-  trim the site.
+Still to do: see the checklist under "Start here" at the top.
