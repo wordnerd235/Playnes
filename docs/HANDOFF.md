@@ -45,10 +45,9 @@ and the model section of `docs/SETUP.md`.
   saved as a network secret on the "playnes" cloud environment for api.cloudflare.com: the
   proxy adds it, no variable holds it, so run wrangler with
   `CLOUDFLARE_API_TOKEN=proxy-injected`. Checked: it lists 1 account and can read Workers
-  scripts (none yet). The account's workers.dev subdomain was still not set after the owner
-  opened Workers & Pages (12 Dec); it is needed before the first deploy (the owner picks the
-  name in the dashboard, or we set it with the API once they choose one; it shows in the
-  relay's public address). developers.cloudflare.com is on the environment's allowed hosts.
+  scripts (none yet). The account's workers.dev subdomain is `playnes-relay` (set by the API
+  at the owner's request on 12 Dec, replacing an automatic `wordnerd235-ac9` one), so a Worker
+  named `x` is served at `x.playnes-relay.workers.dev`. developers.cloudflare.com is on the environment's allowed hosts.
   Cloudflare's agent setup (developers.cloudflare.com/agent-setup/prompt.md) installed the
   `cloudflare@cloudflare` Claude Code plugin (skills + mcp.cloudflare.com) in the container's
   ~/.claude only: it is gone when the container is rebuilt (reinstall with
@@ -58,7 +57,6 @@ and the model section of `docs/SETUP.md`.
 - **Checklist (owner-facing, 12 Dec 2026).**
   - [ ] Owner: try avatars step 2 on the iPad (Cessna door, Phenom door / steps / cabin, "Stand
         up" in flight).
-  - [ ] Cloudflare workers.dev subdomain (see "Cloudflare" above).
   - [ ] Try New York on the new main version (home screen at LGA, takeoff from LGA, JFK->LGA);
         a screenshot of the performance overlay at a slow moment shows "height ... m×", "far",
         "near×", "tiles", "ground reads".
