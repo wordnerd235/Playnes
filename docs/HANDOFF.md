@@ -7,7 +7,7 @@ and the model section of `docs/SETUP.md`.
 ## Where things stand
 
 - **Two published copies.** The stable game is at `.../Playnes/` and is built from the commit
-  named in `.stable-ref` (currently `d16eec6`). Everything newer is published as the **test
+  named in `.stable-ref` (currently `b6af96b`, promoted 2026-12-12; the previous main game is saved as branch `v1` = d16eec6). Everything newer is published as the **test
   copy** at `.../Playnes/test/`. All work goes on branch `claude/awesome-pasteur-jvhruw`; the
   deploy workflow (`.github/workflows/deploy.yml`, run by hand with the GitHub tool) builds
   both. **Never change `.stable-ref` unless the owner says to promote the test copy.**
@@ -607,6 +607,5 @@ If the owner can supply any of those drawings, add them to tools/photofit/drawin
 Still to do:
 - iPad speed test v4 (skipping off): compare flicker by eye between "FULL: automatic" and
   "FULL: OLD skipping"; automatic should hold ~55-60 fps near 175 tiles. from the owner, then tune the iPad budgets from them.
-- Copy the test copy over to the main game (change .stable-ref) when the owner says so.
 - Housekeeping: split src/game/flight.ts, add a linter, shared helpers for the test scripts,
   trim the site.
