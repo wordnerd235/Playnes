@@ -14,7 +14,10 @@ Status: the owner's decisions are in HANDOFF.md ("Owner's decisions"). Avatars f
 details are in HANDOFF.md ("Avatars"). A2 (doors, entry, seats and walking in the cabin in
 flight, for the Cessna 172 and Phenom 300E) was built the same day ("Avatars A2"). Multiplayer
 M1 (relay on Cloudflare, groups by code, see each other fly, join up) followed the same day
-("Multiplayer M1" in HANDOFF.md). Next: A3 and M2.
+("Multiplayer M1" in HANDOFF.md), then M2 and M3 (quick messages, watching, engine sounds,
+riding in a friend's playne) and A3 (doors and entry for all the other playnes: airstairs on the
+11 jets, the F-16's canopy and ladder, the Chinook's ramp), all the same day. Next: playing
+over the internet (back burner).
 
 ## What already exists to build on
 

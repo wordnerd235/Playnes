@@ -73,7 +73,8 @@ and the model section of `docs/SETUP.md`.
   - [ ] First-person avatars: creator, walking, doors/entry for each playne, seats, stable
         in flight, later boarding a friend's playne. Same plan file. Step A1 (creator +
         walking) and A2 (doors, entry, seats, walking in the cabin in flight; Cessna 172 and
-        Phenom 300E) done 12 Dec 2026, see "Avatars" below; next is A3 (the other 13 playnes).
+        Phenom 300E) and A3 (doors for the other 13 playnes) done 12 Dec 2026, see
+        "Avatars" below. Owner to try on the iPad.
 - **Multiplayer M1 (12 Dec 2026): "Fly with friends".**
   - *Relay* (`worker/`, Cloudflare Worker `relay` + Durable Object `Room` per code, SQLite
     class, free plan): https://relay.playnes-relay.workers.dev. `/room/<CODE>?mode=host|join
@@ -205,9 +206,37 @@ and the model section of `docs/SETUP.md`.
   - *Tests.* tests/avatar.test.ts (cabin floors, steps down and up, seats), tools/
     smoke-cabin.cjs (Phenom: out of the seat, door, steps, back in, in-flight walk and
     passenger seat; C172: out and in). tools/smoke-walk.cjs waits for the C172 climb-out.
-  - *Next (A3).* Doors and entry for the other 13 playnes: jets mostly like the Phenom
-    (airstair or plug door), the F-16 a canopy and ladder, the Chinook its rear ramp, the
-    PC-12 its rear cargo door and forward airstair.
+  - *Next (A3).* Done, see below.
+- **Avatars A3 (12 Dec 2026): doors for every playne.** All 15 playnes now have `rig.cabin`.
+  - *Jet kit (11 playnes: phenom100, hondajet, pc24, pc12, latitude, praetor600,
+    challenger3500, falcon8x, g650er, g700, global8000).* `scripts/jet-kit.mjs` cuts the
+    spec's `door` {z0,z1,y0,y1,r} out of the skin like a window (kind "door": seam ring, no
+    glass, lining-coloured reveal), splits the cheat-line ribbons across it, and builds a
+    Phenom-style airstair: node `door` hinged at the bottom edge (open angle found so the top
+    reaches the ground), `doorStep1..n` (3-7 by the drop), `doorRail`. The cabin rig is
+    derived: aisle, the area inside the door, between the pilots, the doorway (with a mid
+    step when the sill is high), passenger seats from `CB.rows` (facing 0/180), pilot and
+    co-pilot. The left bulkhead partition is left out where it would block the door. The
+    door must sit above the fuselage's lowest line at that station, or its hinge lands on the
+    belly centreline (PC-12 needed y0 1.22).
+  - *F-16.* `canopy` hinged at its rear (-30 deg about x). New `ladder` node (yellow, hooked
+    on the cockpit sill, left side). DoorPart `grow: true`: the node scales up from 0 as the
+    door opens and is hidden while shut, so the ladder only shows on the ground. Car-style
+    `path` up the ladder into the seat. No passenger seat, so no riding along; no standing
+    up in flight (no floors).
+  - *Chinook.* The rear of the skin and lining is split by zones into `ramp` (hinged at the
+    hold floor's end, lowered until it touches the ground) and `rampDoor` (the upper door,
+    swings up 75 deg). Door kind "ramp" (3.2 s), `cabin.ramp {x, top, foot}`: the walker
+    treats it as a slope from the hold's floor to its foot, and the solid body's rounded tail
+    is ignored over the open ramp (`pushOutOfPlayne`). ~32 sideways troop seats (facing +-90:
+    `inAvatar`/`seatedEye` handle any facing), pilot (right) and co-pilot. No standing up in
+    flight (helicopter). The ramp's lip is 0.35 m up (the ramp's belly hangs below its floor).
+  - *Runtime.* PlaneView moves whatever nodes `cabin.door.parts` lists; door times: car 0.9 s,
+    airstair 2.4 s, ramp 3.2 s.
+  - *Tests.* tests/avatar.test.ts "doors for every playne" (all 15: seats and door on a
+    floor; Latitude stairs up and down; Chinook ramp, troop seat, back out; F-16 ladder).
+    tools/smoke-doors.cjs (run with `node --experimental-strip-types`): Latitude airstair,
+    Chinook ramp and troop seat, F-16 ladder, in the real game.
 
 ## Where things stand
 

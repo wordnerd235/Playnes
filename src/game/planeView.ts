@@ -72,7 +72,7 @@ export class PlaneView {
     scene.primitives.add(this.model);
     this.world.exclude.push(this.model);
     this.model.readyEvent.addEventListener(() => {
-      for (const n of ["gear", "prop", "flapL", "flapR", "ailL", "ailR", "elevL", "elevR", "rudder", "beacon", "strobe", "rotorF", "rotorR", "gearL", "gearR", "gearN", "wheelL", "wheelR", "wheelN", "gearDoors", "brakeLU", "brakeLD", "brakeRU", "brakeRD", "spoilerL", "spoilerR", "slatL", "slatR", "burner", "pilot", "canopy", "needleIas", "needleAlt", "attBall", "attBall2", "propDisc", "door", "doorGlass", "doorStep1", "doorStep2", "doorStep3", "doorStep4", "doorRail"]) {
+      for (const n of ["gear", "prop", "flapL", "flapR", "ailL", "ailR", "elevL", "elevR", "rudder", "beacon", "strobe", "rotorF", "rotorR", "gearL", "gearR", "gearN", "wheelL", "wheelR", "wheelN", "gearDoors", "brakeLU", "brakeLD", "brakeRU", "brakeRD", "spoilerL", "spoilerR", "slatL", "slatR", "burner", "pilot", "canopy", "needleIas", "needleAlt", "attBall", "attBall2", "propDisc", "door", "doorGlass", ...(RIGS[this.ac.id]?.cabin?.door.parts.map((p) => p.node) ?? [])]) {
         try {
           const node = this.model!.getNode(n) ?? null;
           this.nodes[n] = node;
@@ -180,7 +180,7 @@ export class PlaneView {
   private updateDoor(dt: number): void {
     const door = RIGS[this.ac.id]?.cabin?.door;
     if (!door) return;
-    const dur = door.kind === "airstair" ? 2.4 : 0.9;
+    const dur = door.kind === "airstair" ? 2.4 : door.kind === "ramp" ? 3.2 : 0.9;
     const step = dt > 0 ? dt / dur : 1;
     this.doorT = this.doorWant > this.doorT ? Math.min(this.doorWant, this.doorT + step) : Math.max(this.doorWant, this.doorT - step);
     if (this.doorT === this.doorPlaced) return;
@@ -189,6 +189,12 @@ export class PlaneView {
     for (const p of door.parts) {
       const node = this.nodes[p.node], orig = this.originals[p.node];
       if (!node || !orig) continue;
+      if (p.grow) {
+        // Grows out of its origin as the door opens (hidden while shut).
+        node.show = e > 0.02;
+        node.matrix = Matrix4.multiplyByUniformScale(orig, Math.max(0.02, e), new Matrix4());
+        continue;
+      }
       const a = p.deg * e * DEG;
       const r = p.axis === "x" ? Matrix3.fromRotationX(a) : p.axis === "y" ? Matrix3.fromRotationY(a) : Matrix3.fromRotationZ(a);
       node.matrix = Matrix4.multiply(orig, Matrix4.fromRotation(r), new Matrix4());

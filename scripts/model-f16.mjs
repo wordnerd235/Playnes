@@ -246,7 +246,9 @@ export function buildF16(ac, kit) {
   const czs = [];
   for (let z = 5.5; z > 2.35; z -= 0.15) czs.push(z);
   czs.push(2.35);
-  nodes.canopy = { parts: [part(sheet(czs.map((z) => arc(z))), XMAT.canopy, C("#ffffff"), { noAO: true, noOcclude: true })] };
+  // The canopy hinges up at its back end (its node turns about local X to open: -30 degrees).
+  const CANOPY_HINGE = [0, 2.42, 2.32];
+  nodes.canopy = { parts: [part(sheet(czs.map((z) => arc(z))).applyMatrix4(T(-CANOPY_HINGE[0], -CANOPY_HINGE[1], -CANOPY_HINGE[2])), XMAT.canopy, C("#ffffff"), { noAO: true, noOcclude: true })], translation: CANOPY_HINGE, moving: true };
   const fzs = [];
   for (let z = 2.35; z > 0.7; z -= 0.2) fzs.push(z);
   fzs.push(0.7);
@@ -411,6 +413,36 @@ export function buildF16(ac, kit) {
   // Where the pilot's eyes are, and where the HUD glass is (for the view from the cockpit).
   // For your own avatar: the pilot's seat (where the figure above sits), hands and feet.
   rig.seat = { hip: [0, 1.95, 3.48], rec: +RECLINE.toFixed(3), hands: [[0.3, 2.14, 3.8], [-0.3, 2.19, 3.76]], feet: [[0.17, 1.75, 4.3], [-0.17, 1.75, 4.3]] };
+  // The boarding ladder (yellow, hooked over the left canopy rail, its feet on the ground, a
+  // bend resting on the strake): hidden until the canopy opens, then it grows down from the hook.
+  {
+    const LZ = 3.7, top = V(0.46, 2.27, LZ), bend = V(0.88, 1.97, LZ), foot = V(1.4, 0.0, LZ);
+    const cLadder = C("#e0b52a"), lp = [];
+    for (const dz of [-0.2, 0.2]) {
+      const o = V(0, 0, dz);
+      lp.push(part(cylinderBetween(top.clone().add(o), bend.clone().add(o), 0.02, 8), MAT.paint, cLadder));
+      lp.push(part(cylinderBetween(bend.clone().add(o), foot.clone().add(o), 0.022, 8), MAT.paint, cLadder));
+      lp.push(part(new THREE.BoxGeometry(0.1, 0.03, 0.06).applyMatrix4(T(foot.x, 0.015, foot.z + dz)), MAT.dark, cBlack));
+    }
+    for (let k = 1; k <= 7; k++) {
+      const p = bend.clone().lerp(foot, k / 8);
+      lp.push(part(cylinderBetween(V(p.x, p.y, LZ - 0.2), V(p.x, p.y, LZ + 0.2), 0.016, 6), MAT.metal, cMetal));
+    }
+    lp.push(part(cylinderBetween(V(bend.x - 0.06, bend.y + 0.03, LZ - 0.2), V(bend.x - 0.06, bend.y + 0.03, LZ + 0.2), 0.016, 6), MAT.metal, cMetal));
+    for (const pt of lp) pt.geo.applyMatrix4(T(-top.x, -top.y, -top.z));
+    nodes.ladder = { parts: lp, translation: [top.x, top.y, top.z], moving: true };
+  }
+  // Getting in: open the canopy (the ladder comes with it), climb the ladder onto the strake and
+  // the canopy rail, and step down into the seat. Feet positions [x, y, z, how far sat down].
+  rig.cabin = {
+    door: {
+      kind: "car",
+      parts: [{ node: "canopy", axis: "x", deg: -30 }, { node: "ladder", axis: "y", deg: 0, grow: true }],
+      outside: [1.75, 3.7],
+      path: [[1.62, 0, 3.7, 0], [1.16, 0.95, 3.7, 0], [1.0, 1.98, 3.7, 0], [0.56, 2.3, 3.62, 0.1], [0.22, 2.12, 3.55, 0.5]],
+    },
+    seats: [{ kind: "pilot", hip: rig.seat.hip, facing: 0, rec: rig.seat.rec }],
+  };
   rig.eye = [0, 2.81, 3.3];
   rig.hud = { centre: [HUD.centre.x, HUD.centre.y, HUD.centre.z], halfHeight: HUD.h / 2 };
 

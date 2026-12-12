@@ -197,7 +197,17 @@ export function buildCh47(ac, kit) {
   const floorY = (z) => (z >= -4.9 ? 0.8 : 0.8 + (-4.9 - z) * (0.73 / 2.25));
   const CEIL = 2.78;
   /** The skin (inset 0) or a lining (inset > 0), with the openings left open. */
-  const lattice = ({ inset = 0, z0 = Z_NOSE, z1 = Z_TAIL, kinds = null, clampY = null, capStart = false, capEnd = false }) => {
+  // The loading ramp (the belly under the tail, below the painted ramp line) and the upper door
+  // above its tip are their own nodes, so they can open: zone 1 = ramp, 2 = upper door, 0 = body.
+  const rampLine = (z) => 0.86 + Math.max(0, -4.9 - z) * (0.47 / 2.4);
+  const zoneOf = (z, th) => {
+    if (z > -4.9) return 0;
+    const y = ringPt(z, th).y;
+    if (y < rampLine(z)) return 1;
+    if (z < -7.15 && y < CEIL + 0.15) return 2;
+    return 0;
+  };
+  const lattice = ({ inset = 0, z0 = Z_NOSE, z1 = Z_TAIL, kinds = null, clampY = null, capStart = false, capEnd = false, zone = 0 }) => {
     const rows = ZROWS.filter((z) => z <= z0 + 1e-6 && z >= z1 - 1e-6);
     const n = COLS.length, pos = [], idx = [];
     for (const z of rows) for (const th of COLS) {
@@ -211,6 +221,7 @@ export function buildCh47(ac, kit) {
         const j1 = (j + 1) % n;
         const tc = j1 ? (COLS[j] + COLS[j1]) / 2 : (COLS[j] + COLS[0] + Math.PI * 2) / 2;
         if (inCut(zc, tc, kinds)) continue;
+        if (zoneOf(zc, tc) !== zone) continue;
         const a = i * n + j, b = i * n + j1, c = (i + 1) * n + j, d = (i + 1) * n + j1;
         idx.push(a, c, b, b, c, d);
       }
@@ -223,6 +234,18 @@ export function buildCh47(ac, kit) {
       pos.push(cx / n, cy / n, rows[ri]);
       for (let j = 0; j < n; j++) idx.push(tip, ri * n + j, ri * n + ((j + 1) % n));
     }
+    if (zone) {
+      // (Only the ramp's or door's own cells: keep just the points they use.)
+      const map = new Map(), p2 = [];
+      const used = idx.map((k) => {
+        if (!map.has(k)) { map.set(k, p2.length / 3); p2.push(pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]); }
+        return map.get(k);
+      });
+      pos.length = 0;
+      pos.push(...p2);
+      idx.length = 0;
+      idx.push(...used);
+    }
     const g = indexed(pos, idx);
     return orient(g, (m) => {
       if (m.z > Z_NOSE - 0.003) return V(0, 0, 1);
@@ -233,11 +256,14 @@ export function buildCh47(ac, kit) {
   };
 
   // The skin.
-  add("body", part(lattice({ capStart: false, capEnd: true }), XMAT.skin, cBody));
+  add("body", part(lattice({ capStart: false, capEnd: false }), XMAT.skin, cBody));
+  add("ramp", part(lattice({ zone: 1 }), XMAT.skin, cBody));
+  add("rampDoor", part(lattice({ zone: 2, capEnd: true }), XMAT.skin, cBody));
   // Linings: the cockpit's dark grey, the cabin's quilted insulation (flat ceiling, down to the floor).
   const CK_LIN = 0.035, CB_LIN = 0.1, BULK_Z = 5.0, RAMP_END = -7.15;
   add("body", part(lattice({ inset: CK_LIN, z0: 7.8, z1: BULK_Z, kinds: ["cockpit"], capStart: true }), XMAT.skin, cCock, INSIDE));
   add("body", part(lattice({ inset: CB_LIN, z0: BULK_Z, z1: RAMP_END, kinds: ["port"], clampY: [(z) => floorY(z) - 0.02, () => CEIL] }), XMAT.quilt, cQuilt, INSIDE));
+  add("ramp", part(lattice({ inset: CB_LIN, z0: BULK_Z, z1: RAMP_END, kinds: ["port"], clampY: [(z) => floorY(z) - 0.02, () => CEIL], zone: 1 }), XMAT.quilt, cQuilt, INSIDE));
 
   // ---- glass, frames and reveals of the cockpit windows
   const bumpT = (z, th, w) => {
@@ -564,11 +590,26 @@ export function buildCh47(ac, kit) {
   {
     const len = Math.hypot(CAB_BACK - RAMP_END, floorY(RAMP_END) - 0.8), ang = Math.atan2(floorY(RAMP_END) - 0.8, CAB_BACK - RAMP_END);
     const zm = (CAB_BACK + RAMP_END) / 2, ym = (0.8 + floorY(RAMP_END)) / 2 - 0.03;
-    add("body", part(box(2 * (FLOOR_HW - 0.04), 0.06, len, 0, ym, zm, ang), MAT.metal, cFloor, INSIDE));
-    for (const x of [-0.55, 0.55]) add("body", part(box(0.34, 0.012, len - 0.1, x, ym + 0.036, zm, ang), MAT.dark, cTread, INSIDE));
+    add("ramp", part(box(2 * (FLOOR_HW - 0.04), 0.06, len, 0, ym, zm, ang), MAT.metal, cFloor, INSIDE));
+    for (const x of [-0.55, 0.55]) add("ramp", part(box(0.34, 0.012, len - 0.1, x, ym + 0.036, zm, ang), MAT.dark, cTread, INSIDE));
     const wy0 = floorY(RAMP_END) - 0.05, wh = CEIL - wy0 + 0.02;
-    add("body", part(box(2 * (halfW(RAMP_END, CEIL) - CB_LIN - 0.02), wh, 0.05, 0, wy0 + wh / 2, RAMP_END + 0.03), XMAT.quilt, cQuilt, INSIDE));
-    add("body", part(box(1.6, 0.04, 0.06, 0, floorY(RAMP_END) + 0.25, RAMP_END + 0.07), MAT.dark, cFrame, INSIDE));
+    add("rampDoor", part(box(2 * (halfW(RAMP_END, CEIL) - CB_LIN - 0.02), wh, 0.05, 0, wy0 + wh / 2, RAMP_END + 0.03), XMAT.quilt, cQuilt, INSIDE));
+    add("rampDoor", part(box(1.6, 0.04, 0.06, 0, floorY(RAMP_END) + 0.25, RAMP_END + 0.07), MAT.dark, cFrame, INSIDE));
+  }
+  // The ramp hinges at the back of the cabin floor and lowers until its tip rests on the ground;
+  // the upper door hinges at its top and swings up out of the way.
+  const RAMP_HINGE = [0, 0.78, CAB_BACK], DOOR_HINGE = [0, CEIL + 0.15, RAMP_END];
+  const turnX = (p, deg, h) => { const a = deg * DEG, y = p[1] - h[1], z = p[2] - h[2]; return [p[0], h[1] + y * Math.cos(a) - z * Math.sin(a), h[2] + y * Math.sin(a) + z * Math.cos(a)]; };
+  let RAMP_OPEN = -60;
+  {
+    const pts = [];
+    for (const pt of nodes.ramp.parts) { const a = pt.geo.attributes.position; for (let k = 0; k < a.count; k += 3) pts.push([a.getX(k), a.getY(k), a.getZ(k)]); }
+    for (let d = 0; d >= -70; d -= 0.25) if (Math.min(...pts.map((p) => turnX(p, d, RAMP_HINGE)[1])) <= 0.03) { RAMP_OPEN = d; break; }
+  }
+  for (const [name, h] of [["ramp", RAMP_HINGE], ["rampDoor", DOOR_HINGE]]) {
+    for (const pt of nodes[name].parts) pt.geo.applyMatrix4(T(-h[0], -h[1], -h[2]));
+    nodes[name].translation = h;
+    nodes[name].moving = true;
   }
   // Frames round the walls and ceiling (not across the windows).
   const PORT_Z = PORTS.map((p) => p.zc);
@@ -748,6 +789,38 @@ export function buildCh47(ac, kit) {
   {
     const r3 = (v) => v.map((q) => +q.toFixed(3));
     rig.seat = { hip: r3([-CX, FY + 0.52, SZ - 0.03]), rec: 0.2, hands: [r3([-CX + 0.33, FY + 0.57, SZ + 0.33]), r3([-CX, FY + 0.7, 5.95])], feet: [r3([-CX + 0.13, FY + 0.13, 6.47]), r3([-CX - 0.13, FY + 0.13, 6.47])] };
+  }
+  // For your own avatar: the hold and the cockpit to walk in, the pilots' seats and the troop
+  // seats along the walls (facing across), and the ramp. Playne frame: x left, y up, z forward.
+  {
+    const r3 = (v) => +v.toFixed(3);
+    const foot = turnX([0, floorY(RAMP_END) + 0.03, RAMP_END], RAMP_OPEN, RAMP_HINGE);
+    const troop = [];
+    for (const [side, zFrom] of [[1, 3.4], [-1, 3.45]]) {
+      const n = Math.round((zFrom + 4.6) / 0.5), w = (zFrom + 4.6) / n;
+      for (let i = 0; i < n; i++) {
+        const zc = zFrom - (i + 0.5) * w;
+        troop.push({ kind: "pax", hip: [r3(side * (wallX - 0.26)), r3(SEAT_Y + 0.08), r3(zc)], facing: side > 0 ? 90 : -90, rec: 0.05, stand: [r3(side * (wallX - 0.8)), r3(zc)] });
+      }
+    }
+    rig.cabin = {
+      floors: [
+        [-0.72, 0.72, CAB_BACK, BULK_Z + 0.05, 0.8, CEIL], // the hold, between the troop seats
+        [-0.33, 0.33, BULK_Z - 0.1, r3(SZ - 0.38), FY, 2.55], // through the bulkhead, between the pilots
+      ],
+      ramp: { x: [-0.8, 0.8], top: [CAB_BACK, 0.8], foot: [r3(foot[2]), r3(foot[1])] },
+      door: {
+        kind: "ramp",
+        parts: [{ node: "ramp", axis: "x", deg: RAMP_OPEN }, { node: "rampDoor", axis: "x", deg: 75 }],
+        outside: [0, r3(foot[2] - 0.9)],
+        inside: [0, CAB_BACK + 0.5],
+      },
+      seats: [
+        { kind: "pilot", hip: rig.seat.hip, facing: 0, rec: 0.2, stand: [-0.22, r3(SZ - 0.45)] },
+        { kind: "copilot", hip: [r3(CX), rig.seat.hip[1], rig.seat.hip[2]], facing: 0, rec: 0.2, stand: [0.22, r3(SZ - 0.45)] },
+        ...troop,
+      ],
+    };
   }
   rig.eye = [-CX, FY + 1.27, SZ - 0.02];
   rig.windowEye = [-(wallX - 0.28), SEAT_Y + 0.73, -1.3];

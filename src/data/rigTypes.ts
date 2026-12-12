@@ -16,17 +16,21 @@ export interface SeatRig {
   feet: number[][];
 }
 
-/** A part of the door that swings: a node turned about one of its own axes, by deg when fully open. */
+/**
+ * A part of the door that moves: a node turned about one of its own axes, by deg when fully
+ * open; or (grow) one that appears, growing from nothing at its origin (the F-16's ladder).
+ */
 export interface DoorPart {
   node: string;
   axis: "x" | "y" | "z";
   deg: number;
+  grow?: boolean;
 }
 
 export interface CabinSeat {
   kind: "pilot" | "copilot" | "pax";
   hip: number[];
-  /** Which way it faces: 0 toward the nose, 180 toward the tail. */
+  /** Which way it faces, degrees right of the nose: 0 forward, 180 toward the tail, 90 / -90 across. */
   facing: number;
   rec: number;
   headroom?: number;
@@ -36,8 +40,11 @@ export interface CabinSeat {
 
 export interface CabinRig {
   door: {
-    /** "car": open it, step up and slide into the seat. "airstair": it lowers into steps you walk up. */
-    kind: "car" | "airstair";
+    /**
+     * "car": open it, step up (or climb the ladder) and slide into the seat. "airstair": it lowers
+     * into steps you walk up. "ramp": the Chinook's loading ramp lowers and you walk up it.
+     */
+    kind: "car" | "airstair" | "ramp";
     parts: DoorPart[];
     /** Where to stand on the ground to open it (x, z). */
     outside: number[];
@@ -51,4 +58,6 @@ export interface CabinRig {
   floors?: number[][];
   /** The door's steps when open: each with its x range and height; z range across them. */
   stairs?: { z: number[]; steps: { x: number[]; y: number }[]; sill: number[] };
+  /** A ramp at the back, when open: across x[0]..x[1], from its top [z, y] down to its foot [z, y]. */
+  ramp?: { x: number[]; top: number[]; foot: number[] };
 }

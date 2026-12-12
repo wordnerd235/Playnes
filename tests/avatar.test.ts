@@ -230,3 +230,95 @@ describe("cabin (avatars step 2)", async () => {
     expect(w.where).toBe("ground");
   });
 });
+
+describe("doors for every playne (avatars step 3)", async () => {
+  const { RIGS } = await import("../src/data/rigs.ts");
+  const start = { lat: 36.47, lon: -82.4, h: 100, heading: 0 };
+  // A spot in the playne's frame (x to its left, z to its nose) as a place on the ground.
+  const at = (x: number, z: number, heading: number) => ({
+    lat: start.lat + z / M,
+    lon: start.lon - x / (M * Math.cos((start.lat * Math.PI) / 180)),
+    h: 100,
+    heading,
+  });
+  const linkFor = (id: string, door: { v: number }) => ({
+    frame: () => null, cabin: RIGS[id]!.cabin!, seat: RIGS[id]!.seat!, door: () => door.v, doorTarget: () => door.v, flying: () => false,
+  });
+  const parkedFor = (zMin: number, zMax: number, radius: number): ParkedPlayne =>
+    ({ lat: start.lat, lon: start.lon, alt: 100, heading: 0, zMin, zMax, radius, door: { x: 1.5, z: 0 } });
+
+  it("every playne has a door, and every seat and the inside of the door stand on a floor", () => {
+    const ids = Object.keys(RIGS).filter((id) => RIGS[id]?.seat);
+    expect(ids.length).toBe(15);
+    for (const id of ids) {
+      const cabin = RIGS[id]!.cabin;
+      expect(cabin, id).toBeTruthy();
+      expect(cabin!.seats.some((s) => s.kind === "pilot"), id).toBe(true);
+      const w = new Walker(world, DEFAULT_LOOK, start, () => 100, parkedFor(-8, 8, 1), undefined, linkFor(id, { v: 1 }));
+      for (const s of cabin!.seats) if (s.stand) expect(w.floorAt(s.stand[0], s.stand[1]), `${id} ${s.kind} seat`).not.toBeNull();
+      if (cabin!.door.inside) expect(w.floorAt(cabin!.door.inside[0], cabin!.door.inside[1]), `${id} door`).not.toBeNull();
+    }
+  });
+
+  it("walks up a business jet's airstair into the cabin (Latitude)", () => {
+    const door = { v: 0 };
+    const cabin = RIGS.latitude!.cabin!;
+    const out = cabin.door.outside;
+    const w = new Walker(world, DEFAULT_LOOK, at(out[0], out[1], 90), () => 100, parkedFor(-9, 9, 1.1), undefined, linkFor("latitude", door));
+    expect(cabin.door.kind).toBe("airstair");
+    expect(w.actionLabel()).toBe("Open door");
+    w.act();
+    expect(w.takeEvent()).toEqual({ type: "door", open: true });
+    door.v = 1;
+    step(w, 10, { fwd: 1 });
+    expect(w.where).toBe("cabin");
+    expect(w.local[1]).toBeGreaterThan(0.6); // up on the cabin floor
+    // And back down again.
+    w.yaw = 270;
+    step(w, 10, { fwd: 1 });
+    expect(w.where).toBe("ground");
+  });
+
+  it("walks up the Chinook's ramp and sits sideways on a troop seat", () => {
+    const door = { v: 1 };
+    const cabin = RIGS.ch47!.cabin!;
+    expect(cabin.door.kind).toBe("ramp");
+    const out = cabin.door.outside;
+    const w = new Walker(world, DEFAULT_LOOK, at(out[0], out[1], 0), () => 100, parkedFor(-6.7, 7.9, 1.3), undefined, linkFor("ch47", door));
+    step(w, 10, { fwd: 1 });
+    expect(w.where).toBe("cabin");
+    expect(Math.abs(w.local[1] - cabin.ramp!.top[1])).toBeLessThan(0.15); // up in the hold
+    const troop = cabin.seats.find((s) => s.kind !== "pilot" && s.kind !== "copilot" && s.facing === 90)!;
+    w.enterCabin([troop.stand![0], cabin.ramp!.top[1], troop.stand![1]], 0);
+    expect(w.actionLabel()).toBe("Sit");
+    w.act();
+    step(w, 2, {});
+    expect(w.where).toBe("seat");
+    w.standUp();
+    step(w, 2, {});
+    expect(w.where).toBe("cabin");
+    // Back out down the ramp.
+    w.yaw = 180;
+    w.local = [0, cabin.ramp!.top[1], cabin.ramp!.top[0] + 0.3];
+    step(w, 12, { fwd: 1 });
+    expect(w.where).toBe("ground");
+  });
+
+  it("climbs the F-16's ladder into the cockpit once the canopy is up", () => {
+    const door = { v: 0 };
+    const cabin = RIGS.f16!.cabin!;
+    expect(cabin.door.kind).toBe("car");
+    expect(cabin.door.parts.some((p) => p.node === "ladder" && p.grow)).toBe(true);
+    const out = cabin.door.outside;
+    const w = new Walker(world, DEFAULT_LOOK, at(out[0], out[1], 90), () => 100, parkedFor(-8, 8, 0.9), undefined, linkFor("f16", door));
+    expect(w.actionLabel()).toBe("Open door");
+    w.act();
+    expect(w.takeEvent()).toEqual({ type: "door", open: true });
+    door.v = 1;
+    expect(w.actionLabel()).toBe("Climb in");
+    w.act();
+    step(w, 4, {});
+    expect(w.where).toBe("seat");
+    expect(w.takeEvent()).toEqual({ type: "fly" });
+  });
+});

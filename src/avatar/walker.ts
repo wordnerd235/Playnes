@@ -270,7 +270,7 @@ export class Walker {
     if (!seat?.stand || this.where !== "seat") return;
     const y = this.floorAt(seat.stand[0], seat.stand[1])?.y ?? this.local[1];
     const from = this.local;
-    this.startMove([{ p: from, yaw: seat.facing, sit: 1 }, { p: [seat.stand[0], y, seat.stand[1]], yaw: seat.facing === 180 ? 180 : 0, sit: 0 }], 0.9, () => {
+    this.startMove([{ p: from, yaw: seat.facing, sit: 1 }, { p: [seat.stand[0], y, seat.stand[1]], yaw: seat.facing === 180 || Math.abs(seat.facing) === 90 ? seat.facing : 0, sit: 0 }], 0.9, () => {
       this.seat = null;
       this.where = "cabin";
     });
@@ -484,7 +484,29 @@ export class Walker {
         if (!best || x > st.sill[0]) best = { y, ceil: Infinity, stairs: true };
       }
     }
+    const r = cabin.ramp;
+    if (r && this.link!.door() > 0.97 && x >= r.x[0] && x <= r.x[1] && z <= r.top[0] && z >= r.foot[0] - 0.3) {
+      // The Chinook's lowered ramp: a slope from the hold's floor down to its foot.
+      const t = clamp((r.top[0] - z) / Math.max(1e-6, r.top[0] - r.foot[0]), 0, 1);
+      const y = r.top[1] + (r.foot[1] - r.top[1]) * t;
+      if (!best || z < r.top[0] - 0.05) best = { y, ceil: Infinity, stairs: true };
+    }
     return best;
+  }
+
+  /** Past the foot of the steps or the ramp (playne frame): back on the ground. */
+  private offTheEnd(x: number, z: number): boolean {
+    const r = this.link?.cabin?.ramp;
+    if (r && x >= r.x[0] - 0.3 && x <= r.x[1] + 0.3 && z < r.foot[0] - 0.25) return true;
+    return x > this.stairsEnd();
+  }
+
+  /** On the open steps or ramp, coming from outside (playne frame)? */
+  private ontoTheSteps(q: { x: number; z: number }): boolean {
+    const st = this.link?.cabin?.stairs;
+    if (st && q.z >= st.z[0] && q.z <= st.z[1] && q.x < this.stairsEnd() && q.x > st.sill[0]) return true;
+    const r = this.link?.cabin?.ramp;
+    return !!r && q.x >= r.x[0] && q.x <= r.x[1] && q.z > r.foot[0] - 0.25 && q.z < r.top[0];
   }
 
   /** The foot of the steps: walking past it puts you back on the ground. */
@@ -525,7 +547,7 @@ export class Walker {
     }
     if (mag <= 0.05) this.bumped = 0;
     // Down the steps and off the end: back on the ground.
-    if (this.playne && x > this.stairsEnd() && !this.link!.flying()) {
+    if (this.playne && this.offTheEnd(x, z) && !this.link!.flying()) {
       this.local = [x, 0, z];
       this.where = "ground";
       const ll = this.fromPlayne(x, z);
@@ -578,10 +600,9 @@ export class Walker {
     let nlon = this.lon + (this.vel.e * dt) / (M_PER_DEG * cosLat);
 
     // ---- onto the open door's steps: inside from here on (the playne's frame)
-    if (this.playne && this.link?.cabin?.stairs && this.link.door() > 0.97 && !this.airborne) {
+    if (this.playne && (this.link?.cabin?.stairs || this.link?.cabin?.ramp) && this.link.door() > 0.97 && !this.airborne) {
       const q = this.toPlayne(nlat, nlon);
-      const st = this.link.cabin.stairs;
-      if (q.z >= st.z[0] && q.z <= st.z[1] && q.x < this.stairsEnd() && q.x > st.sill[0]) {
+      if (this.ontoTheSteps(q)) {
         const f = this.floorAt(q.x, q.z);
         if (f) {
           this.where = "cabin";
@@ -884,6 +905,9 @@ export class Walker {
     // High above it (on a roof, a hill) or well below: no contact.
     if (this.h > p.alt + p.radius * 2 + 1.5 || this.h + this.eyeHeight < p.alt - 0.5) return { lat, lon };
     const q = this.toPlayne(lat, lon, p);
+    // The Chinook's lowered ramp: its tail end is open, so you can walk up to the ramp's foot.
+    const ramp = p === this.playne ? this.link?.cabin?.ramp : undefined;
+    if (ramp && this.link!.door() > 0.97 && q.z < p.zMin && q.x >= ramp.x[0] - 0.3 && q.x <= ramp.x[1] + 0.3) return { lat, lon };
     const z = clamp(q.z, p.zMin, p.zMax);
     const r = p.radius + 0.28 * this.scale;
     const d = Math.hypot(q.x, q.z - z);

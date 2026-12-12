@@ -25,8 +25,10 @@ export function seatRoot(hip: ArrayLike<number>, scale: number): V3 {
 
 /** A playne-frame point in the seated avatar's own frame (metres at scale 1). */
 function inAvatar(p: ArrayLike<number>, root: V3, facing: number, scale: number): V3 {
-  const f = facing === 180 ? -1 : 1;
-  return [((p[0] - root[0]) * f) / scale, (p[1] - root[1]) / scale, ((p[2] - root[2]) * f) / scale];
+  // The avatar's left (+x) and forward (+z), in the playne's frame, for this facing.
+  const c = Math.cos(facing * DEG), s = Math.sin(facing * DEG);
+  const dx = p[0] - root[0], dz = p[2] - root[2];
+  return [(dx * c + dz * s) / scale, (p[1] - root[1]) / scale, (-dx * s + dz * c) / scale];
 }
 
 /**
@@ -73,6 +75,6 @@ export function seatMatrix(seat: { hip: number[]; rec: number; facing?: number; 
 export function seatedEye(seat: { hip: number[]; rec: number; facing?: number; headroom?: number }, scale0: number): V3 {
   const scale = scale0 * seatFit(seat, scale0);
   const up = (JOINTS.torso[1] + JOINTS.head[1] + 0.19) * scale;
-  const f = (seat.facing ?? 0) === 180 ? -1 : 1;
-  return [seat.hip[0], seat.hip[1] + up * Math.cos(seat.rec * 0.4), seat.hip[2] + f * (0.2 * scale - up * Math.sin(seat.rec * 0.4))];
+  const a = (seat.facing ?? 0) * DEG, fwd = 0.2 * scale - up * Math.sin(seat.rec * 0.4);
+  return [seat.hip[0] - Math.sin(a) * fwd, seat.hip[1] + up * Math.cos(seat.rec * 0.4), seat.hip[2] + Math.cos(a) * fwd];
 }

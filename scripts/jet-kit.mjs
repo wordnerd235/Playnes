@@ -152,6 +152,13 @@ export function buildJet(ac, kit, S) {
     const polys = [pane(1), pane(-1)], ths = polys.flat().map((p) => p[1]);
     WIN.push({ z0: WS.lower[0][0], z1: WS.z1, t0: Math.min(...ths) - 0.02, t1: Math.max(...ths) + 0.02, r: 0, kind: "windshield", polys });
   }
+  // The airstair door (left): cut out like a window; the door itself is its own node (below).
+  const D = S.door;
+  {
+    const zc = (D.z0 + D.z1) / 2;
+    for (const w of WIN) if (w.z1 > D.z0 - 0.1 && w.z0 < D.z1 + 0.1 && w.t1 > thForY(zc, D.y0, 1) && w.t0 < thForY(zc, D.y1, 1)) console.warn(`${ac.id}: a ${w.kind} window overlaps the door`);
+    addWin(D.z0, D.z1, thForY(zc, D.y0, 1), thForY(zc, D.y1, 1), D.r ?? 0.07, "door");
+  }
   const MT = M / RV;
   const inCut = (z, th) => WIN.some((w) => z > w.z0 - M && z < w.z1 + M && th > w.t0 - MT && th < w.t1 + MT);
 
@@ -358,9 +365,15 @@ export function buildJet(ac, kit, S) {
       const zc = (w.z0 + w.z1) / 2, vc = (v0 + v1) / 2, hz = (w.z1 - w.z0) / 2, hv = (v1 - v0) / 2, dirs = ndirs(hz + M, hv + M);
       const inner = dirs.map((a) => rrAt(zc, vc, hz, hv, w.r, a)), rect = dirs.map((a) => rrAt(zc, vc, hz + M, hv + M, 0, a));
       add("body", part(strip(inner, rect, 0, 0, out), XMAT.skin, skinColor));
+      if (w.kind === "door") continue; // the door fills it
       add("canopy", part(fan(inner, 0.012, out), XMAT.glass, C("#ffffff"), { noAO: true, noOcclude: true }));
     }
-    if (w.kind !== "cabin") {
+    if (w.kind === "door") {
+      // A thin seam round the door.
+      const ring = new THREE.Shape(roundRect(w.z0 - 0.008, w.z1 + 0.008, v0 - 0.008, v1 + 0.008, w.r + 0.008));
+      ring.holes.push(new THREE.Path(roundRect(w.z0, w.z1, v0, v1, w.r)));
+      add("body", part(onSkin(ring, -0.002, out), MAT.dark, cSeam, { noAO: true, noOcclude: true }));
+    } else if (w.kind !== "cabin") {
       const ring = new THREE.Shape(roundRect(w.z0 - 0.018, w.z1 + 0.018, v0 - 0.018, v1 + 0.018, w.r + 0.018));
       ring.holes.push(new THREE.Path(roundRect(w.z0, w.z1, v0, v1, w.r)));
       add("body", part(onSkin(ring, -0.002, out), MAT.dark, cBlack, { noAO: true }));
@@ -390,7 +403,7 @@ export function buildJet(ac, kit, S) {
     const small = dirs.map((a) => rrAt(zc, vc, h0z, h0v, w.r, a));
     const rect = dirs.map((a) => rrAt(zc, vc, h0z + M, h0v + M, 0, a));
     add("body", part(strip(big, rect, LIN, LIN, inn), XMAT.fabric, w.kind === "cabin" ? cSide : cCock, INSIDE));
-    add("body", part(strip(small, big, 0.004, LIN, (m) => V(m.x, m.y - centreY(m.z), 0).normalize().negate()), XMAT.fabric, w.kind === "cabin" ? C("#f1ede5") : cCock, INSIDE));
+    add("body", part(strip(small, big, 0.004, LIN, (m) => V(m.x, m.y - centreY(m.z), 0).normalize().negate()), XMAT.fabric, w.kind === "cabin" ? C("#f1ede5") : w.kind === "door" ? C("#cfc8ba") : cCock, INSIDE));
   }
   const crossSection = (z, inset, yMin) => {
     const pts = [];
@@ -787,7 +800,8 @@ export function buildJet(ac, kit, S) {
   } else {
     for (const side of [1, -1]) for (const b of registration(REGISTRATION, side, halfW, R.y, R.z, R.h)) add("body", part(b, MAT.paint, C("#22262b"), { noAO: true, noOcclude: true }));
   }
-  const ribbon = (side, zFrom, zTo, lo, hi, colour) => {
+  const doorParts = []; // the door's pieces (built below), in model coordinates
+  const ribbon = (side, zFrom, zTo, lo, hi, colour, onDoor = false) => {
     const pos = [], idx = [];
     // Sample on the skin's own rows (plus a few between them), so the ribbon follows the same
     // flat facets and never dips under them where the nose curves (that showed as blotches).
@@ -801,16 +815,23 @@ export function buildJet(ac, kit, S) {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     g.setIndex(idx);
-    add("body", part(orient(g, out), XMAT.skin, colour, { noOcclude: true }));
+    const pt = part(orient(g, out), XMAT.skin, colour, { noOcclude: true });
+    if (onDoor) doorParts.push(pt);
+    else add("body", pt);
   };
   if (S.stripe) {
     const SP = { ...S.stripe, z0: Math.min(S.stripe.z0, Z_NOSE - 0.6) }; // never on the sharp tip of the nose
     const base = (z) => SP.y + Math.max(0, SP.riseFrom - z) * SP.rise;
     const taper = (z) => Math.min(1, Math.max(0, (SP.z0 - z) / 0.7));
     const tailTaper = (z) => (SP.taperTo === undefined ? 1 : Math.min(1, Math.max(0, (z - SP.z1) / 0.7)));
+    // Where the stripe crosses the door, that stretch is drawn on the door, so it opens with it.
+    const zd = (D.z0 + D.z1) / 2, crosses = SP.z0 > D.z1 && SP.z1 < D.z0 && base(zd) - 0.05 > D.y0 && base(zd) + SP.width < D.y1;
     for (const side of [1, -1]) {
-      ribbon(side, SP.z0, SP.z1, base, (z) => base(z) + SP.width * taper(z) * tailTaper(z), cStripe);
-      if (SP.under !== false) ribbon(side, SP.z0 - 0.1, SP.z1, (z) => base(z) - 0.045 * taper(z + 0.1) * tailTaper(z), (z) => base(z) - 0.02 * taper(z + 0.1) * tailTaper(z), cAccent);
+      const spans = side > 0 && crosses ? [[SP.z0, D.z1, false], [D.z1 - 0.004, D.z0 + 0.004, true], [D.z0, SP.z1, false]] : [[SP.z0, SP.z1, false]];
+      for (const [a, b, onDoor] of spans) {
+        ribbon(side, a, b, base, (z) => base(z) + SP.width * taper(z) * tailTaper(z), cStripe, onDoor);
+        if (SP.under !== false) ribbon(side, a === SP.z0 ? SP.z0 - 0.1 : a, b, (z) => base(z) - 0.045 * taper(z + 0.1) * tailTaper(z), (z) => base(z) - 0.02 * taper(z + 0.1) * tailTaper(z), cAccent, onDoor);
+      }
     }
   }
   const seam = (side, pts) => {
@@ -825,9 +846,95 @@ export function buildJet(ac, kit, S) {
     for (let k = 1; k <= 3; k++) pts.push([lerp(z1, z0, k / 3), y0]);
     seam(side, pts);
   };
-  const D = S.door;
-  rectSeam(1, D.z0, D.z1, D.y0, D.y1);
-  add("body", part(new THREE.BoxGeometry(0.02, 0.03, 0.14).applyMatrix4(T(halfW(D.z0 + 0.1, D.y0 + 0.57) + 0.008, D.y0 + 0.57, D.z0 + 0.12)), MAT.metal, cMetal));
+  // ---- the airstair door. Hinged along its bottom edge, it swings out and down about the
+  // fuselage's axis until its far end rests on the ground (the angle is worked out for each
+  // playne from its door's size and sill height). Steps folded inside it swing out level, and a
+  // handrail swings up from its rear edge. (Ported from the Phenom 300E's own model.)
+  let doorRig = null;
+  {
+    const w = WIN.find((q) => q.kind === "door");
+    const v0 = w.t0 * RV, v1 = w.t1 * RV, zc = (w.z0 + w.z1) / 2;
+    const outline = roundRect(w.z0, w.z1, v0, v1, w.r);
+    const hinge = ringPt(zc, w.t0, 0.03);
+    hinge.z = zc;
+    const dp = doorParts;
+    dp.push(part(onSkin(new THREE.Shape(outline), 0, out), XMAT.skin, skinColor));
+    dp.push(part(onSkin(new THREE.Shape(outline), LIN, inn), XMAT.fabric, C("#ddd6c8"), INSIDE));
+    const ringAt = (pts, inset) => pts.map((q) => ringPt(q.x, q.y / RV, inset));
+    dp.push(part(loft([ringAt(outline, 0), ringAt(outline, LIN)], { capStart: false, capEnd: false }), XMAT.fabric, C("#b9b2a5"), INSIDE));
+    // Handles: outside, and a grab handle inside.
+    const hy = D.y0 + Math.min(0.57, (D.y1 - D.y0) * 0.4), gy = lerp(D.y0, D.y1, 0.62);
+    dp.push(part(new THREE.BoxGeometry(0.02, 0.03, 0.14).applyMatrix4(T(halfW(D.z0 + 0.1, hy) + 0.008, hy, D.z0 + 0.12)), MAT.metal, cMetal));
+    dp.push(part(new THREE.BoxGeometry(0.03, 0.025, 0.16).applyMatrix4(T(halfW(zc, gy) - LIN - 0.02, gy, zc)), MAT.metal, cMetal, INSIDE));
+    for (const pt of dp) pt.geo.applyMatrix4(T(-hinge.x, -hinge.y, -hinge.z));
+    nodes.door = { parts: dp, translation: [hinge.x, hinge.y, hinge.z], moving: true };
+
+    // Rotations in the plane across the fuselage (x, y), about its axis (z).
+    const rot = (p, deg) => { const a = (deg * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a); return [p[0] * c - p[1] * sn, p[0] * sn + p[1] * c]; };
+    const ang = (v) => (Math.atan2(v[1], v[0]) * 180) / Math.PI;
+    /** A point on the door's inner face at height y (before the door moves), relative to the hinge. */
+    const face = (y, inset = LIN + 0.004) => { const q = ringPt(zc, thForY(zc, y, 1), inset); return [q.x - hinge.x, q.y - hinge.y]; };
+    // Open: far enough that the door's far end (its outer skin) comes to rest just off the ground.
+    const ground = -LIFT + 0.04;
+    let lo = -178, hi = -95;
+    const farY = (deg) => hinge.y + rot(face(D.y1 - 0.01, 0), deg)[1];
+    if (farY(lo) > ground) hi = lo;
+    else for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (farY(m) < ground) lo = m; else hi = m; }
+    const OPEN = +hi.toFixed(1);
+    const openY = (y) => rot(face(y), OPEN)[1];
+    // Steps evenly spaced down the open stair, about a stair's rise apart.
+    const drop = hinge.y + LIFT, n = clamp(Math.round(drop / 0.26), 3, 7);
+    const steps = [];
+    const SD = 0.2, ST = 0.028, SWD = w.z1 - w.z0 - 0.12;
+    for (let k = 0; k < n; k++) {
+      const want = (-(k + 1) * drop) / (n + 1);
+      let a = D.y0, b = D.y1 - 0.02;
+      for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (openY(m) > want) a = m; else b = m; }
+      const y = (a + b) / 2, at = face(y);
+      // Folded, the step lies along the face, pointing down it (hidden between skin and lining);
+      // open, it points straight out from the fuselage, level.
+      const t = [face(y - 0.01)[0] - at[0], face(y - 0.01)[1] - at[1]], tl = Math.hypot(...t);
+      const td = [t[0] / tl, t[1] / tl], nd = [td[1], -td[0]];
+      const level = rot([1, 0], -OPEN);
+      let fold = ang(level) - ang(td);
+      while (fold > 180) fold -= 360;
+      while (fold < -180) fold += 360;
+      const pos = [], idx = [];
+      const corners = [[0, 0], [td[0] * SD, td[1] * SD], [td[0] * SD + nd[0] * ST, td[1] * SD + nd[1] * ST], [nd[0] * ST, nd[1] * ST]];
+      for (const zz of [-SWD / 2, SWD / 2]) for (const [cx, cy] of corners) pos.push(cx, cy, zz);
+      for (const [p0, p1, p2, p3] of [[0, 1, 2, 3], [4, 7, 6, 5], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]]) idx.push(p0, p1, p2, p0, p2, p3);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      const name = `doorStep${k + 1}`;
+      nodes[name] = { parts: [part(g, MAT.metal, C("#8e949b"))], translation: [at[0], at[1], 0], parent: "door", moving: true };
+      const o = rot(at, OPEN);
+      steps.push({ node: name, deg: +fold.toFixed(1), x: [+(hinge.x + o[0]).toFixed(3), +(hinge.x + o[0] + SD).toFixed(3)], y: +(hinge.y + o[1]).toFixed(3) });
+    }
+    // Handrail: two posts and a rail along the stair, on the door's rear edge. Folded flat across
+    // the inside of the door; it swings 90 degrees about the line through the posts' feet.
+    {
+      const zr = w.z0 + 0.045 - zc;
+      const b1 = face(D.y0 + 0.16), b2 = face(D.y1 - 0.2);
+      const axis = V(b2[0] - b1[0], b2[1] - b1[1], 0).normalize();
+      const nrm = V(-axis.y, axis.x, 0);
+      if (nrm.x > 0) nrm.negate();
+      const H = 0.72;
+      const rp = [];
+      const p1 = V(b1[0], b1[1], zr), p2 = V(b2[0], b2[1], zr);
+      const t1 = p1.clone().addScaledVector(nrm, H), t2 = p2.clone().addScaledVector(nrm, H * 0.9);
+      rp.push(part(cylinderBetween(p1, t1, 0.014, 8), MAT.metal, cMetal));
+      rp.push(part(cylinderBetween(p2, t2, 0.014, 8), MAT.metal, cMetal));
+      rp.push(part(cylinderBetween(t1.clone().addScaledVector(axis, -0.05), t2.clone().addScaledVector(axis, 0.04), 0.016, 8), MAT.metal, cMetal));
+      const q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), axis);
+      const toLocal = new THREE.Matrix4().compose(p1, q, V(1, 1, 1)).invert();
+      const fold = new THREE.Matrix4().makeRotationY(Math.PI / 2);
+      for (const pt of rp) pt.geo.applyMatrix4(toLocal).applyMatrix4(fold);
+      nodes.doorRail = { parts: rp, translation: [p1.x, p1.y, p1.z], rotation: [q.x, q.y, q.z, q.w], parent: "door", moving: true };
+    }
+    doorRig = { hinge: [hinge.x, hinge.y, hinge.z], z: [w.z0, w.z1], open: OPEN, steps };
+  }
   for (const ex of S.exits ?? []) rectSeam(ex.side, ex.z0, ex.z1, ex.y0, ex.y1);
   for (const [z, h] of S.antennas ?? []) add("body", part(new THREE.BoxGeometry(0.012, h, 0.12).applyMatrix4(new THREE.Matrix4().makeRotationX(-0.35)).applyMatrix4(T(0, FUS(z)[1] + h / 2 - 0.02, z)), MAT.dark, C("#2b2d30")));
   if (S.pitot) for (const side of [1, -1]) { const [z, y] = S.pitot; add("body", part(cylinderBetween(V(side * halfW(z, y), y, z), V(side * (halfW(z, y) + 0.09), y, z + 0.12), 0.01, 6), MAT.metal, cMetal)); }
@@ -1067,6 +1174,7 @@ export function buildJet(ac, kit, S) {
   }
   for (const side of [1, -1]) {
     const ph = Math.min(1.0, TOP - LIN - LEDGE - 0.12), py = LEDGE + 0.67;
+    if (side > 0 && CK.bulkheadZ > D.z0 - 0.15 && CK.bulkheadZ < D.z1 + 0.15) continue; // (the door is there)
     const bx = Math.min(...[py - ph / 2, py, py + ph / 2].flatMap((y) => [halfW(CK.bulkheadZ - 0.04, y), halfW(CK.bulkheadZ + 0.04, y)])) - LIN - 0.1;
     add("body", part(box(0.16, ph, 0.06, side * (bx - 0.06), py, CK.bulkheadZ), XMAT.fabric, cSide, INSIDE));
   }
@@ -1221,6 +1329,54 @@ export function buildJet(ac, kit, S) {
   {
     const hand = (s) => (CK.sidestick && s > 0 ? [Math.min(halfW(PZ - 0.7, FY + 0.6), halfW(PZ - 0.95, FY + 0.1), halfW(PZ - 0.25, FY + 0.1)) - 0.12, FY + 0.8, PZ - 0.57] : [CX + s * 0.14, FY + 0.52, PZ - 0.34]);
     rig.seat = { hip: [CX, FY + 0.5, PZ - 0.75], rec: 0.2, hands: [hand(1), hand(-1)], feet: [[CX + 0.1, FY + 0.09, PZ - 0.08], [CX - 0.1, FY + 0.09, PZ - 0.08]] };
+  }
+  // ...and the cabin you can walk around in: floor areas (with the headroom over them), seats
+  // with a place to stand beside each, the door and its steps. Playne frame: x left, y up, z
+  // forward (lifted onto the gear like everything else).
+  {
+    const L = (y) => +(y + LIFT).toFixed(3), r3 = (v) => +v.toFixed(3);
+    const dz = doorRig.z, zc = (dz[0] + dz[1]) / 2;
+    const ceil = TOP - LIN - 0.02;
+    const walkHalf = Math.max(0.12, Math.min(aisleHalf, SX - SW / 2 - 0.09) - 0.1);
+    const sillX = doorRig.hinge[0];
+    // (Feet can go as far out as the wall at floor height, which is narrower than higher up.)
+    const vestX = Math.min(halfW(zc, LEDGE + 0.05), halfW(zc, LEDGE + 1.0), sillX - 0.06) - LIN - 0.02;
+    const aisleZ0 = Math.min(Math.max(floorEnd, CB.lavZ) + 0.15, dz[0] + 0.05), aisleZ1 = CK.bulkheadZ + 0.05;
+    const standZ = PZ - 1.17, cockCeil = FUS(standZ)[1] - 0.12;
+    for (const row of CB.rows) if ((!row.sides || row.sides.includes(1)) && row.z > dz[0] - 0.25 && row.z < dz[1] + 0.25) console.warn(`${ac.id}: a seat row at z ${row.z} is in front of the door`);
+    const floors = [
+      [-walkHalf, walkHalf, aisleZ0, aisleZ1, L(AISLE), L(ceil)], // the aisle between the seats
+      [-walkHalf, vestX, dz[0] + 0.08, dz[1] - 0.08, L(LEDGE), L(Math.min(ceil, D.y1 + 0.3))], // inside the door
+      [-0.22, 0.22, Math.min(CK.bulkheadZ, standZ) - 0.1, standZ + 0.1, L(FY), L(cockCeil)], // between the pilots' seats
+    ];
+    // The doorway (a step inside it if its sill is well below the cabin floor).
+    if (LEDGE - D.y0 > 0.45) {
+      const xm = (vestX + sillX) / 2;
+      floors.push([vestX - 0.05, xm, dz[0] + 0.14, dz[1] - 0.14, L((LEDGE + D.y0) / 2), L(D.y1)]);
+      floors.push([xm, sillX, dz[0] + 0.14, dz[1] - 0.14, L(D.y0), L(D.y1)]);
+    } else floors.push([vestX - 0.05, sillX, dz[0] + 0.14, dz[1] - 0.14, L(D.y0), L(D.y1)]);
+    const steps = doorRig.steps;
+    const pax = [];
+    for (const row of CB.rows) for (const side of [1, -1]) {
+      if (row.sides && !row.sides.includes(side)) continue;
+      const aft = row.facing === "aft";
+      pax.push({ kind: "pax", hip: [r3(side * SX), L(LEDGE + 0.5), r3(row.z + (aft ? 0.03 : -0.03))], facing: aft ? 180 : 0, rec: 0.22, stand: [r3(side * Math.min(0.08, walkHalf * 0.6)), r3(row.z)] });
+    }
+    rig.cabin = {
+      floors: floors.map((f) => f.map((v, i) => (i < 4 ? r3(v) : v))),
+      stairs: { z: [r3(dz[0] + 0.14), r3(dz[1] - 0.14)], steps: steps.map((st) => ({ x: st.x, y: L(st.y) })), sill: [r3(sillX), L(D.y0)] },
+      door: {
+        kind: "airstair",
+        parts: [{ node: "door", axis: "z", deg: doorRig.open }, ...steps.map((st) => ({ node: st.node, axis: "z", deg: st.deg })), { node: "doorRail", axis: "y", deg: -90 }],
+        outside: [r3(Math.max(...steps.map((st) => st.x[1])) + 0.45), r3(zc)],
+        inside: [r3(vestX - 0.2), r3(zc)],
+      },
+      seats: [
+        { kind: "pilot", hip: [r3(CX), L(FY + 0.5), r3(PZ - 0.75)], facing: 0, rec: 0.2, stand: [0.12, r3(standZ)] },
+        { kind: "copilot", hip: [r3(-CX), L(FY + 0.5), r3(PZ - 0.75)], facing: 0, rec: 0.2, stand: [-0.12, r3(standZ)] },
+        ...pax,
+      ],
+    };
   }
   rig.eye = [CX, FY + 1.16, PZ - 0.79];
   const we = CB.windowSeat;
