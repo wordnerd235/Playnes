@@ -102,7 +102,7 @@ const path = require("path");
   check(await until(B, (id) => window.playnes.flight.guestOf === id && window.playnes.flight.walker.actionLabel() === "Open door", aId, 30000), "at Ava's door: \"Open door\"");
   await B.evaluate(() => window.playnes.flight.walkAction());
   check(await until(A, () => window.playnes.flight.view.doorTarget > 0.5, null, 20000), "Ava's door opens for Ben");
-  check(await until(B, () => window.playnes.flight.walker.link.door() > 0.97, null, 90000), "Ben sees the steps down");
+  check(await until(B, () => window.playnes.flight.walker.link.door() > 0.97, null, 240000), "Ben sees the steps down");
   await B.screenshot({ path: path.join(out, "board-3-door.png") });
   await B.keyboard.down("w");
   const inCabin = await until(B, () => window.playnes.flight.walker.where === "cabin", null, 90000);

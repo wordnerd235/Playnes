@@ -302,7 +302,7 @@ export class FlightSession {
   /** Friends' parked playnes (solid, and with doors to walk up to). */
   private friendPark = new Map<string, { ac: string; pk: ParkedPlayne }>();
   private footprints = new Map<string, Footprint | null>();
-  /** Riding along: the host playne as last seen, and for how long it's been missing. */
+  /** Riding along: the host playne as last seen, and since when it's been missing (ms, 0 = not). */
   private lastHost: NetState | null = null;
   private hostLost = 0;
   /** Walking about the cabin in flight: the autopilot holds the playne (cleared on sitting back down). */
@@ -3092,8 +3092,10 @@ export class FlightSession {
       const st = f ? net.stateOf(f) : null;
       const e = this.friendPark.get(this.guestOf);
       if (!st || !e || st.ac !== e.ac || !this.friends.frameOf(this.guestOf)) {
-        this.hostLost += dt;
-        if (this.hostLost > 2) this.leaveHost();
+        // (Real seconds, however slowly frames come.)
+        const now = performance.now();
+        if (!this.hostLost) this.hostLost = now;
+        else if (now - this.hostLost > 2000) this.leaveHost();
       } else {
         this.hostLost = 0;
         this.lastHost = st;
