@@ -323,7 +323,7 @@ export class Walker {
     this.lat = ll.lat;
     this.lon = ll.lon;
     this.h = this.ground = this.groundTarget = pk.alt;
-    this.heading = this.yaw = (pk.heading + 90 + 360) % 360; // facing away from the door
+    this.heading = this.yaw = (pk.heading - 90 + 360) % 360; // facing away from the door (it is on the left)
     this.airborne = false;
     this.vy = 0;
     this.lastAsk = null;
