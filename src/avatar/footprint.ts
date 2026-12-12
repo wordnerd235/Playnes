@@ -14,12 +14,23 @@ export interface Footprint {
   radius: number;
   /** Door, in the playne's frame: x to its left, z forward (metres). */
   door: { x: number; z: number };
+  /** A high wing over your head (the Cessna): its underside height and where it is (playne frame). */
+  wing?: Wing;
 }
 
-const cache = new Map<string, Promise<{ zMin: number; zMax: number } | null>>();
+export interface Wing {
+  /** Underside, above the wheels (m). */
+  y: number;
+  /** Trailing and leading edge along the playne, and half the span (m). */
+  z0: number;
+  z1: number;
+  half: number;
+}
+
+const cache = new Map<string, Promise<{ zMin: number; zMax: number; wing: Wing | null } | null>>();
 
 /** Nose and tail of the model's body (null if the file can't be read). */
-function bodyExtent(id: string): Promise<{ zMin: number; zMax: number } | null> {
+function bodyExtent(id: string): Promise<{ zMin: number; zMax: number; wing: Wing | null } | null> {
   let p = cache.get(id);
   if (!p) {
     p = fetch(asset(`models/${id}.glb`))
@@ -48,7 +59,15 @@ function bodyExtent(id: string): Promise<{ zMin: number; zMax: number } | null> 
           for (const c of n.children ?? []) visit(json.nodes[c]);
         };
         visit(body);
-        return Number.isFinite(zMin) ? { zMin, zMax } : null;
+        // The flaps sit along the wing's trailing edge: they give its height and where it starts.
+        let wing: Wing | null = null;
+        const flap = json.nodes.find((n) => n.name === "flapL");
+        const fa = flap?.mesh !== undefined ? json.accessors[json.meshes[flap.mesh].primitives[0].attributes.POSITION] : undefined;
+        if (flap && fa?.min && fa.max) {
+          const t = flap.translation ?? [0, 0, 0];
+          wing = { y: fa.min[1] + t[1], z0: fa.min[2] + t[2] - 0.1, z1: fa.min[2] + t[2] + 1.75, half: 0 };
+        }
+        return Number.isFinite(zMin) ? { zMin, zMax, wing } : null;
       })
       .catch(() => null);
     cache.set(id, p);
@@ -59,7 +78,7 @@ function bodyExtent(id: string): Promise<{ zMin: number; zMax: number } | null> 
 export async function playneFootprint(ac: AircraftDef): Promise<Footprint> {
   const L = ac.shape.length;
   const D = ac.shape.fuselageDiameter;
-  const ext = (await bodyExtent(ac.id)) ?? { zMin: -L * 0.55, zMax: L * 0.45 };
+  const ext = (await bodyExtent(ac.id)) ?? { zMin: -L * 0.55, zMax: L * 0.45, wing: null };
   const eye = RIGS[ac.id]?.eye;
   // The tail cone narrows: keep the solid tube a little short of the very tip.
   const zMin = ext.zMin + Math.min(1.2, L * 0.08);
@@ -67,5 +86,6 @@ export async function playneFootprint(ac: AircraftDef): Promise<Footprint> {
   const radius = D / 2 + 0.05;
   if (ac.id === "ch47") return { zMin, zMax, radius, door: { x: 0, z: ext.zMin - 0.9 } };
   const doorZ = eye ? eye[2] - (ac.kind === "piston" ? 0.1 : 0.6) : zMax - L * 0.2;
-  return { zMin, zMax, radius, door: { x: radius + 0.75, z: doorZ } };
+  const wing = ac.shape.wing === "high" && ext.wing ? { ...ext.wing, half: ac.shape.span / 2 } : undefined;
+  return { zMin, zMax, radius, door: { x: radius + 0.75, z: doorZ }, wing };
 }

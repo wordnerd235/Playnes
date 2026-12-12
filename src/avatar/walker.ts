@@ -24,6 +24,7 @@ import { AvatarActor } from "./actor.ts";
 import { EYE_HEIGHT, EYE_IN_HEAD } from "./rig.ts";
 import { blendPose, HEAD_TOP, standPose, type Pose, type V3 } from "./pose.ts";
 import { localMatrix, seatFit, seatMatrix, seatPose, seatRoot, seatedEye, toModel } from "./cabin.ts";
+import type { Wing } from "./footprint.ts";
 
 export interface WalkInput {
   /** -1..1: forward (+) / back, and right (+) / left. */
@@ -48,6 +49,8 @@ export interface ParkedPlayne {
   radius: number;
   /** Where you climb in, in the playne's frame (x left, z forward). */
   door: { x: number; z: number };
+  /** A high wing overhead (the Cessna): the camera stays under it. */
+  wing?: Wing;
 }
 
 /** The playne you can get into: where it is now, its cabin, and its door. */
@@ -628,7 +631,16 @@ export class Walker {
     const yr = this.yaw * DEG;
     const horiz = back * Math.cos(-el * DEG * 0.8 + 0.25);
     const up = this.eyeHeight * 0.95 + back * Math.sin(-el * DEG * 0.8 + 0.25);
-    const camH = Math.max(this.ground + 0.35, this.h + up);
+    let camH = Math.max(this.ground + 0.35, this.h + up);
+    // Under a high wing (the Cessna's): keep the camera below it rather than inside it.
+    const p = this.playne, w = p?.wing;
+    if (p && w && this.h + this.eyeHeight < p.alt + w.y + 0.3) {
+      const cLat = this.lat - (Math.cos(yr) * horiz) / M_PER_DEG;
+      const cLon = this.lon - (Math.sin(yr) * horiz) / (M_PER_DEG * Math.cos(this.lat * DEG));
+      const me = this.toPlayne(this.lat, this.lon), cam = this.toPlayne(cLat, cLon);
+      const under = (q: { x: number; z: number }) => Math.abs(q.x) < w.half + 0.4 && q.z > w.z0 - 0.5 && q.z < w.z1 + 0.5;
+      if (under(cam) || under(me)) camH = Math.min(camH, p.alt + w.y - 0.15);
+    }
     const eye = this.offset(-Math.sin(yr) * horiz, -Math.cos(yr) * horiz, camH);
     const target = this.offset(0, 0, this.h + this.eyeHeight * 0.92);
     const dir = Cartesian3.normalize(Cartesian3.subtract(target, eye, new Cartesian3()), new Cartesian3());

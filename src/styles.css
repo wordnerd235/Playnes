@@ -776,6 +776,8 @@ svg { display: block; }
 .walk-pad { position: absolute; inset: 0; z-index: 8; pointer-events: none; }
 .walk-area { position: absolute; inset: 0; pointer-events: auto; touch-action: none; }
 .walk-stick { position: absolute; width: 150px; height: 150px; margin: -75px 0 0 -75px; border-radius: 50%; background: rgba(255,255,255,.18); border: 3px solid rgba(255,255,255,.55); pointer-events: none; }
+.walk-stick.rest { left: calc(max(22px, var(--safe-l)) + 95px); top: calc(100% - 121px - var(--safe-b)); opacity: .75; }
+.walk-stick.rest::after { content: "Walk"; position: absolute; left: 50%; top: 100%; transform: translate(-50%, 6px); color: #fff; font-size: 15px; font-weight: 800; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
 .walk-knob { position: absolute; left: 50%; top: 50%; width: 66px; height: 66px; border-radius: 50%; background: rgba(255,255,255,.85); box-shadow: 0 4px 10px rgba(0,0,0,.3); transform: translate(-50%, -50%); }
 .walk-top { position: absolute; top: calc(14px + var(--safe-t)); right: max(16px, var(--safe-r)); display: flex; gap: 10px; pointer-events: auto; }
 .walk-right { position: absolute; right: max(22px, var(--safe-r)); bottom: calc(26px + var(--safe-b)); display: flex; align-items: flex-end; gap: 16px; pointer-events: auto; }

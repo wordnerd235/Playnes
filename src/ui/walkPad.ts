@@ -25,6 +25,7 @@ export class WalkPad {
   private hintEl: HTMLElement;
   private stickBase: HTMLElement;
   private stickKnob: HTMLElement;
+  private rest: () => void = () => {};
 
   constructor(parent: HTMLElement) {
     this.root = el("div", "walk-pad");
@@ -32,7 +33,18 @@ export class WalkPad {
     this.stickBase = el("div", "walk-stick");
     this.stickKnob = el("div", "walk-knob");
     this.stickBase.append(this.stickKnob);
-    this.stickBase.hidden = true;
+    // On touch screens the stick rests in the bottom-left corner, so you can see where to put
+    // your thumb; it jumps to wherever the thumb actually lands.
+    const touch = navigator.maxTouchPoints > 0 || matchMedia("(pointer: coarse)").matches;
+    const rest = () => {
+      this.stickBase.style.left = "";
+      this.stickBase.style.top = "";
+      this.stickKnob.style.transform = "translate(-50%, -50%)";
+      this.stickBase.classList.toggle("rest", touch);
+      this.stickBase.hidden = !touch;
+    };
+    this.rest = rest;
+    rest();
     area.append(this.stickBase);
 
     const R = 62; // stick travel, px
@@ -47,6 +59,7 @@ export class WalkPad {
       if (stickId < 0 && e.clientX - rect.left < rect.width * 0.42) {
         stickId = e.pointerId;
         origin = { x: e.clientX, y: e.clientY };
+        this.stickBase.classList.remove("rest");
         this.stickBase.style.left = `${e.clientX - rect.left}px`;
         this.stickBase.style.top = `${e.clientY - rect.top}px`;
         this.stickBase.hidden = false;
@@ -76,7 +89,7 @@ export class WalkPad {
       if (e.pointerId === stickId) {
         stickId = -1;
         this.stick = { x: 0, y: 0 };
-        this.stickBase.hidden = true;
+        rest();
       }
       looks.delete(e.pointerId);
     };
@@ -138,9 +151,9 @@ export class WalkPad {
     this.root.hidden = !on;
     if (!on) {
       this.stick = { x: 0, y: 0 };
-      this.stickBase.hidden = true;
       this.jumpQueued = false;
     }
+    this.rest();
   }
 
   destroy(): void {

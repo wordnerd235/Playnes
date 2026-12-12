@@ -47,6 +47,7 @@ const path = require("path");
 
   // ---------------- Phenom 300E on the ground
   await start("phenom300");
+  await page.waitForSelector(".getout-btn:not([hidden])", { timeout: 30000 }).catch(() => {});
   check(await page.isVisible(".getout-btn"), "Get out button while parked");
   await page.click(".getout-btn", { force: true });
   check(await until(() => { const w = window.playnes.flight.walker; return w && w.where === "cabin"; }), "stands up into the cabin");

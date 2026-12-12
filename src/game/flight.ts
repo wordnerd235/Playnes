@@ -2671,7 +2671,7 @@ export class FlightSession {
       this.autopilot = { heading: s.heading, alt: Math.max(s.alt, this.groundHeightAt(s) + 150), ias: Math.max(indicated(s.speed, s.alt), this.p.vapp * 1.3) };
       this.walkAutopilot = true;
       const walker = new Walker(this.d.world, loadLook(), { lat: s.lat, lon: s.lon, h: s.alt, heading: s.heading }, (p) => this.walkGround(p), {
-        lat: s.lat, lon: s.lon, alt: s.alt, heading: s.heading, zMin: fp.zMin, zMax: fp.zMax, radius: fp.radius, door: fp.door,
+        lat: s.lat, lon: s.lon, alt: s.alt, heading: s.heading, zMin: fp.zMin, zMax: fp.zMax, radius: fp.radius, door: fp.door, wing: fp.wing,
       }, undefined, link);
       const pilot = link.cabin!.seats.find((x) => x.kind === "pilot")!;
       walker.enterSeat(pilot);
@@ -2706,7 +2706,7 @@ export class FlightSession {
         s.speed = 0;
         const door = link.cabin!.door;
         const walker = new Walker(this.d.world, loadLook(), { ...this.besidePlayne(door.outside[0], door.outside[1]), h: this.d.world.kind === "google" ? s.alt : (this.walkGround(this.besidePlayne(door.outside[0], door.outside[1])) ?? s.alt), heading: (s.heading + 90) % 360 }, (p) => this.walkGround(p), {
-          lat: s.lat, lon: s.lon, alt: s.alt, heading: s.heading, zMin: fp.zMin, zMax: fp.zMax, radius: fp.radius, door: fp.door,
+          lat: s.lat, lon: s.lon, alt: s.alt, heading: s.heading, zMin: fp.zMin, zMax: fp.zMax, radius: fp.radius, door: fp.door, wing: fp.wing,
         }, this.d.world.kind === "google" ? (p) => this.d.world.groundHeightDetailed(p) : undefined, link);
         const pilot = link.cabin!.seats.find((x) => x.kind === "pilot")!;
         if (!outside) walker.enterSeat(pilot);
@@ -2741,7 +2741,7 @@ export class FlightSession {
       s.throttle = 0;
       s.speed = 0;
       const walker = new Walker(this.d.world, loadLook(), { ...at, h: g ?? s.alt, heading: facing }, (p) => this.walkGround(p), {
-        lat: s.lat, lon: s.lon, alt: s.alt, heading: s.heading, zMin: fp.zMin, zMax: fp.zMax, radius: fp.radius, door: fp.door,
+        lat: s.lat, lon: s.lon, alt: s.alt, heading: s.heading, zMin: fp.zMin, zMax: fp.zMax, radius: fp.radius, door: fp.door, wing: fp.wing,
       }, this.d.world.kind === "google" ? (p) => this.d.world.groundHeightDetailed(p) : undefined);
       await walker.load();
       if (this.destroyed) {
