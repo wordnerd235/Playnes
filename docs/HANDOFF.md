@@ -7,7 +7,7 @@ and the model section of `docs/SETUP.md`.
 ## Start here (state on 12 Dec 2026)
 
 - **Versions.** Main game (`.../Playnes/`) = `.stable-ref` = `b6af96b` (promoted 12 Dec 2026 at
-  the owner's request). Test copy last deployed at `fd78d46` (avatars step 2). Branch `v1` = `d16eec6`, the previous main game ("initial working
+  the owner's request). Test copy last deployed at `4530684` (multiplayer step 1, plus the always-visible walking stick and the camera kept under the Cessna's wing). Branch `v1` = `d16eec6`, the previous main game ("initial working
   copy"). Branch `good-2026-11-27` = `cacf95c`, the last Southeast-only version. Test copy
   (`.../Playnes/test/`) = the tip of `claude/awesome-pasteur-jvhruw`, where all work goes.
 - **Deploying.** The GitHub MCP tools are retired. Push the branch, then start the workflow:
