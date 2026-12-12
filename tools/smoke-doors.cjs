@@ -50,6 +50,7 @@ const path = require("path");
     await page.evaluate((plane) => {
       const p = window.playnes.progress;
       p.tourDone = true;
+      p.heliTourDone = true;
       if (!p.planes.includes(plane)) p.planes.push(plane);
       p.selectedPlane = plane;
       localStorage.setItem("playnes.freeSave.v1", "");
