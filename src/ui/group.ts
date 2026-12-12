@@ -14,6 +14,10 @@ export interface GroupPanelOpts {
   me?: () => LatLon | null;
   /** In a flight: join up with a friend. */
   flyTo?: (id: string) => void;
+  /** In a flight: watch a friend's playne. */
+  watch?: (id: string) => void;
+  /** Open the quick messages. */
+  say?: () => void;
   sfx: () => void;
   onClose?: () => void;
 }
@@ -65,7 +69,7 @@ export class GroupPanel {
       body = `<p class="group-code-label">Your group's code</p><div class="group-code">${net.code}</div>
         <p class="pause-note">${net.isHost ? "Friends tap <b>Fly with friends</b>, then <b>Join a group</b>, and type this code. Then pick an airport: they'll start there with you." : "You're in! You'll start where the group's leader is flying."}</p>
         <div class="group-list"></div>
-        <div class="pause-actions"><button type="button" class="btn secondary" data-a="leave">Leave group</button><button type="button" class="btn primary" data-a="done">Done</button></div>`;
+        <div class="pause-actions"><button type="button" class="btn secondary" data-a="leave">Leave group</button>${o.say && net.friends.size ? `<button type="button" class="btn secondary" data-a="say">💬 Say</button>` : ""}<button type="button" class="btn primary" data-a="done">Done</button></div>`;
     } else if (this.typing) {
       body = `<p class="pause-note">Type the code your friend sees (like BLUE-TIGER-42).</p>
         <input class="group-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="24" placeholder="BLUE-TIGER-42">
@@ -105,6 +109,14 @@ export class GroupPanel {
       else if (act === "fly" && b?.dataset.id && o.flyTo) {
         o.flyTo(b.dataset.id);
         this.close();
+      } else if (act === "watch" && b?.dataset.id && o.watch) {
+        const id = b.dataset.id;
+        this.close();
+        o.watch(id);
+      } else if (act === "say" && o.say) {
+        const say = o.say;
+        this.close();
+        say();
       }
     };
   }
@@ -119,7 +131,7 @@ export class GroupPanel {
       const s = net.stateOf(f);
       const ac = s ? AIRCRAFT.find((a) => a.id === s.ac)?.model ?? "" : "";
       const far = s && me ? `${Math.round(distance(me, s) / 1852)} nm away` : s ? (s.og ? "on the ground" : "flying") : "getting ready…";
-      const fly = s && o.flyTo ? `<button type="button" class="btn small" data-a="fly" data-id="${f.id}">Fly to</button>` : "";
+      const fly = (s && o.watch ? `<button type="button" class="btn small" data-a="watch" data-id="${f.id}">Watch</button>` : "") + (s && o.flyTo ? `<button type="button" class="btn small" data-a="fly" data-id="${f.id}">Fly to</button>` : "");
       rows.push({ key: f.id + (fly ? "+" : ""), html: `<span class="group-name">${escapeHtml(f.name)}${f.id === net.host ? " ⭐" : ""}</span><span class="group-info">${escapeHtml(ac)}${ac ? " · " : ""}${far}</span>${fly}` });
     }
     if (!net.friends.size) rows.push({ key: "empty", html: "Waiting for friends to join…" });

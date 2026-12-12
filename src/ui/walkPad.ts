@@ -21,6 +21,8 @@ export class WalkPad {
   onAction: () => void = () => {};
   onView: () => void = () => {};
   onPause: () => void = () => {};
+  onSay: () => void = () => {};
+  private sayBtn: HTMLButtonElement;
   private actionBtn: HTMLButtonElement;
   private hintEl: HTMLElement;
   private stickBase: HTMLElement;
@@ -114,7 +116,10 @@ export class WalkPad {
       return b;
     };
     const top = el("div", "walk-top");
+    this.sayBtn = btn("small say", `<b>💬</b><span>Say</span>`, "Say something to your friends", () => this.onSay());
+    this.sayBtn.hidden = true;
     top.append(
+      this.sayBtn,
       btn("small", `${ICONS.camera}<span>View</span>`, "Switch between your eyes and over your shoulder", () => this.onView()),
       btn("small", `${ICONS.pause}<span>Pause</span>`, "Pause", () => this.onPause()),
     );
@@ -140,6 +145,11 @@ export class WalkPad {
   setAction(label: string | null): void {
     this.actionBtn.hidden = !label;
     if (label) (this.actionBtn.firstElementChild as HTMLElement).textContent = label;
+  }
+
+  /** The quick-message button (flying with friends). */
+  setSay(on: boolean): void {
+    if (this.sayBtn.hidden === on) this.sayBtn.hidden = !on;
   }
 
   setHint(text: string | null): void {

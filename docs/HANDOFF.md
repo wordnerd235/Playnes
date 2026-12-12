@@ -68,8 +68,8 @@ and the model section of `docs/SETUP.md`.
   - [ ] Housekeeping: split src/game/flight.ts, a linter, shared helpers for the test scripts,
         trim the site.
   - [ ] Owner: try "Fly with friends" on two iPads (see "Multiplayer M1" below).
-  - [ ] Multiplayer next (M2): quick messages, watch a friend's playne, friends' engine
-        sounds, walking in a friend's cabin (boarding), lessons/charters stay solo.
+  - [x] Multiplayer M2 and M3: quick messages, watch a friend, engine sounds, riding along
+        in a friend's Cessna or Phenom (see below). Owner to try on iPads.
   - [ ] First-person avatars: creator, walking, doors/entry for each playne, seats, stable
         in flight, later boarding a friend's playne. Same plan file. Step A1 (creator +
         walking) and A2 (doors, entry, seats, walking in the cabin in flight; Cessna 172 and
@@ -110,6 +110,36 @@ and the model section of `docs/SETUP.md`.
   - *Tests.* tests/net.test.ts; tools/smoke-multi.cjs (two browsers; `RELAY=ws://127.0.0.1:8787`
     for a local relay, `FORCE_RELAY=1` to test the relay fallback). Headless: direct WebRTC
     connects on one machine; real two-iPad testing is the owner's.
+- **Multiplayer M2 and M3 (12 Dec 2026): quick messages, watching, engine sounds, riding along.**
+  `NET_VERSION` is now "2" (players on M1 are told to reload).
+  - *Quick messages* (`SAYINGS` in src/net/session.ts, `src/ui/chat.ts`): a fixed list of 10
+    phrases sent by number (nothing typed, so nothing unkind); at most one a second per friend.
+    Green "Say" button left of "Friends" on the HUD, "Say" on the walking controls, "Say" in
+    the group panel. Shown at the top of the screen for 5 s and under the sender's name tag.
+  - *Watch* (group panel "Watch"; `FlightSession.watchFriend`): camera behind and above the
+    friend's playne, "Watching Ava / Stop" banner. Only while your playne is stopped on the
+    ground or you're walking outside (walking input is frozen); stops if your playne moves,
+    you go inside, or the friend leaves.
+  - *Engines* (`Audio.remoteEngine`): each friend's engine (same synth as yours) heard from
+    your camera, level 0.9 / (1 + (d/70 m)^2), silent past 4 km or while they're out walking.
+  - *Riding along* (the Cessna 172 and the Phenom 300E, the playnes with cabins): walking near
+    a friend's stopped playne (its door within 12 m, nearer than yours), the walker is
+    retargeted to it (`Walker.retarget`, `FlightSession.friendPlaynes`, `friendLink` with
+    `guest: true`). "Open door" asks the owner (`askDoor` -> `onDoor`; their game opens it if
+    their playne is stopped; it shuts by itself when they roll). Phenom: up the steps, walk the
+    cabin, "Sit" in any free passenger seat (never the pilot's, nor one another friend is in).
+    Cessna: "Climb in" goes to the right-hand seat (then the back); "Get out" from the seat
+    asks for the door and climbs out when it's open. The passenger sends `rd` (owner id,
+    playne-frame position, seat number, walking speed); every game draws them in that playne
+    (the owner's own frame or the friend's interpolated one), so they ride steadily. Friends'
+    parked playnes are solid to walkers (`Walker.solids`).
+    Getting out somewhere else (more than 1.5 km from your own playne): your playne is parked
+    14 m behind theirs. The owner leaves / changes playne while you're inside: after 2 s you're
+    back in your own playne where theirs was (flying, if it was in the air).
+  - *Tests.* tests/avatar.test.ts (passenger seats, Cessna in and out), tests/net.test.ts
+    (`rd` checks and blending, SAYINGS); tools/smoke-board.cjs (two browsers: message,
+    watch, open a friend's door, up the steps, sit, owner sees the passenger, door shuts when
+    rolling, ride along in flight, owner leaves -> back in your own playne flying).
 - **Owner's decisions (12 Dec 2026) on the plan.** Multiplayer = separate devices on the same
   Wi-Fi (iPads first; computers too if easy). Joining by room code with a small Cloudflare
   relay (the owner will make the free account when multiplayer starts). Toy-figure avatars

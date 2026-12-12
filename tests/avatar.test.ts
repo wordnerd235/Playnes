@@ -185,4 +185,48 @@ describe("cabin (avatars step 2)", async () => {
     expect(w.where).toBe("seat");
     expect(w.takeEvent()).toEqual({ type: "fly" });
   });
+
+  it("a passenger in a friend's playne: never the pilot's seat, nor one that's taken", () => {
+    const pilot = rig.cabin!.seats.find((s) => s.kind === "pilot")!;
+    const taken = [2, 5]; // both seats in that row
+    const guest = { ...link, guest: true, taken: () => taken, parked: () => true };
+    const w = new Walker(world, DEFAULT_LOOK, start, () => 100, parked, undefined, guest);
+    w.enterCabin([pilot.stand![0], rig.cabin!.floors![3][4], pilot.stand![1]], 0);
+    expect(w.actionLabel()).not.toBe("Fly");
+    const pax = rig.cabin!.seats[2];
+    w.enterCabin([pax.stand![0], rig.cabin!.floors![0][4], pax.stand![1]], 0);
+    expect(w.actionLabel()).toBeNull(); // someone's in it
+    taken.length = 0;
+    expect(w.actionLabel()).toBe("Sit");
+    w.act();
+    step(w, 2, {});
+    expect(w.where).toBe("seat");
+    expect(w.seatIndex).toBe(2);
+    expect(w.takeEvent()).toBeNull(); // no asking for the controls
+  });
+
+  it("a passenger climbs into a Cessna's free seat and asks for the door to get out", () => {
+    const c = RIGS.c172!;
+    let door = 0;
+    const cl = { frame: () => null, cabin: c.cabin!, seat: c.seat!, door: () => door, doorTarget: () => door, flying: () => false, guest: true, taken: () => [], parked: () => true };
+    const pk: ParkedPlayne = { lat: start.lat, lon: start.lon, alt: 100, heading: 0, zMin: -4, zMax: 2.5, radius: 0.68, door: { x: 1.4, z: 0.3 } };
+    const out = c.cabin!.door.outside;
+    // Standing at the door (outside, on the left).
+    const at = { lat: start.lat + out[1] / 111320, lon: start.lon - out[0] / (111320 * Math.cos(start.lat * Math.PI / 180)), h: 100, heading: 90 };
+    const w = new Walker(world, DEFAULT_LOOK, at, () => 100, pk, undefined, cl);
+    expect(w.actionLabel()).toBe("Open door");
+    door = 1;
+    expect(w.actionLabel()).toBe("Climb in");
+    w.act();
+    step(w, 4, {});
+    expect(w.where).toBe("seat");
+    expect(c.cabin!.seats[w.seatIndex].kind).toBe("copilot");
+    door = 0;
+    expect(w.actionLabel()).toBe("Get out");
+    w.act();
+    expect(w.takeEvent()).toEqual({ type: "door", open: true });
+    door = 1;
+    step(w, 5, {});
+    expect(w.where).toBe("ground");
+  });
 });

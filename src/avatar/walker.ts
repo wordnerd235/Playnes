@@ -65,6 +65,12 @@ export interface PlayneLink {
   doorTarget(): number;
   /** In the air (the door stays shut). */
   flying(): boolean;
+  /** A friend's playne you ride in: never the pilot's seat, and only seats nobody else is in. */
+  guest?: boolean;
+  /** Seats (numbers in cabin.seats) someone else is in. */
+  taken?(): number[];
+  /** Stopped on the ground (you may get out). */
+  parked?(): boolean;
 }
 
 /** Things the walker asks the flight to do. */
@@ -127,16 +133,20 @@ export class Walker {
   lastProbe: number | undefined;
   /** Seconds walking straight into something solid (for a gentle hint). */
   bumped = 0;
+  /** Other parked playnes (friends'): solid too. */
+  solids: ParkedPlayne[] = [];
+  /** Waiting for the door to open, then out (a passenger in a car-door playne). */
+  private outWhenOpen = false;
 
   constructor(
     private world: World,
     private look: AvatarLook,
     start: LatLon & { h: number; heading: number },
     private groundAt: (p: LatLon) => number | undefined,
-    private playne: ParkedPlayne | null,
+    public playne: ParkedPlayne | null,
     /** Google's 3D world: measured in the background instead (see update). */
     private groundAsync?: (p: LatLon) => Promise<number | undefined>,
-    private link: PlayneLink | null = null,
+    public link: PlayneLink | null = null,
   ) {
     this.lat = start.lat;
     this.lon = start.lon;
@@ -169,6 +179,36 @@ export class Walker {
   /** Inside the playne (its frame carries you). */
   get inside(): boolean {
     return this.where !== "ground";
+  }
+
+  /**
+   * Walk up to a different playne (a friend's): its door, cabin and seats are the ones that
+   * count from now on. Only on the ground.
+   */
+  retarget(playne: ParkedPlayne | null, link: PlayneLink | null): void {
+    if (this.where !== "ground") return;
+    this.playne = playne;
+    this.link = link;
+  }
+
+  /** The seat you're in, as its number in the cabin (-1: none). */
+  get seatIndex(): number {
+    const c = this.link?.cabin;
+    return this.where === "seat" && this.seat && c ? c.seats.indexOf(this.seat) : -1;
+  }
+
+  /** Seats you may take in this playne (a passenger: not the pilot's, nor anyone else's). */
+  private seatFree(seat: CabinSeat): boolean {
+    const l = this.link;
+    if (!l?.guest) return true;
+    if (seat.kind === "pilot") return false;
+    const i = l.cabin?.seats.indexOf(seat) ?? -1;
+    return !(l.taken?.() ?? []).includes(i);
+  }
+
+  private parked(): boolean {
+    const l = this.link;
+    return !!l && (l.parked ? l.parked() : !l.flying());
   }
 
   /** Metres from the playne's door (outside), or Infinity with no playne. */
@@ -219,7 +259,9 @@ export class Walker {
     const door = this.link?.cabin?.door;
     if (!door?.path || !this.seat) return;
     const keys = this.pathKeys().reverse();
-    this.startMove(keys, 2.2, () => this.toGround(keys[keys.length - 1].p, door.outside));
+    // A passenger: from their own seat to the pilot's, then out along the same path.
+    if (this.seat.kind !== "pilot") keys.unshift({ p: seatRoot(this.seat.hip, this.scale * seatFit(this.seat, this.scale)), yaw: this.seat.facing, sit: 1 });
+    this.startMove(keys, this.seat.kind !== "pilot" ? 3.0 : 2.2, () => this.toGround(keys[keys.length - 1].p, door.outside));
   }
 
   /** Stand up from a seat into the cabin, at its standing spot. */
@@ -242,12 +284,17 @@ export class Walker {
     if (this.where === "ground") {
       if (this.doorDistance() > ACT_DIST + 0.6) return null;
       if (!open) return "Open door";
-      return cabin.door.kind === "car" && this.link!.door() > 0.8 ? "Climb in" : "Close door";
+      if (cabin.door.kind === "car" && this.link!.door() > 0.8) return this.link!.guest && !this.guestSeat() ? null : "Climb in";
+      return "Close door";
     }
-    if (this.where === "seat") return this.seat?.stand ? "Stand up" : null;
+    if (this.where === "seat") {
+      if (this.seat?.stand) return "Stand up";
+      // A passenger in a car-door playne gets out from their seat (once it has stopped).
+      return this.link!.guest && cabin.door.path && this.parked() && !this.outWhenOpen ? "Get out" : null;
+    }
     // In the cabin: a seat to sit in, or the door.
     const seat = this.nearSeat();
-    if (seat) return seat.kind === "pilot" ? "Fly" : "Sit";
+    if (seat) return seat.kind === "pilot" && !this.link!.guest ? "Fly" : "Sit";
     const inside = cabin.door.inside;
     if (inside && !this.link!.flying() && Math.hypot(this.local[0] - inside[0], this.local[2] - inside[1]) < 0.75) return open ? "Close door" : "Open door";
     return null;
@@ -262,9 +309,28 @@ export class Walker {
       this.events.push({ type: "door", open: label === "Open door" });
       return;
     }
+    if (label === "Get out") {
+      if (this.link!.door() > 0.8) this.climbOut();
+      else {
+        this.outWhenOpen = true;
+        this.events.push({ type: "door", open: true });
+      }
+      return;
+    }
     if (label === "Climb in") {
       if (!cabin) {
         this.events.push({ type: "fly" });
+        return;
+      }
+      if (this.link!.guest) {
+        // A passenger: in along the door's path, then over to a free seat.
+        const seat = this.guestSeat()!;
+        this.seat = seat;
+        const k = seatFit(seat, this.scale);
+        const path = this.pathKeys();
+        path[path.length - 1] = { p: seatRoot(seat.hip, this.scale * k), yaw: seat.facing, sit: 1 };
+        const start: Key = { p: this.toLocal3(), yaw: this.facingTo(path[0].p), sit: 0 };
+        this.startMove([start, ...path], 3.0, () => this.enterSeat(seat));
         return;
       }
       const pilot = cabin.seats.find((s) => s.kind === "pilot")!;
@@ -290,12 +356,20 @@ export class Walker {
     }
   }
 
+  /** A passenger's seat in a car-door playne: the one beside the pilot first, then the back. */
+  private guestSeat(): CabinSeat | null {
+    const cabin = this.link?.cabin;
+    if (!cabin) return null;
+    const order = [...cabin.seats].sort((a, b) => (a.kind === "copilot" ? -1 : 0) - (b.kind === "copilot" ? -1 : 0));
+    return order.find((x) => this.seatFree(x)) ?? null;
+  }
+
   private nearSeat(): CabinSeat | null {
     const cabin = this.link?.cabin;
     if (!cabin || this.where !== "cabin") return null;
     let best: CabinSeat | null = null, bestD = 0.6;
     for (const s of cabin.seats) {
-      if (!s.stand) continue;
+      if (!s.stand || !this.seatFree(s)) continue;
       const d = Math.hypot(this.local[0] - s.stand[0], this.local[2] - s.stand[1]);
       if (d < bestD) {
         best = s;
@@ -342,6 +416,11 @@ export class Walker {
   update(dt: number, input: WalkInput): void {
     if (dt <= 0) return;
     this.clock += dt;
+    if (this.outWhenOpen && this.where === "seat" && this.link && this.link.door() > 0.8) {
+      this.outWhenOpen = false;
+      this.climbOut();
+    }
+    if (this.where !== "seat") this.outWhenOpen = false;
     if (this.where === "move") this.updateMove(dt);
     else if (this.where === "cabin") this.updateCabin(dt, input);
     else if (this.where === "seat") this.pose(seatPose(this.seat!, this.scale, this.seat!.kind === "pilot" ? (this.link?.seat ?? undefined) : undefined, this.view === "third" ? 0 : -this.pitch * 0.3 * DEG));
@@ -515,9 +594,9 @@ export class Walker {
       }
     }
 
-    // ---- the parked playne is solid
-    if (this.playne) {
-      const pushed = this.pushOutOfPlayne(nlat, nlon);
+    // ---- the parked playne is solid (and friends' playnes)
+    for (const pk of this.playne ? [this.playne, ...this.solids] : this.solids) {
+      const pushed = this.pushOutOfPlayne(nlat, nlon, pk);
       nlat = pushed.lat;
       nlon = pushed.lon;
     }
@@ -783,8 +862,7 @@ export class Walker {
   }
 
   /** Position relative to the playne: x to its left, z toward its nose (metres). */
-  private toPlayne(lat: number, lon: number): { x: number; z: number } {
-    const p = this.playne!;
+  private toPlayne(lat: number, lon: number, p: ParkedPlayne = this.playne!): { x: number; z: number } {
     const dn = (lat - p.lat) * M_PER_DEG;
     const de = (lon - p.lon) * M_PER_DEG * Math.cos(p.lat * DEG);
     const hr = p.heading * DEG;
@@ -793,8 +871,7 @@ export class Walker {
     return { x: -right, z };
   }
 
-  private fromPlayne(x: number, z: number): LatLon {
-    const p = this.playne!;
+  private fromPlayne(x: number, z: number, p: ParkedPlayne = this.playne!): LatLon {
     const hr = p.heading * DEG;
     const right = -x;
     const de = z * Math.sin(hr) + right * Math.cos(hr);
@@ -803,17 +880,16 @@ export class Walker {
   }
 
   /** Keep out of the fuselage (a rounded tube along the playne, plus your own size). */
-  private pushOutOfPlayne(lat: number, lon: number): LatLon {
-    const p = this.playne!;
+  private pushOutOfPlayne(lat: number, lon: number, p: ParkedPlayne): LatLon {
     // High above it (on a roof, a hill) or well below: no contact.
     if (this.h > p.alt + p.radius * 2 + 1.5 || this.h + this.eyeHeight < p.alt - 0.5) return { lat, lon };
-    const q = this.toPlayne(lat, lon);
+    const q = this.toPlayne(lat, lon, p);
     const z = clamp(q.z, p.zMin, p.zMax);
     const r = p.radius + 0.28 * this.scale;
     const d = Math.hypot(q.x, q.z - z);
     if (d >= r) return { lat, lon };
     const nx = d > 1e-3 ? q.x / d : 1;
     const nz = d > 1e-3 ? (q.z - z) / d : 0;
-    return this.fromPlayne(nx * r, z + nz * r);
+    return this.fromPlayne(nx * r, z + nz * r, p);
   }
 }

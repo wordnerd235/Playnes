@@ -358,6 +358,31 @@ export class Audio {
     this.engine?.stop();
     this.engine = null;
   }
+
+  /** A friend's engine, heard from a distance: update(throttle, level 0..1), then stop(). */
+  remoteEngine(kind: "piston" | "turboprop" | "jet" | "fighter" | "helicopter"): RemoteEngine | null {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return null;
+    const level = ctx.createGain();
+    level.gain.value = 0;
+    level.connect(this.master);
+    const e = new EngineSound(ctx, level, kind === "fighter" ? "jet" : kind === "helicopter" ? "heli" : kind);
+    return {
+      update: (throttle, lvl) => {
+        e.update(throttle, 0);
+        level.gain.setTargetAtTime(Math.max(0, Math.min(1, lvl)), ctx.currentTime, 0.25);
+      },
+      stop: () => {
+        e.stop();
+        setTimeout(() => level.disconnect(), 2000);
+      },
+    };
+  }
+}
+
+export interface RemoteEngine {
+  update(throttle: number, level: number): void;
+  stop(): void;
 }
 
 class EngineSound {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanCode, lerpState, makeCode, readState, type NetState } from "../src/net/session.ts";
+import { cleanCode, lerpState, makeCode, readState, SAYINGS, type NetState } from "../src/net/session.ts";
 
 const state = (over: Partial<NetState> = {}): NetState => ({
   t: 1000, ac: "c172", lat: 36.4, lon: -82.4, alt: 500, hd: 350, p: 2, b: 0, spd: 50, thr: 0.6, fl: 1, gr: true, og: false, in: [0, 0, 0, 0], dr: 0, away: false, ...over,
@@ -32,5 +32,20 @@ describe("flying with friends", () => {
     const m = lerpState(state({ t: 0, hd: 350, lat: 36 }), state({ t: 100, hd: 10, lat: 36.001 }), 0.5);
     expect(m.hd).toBeCloseTo(0, 5);
     expect(m.lat).toBeCloseTo(36.0005, 7);
+  });
+
+  it("checks where a friend riding along says they are", () => {
+    const ok = readState({ ...state(), rd: { id: "ab12cd34", x: 0.4, y: 1.1, z: 2.5, hd: 10, s: 3, sp: 0 } } as unknown as Record<string, unknown>)!;
+    expect(ok.rd).toEqual({ id: "ab12cd34", x: 0.4, y: 1.1, z: 2.5, hd: 10, s: 3, sp: 0 });
+    expect(readState({ ...state(), rd: { id: "<b>", x: 0, y: 0, z: 0 } } as unknown as Record<string, unknown>)!.rd).toBeUndefined();
+    expect(readState({ ...state(), rd: { id: "ab12cd34", x: 900, y: 0, z: 0 } } as unknown as Record<string, unknown>)!.rd).toBeUndefined();
+    const m = lerpState(state({ t: 0, rd: { id: "a", x: 0, y: 1, z: 0, hd: 0, s: -1, sp: 1 } }), state({ t: 100, rd: { id: "a", x: 1, y: 1, z: 2, hd: 0, s: -1, sp: 1 } }), 0.5);
+    expect(m.rd?.x).toBeCloseTo(0.5, 5);
+    expect(m.rd?.z).toBeCloseTo(1, 5);
+  });
+
+  it("quick messages are a short fixed list", () => {
+    expect(SAYINGS.length).toBeGreaterThan(5);
+    for (const t of SAYINGS) expect(t.length).toBeLessThan(24);
   });
 });

@@ -107,11 +107,13 @@ export class Hud {
   onPlaceNames: () => void = () => {};
   /** Flying with friends: the group button. */
   onGroup: () => void = () => {};
+  onSay: () => void = () => {};
   /** "Get out" (stopped on the ground in Free Flight): walk around as your avatar. */
   onGetOut: () => void = () => {};
   private getOutBtn!: HTMLButtonElement;
   private namesBtn!: HTMLButtonElement;
   private groupBtn!: HTMLButtonElement;
+  private sayBtn!: HTMLButtonElement;
   private minimap: Minimap;
   private bigmap: BigMap;
   private leverDragging = false;
@@ -296,7 +298,15 @@ export class Hud {
       e.preventDefault();
       this.onGroup();
     });
-    this.root.append(top, this.caption, this.yoke, rightCtl, look, this.getOutBtn, this.minimap.el, this.namesBtn, this.groupBtn, this.toastEl, this.warpEl, this.hoopsEl, this.hintEl);
+    this.sayBtn = el("button", "group-hud-btn say", `<b>💬</b><span>Say</span>`) as HTMLButtonElement;
+    this.sayBtn.type = "button";
+    this.sayBtn.setAttribute("aria-label", "Say something to your friends");
+    this.sayBtn.hidden = true;
+    this.sayBtn.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      this.onSay();
+    });
+    this.root.append(top, this.caption, this.yoke, rightCtl, look, this.getOutBtn, this.minimap.el, this.namesBtn, this.groupBtn, this.sayBtn, this.toastEl, this.warpEl, this.hoopsEl, this.hintEl);
     parent.append(this.root, this.whiteEl);
   }
 
@@ -581,6 +591,7 @@ export class Hud {
   setGroup(players: number): void {
     const on = players > 0;
     if (this.groupBtn.hidden === on) this.groupBtn.hidden = !on;
+    if (this.sayBtn.hidden === players > 1) this.sayBtn.hidden = !(players > 1);
     const span = this.groupBtn.querySelector("span")!;
     const text = players > 1 ? `Friends ${players - 1}` : "Friends";
     if (span.textContent !== text) span.textContent = text;

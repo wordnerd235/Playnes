@@ -21,6 +21,7 @@ import { LESSONS, Screens, type ScreenHost } from "./ui/screens.ts";
 import { createWorld, qualityLevel, setGraphicsRecoveredHandler, type World } from "./world/world.ts";
 import { runSpeedTest, type PhaseResult } from "./game/speedTest.ts";
 import { NetSession } from "./net/session.ts";
+import { chat } from "./ui/chat.ts";
 import { GroupPanel } from "./ui/group.ts";
 import { loadLook } from "./avatar/look.ts";
 
@@ -102,6 +103,7 @@ class Game implements ScreenHost {
   constructor() {
     this.hud = new Hud(app, this.controls);
     this.hud.onGroup = () => this.openGroup();
+    this.hud.onSay = () => chat.pick(this.net, () => this.audio.sfx("click"));
     this.net.listen(() => {
       this.hud.setGroup(this.net.status === "ready" ? this.net.friends.size + 1 : 0);
       const label = document.querySelector(".group-btn-label");
@@ -319,6 +321,10 @@ class Game implements ScreenHost {
       flyTo: flight ? (id) => {
         if (!flight.joinFriend(id)) this.hud.toast?.("Can't join up right now.");
       } : undefined,
+      watch: flight ? (id) => {
+        if (!flight.watchFriend(id)) this.hud.toast?.("Stop your playne (or get out) to watch a friend.", "info");
+      } : undefined,
+      say: () => chat.pick(this.net, () => this.audio.sfx("click")),
       sfx: () => this.audio.sfx("click"),
     });
   }

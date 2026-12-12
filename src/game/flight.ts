@@ -24,7 +24,7 @@ import {
   type ModelNode,
   type PointPrimitive,
 } from "cesium";
-import { CHINOOK_PERF, isHelicopter, type AircraftDef } from "../data/aircraft.ts";
+import { AIRCRAFT, CHINOOK_PERF, isHelicopter, type AircraftDef } from "../data/aircraft.ts";
 import { stepHeli } from "../sim/heli.ts";
 import { nearestIndex, planRoute, type RoutePlan } from "../sim/route.ts";
 import { SkyGuide } from "./skyGuide.ts";
@@ -58,13 +58,14 @@ import type { Hud, Prompt } from "../ui/hud.ts";
 import { CloudDeck } from "../world/clouds.ts";
 import { gfxOn } from "../world/safety.ts";
 import type { World } from "../world/world.ts";
-import { frameMatrix, PlaneView } from "./planeView.ts";
-import { Walker, type PlayneLink } from "../avatar/walker.ts";
+import { frameMatrix, PlaneView, type CameraMode } from "./planeView.ts";
+import { Walker, type ParkedPlayne, type PlayneLink } from "../avatar/walker.ts";
 import { RIGS } from "../data/rigs.ts";
-import type { NetSession } from "../net/session.ts";
+import { SAYINGS, type NetSession, type NetState } from "../net/session.ts";
+import { chat } from "../ui/chat.ts";
 import { FriendsView } from "../net/friends.ts";
 import { loadLook } from "../avatar/look.ts";
-import { playneFootprint } from "../avatar/footprint.ts";
+import { playneFootprint, type Footprint } from "../avatar/footprint.ts";
 import { WalkPad } from "../ui/walkPad.ts";
 import { makeRunway, onRunwayArea, pickEnd, runwayCoords, runwayHeight, runwayPoint, type RunwayInUse } from "./runway.ts";
 
@@ -291,6 +292,19 @@ export class FlightSession {
   private walker: Walker | null = null;
   /** Friends' playnes (flying with friends, Free Flight). */
   private friends: FriendsView | null = null;
+  /** Watching a friend's playne (their id), the camera behind it. */
+  private watching: string | null = null;
+  private watchPrevMode: CameraMode | null = null;
+  /** Walking up to (or riding in) a friend's playne: their id. */
+  private guestOf: string | null = null;
+  /** Your own parked playne, as the walker sees it. */
+  private ownPark: ParkedPlayne | null = null;
+  /** Friends' parked playnes (solid, and with doors to walk up to). */
+  private friendPark = new Map<string, { ac: string; pk: ParkedPlayne }>();
+  private footprints = new Map<string, Footprint | null>();
+  /** Riding along: the host playne as last seen, and for how long it's been missing. */
+  private lastHost: NetState | null = null;
+  private hostLost = 0;
   /** Walking about the cabin in flight: the autopilot holds the playne (cleared on sitting back down). */
   private walkAutopilot = false;
   /** Getting out of a car-style door: climb out once it's open. */
@@ -986,7 +1000,7 @@ export class FlightSession {
     this.d.hud.setRudder(!!this.d.realism && !this.heli);
     this.startFreeAt(airportByCode(code), this.d.spawnSlot ?? 0);
     if (this.d.net?.inGroup) {
-      this.friends = new FriendsView(this.d.world, this.d.net);
+      this.friends = this.makeFriends(this.d.net);
       this.d.net.setWhere(code);
     }
     this.wind = pickWind(this.d.wind ?? "off");
@@ -2031,6 +2045,7 @@ export class FlightSession {
       }
       this.updateModel(dt);
       this.updateWalking(dt);
+      if (this.watching) this.watchCamera();
       return;
     }
     if (this.walkStartPending && this.phase === "free" && this.s.onGround && !this.walkStarting) {
@@ -2048,6 +2063,7 @@ export class FlightSession {
     }
     this.updateModel(dt);
     this.updateCamera(dt);
+    if (this.watching) this.watchCamera();
     this.updateHud();
     if (this.phase !== "cruise" && this.phase !== "toCruise") this.d.world.updateScenery(this.s, this.s.alt, this.s.alt - this.groundHeightAt(this.s));
     this.d.audio.updateEngine(this.s.throttle, this.s.speed);
@@ -2759,12 +2775,17 @@ export class FlightSession {
   /** On foot (or up and about in the cabin): the walking controls instead of the flying ones. */
   private startWalking(walker: Walker): void {
       this.walker = walker;
+      this.ownPark = walker.playne;
+      this.guestOf = null;
       if (!this.walkPad) {
         const pad = new WalkPad(this.d.hud.root.parentElement ?? document.body);
         pad.onLook = (dy, dp) => this.walker?.addLook(dy, dp);
         pad.onView = () => this.walker?.toggleView();
         pad.onAction = () => this.walkAction();
         pad.onPause = () => this.d.controls.emit("pause");
+        pad.onSay = () => {
+          if (this.d.net) chat.pick(this.d.net, () => this.d.audio.sfx("click"));
+        };
         this.walkPad = pad;
       }
       this.walkPad.show(true);
@@ -2815,6 +2836,8 @@ export class FlightSession {
   private endWalking(): void {
     this.walker?.destroy();
     this.walker = null;
+    this.guestOf = null;
+    this.ownPark = null;
     this.climbOutPending = false;
     this.walkPad?.show(false);
   }
@@ -2822,7 +2845,7 @@ export class FlightSession {
   private walkAction(): void {
     const w = this.walker;
     if (!w) return;
-    if (this.playneLink()) w.act();
+    if (w.link) w.act();
     else if (w.doorDistance() < 2.2) this.climbIn();
   }
 
@@ -2853,24 +2876,30 @@ export class FlightSession {
     // What the walker asked for: the door, or the controls (sat in the pilot's seat).
     for (let e = w.takeEvent(); e; e = w.takeEvent()) {
       if (e.type === "door") {
-        this.view.setDoor(e.open);
+        // A friend's door: ask them (their game opens it, if their playne is stopped).
+        if (w.link?.guest && this.guestOf) this.d.net?.askDoor(this.guestOf, e.open);
+        else this.view.setDoor(e.open);
         this.d.audio.sfx("click");
-      } else this.climbIn();
+      } else if (!w.link?.guest) this.climbIn();
     }
     if (!this.walker) return; // climbed in
+    this.friendPlaynes(w, dt);
+    if (!this.walker) return; // the friend's playne went away while riding in it
     if (this.climbOutPending && this.view.door > 0.8) {
       this.climbOutPending = false;
       w.climbOut();
     }
-    w.update(dt, {
+    const still = !!this.watching;
+    w.update(dt, still ? { fwd: 0, side: 0, run: false, jump: false } : {
       fwd: Math.max(-1, Math.min(1, k.fwd + pad.stick.y)),
       side: Math.max(-1, Math.min(1, k.side + pad.stick.x)),
       run: k.run || Math.hypot(pad.stick.x, pad.stick.y) > 0.92,
       jump: k.jump || pad.takeJump(),
     });
     w.updateCamera();
-    if (this.playneLink()) pad.setAction(w.actionLabel());
+    if (w.link) pad.setAction(w.actionLabel());
     else pad.setAction(w.doorDistance() < 2.2 ? "Climb in" : null);
+    pad.setSay(this.d.net?.status === "ready" && this.d.net.friends.size > 0);
     pad.setHint(w.bumped > 1.5 ? "Too high to climb: find another way!" : null);
     const pos = w.position;
     this.d.world.updateScenery(pos, pos.height, 1.7);
@@ -2883,21 +2912,21 @@ export class FlightSession {
     const net = this.d.net;
     if (!net || this.mission.kind !== "sandbox") return;
     if (!net.inGroup) {
-      if (this.friends) {
-        this.friends.destroy();
-        this.friends = null;
-      }
+      if (this.friends) this.dropFriends(net);
       return;
     }
-    if (!this.friends) this.friends = new FriendsView(this.d.world, net);
+    if (!this.friends) this.friends = this.makeFriends(net);
     const s = this.s;
     const w = this.walker;
     const ws = w && !w.inside ? { lat: w.lat, lon: w.lon, h: w.h, hd: w.heading, sp: w.speed } : undefined;
+    const rd = w && w.inside && w.link?.guest && this.guestOf ? { id: this.guestOf, x: w.local[0], y: w.local[1], z: w.local[2], hd: w.heading, s: w.seatIndex, sp: w.speed } : undefined;
+    // A friend climbed in through your door: it shuts once you get going.
+    if (!w && this.view.doorTarget > 0.5 && s.speed > 1.5) this.view.setDoor(false);
     const c = this.d.controls.state;
     net.sendState({
       ac: this.ac.id, lat: s.lat, lon: s.lon, alt: s.alt, hd: s.heading, p: s.pitch, b: s.bank, spd: s.speed, thr: s.throttle, fl: s.flaps, gr: s.gearDown, og: s.onGround,
       in: [clamp((this.lastCmd.targetBank - s.bank) / 12, -1, 1), s.onGround ? c.pitch : clamp((this.lastCmd.targetVs - s.vs) / 4, -1, 1), s.onGround ? c.roll : 0, Math.max(this.speedbrakeOut ? 1 : 0, this.spoilersOut)],
-      dr: this.view.door, away: !!w, w: ws, ap: this.landedAt ?? undefined,
+      dr: this.view.door, away: !!w, w: ws, ap: this.landedAt ?? undefined, rd,
     });
     this.friends.update(dt);
   }
@@ -2941,6 +2970,285 @@ export class FlightSession {
     return true;
   }
 
+  private makeFriends(net: NetSession): FriendsView {
+    const fv = new FriendsView(this.d.world, net, this.d.audio, () => ({ ac: this.ac.id, frame: this.view.frame }));
+    net.onSay = (from, i) => {
+      const f = net.friends.get(from);
+      if (!f) return;
+      fv.said(from, SAYINGS[i]);
+      chat.show(`${f.name}:`, SAYINGS[i]);
+      this.d.audio.sfx("chirp");
+    };
+    net.onDoor = (from, open) => this.friendAtDoor(from, open);
+    return fv;
+  }
+
+  private dropFriends(net: NetSession): void {
+    this.stopWatching();
+    // Riding in a friend's playne when the group ends: back in your own.
+    if (this.guestOf && this.walker?.inside) this.leaveHost();
+    if (this.walker && this.guestOf) this.backToOwn(this.walker);
+    if (this.walker) this.walker.solids = [];
+    this.friends?.destroy();
+    this.friends = null;
+    this.friendPark.clear();
+    net.onSay = () => {};
+    net.onDoor = () => {};
+  }
+
+  /** A friend at your door asks for it to open (or close): yes, while your playne is stopped. */
+  private friendAtDoor(from: string, open: boolean): void {
+    const s = this.s;
+    if (this.mission.kind !== "sandbox" || this.phase !== "free" || !s.onGround || s.speed > 1 || !RIGS[this.ac.id]?.cabin) return;
+    if (this.view.doorTarget > 0.5 === open) return;
+    this.view.setDoor(open);
+    this.d.audio.sfx("click");
+    const f = this.d.net?.friends.get(from);
+    if (open && f) chat.show(f.name, "is at your door 🚪");
+  }
+
+  private footprintOf(ac: string): Footprint | null {
+    if (!this.footprints.has(ac)) {
+      this.footprints.set(ac, null);
+      const def = AIRCRAFT.find((a) => a.id === ac);
+      if (def) void playneFootprint(def).then((fp) => this.footprints.set(ac, fp));
+    }
+    return this.footprints.get(ac) ?? null;
+  }
+
+  /** Where a parked playne's door is, to walk up to (map coordinates). */
+  private doorPoint(pk: ParkedPlayne, ac: string): LatLon {
+    const out = RIGS[ac]?.cabin?.door.outside;
+    const x = out ? out[0] : pk.door.x, z = out ? out[1] : pk.door.z;
+    const hr = pk.heading * DEG;
+    const right = -x;
+    return {
+      lat: pk.lat + (z * Math.cos(hr) - right * Math.sin(hr)) / 111320,
+      lon: pk.lon + (z * Math.sin(hr) + right * Math.cos(hr)) / (111320 * Math.cos(pk.lat * DEG)),
+    };
+  }
+
+  /** A friend's playne, as your avatar sees it once at its door or inside. */
+  private friendLink(id: string, ac: string): PlayneLink {
+    const net = this.d.net!;
+    const state = () => {
+      const f = net.friends.get(id);
+      return f ? net.stateOf(f) : null;
+    };
+    return {
+      frame: () => this.friends?.frameOf(id) ?? null,
+      cabin: RIGS[ac]?.cabin ?? null,
+      seat: RIGS[ac]?.seat ?? null,
+      door: () => this.friends?.viewOf(id)?.door ?? 0,
+      doorTarget: () => this.friends?.viewOf(id)?.doorTarget ?? 0,
+      flying: () => !state()?.og,
+      parked: () => {
+        const st = state();
+        return !!st && st.og && st.spd < 1;
+      },
+      guest: true,
+      taken: () => {
+        const out: number[] = [];
+        for (const f of net.friends.values()) {
+          const st = net.stateOf(f);
+          if (st?.rd && st.rd.id === id && st.rd.s >= 0) out.push(st.rd.s);
+        }
+        return out;
+      },
+    };
+  }
+
+  /**
+   * Friends' playnes while you walk: they're solid, and walking up to one's door (a playne with a
+   * cabin, stopped on the ground) lets you climb in as a passenger. Riding along: if their playne
+   * goes (they leave, or change playne), you're back in your own.
+   */
+  private friendPlaynes(w: Walker, dt: number): void {
+    const net = this.d.net;
+    if (!this.friends || !net?.inGroup) {
+      if (this.guestOf && w.where === "ground") this.backToOwn(w);
+      w.solids = [];
+      return;
+    }
+    // Keep each friend's parked playne up to date (where it is, which playne).
+    for (const id of [...this.friendPark.keys()]) if (!net.friends.has(id)) this.friendPark.delete(id);
+    for (const f of net.friends.values()) {
+      const st = net.stateOf(f);
+      const fp = st ? this.footprintOf(st.ac) : null;
+      if (!st || !fp || st.rd) {
+        if (f.id !== this.guestOf) this.friendPark.delete(f.id);
+        continue;
+      }
+      let e = this.friendPark.get(f.id);
+      if (!e || e.ac !== st.ac) {
+        e = { ac: st.ac, pk: { lat: st.lat, lon: st.lon, alt: st.alt, heading: st.hd, zMin: fp.zMin, zMax: fp.zMax, radius: fp.radius, door: fp.door, wing: fp.wing } };
+        this.friendPark.set(f.id, e);
+      }
+      Object.assign(e.pk, { lat: st.lat, lon: st.lon, alt: st.alt, heading: st.hd });
+    }
+    // Riding along.
+    if (this.guestOf && w.inside) {
+      const f = net.friends.get(this.guestOf);
+      const st = f ? net.stateOf(f) : null;
+      const e = this.friendPark.get(this.guestOf);
+      if (!st || !e || st.ac !== e.ac || !this.friends.frameOf(this.guestOf)) {
+        this.hostLost += dt;
+        if (this.hostLost > 2) this.leaveHost();
+      } else {
+        this.hostLost = 0;
+        this.lastHost = st;
+      }
+      return;
+    }
+    if (w.where !== "ground") return;
+    // Which playne's door you're walking up to: your own, or a friend's (the nearest, close by).
+    const me = { lat: w.lat, lon: w.lon };
+    let best: string | null = null;
+    let bestD = this.ownPark ? distance(me, this.doorPoint(this.ownPark, this.ac.id)) : Infinity;
+    for (const [id, e] of this.friendPark) {
+      const st = net.stateOf(net.friends.get(id)!);
+      if (!st || !st.og || st.spd > 1 || !RIGS[e.ac]?.cabin || !this.friends.frameOf(id)) continue;
+      const d = distance(me, this.doorPoint(e.pk, e.ac));
+      if (d < 12 && d < bestD) {
+        best = id;
+        bestD = d;
+      }
+    }
+    if (best !== this.guestOf) {
+      if (best) {
+        w.retarget(this.friendPark.get(best)!.pk, this.friendLink(best, this.friendPark.get(best)!.ac));
+        this.guestOf = best;
+      } else this.backToOwn(w);
+    }
+    // Everyone else's parked playnes are solid.
+    const solids: ParkedPlayne[] = [];
+    for (const [id, e] of this.friendPark) if (id !== this.guestOf) solids.push(e.pk);
+    if (this.guestOf && this.ownPark) solids.push(this.ownPark);
+    w.solids = solids;
+    // Out of a friend's playne far from your own (you flew somewhere together): yours comes too,
+    // parked just behind theirs.
+    if (this.guestOf && this.ownPark && distance(me, this.ownPark) > 1500) this.bringOwnPlayne(this.guestOf);
+  }
+
+  /** Walking up to your own playne again (it's the one whose door counts). */
+  private backToOwn(w: Walker): void {
+    this.guestOf = null;
+    w.retarget(this.ownPark, this.playneLink());
+  }
+
+  /** Your playne, parked just behind a friend's (after riding somewhere with them). */
+  private bringOwnPlayne(id: string): void {
+    const e = this.friendPark.get(id);
+    const own = this.ownPark;
+    if (!e || !own) return;
+    const s = this.s;
+    const back = -(e.pk.zMax - e.pk.zMin) / 2 - this.ac.shape.length / 2 - 14;
+    const hr = e.pk.heading * DEG;
+    s.lat = e.pk.lat + (back * Math.cos(hr)) / 111320;
+    s.lon = e.pk.lon + (back * Math.sin(hr)) / (111320 * Math.cos(e.pk.lat * DEG));
+    s.alt = e.pk.alt;
+    s.heading = e.pk.heading;
+    s.speed = 0;
+    s.vs = 0;
+    s.pitch = 0;
+    s.bank = 0;
+    s.onGround = true;
+    s.gearDown = true;
+    Object.assign(own, { lat: s.lat, lon: s.lon, alt: s.alt, heading: s.heading });
+    this.groundCache.valid = false;
+    this.view.setDoor(false);
+    chat.show("", "Your playne is parked just behind 👍");
+  }
+
+  /**
+   * The friend's playne you were riding in has gone: you're in your own instead, where theirs
+   * was (flying, if it was in the air).
+   */
+  private leaveHost(): void {
+    const st = this.lastHost;
+    const s = this.s;
+    this.hostLost = 0;
+    this.lastHost = null;
+    if (st) {
+      s.lat = st.lat;
+      s.lon = st.lon;
+      s.heading = st.hd;
+      s.pitch = 0;
+      s.bank = 0;
+      s.vs = 0;
+      s.onGround = st.og;
+      if (st.og) {
+        // On the ground: just behind where theirs was.
+        const back = this.ac.shape.length + 20, hr = st.hd * DEG;
+        s.lat = st.lat - (back * Math.cos(hr)) / 111320;
+        s.lon = st.lon - (back * Math.sin(hr)) / (111320 * Math.cos(st.lat * DEG));
+        s.alt = st.alt;
+        s.speed = 0;
+        s.gearDown = true;
+      } else {
+        s.alt = st.alt + 30;
+        s.speed = Math.max(st.spd, this.p.vapp * 1.2);
+        s.gearDown = false;
+      }
+      this.d.controls.reset();
+      this.d.world.afterTeleport?.();
+      this.view.resetCameraHeading(st.hd);
+      this.groundCache.valid = false;
+    }
+    this.climbIn();
+    chat.show("", st && !st.og ? "Your friend's playne went away: you're flying yours now!" : "Back in your own playne");
+  }
+
+  /** Watch a friend: the camera behind their playne (while yours is stopped, or you're walking). */
+  watchFriend(id: string): boolean {
+    const net = this.d.net;
+    const f = net?.friends.get(id);
+    if (!this.friends || !f || this.phase !== "free" || this.mission.kind !== "sandbox") return false;
+    const walking = !!this.walker && !this.walker.inside;
+    const parked = !this.walker && this.s.onGround && this.s.speed < 0.5;
+    if (!walking && !parked) return false;
+    this.watching = id;
+    if (!this.walker && this.watchPrevMode === null) {
+      this.watchPrevMode = this.view.mode;
+      this.view.mode = "chase";
+    }
+    chat.watching(f.name, () => this.stopWatching());
+    return true;
+  }
+
+  stopWatching(): void {
+    if (!this.watching) return;
+    this.watching = null;
+    chat.watching(null, () => {});
+    if (this.watchPrevMode) this.view.mode = this.watchPrevMode;
+    this.watchPrevMode = null;
+  }
+
+  /** The camera behind (and a little above) the friend you're watching. */
+  private watchCamera(): void {
+    const id = this.watching!;
+    const net = this.d.net;
+    const f = net?.friends.get(id);
+    const st = f ? net!.stateOf(f) : null;
+    const frame = this.friends?.frameOf(id);
+    if (!st || !frame || (this.walker && this.walker.inside) || (!this.walker && this.s.speed > 1)) {
+      this.stopWatching();
+      return;
+    }
+    const L = AIRCRAFT.find((a) => a.id === st.ac)?.shape.length ?? 10;
+    const at = Matrix4.getTranslation(frame, new Cartesian3());
+    const enu = Transforms.eastNorthUpToFixedFrame(at);
+    const hr = st.hd * DEG;
+    const back = L * 1.6 + 12, up = L * 0.35 + 3;
+    const eye = Matrix4.multiplyByPoint(enu, new Cartesian3(-Math.sin(hr) * back, -Math.cos(hr) * back, up), new Cartesian3());
+    const target = Matrix4.multiplyByPoint(enu, new Cartesian3(0, 0, 1.5), new Cartesian3());
+    const dir = Cartesian3.normalize(Cartesian3.subtract(target, eye, new Cartesian3()), new Cartesian3());
+    const upGeo = Cartesian3.normalize(eye, new Cartesian3());
+    const right = Cartesian3.normalize(Cartesian3.cross(dir, upGeo, new Cartesian3()), new Cartesian3());
+    const camUp = Cartesian3.cross(right, dir, new Cartesian3());
+    this.d.world.widget.scene.camera.setView({ destination: eye, orientation: { direction: dir, up: camUp } });
+  }
+
   private nearestAirportTo(p: LatLon): Airport {
     let best = AIRPORTS[0], bd = Infinity;
     for (const a of AIRPORTS) {
@@ -2963,8 +3271,8 @@ export class FlightSession {
     this.walker = null;
     this.walkPad?.destroy();
     this.walkPad = null;
-    this.friends?.destroy();
-    this.friends = null;
+    if (this.friends && this.d.net) this.dropFriends(this.d.net);
+    chat.clear();
     this.cockpit.el.remove();
     this.hudGlass.el.remove();
     this.paxWindow.el.remove();

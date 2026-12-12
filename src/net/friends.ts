@@ -1,13 +1,18 @@
 // Friends in the world: their playnes (with their own pilot in the seat and the moving parts),
-// a name tag above each, and their pilot walking about when they've got out.
+// a name tag above each, their pilot walking about when they've got out, friends riding along
+// inside a playne (yours or another friend's), the sound of their engines, and what they say.
 
-import { Cartesian2, Cartesian3, Color, LabelCollection, LabelStyle, NearFarScalar, VerticalOrigin, DistanceDisplayCondition, type Label } from "cesium";
+import { Cartesian2, Cartesian3, Color, LabelCollection, LabelStyle, NearFarScalar, VerticalOrigin, DistanceDisplayCondition, Matrix4, type Label } from "cesium";
 import type { World } from "../world/world.ts";
 import { AIRCRAFT } from "../data/aircraft.ts";
+import { RIGS } from "../data/rigs.ts";
 import { PlaneView, frameMatrix } from "../game/planeView.ts";
 import { AvatarActor } from "../avatar/actor.ts";
 import { standPose } from "../avatar/pose.ts";
+import { bodySize } from "../avatar/look.ts";
+import { localMatrix, seatMatrix, seatPose } from "../avatar/cabin.ts";
 import { createState } from "../sim/physics.ts";
+import type { Audio, RemoteEngine } from "../audio/audio.ts";
 import type { NetSession, Friend, NetState } from "./session.ts";
 
 interface Shown {
@@ -19,6 +24,17 @@ interface Shown {
   walkerLoading: boolean;
   phase: number;
   lookKey: string;
+  engine: RemoteEngine | null;
+  engineKind: string;
+  /** A quick message showing under the name until then (performance.now ms). */
+  said: string;
+  saidUntil: number;
+}
+
+/** Your own playne, for friends riding in it. */
+export interface OwnPlayne {
+  ac: string;
+  frame: Matrix4 | null;
 }
 
 export class FriendsView {
@@ -26,25 +42,54 @@ export class FriendsView {
   private labels: LabelCollection;
   private destroyed = false;
 
-  constructor(private world: World, private net: NetSession) {
+  constructor(private world: World, private net: NetSession, private audio: Audio | null, private own: () => OwnPlayne) {
     this.labels = new LabelCollection({ scene: world.widget.scene });
     world.widget.scene.primitives.add(this.labels);
   }
 
-  /** Where each friend is now (for the maps). */
+  /** Where each friend is now (for the maps). Riding along: where that playne is. */
   positions(): { name: string; lat: number; lon: number; heading: number; ac: string }[] {
     const out = [];
     for (const f of this.net.friends.values()) {
       const s = this.net.stateOf(f);
-      if (s) out.push({ name: f.name, lat: s.lat, lon: s.lon, heading: s.hd, ac: s.ac });
+      if (!s) continue;
+      const host = s.rd ? this.hostState(s.rd.id) : null;
+      if (s.rd && host) out.push({ name: f.name, lat: host.lat, lon: host.lon, heading: host.hd, ac: host.ac });
+      else if (!s.rd) out.push({ name: f.name, lat: s.lat, lon: s.lon, heading: s.hd, ac: s.ac });
     }
     return out;
+  }
+
+  /** A friend's playne as drawn now: its model matrix (for riding in it or watching it). */
+  frameOf(id: string): Matrix4 | null {
+    return this.shown.get(id)?.view?.frame ?? null;
+  }
+
+  /** A friend's playne as drawn now (door, model), or null. */
+  viewOf(id: string): PlaneView | null {
+    return this.shown.get(id)?.view ?? null;
+  }
+
+  /** Show a quick message from a friend under their name for a few seconds. */
+  said(id: string, text: string): void {
+    const sh = this.shown.get(id);
+    if (!sh) return;
+    sh.said = text;
+    sh.saidUntil = performance.now() + 5000;
+  }
+
+  private hostState(id: string): NetState | null {
+    if (id === this.net.me) return null;
+    const f = this.net.friends.get(id);
+    return f ? this.net.stateOf(f) : null;
   }
 
   update(dt: number): void {
     if (this.destroyed) return;
     // Friends who left: gone from the world.
     for (const [id, sh] of this.shown) if (!this.net.friends.has(id)) this.remove(id, sh);
+    const cam = this.world.widget.scene.camera.positionWC;
+    const now = performance.now();
     for (const f of this.net.friends.values()) {
       const s = this.net.stateOf(f);
       if (!s || !AIRCRAFT.some((a) => a.id === s.ac)) continue;
@@ -58,6 +103,10 @@ export class FriendsView {
           walkerLoading: false,
           phase: 0,
           lookKey: "",
+          engine: null,
+          engineKind: "",
+          said: "",
+          saidUntil: 0,
           label: this.labels.add({
             position: Cartesian3.fromDegrees(s.lon, s.lat, s.alt + 4),
             text: f.name,
@@ -75,10 +124,12 @@ export class FriendsView {
         };
         this.shown.set(f.id, sh);
       }
-      sh.label.text = f.name;
+      const text = sh.saidUntil > now ? `${f.name}\n${sh.said}` : f.name;
+      if (sh.label.text !== text) sh.label.text = text;
       // A different playne (or the first one): load its model.
       if (sh.ac !== s.ac && !sh.loading) void this.load(f, sh, s.ac);
       const v = sh.view;
+      const pos = Cartesian3.fromDegrees(s.lon, s.lat, s.alt);
       if (v?.model) {
         const st = createState({ lat: s.lat, lon: s.lon, alt: s.alt, heading: s.hd, flaps: s.fl, gearDown: s.gr, onGround: s.og });
         st.pitch = s.p;
@@ -95,10 +146,15 @@ export class FriendsView {
           void v.loadPilot(f.look!);
         }
       }
-      // The name tag: above the pilot walking about, or above the playne.
-      const tag = s.w ?? { lat: s.lat, lon: s.lon, h: s.alt };
-      sh.label.position = Cartesian3.fromDegrees(tag.lon, tag.lat, tag.h + (s.w ? 2.2 : 4));
-      this.updateWalker(f, sh, s, dt);
+      this.updateEngine(sh, s, Cartesian3.distance(cam, pos));
+      // The name tag: above the pilot walking about, riding along, or above the playne.
+      const rideAt = s.rd ? this.updateRider(f, sh, s, dt) : null;
+      if (rideAt) sh.label.position = rideAt;
+      else {
+        const tag = s.w ?? { lat: s.lat, lon: s.lon, h: s.alt };
+        sh.label.position = Cartesian3.fromDegrees(tag.lon, tag.lat, tag.h + (s.w ? 2.2 : 4));
+      }
+      if (!s.rd) this.updateWalker(f, sh, s, dt);
     }
   }
 
@@ -122,23 +178,81 @@ export class FriendsView {
     }
   }
 
+  /** Their engine, heard from where you are: louder close by, gone a few kilometres away. */
+  private updateEngine(sh: Shown, s: NetState, dist: number): void {
+    const kind = AIRCRAFT.find((a) => a.id === s.ac)?.kind ?? "";
+    const on = !s.away && dist < 4000 && !!this.audio;
+    if (sh.engine && (!on || sh.engineKind !== kind)) {
+      sh.engine.stop();
+      sh.engine = null;
+    }
+    if (!on) return;
+    if (!sh.engine) {
+      sh.engine = this.audio!.remoteEngine(kind as Parameters<Audio["remoteEngine"]>[0]);
+      sh.engineKind = kind;
+    }
+    const level = 0.9 / (1 + (dist / 70) ** 2);
+    sh.engine?.update(s.thr, level);
+  }
+
+  /** A friend riding in a playne (yours or another friend's): drawn in its seat or cabin. */
+  private updateRider(f: Friend, sh: Shown, s: NetState, dt: number): Cartesian3 | null {
+    const rd = s.rd!;
+    if (sh.walker) sh.walker.show = false;
+    let frame: Matrix4 | null, ac: string;
+    if (rd.id === this.net.me) {
+      const o = this.own();
+      frame = o.frame;
+      ac = o.ac;
+    } else {
+      frame = this.frameOf(rd.id);
+      ac = this.shown.get(rd.id)?.ac ?? "";
+    }
+    const cabin = RIGS[ac]?.cabin;
+    if (!frame || !cabin || !f.look) return null;
+    if (!sh.walker) {
+      this.loadWalker(f, sh);
+      return null;
+    }
+    const a = sh.walker;
+    a.show = true;
+    const scale = bodySize(f.look.build).scale;
+    const seat = rd.s >= 0 ? cabin.seats[rd.s] : undefined;
+    let local: Matrix4;
+    if (seat) {
+      a.setPose(seatPose(seat, scale));
+      local = seatMatrix(seat, scale);
+    } else {
+      sh.phase += ((rd.sp * dt) / 0.62) * Math.PI;
+      a.setPose(standPose({ speed: rd.sp, phase: sh.phase, airborne: false }));
+      local = localMatrix([rd.x, rd.y, rd.z], rd.hd);
+    }
+    const m = Matrix4.multiply(frame, local, new Matrix4());
+    a.setMatrix(m);
+    return Matrix4.multiplyByPoint(frame, new Cartesian3(rd.z, rd.x, rd.y + 2.3), new Cartesian3());
+  }
+
+  private loadWalker(f: Friend, sh: Shown): void {
+    if (sh.walkerLoading || !f.look) return;
+    sh.walkerLoading = true;
+    const a = new AvatarActor(this.world, f.look);
+    void a.load().then(() => {
+      sh.walkerLoading = false;
+      if (this.destroyed || this.shown.get(f.id) !== sh) a.destroy();
+      else sh.walker = a;
+    }, () => (sh.walkerLoading = false));
+  }
+
   private updateWalker(f: Friend, sh: Shown, s: NetState, dt: number): void {
     if (!s.w || !f.look) {
       if (sh.walker) sh.walker.show = false;
       return;
     }
-    if (!sh.walker && !sh.walkerLoading) {
-      sh.walkerLoading = true;
-      const a = new AvatarActor(this.world, f.look);
-      void a.load().then(() => {
-        sh.walkerLoading = false;
-        if (this.destroyed || this.shown.get(f.id) !== sh) a.destroy();
-        else sh.walker = a;
-      }, () => (sh.walkerLoading = false));
+    if (!sh.walker) {
+      this.loadWalker(f, sh);
       return;
     }
     const a = sh.walker;
-    if (!a) return;
     a.show = true;
     sh.phase += (s.w.sp * dt) / 0.62 * Math.PI;
     a.setPose(standPose({ speed: s.w.sp, phase: sh.phase, airborne: false }));
@@ -148,6 +262,7 @@ export class FriendsView {
   private remove(id: string, sh: Shown): void {
     sh.view?.destroy(false);
     sh.walker?.destroy();
+    sh.engine?.stop();
     this.labels.remove(sh.label);
     this.shown.delete(id);
   }

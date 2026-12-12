@@ -13,7 +13,7 @@ import { cleanLook } from "../avatar/look.ts";
 /** The relay. A copy saved under this key (tests, a local relay) is used instead. */
 const RELAY = "wss://relay.playnes-relay.workers.dev";
 /** Bump when the messages change: players on different versions are told to reload. */
-export const NET_VERSION = "1";
+export const NET_VERSION = "2";
 const SEND_HZ = 15;
 const DELAY = 0.15; // seconds friends are drawn in the past
 const DIRECT_WAIT = 8000; // ms to try a direct connection before using the relay
@@ -46,6 +46,35 @@ export function cleanCode(s: string): string | null {
   return c ? `${c}-${m[1].slice(c.length)}-${m[3]}` : null;
 }
 
+/** Quick messages: a fixed list (no typing), so nothing unkind can be sent. Sent by number. */
+export const SAYINGS = [
+  "Hi! 👋",
+  "Follow me! ✈️",
+  "Wait for me! ✋",
+  "Let's land here 🛬",
+  "Race you! 🏁",
+  "Climb in! 🚪",
+  "Nice landing! ⭐",
+  "Wow! 🤩",
+  "Ready? 👍",
+  "Bye! 👋",
+];
+
+/** Riding in a friend's playne: whose, and where in it (its own frame: x left, y up, z forward). */
+export interface NetRide {
+  /** The playne owner's id. */
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  /** Facing, degrees right of the playne's nose. */
+  hd: number;
+  /** Seat number in its cabin, or -1 standing. */
+  s: number;
+  /** Walking speed, m/s. */
+  sp: number;
+}
+
 /** What a player sends 15 times a second. Short keys: it is sent a lot. */
 export interface NetState {
   /** Sender's clock, ms. */
@@ -72,6 +101,8 @@ export interface NetState {
   w?: { lat: number; lon: number; h: number; hd: number; sp: number };
   /** Nearest airport (for "fly with me" and the friends list). */
   ap?: string;
+  /** Riding along in a friend's playne. */
+  rd?: NetRide;
 }
 
 export interface Friend {
@@ -109,6 +140,10 @@ export class NetSession {
   private listeners = new Set<() => void>();
   /** The host says where they are flying from (guests start there). */
   onWhere: (airport: string, from: string) => void = () => {};
+  /** A friend sent a quick message (a number in SAYINGS). */
+  onSay: (from: string, i: number) => void = () => {};
+  /** A friend at your playne's door asks for it to open (or close). */
+  onDoor: (from: string, open: boolean) => void = () => {};
   private ws: WebSocket | null = null;
   private peers = new Map<string, Peer>();
   private name = "Pilot";
@@ -116,6 +151,7 @@ export class NetSession {
   private lastSend = 0;
   private ping = 0;
   private where: string | null = null;
+  private lastSay = new Map<string, number>();
 
   /** Call fn when something changes (players, status). Returns a function that stops it. */
   listen(fn: () => void): () => void {
@@ -243,6 +279,17 @@ export class NetSession {
   setWhere(airport: string): void {
     this.where = airport;
     this.event({ k: "where", ap: airport });
+  }
+
+  /** Send a quick message (a number in SAYINGS) to everyone. */
+  say(i: number): void {
+    if (i >= 0 && i < SAYINGS.length) this.event({ k: "say", i });
+  }
+
+  /** Ask a friend to open (or close) their playne's door. */
+  askDoor(to: string, open: boolean): void {
+    const p = this.peers.get(to);
+    if (p) this.sendTo(p, JSON.stringify({ k: "door", open }), true);
   }
 
   /** Send your playne's state (call every frame; it goes out 15 times a second). */
@@ -417,7 +464,13 @@ export class NetSession {
       this.changed();
     } else if (m.k === "where" && typeof m.ap === "string" && /^[A-Z0-9]{3,4}$/.test(m.ap)) {
       if (from === this.host) this.onWhere(m.ap, from);
-    }
+    } else if (m.k === "say" && typeof m.i === "number" && Number.isInteger(m.i) && m.i >= 0 && m.i < SAYINGS.length) {
+      // (At most one every second from each friend.)
+      const now = performance.now();
+      if (now - (this.lastSay.get(from) ?? -1e9) < 1000) return;
+      this.lastSay.set(from, now);
+      this.onSay(from, m.i);
+    } else if (m.k === "door" && typeof m.open === "boolean") this.onDoor(from, m.open);
   }
 
   private drop(id: string): void {
@@ -475,7 +528,18 @@ export function readState(m: Record<string, unknown>): NetState | null {
     away: m.away === true,
     w,
     ap: typeof m.ap === "string" && /^[A-Z0-9]{3,4}$/.test(m.ap) ? m.ap : undefined,
+    rd: readRide(m.rd),
   };
+}
+
+function readRide(v: unknown): NetRide | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const r = v as Record<string, unknown>;
+  if (typeof r.id !== "string" || !/^[A-Za-z0-9-]{1,40}$/.test(r.id)) return undefined;
+  const x = num(r.x, -40, 40), y = num(r.y, -10, 20), z = num(r.z, -40, 40);
+  if (x === null || y === null || z === null) return undefined;
+  const s = num(r.s, -1, 40);
+  return { id: r.id, x, y, z, hd: num(r.hd, -720, 720) ?? 0, s: s === null ? -1 : Math.round(s), sp: num(r.sp, 0, 20) ?? 0 };
 }
 
 /** Fewer digits on the wire (about a centimetre, a tenth of a degree). */
@@ -486,6 +550,7 @@ function round(s: Omit<NetState, "t">): Omit<NetState, "t"> {
     lat: r(s.lat, 1e7), lon: r(s.lon, 1e7), alt: r(s.alt, 100), hd: r(s.hd, 10), p: r(s.p, 10), b: r(s.b, 10), spd: r(s.spd, 10), thr: r(s.thr, 100), dr: r(s.dr, 100),
     in: s.in.map((v) => r(v, 100)) as NetState["in"],
     w: s.w ? { lat: r(s.w.lat, 1e7), lon: r(s.w.lon, 1e7), h: r(s.w.h, 100), hd: r(s.w.hd, 10), sp: r(s.w.sp, 10) } : undefined,
+    rd: s.rd ? { ...s.rd, x: r(s.rd.x, 1000), y: r(s.rd.y, 1000), z: r(s.rd.z, 1000), hd: r(s.rd.hd, 10), sp: r(s.rd.sp, 10) } : undefined,
   };
 }
 
@@ -502,6 +567,7 @@ export function lerpState(a: NetState, b: NetState, t: number): NetState {
     spd: l(a.spd, b.spd), thr: l(a.thr, b.thr), dr: l(a.dr, b.dr),
     in: a.in.map((v, i) => l(v, b.in[i])) as NetState["in"],
     w: a.w && b.w ? { lat: l(a.w.lat, b.w.lat), lon: l(a.w.lon, b.w.lon), h: l(a.w.h, b.w.h), hd: ((angLerp(a.w.hd, b.w.hd, t) % 360) + 360) % 360, sp: l(a.w.sp, b.w.sp) } : near.w,
+    rd: a.rd && b.rd && a.rd.id === b.rd.id && a.rd.s === b.rd.s ? { ...near.rd!, x: l(a.rd.x, b.rd.x), y: l(a.rd.y, b.rd.y), z: l(a.rd.z, b.rd.z), hd: ((angLerp(a.rd.hd, b.rd.hd, t) % 360) + 360) % 360 } : near.rd,
   };
 }
 
