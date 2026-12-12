@@ -51,6 +51,10 @@ and the model section of `docs/SETUP.md`.
         buildings at more airports.
   - [ ] Housekeeping: split src/game/flight.ts, a linter, shared helpers for the test scripts,
         trim the site.
+  - [ ] Local multiplayer (same Wi-Fi first; internet private sessions on the back burner).
+        Plan: docs/PLAN-multiplayer-and-avatars.md. Waiting on the owner's decisions there.
+  - [ ] First-person avatars: creator, walking, doors/entry for each playne, seats, stable
+        in flight, later boarding a friend's playne. Same plan file.
 
 ## Where things stand
 
