@@ -11,7 +11,8 @@ Owner's request (12 Dec 2026), test copy only, planning first:
 
 Status: the owner's decisions are in HANDOFF.md ("Owner's decisions"). Avatars first. A1
 (avatar creator + walking anywhere + get out / climb back in) was built on 12 Dec 2026; the
-details are in HANDOFF.md ("Avatars"). Next: A2.
+details are in HANDOFF.md ("Avatars"). A2 (doors, entry, seats and walking in the cabin in
+flight, for the Cessna 172 and Phenom 300E) was built the same day ("Avatars A2"). Next: A3.
 
 ## What already exists to build on
 

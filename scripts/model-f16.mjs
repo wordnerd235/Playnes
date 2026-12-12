@@ -409,6 +409,8 @@ export function buildF16(ac, kit) {
     nodes.pilot = { parts: pp };
   }
   // Where the pilot's eyes are, and where the HUD glass is (for the view from the cockpit).
+  // For your own avatar: the pilot's seat (where the figure above sits), hands and feet.
+  rig.seat = { hip: [0, 1.95, 3.48], rec: +RECLINE.toFixed(3), hands: [[0.3, 2.14, 3.8], [-0.3, 2.19, 3.76]], feet: [[0.17, 1.75, 4.3], [-0.17, 1.75, 4.3]] };
   rig.eye = [0, 2.81, 3.3];
   rig.hud = { centre: [HUD.centre.x, HUD.centre.y, HUD.centre.z], halfHeight: HUD.h / 2 };
 

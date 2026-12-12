@@ -744,6 +744,11 @@ export function buildCh47(ac, kit) {
 
   // Where the pilot's eyes are; and a soldier's on the right-hand troop seats, looking across
   // the cabin and out of the windows on the other side.
+  // For your own avatar: the pilot's seat (where the figure above sits), hands and feet.
+  {
+    const r3 = (v) => v.map((q) => +q.toFixed(3));
+    rig.seat = { hip: r3([-CX, FY + 0.52, SZ - 0.03]), rec: 0.2, hands: [r3([-CX + 0.33, FY + 0.57, SZ + 0.33]), r3([-CX, FY + 0.7, 5.95])], feet: [r3([-CX + 0.13, FY + 0.13, 6.47]), r3([-CX - 0.13, FY + 0.13, 6.47])] };
+  }
   rig.eye = [-CX, FY + 1.27, SZ - 0.02];
   rig.windowEye = [-(wallX - 0.28), SEAT_Y + 0.73, -1.3];
   rig.fov = 80;

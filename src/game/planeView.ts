@@ -8,6 +8,9 @@ import type { AircraftDef } from "../data/aircraft.ts";
 import { angleDiff, clamp, DEG, destination, type LatLon } from "../sim/geo.ts";
 import { indicated, speedOfSound, type FlightState } from "../sim/physics.ts";
 import type { World } from "../world/world.ts";
+import { AvatarActor } from "../avatar/actor.ts";
+import type { AvatarLook } from "../avatar/look.ts";
+import { seatMatrix, seatPose } from "../avatar/cabin.ts";
 
 export type CameraMode = "chase" | "cockpit" | "window";
 
@@ -69,7 +72,7 @@ export class PlaneView {
     scene.primitives.add(this.model);
     this.world.exclude.push(this.model);
     this.model.readyEvent.addEventListener(() => {
-      for (const n of ["gear", "prop", "flapL", "flapR", "ailL", "ailR", "elevL", "elevR", "rudder", "beacon", "strobe", "rotorF", "rotorR", "gearL", "gearR", "gearN", "wheelL", "wheelR", "wheelN", "gearDoors", "brakeLU", "brakeLD", "brakeRU", "brakeRD", "spoilerL", "spoilerR", "slatL", "slatR", "burner", "pilot", "canopy", "needleIas", "needleAlt", "attBall", "attBall2", "propDisc"]) {
+      for (const n of ["gear", "prop", "flapL", "flapR", "ailL", "ailR", "elevL", "elevR", "rudder", "beacon", "strobe", "rotorF", "rotorR", "gearL", "gearR", "gearN", "wheelL", "wheelR", "wheelN", "gearDoors", "brakeLU", "brakeLD", "brakeRU", "brakeRD", "spoilerL", "spoilerR", "slatL", "slatR", "burner", "pilot", "canopy", "needleIas", "needleAlt", "attBall", "attBall2", "propDisc", "door", "doorGlass", "doorStep1", "doorStep2", "doorStep3", "doorStep4", "doorRail"]) {
         try {
           const node = this.model!.getNode(n) ?? null;
           this.nodes[n] = node;
@@ -128,7 +131,76 @@ export class PlaneView {
   /** Show or hide the pilot figure right away (getting out and back in). */
   setPilotAway(away: boolean): void {
     this.pilotAway = away;
-    if (this.nodes.pilot) this.nodes.pilot.show = !away && this.mode !== "cockpit";
+    if (this.nodes.pilot) this.nodes.pilot.show = !away && this.mode !== "cockpit" && !this.seatActor?.loaded;
+    if (this.seatActor) this.seatActor.show = !away && this.mode !== "cockpit" && !!this.model?.show;
+  }
+
+  // ---- your avatar in the pilot's seat (instead of the built-in pilot figure)
+  private seatActor: AvatarActor | null = null;
+  private seatLocal: Matrix4 | null = null;
+
+  /** Put your own avatar in the pilot's seat (playnes whose models say where the seat is). */
+  async loadPilot(look: AvatarLook): Promise<void> {
+    const seat = RIGS[this.ac.id]?.seat;
+    if (!seat || this.seatActor) return;
+    const actor = new AvatarActor(this.world, look);
+    this.seatActor = actor;
+    try {
+      await actor.load();
+    } catch {
+      this.seatActor = null;
+      actor.destroy();
+      return;
+    }
+    if (this.seatActor !== actor) return;
+    this.seatLocal = seatMatrix(seat, actor.scale);
+    actor.setPose(seatPose(seat, actor.scale, seat));
+    actor.show = false; // placed (and shown) with the next frame
+  }
+
+  // ---- doors (playnes with a cabin you can get into)
+  private doorT = 0;
+  private doorWant = 0;
+  private doorPlaced = -1;
+
+  /** Open or close the door (it swings over a second or two). */
+  setDoor(open: boolean): void {
+    this.doorWant = open ? 1 : 0;
+  }
+
+  /** How far open the door is (0 shut .. 1 open). */
+  get door(): number {
+    return this.doorT;
+  }
+
+  get doorTarget(): number {
+    return this.doorWant;
+  }
+
+  private updateDoor(dt: number): void {
+    const door = RIGS[this.ac.id]?.cabin?.door;
+    if (!door) return;
+    const dur = door.kind === "airstair" ? 2.4 : 0.9;
+    const step = dt > 0 ? dt / dur : 1;
+    this.doorT = this.doorWant > this.doorT ? Math.min(this.doorWant, this.doorT + step) : Math.max(this.doorWant, this.doorT - step);
+    if (this.doorT === this.doorPlaced) return;
+    this.doorPlaced = this.doorT;
+    const e = this.doorT * this.doorT * (3 - 2 * this.doorT);
+    for (const p of door.parts) {
+      const node = this.nodes[p.node], orig = this.originals[p.node];
+      if (!node || !orig) continue;
+      const a = p.deg * e * DEG;
+      const r = p.axis === "x" ? Matrix3.fromRotationX(a) : p.axis === "y" ? Matrix3.fromRotationY(a) : Matrix3.fromRotationZ(a);
+      node.matrix = Matrix4.multiply(orig, Matrix4.fromRotation(r), new Matrix4());
+    }
+  }
+
+  private placeSeatActor(): void {
+    const a = this.seatActor;
+    if (!a?.model || !this.seatLocal || !this.model) return;
+    const show = this.model.show && !this.pilotAway && this.mode !== "cockpit";
+    a.show = show;
+    if (show) a.setMatrix(Matrix4.multiply(this.model.modelMatrix, this.seatLocal, new Matrix4()));
   }
 
   resetCameraHeading(h: number): void {
@@ -182,6 +254,8 @@ export class PlaneView {
     this.lastAlt = s.alt;
     this.model.modelMatrix = frameMatrix(s, s.alt + this.susY, s.heading, s.pitch, s.bank, 1);
     this.updateVapor(s);
+    this.updateDoor(dt);
+    this.placeSeatActor();
     const k = 1 - Math.exp(-dt * 8);
     this.flapDeg += (FLAP_DEG[s.flaps] - this.flapDeg) * (1 - Math.exp(-dt * 1.5));
     this.ail += (clamp(input.roll, -1, 1) * 18 - this.ail) * k;
@@ -278,8 +352,10 @@ export class PlaneView {
     // Looking out through the pilot's eyes: no pilot in the way, and no tint from the glass.
     if (rig.eye) {
       const inside = this.mode === "cockpit";
-      if (n.pilot) n.pilot.show = !inside && !this.pilotAway;
-      if (n.canopy) n.canopy.show = !inside && !(this.mode === "window" && rig.windowEye);
+      if (n.pilot) n.pilot.show = !inside && !this.pilotAway && !this.seatActor?.loaded;
+      const glass = !inside && !(this.mode === "window" && rig.windowEye);
+      if (n.canopy) n.canopy.show = glass;
+      if (n.doorGlass) n.doorGlass.show = glass;
     }
     // Panel instruments that work: airspeed (one turn = 200 kt, nearly), altimeter (one turn of
     // the long hand = 1,000 ft), and the attitude ball (rolls opposite the bank, drops as the
@@ -483,6 +559,13 @@ export class PlaneView {
     if (this.model) scene.primitives.remove(this.model);
     if (this.shadow) scene.primitives.remove(this.shadow);
     if (this.vapor) scene.primitives.remove(this.vapor);
+    this.seatActor?.destroy();
+    this.seatActor = null;
+  }
+
+  /** The playne's model matrix right now (its own frame to the world), for things placed inside it. */
+  get frame(): Matrix4 | null {
+    return this.model ? this.model.modelMatrix : null;
   }
 }
 

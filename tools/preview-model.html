@@ -2,7 +2,7 @@
 <!-- Dev tool: look at one model from any direction, with parts posed.
      ?id=f16&dir=-1,0.4,0.8&zoom=1&rot=gearL:60,ailL:-20&hide=burner&bg=8fb7dc
      ?id=f16&eye=0,2.81,3.3&at=0,2.6,10&fov=60&hide=pilot,canopy   (from the pilot's eyes)
-     (glTF coords: nose +Z, up +Y, left +X; rot turns a node about its own X axis, degrees) -->
+     (glTF coords: nose +Z, up +Y, left +X; rot=name:deg[:axis] turns a node about its own axis (X by default), degrees) -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -40,9 +40,9 @@ new GLTFLoader().load(`../public/models/${id}.glb?${Date.now()}`, (g) => {
   scene.add(m);
   for (const name of (q.get("hide") || "").split(",").filter(Boolean)) { const n = m.getObjectByName(name); if (n) n.visible = false; }
   for (const pair of (q.get("rot") || "").split(",").filter(Boolean)) {
-    const [name, deg] = pair.split(":");
+    const [name, deg, axis = "x"] = pair.split(":");
     const n = m.getObjectByName(name);
-    if (n) n.rotateX((Number(deg) * Math.PI) / 180);
+    if (n) n["rotate" + axis.toUpperCase()]((Number(deg) * Math.PI) / 180);
   }
   const box = new THREE.Box3().setFromObject(m);
   const size = box.getSize(new THREE.Vector3());

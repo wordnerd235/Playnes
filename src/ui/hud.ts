@@ -566,8 +566,12 @@ export class Hud {
   }
 
   /** The "Get out" button (only while stopped on the ground in Free Flight). */
-  setGetOut(on: boolean): void {
-    if (this.getOutBtn.hidden === on) this.getOutBtn.hidden = !on;
+  /** Show the "Get out" button (or with another label, such as "Stand up"), or hide it. */
+  setGetOut(on: boolean | string): void {
+    if (this.getOutBtn.hidden === !!on) this.getOutBtn.hidden = !on;
+    const label = typeof on === "string" ? on : "Get out";
+    const span = this.getOutBtn.querySelector("span");
+    if (on && span && span.textContent !== label) span.textContent = label;
   }
 
   /** Show or hide the trip bar at the top (Free Flight hides it with no destination). */

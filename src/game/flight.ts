@@ -59,7 +59,8 @@ import { CloudDeck } from "../world/clouds.ts";
 import { gfxOn } from "../world/safety.ts";
 import type { World } from "../world/world.ts";
 import { frameMatrix, PlaneView } from "./planeView.ts";
-import { Walker } from "../avatar/walker.ts";
+import { Walker, type PlayneLink } from "../avatar/walker.ts";
+import { RIGS } from "../data/rigs.ts";
 import { loadLook } from "../avatar/look.ts";
 import { playneFootprint } from "../avatar/footprint.ts";
 import { WalkPad } from "../ui/walkPad.ts";
@@ -282,6 +283,10 @@ export class FlightSession {
   private frame = 0;
   /** Walking around as the avatar (null while in the seat). */
   private walker: Walker | null = null;
+  /** Walking about the cabin in flight: the autopilot holds the playne (cleared on sitting back down). */
+  private walkAutopilot = false;
+  /** Getting out of a car-style door: climb out once it's open. */
+  private climbOutPending = false;
   private walkPad: WalkPad | null = null;
   private walkStarting = false;
   private walkStartPending = false;
@@ -468,6 +473,7 @@ export class FlightSession {
     }
 
     await Promise.all([this.view.load(), this.groundShapesReady()]);
+    void this.view.loadPilot(loadLook()); // your own avatar in the pilot's seat (in the background)
     if (this.destroyed) return;
 
     this.d.audio.startEngine(this.ac.kind);
@@ -960,6 +966,7 @@ export class FlightSession {
     const startRwy = this.allRunways.find((r) => r.airport.code === code);
     if (startRwy) this.addRunwayVisuals(startRwy);
     await Promise.all([this.view.load(), this.groundShapesReady()]);
+    void this.view.loadPilot(loadLook()); // your own avatar in the pilot's seat (in the background)
     if (this.destroyed) return;
     for (const r of this.allRunways) if (r !== startRwy) this.addRunwayVisuals(r);
     this.d.audio.startEngine(this.ac.kind);
@@ -1992,12 +1999,29 @@ export class FlightSession {
       return;
     }
     if (this.walker) {
+      if (this.walker.inside && !this.s.onGround) {
+        // Up and about in flight: the autopilot flies the playne, and you ride along in it.
+        const STEP = 1 / 60;
+        this.accum = Math.min(this.accum + dt, 0.25);
+        while (this.accum >= STEP) {
+          this.simulate(STEP);
+          this.accum -= STEP;
+        }
+        if ((this.phase as string) === "crashed") {
+          this.endWalking();
+          this.walkAutopilot = false;
+          this.updateCamera(dt);
+          return;
+        }
+        this.d.audio.updateEngine(this.s.throttle, this.s.speed);
+      }
+      this.updateModel(dt);
       this.updateWalking(dt);
       return;
     }
     if (this.walkStartPending && this.phase === "free" && this.s.onGround && !this.walkStarting) {
       this.walkStartPending = false;
-      void this.getOut();
+      void this.getOut(true);
     }
     // Fixed 1/60 s physics steps, so the plane flies the same on fast and slow devices.
     const STEP = 1 / 60;
@@ -2531,7 +2555,7 @@ export class FlightSession {
 
   private updateHud(): void {
     this.updateCockpit();
-    this.d.hud.setGetOut(this.canGetOut());
+    this.d.hud.setGetOut(this.getOutLabel());
     const s = this.s;
     this.d.world.setMotion?.(s.speed);
     if (this.mission.kind === "sandbox") this.d.hud.updateMaps({ pos: s, heading: s.heading, target: this.navTarget, route: this.route ? this.route.points.slice(this.routeIndex + 1) : null, direct: this.heli });
@@ -2595,14 +2619,99 @@ export class FlightSession {
     return this.mission.kind === "sandbox" && this.phase === "free" && !!s && s.onGround && s.speed < 0.5 && !this.walker && !this.walkStarting;
   }
 
+  /** Playnes with a cabin you can stand up in (the Phenom): up and about, high in Free Flight. */
+  private canStandUp(): boolean {
+    const s = this.s;
+    if (this.mission.kind !== "sandbox" || this.phase !== "free" || !s || s.onGround || this.heli || this.walker || this.walkStarting) return false;
+    if (!RIGS[this.ac.id]?.cabin?.floors?.length) return false;
+    return s.alt - this.groundHeightAt(s) > 150 && s.bank < 35 && s.bank > -35;
+  }
+
+  private getOutLabel(): string | false {
+    return this.canGetOut() ? "Get out" : this.canStandUp() ? "Stand up" : false;
+  }
+
+  /** The playne, as your avatar sees it once inside: where it is, its cabin, its door. */
+  private playneLink(): PlayneLink | null {
+    const rig = RIGS[this.ac.id];
+    if (!rig?.cabin) return null;
+    return {
+      frame: () => this.view.frame,
+      cabin: rig.cabin,
+      seat: rig.seat ?? null,
+      door: () => this.view.door,
+      doorTarget: () => this.view.doorTarget,
+      flying: () => !this.s.onGround,
+    };
+  }
+
+  /** Stand up from the pilot's seat and walk about the cabin (the autopilot flies). */
+  private async standUp(): Promise<void> {
+    if (!this.canStandUp()) return;
+    const s = this.s;
+    this.walkStarting = true;
+    try {
+      const fp = await playneFootprint(this.ac);
+      if (this.destroyed || this.walker || this.phase !== "free" || s.onGround) return;
+      const link = this.playneLink()!;
+      this.autopilot = { heading: s.heading, alt: Math.max(s.alt, this.groundHeightAt(s) + 150), ias: Math.max(indicated(s.speed, s.alt), this.p.vapp * 1.3) };
+      this.walkAutopilot = true;
+      const walker = new Walker(this.d.world, loadLook(), { lat: s.lat, lon: s.lon, h: s.alt, heading: s.heading }, (p) => this.walkGround(p), {
+        lat: s.lat, lon: s.lon, alt: s.alt, heading: s.heading, zMin: fp.zMin, zMax: fp.zMax, radius: fp.radius, door: fp.door,
+      }, undefined, link);
+      const pilot = link.cabin!.seats.find((x) => x.kind === "pilot")!;
+      walker.enterSeat(pilot);
+      await walker.load();
+      if (this.destroyed || this.phase !== "free") {
+        walker.destroy();
+        return;
+      }
+      walker.standUp();
+      this.startWalking(walker);
+    } finally {
+      this.walkStarting = false;
+    }
+  }
+
   /** Climb out beside the door and walk around as your avatar. */
-  async getOut(): Promise<void> {
-    if (!this.canGetOut()) return;
+  async getOut(outside = false): Promise<void> {
+    if (!this.canGetOut()) {
+      if (!outside) void this.standUp();
+      return;
+    }
     this.walkStarting = true;
     const s = this.s;
     try {
       const fp = await playneFootprint(this.ac);
       if (this.destroyed || this.walker || this.phase !== "free" || !s.onGround) return;
+      const link = this.playneLink();
+      if (link) {
+        // A playne with a door you can open: out through it (or, starting outside, by it).
+        this.d.controls.setThrottle(0, false);
+        s.throttle = 0;
+        s.speed = 0;
+        const door = link.cabin!.door;
+        const walker = new Walker(this.d.world, loadLook(), { ...this.besidePlayne(door.outside[0], door.outside[1]), h: this.d.world.kind === "google" ? s.alt : (this.walkGround(this.besidePlayne(door.outside[0], door.outside[1])) ?? s.alt), heading: (s.heading + 90) % 360 }, (p) => this.walkGround(p), {
+          lat: s.lat, lon: s.lon, alt: s.alt, heading: s.heading, zMin: fp.zMin, zMax: fp.zMax, radius: fp.radius, door: fp.door,
+        }, this.d.world.kind === "google" ? (p) => this.d.world.groundHeightDetailed(p) : undefined, link);
+        const pilot = link.cabin!.seats.find((x) => x.kind === "pilot")!;
+        if (!outside) walker.enterSeat(pilot);
+        await walker.load();
+        if (this.destroyed) {
+          walker.destroy();
+          return;
+        }
+        if (!outside) {
+          if (door.kind === "car") {
+            this.view.setDoor(true);
+            this.d.audio.sfx("click");
+            this.climbOutPending = true;
+          } else walker.standUp();
+        }
+        this.startWalking(walker);
+        this.d.audio.stopEngine();
+        return;
+      }
       // Standing at the door, facing away from the playne and a little forward.
       const hr = s.heading * DEG;
       const right = -fp.door.x;
@@ -2625,6 +2734,16 @@ export class FlightSession {
         walker.destroy();
         return;
       }
+      this.startWalking(walker);
+      this.d.audio.stopEngine();
+      this.d.audio.sfx("thunk");
+    } finally {
+      this.walkStarting = false;
+    }
+  }
+
+  /** On foot (or up and about in the cabin): the walking controls instead of the flying ones. */
+  private startWalking(walker: Walker): void {
       this.walker = walker;
       if (!this.walkPad) {
         const pad = new WalkPad(this.d.hud.root.parentElement ?? document.body);
@@ -2643,19 +2762,28 @@ export class FlightSession {
       this.hudGlass.place(null);
       if (this.view.model) this.view.model.show = true;
       this.view.setPilotAway(true);
-      this.d.audio.stopEngine();
-      this.d.audio.sfx("thunk");
-    } finally {
-      this.walkStarting = false;
-    }
+  }
+
+  /** Map coordinates of a spot beside the playne (x to its left, z toward its nose). */
+  private besidePlayne(x: number, z: number): LatLon {
+    const s = this.s;
+    const hr = s.heading * DEG;
+    const right = -x;
+    return {
+      lat: s.lat + (z * Math.cos(hr) - right * Math.sin(hr)) / 111320,
+      lon: s.lon + (z * Math.sin(hr) + right * Math.cos(hr)) / (111320 * Math.cos(s.lat * DEG)),
+    };
   }
 
   /** Back in the seat: the flight carries on where it was. */
   private climbIn(): void {
     if (!this.walker) return;
-    this.walker.destroy();
-    this.walker = null;
-    this.walkPad?.show(false);
+    this.endWalking();
+    if (this.walkAutopilot) {
+      this.walkAutopilot = false;
+      this.autopilot = null;
+    }
+    this.view.setDoor(false);
     this.view.setPilotAway(false);
     this.view.resetLook();
     this.d.hud.show("FREE", "—");
@@ -2669,8 +2797,19 @@ export class FlightSession {
     this.updateCamera(0);
   }
 
+  /** Put the walking controls away (climbing back in, or a crash while you were up). */
+  private endWalking(): void {
+    this.walker?.destroy();
+    this.walker = null;
+    this.climbOutPending = false;
+    this.walkPad?.show(false);
+  }
+
   private walkAction(): void {
-    if (this.walker && this.walker.doorDistance() < 2.2) this.climbIn();
+    const w = this.walker;
+    if (!w) return;
+    if (this.playneLink()) w.act();
+    else if (w.doorDistance() < 2.2) this.climbIn();
   }
 
   /** The ground for walking: the drawn runway on the offline maps, the real ground elsewhere. */
@@ -2697,7 +2836,18 @@ export class FlightSession {
     if (k.turn || k.lookUp) w.addLook(k.turn * 110, k.lookUp * 70);
     if (k.view) w.toggleView();
     if (k.act) this.walkAction();
+    // What the walker asked for: the door, or the controls (sat in the pilot's seat).
+    for (let e = w.takeEvent(); e; e = w.takeEvent()) {
+      if (e.type === "door") {
+        this.view.setDoor(e.open);
+        this.d.audio.sfx("click");
+      } else this.climbIn();
+    }
     if (!this.walker) return; // climbed in
+    if (this.climbOutPending && this.view.door > 0.8) {
+      this.climbOutPending = false;
+      w.climbOut();
+    }
     w.update(dt, {
       fwd: Math.max(-1, Math.min(1, k.fwd + pad.stick.y)),
       side: Math.max(-1, Math.min(1, k.side + pad.stick.x)),
@@ -2705,8 +2855,8 @@ export class FlightSession {
       jump: k.jump || pad.takeJump(),
     });
     w.updateCamera();
-    const near = w.doorDistance() < 2.2;
-    pad.setAction(near ? "Climb in" : null);
+    if (this.playneLink()) pad.setAction(w.actionLabel());
+    else pad.setAction(w.doorDistance() < 2.2 ? "Climb in" : null);
     pad.setHint(w.bumped > 1.5 ? "Too high to climb: find another way!" : null);
     const pos = w.position;
     this.d.world.updateScenery(pos, pos.height, 1.7);

@@ -114,3 +114,75 @@ describe("walking", () => {
     expect(w.h).toBeCloseTo(99.2, 1);
   });
 });
+
+describe("cabin (avatars step 2)", async () => {
+  const { RIGS } = await import("../src/data/rigs.ts");
+  const { reach, sitPose, standPose } = await import("../src/avatar/pose.ts");
+  const { seatFit } = await import("../src/avatar/cabin.ts");
+  const start = { lat: 36.47, lon: -82.4, h: 100, heading: 0 };
+  const rig = RIGS.phenom300!;
+  let open = 0;
+  const link = { frame: () => null, cabin: rig.cabin!, seat: rig.seat!, door: () => open, doorTarget: () => open, flying: () => false };
+  const parked: ParkedPlayne = { lat: start.lat, lon: start.lon, alt: 100, heading: 0, zMin: -6, zMax: 6, radius: 0.95, door: { x: 1.7, z: 3.8 } };
+
+  it("two-bone reach lands the hand on the target", () => {
+    const [a, b] = reach([0, 0, 0], [0, -0.3, 0.35], 0.29, 0.28, true);
+    // Forward swing is a negative turn about X.
+    expect(a[0]).toBeLessThan(0);
+    expect(Math.abs(b[0])).toBeGreaterThan(0.1); // the elbow bends (target nearer than the arm is long)
+    const far = reach([0, 0, 0], [0, -5, 0], 0.29, 0.28, true);
+    expect(Number.isFinite(far[0][0])).toBe(true);
+  });
+
+  it("standing, walking and sitting poses are finite", () => {
+    for (const p of [standPose({ speed: 1.5, phase: 1, airborne: false, duck: 0.2 }), sitPose({ rec: 0.2, floor: 0.5 })]) {
+      for (const t of Object.values(p.turns)) for (const v of t as number[]) expect(Number.isFinite(v)).toBe(true);
+    }
+  });
+
+  it("a tall avatar sits a little smaller under the Cessna's roof", () => {
+    const seat = RIGS.c172!.cabin!.seats[0];
+    expect(seatFit(seat, 1.08)).toBeLessThan(1);
+    expect(seatFit(seat, 1.08)).toBeGreaterThanOrEqual(0.72);
+  });
+
+  it("walks the aisle but not through the walls", () => {
+    const w = new Walker(world, DEFAULT_LOOK, start, () => 100, parked, undefined, link);
+    w.enterCabin([0, rig.cabin!.floors![0][4], 2], 0);
+    step(w, 3, { side: 1 }); // sideways into the seats
+    expect(Math.abs(w.local[0])).toBeLessThan(0.2);
+    step(w, 2, { fwd: 1 }); // forward up the aisle
+    expect(w.local[2]).toBeGreaterThan(3);
+  });
+
+  it("the door opens from inside, and the steps lead down to the ground and back up", () => {
+    open = 0;
+    const w = new Walker(world, DEFAULT_LOOK, start, () => 100, parked, undefined, link);
+    const inside = rig.cabin!.door.inside!;
+    w.enterCabin([inside[0], rig.cabin!.floors![1][4], inside[1]], 270);
+    expect(w.actionLabel()).toBe("Open door");
+    w.act();
+    expect(w.takeEvent()).toEqual({ type: "door", open: true });
+    step(w, 2, { fwd: 1 }); // door still shut: the doorway is the end of the floor
+    expect(w.where).toBe("cabin");
+    open = 1;
+    step(w, 6, { fwd: 1 });
+    expect(w.where).toBe("ground");
+    expect(Math.abs(w.h - 100)).toBeLessThan(0.3);
+    // Turn round and walk back up.
+    w.yaw = 90;
+    step(w, 6, { fwd: 1 });
+    expect(w.where).toBe("cabin");
+  });
+
+  it("sits in a seat and asks for the controls in the pilot's", () => {
+    const w = new Walker(world, DEFAULT_LOOK, start, () => 100, parked, undefined, link);
+    const pilot = rig.cabin!.seats.find((s) => s.kind === "pilot")!;
+    w.enterCabin([pilot.stand![0], rig.cabin!.floors![3][4], pilot.stand![1]], 0);
+    expect(w.actionLabel()).toBe("Fly");
+    w.act();
+    step(w, 2, {});
+    expect(w.where).toBe("seat");
+    expect(w.takeEvent()).toEqual({ type: "fly" });
+  });
+});

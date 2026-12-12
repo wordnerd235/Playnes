@@ -1217,6 +1217,11 @@ export function buildJet(ac, kit, S) {
     nodes.pilot = { parts: pp };
   }
 
+  // For your own avatar: the pilot's seat (where the figure above sits), hands and feet.
+  {
+    const hand = (s) => (CK.sidestick && s > 0 ? [Math.min(halfW(PZ - 0.7, FY + 0.6), halfW(PZ - 0.95, FY + 0.1), halfW(PZ - 0.25, FY + 0.1)) - 0.12, FY + 0.8, PZ - 0.57] : [CX + s * 0.14, FY + 0.52, PZ - 0.34]);
+    rig.seat = { hip: [CX, FY + 0.5, PZ - 0.75], rec: 0.2, hands: [hand(1), hand(-1)], feet: [[CX + 0.1, FY + 0.09, PZ - 0.08], [CX - 0.1, FY + 0.09, PZ - 0.08]] };
+  }
   rig.eye = [CX, FY + 1.16, PZ - 0.79];
   const we = CB.windowSeat;
   rig.windowEye = [SX - 0.01, Math.min(LEDGE + 1.14, W.yc + 0.12), we]; // eye level with the window, even in a low cabin
@@ -1251,5 +1256,7 @@ export function buildJet(ac, kit, S) {
   }
   rig.eye[1] += LIFT;
   rig.windowEye[1] += LIFT;
+  for (const p of [rig.seat.hip, ...rig.seat.hands, ...rig.seat.feet]) p[1] = +(p[1] + LIFT).toFixed(3);
+  for (const p of [rig.seat.hip, ...rig.seat.hands, ...rig.seat.feet]) for (let i = 0; i < 3; i++) p[i] = +p[i].toFixed(3);
   return { nodes, extraMaterials, rig };
 }

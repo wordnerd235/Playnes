@@ -121,6 +121,10 @@ export function buildPhenom300(ac, kit) {
   const LEFT_WINDOWS = [3.11, 2.46, 1.83, 1.11, 0.07], RIGHT_WINDOWS = [3.76, 3.11, 2.46, 1.83, 1.11, 0.07];
   for (const z of LEFT_WINDOWS) cabinWin(z, 1);
   for (const z of RIGHT_WINDOWS) cabinWin(z, -1);
+  // The airstair door (left, right behind the cockpit): cut out like a window; the door itself
+  // (skin, lining, fold-out steps and a handrail) is its own node, hinged along its bottom edge.
+  const DOOR = { z0: 3.52, z1: 4.15, y0: 0.88, y1: 2.14, r: 0.07 };
+  addWin(DOOR.z0, DOOR.z1, thForY(3.8, DOOR.y0, 1), thForY(3.8, DOOR.y1, 1), DOOR.r, "door");
   // Cockpit side windows and the two big windshield panes either side of a centre post.
   for (const side of [1, -1]) addWin(4.95, 5.66, thForY(5.3, 1.72, side), thForY(5.3, 2.13, side), 0.08, "cockpit");
   // The windshield: two big panes either side of a centre post, steep (about 40 degrees), their
@@ -303,6 +307,7 @@ export function buildPhenom300(ac, kit) {
     }
     frame.holes.push(new THREE.Path(roundRect(w.z0, w.z1, v0, v1, w.r)));
     add("body", part(onSkin(frame, 0, out), XMAT.skin, skinColor));
+    if (w.kind === "door") continue; // the door fills it (its own node, below)
     // Glass: a little inside the skin, in the "canopy" node (hidden when looking out from inside).
     add("canopy", part(onSkin(new THREE.Shape(roundRect(w.z0, w.z1, v0, v1, w.r)), 0.012, out), XMAT.glass, C("#ffffff"), { noAO: true, noOcclude: true }));
     // Cockpit windows have a dark rubber surround; every opening has a reveal through to the lining.
@@ -338,7 +343,7 @@ export function buildPhenom300(ac, kit) {
     const small = roundRect(w.z0, w.z1, v0, v1, w.r);
     const ringAt = (pts, inset) => pts.map((q) => ringPt(q.x, q.y / RV, inset));
     const rev = loft([ringAt(small, 0.004), ringAt(big, LIN)], { capStart: false, capEnd: false });
-    add("body", part(rev, XMAT.fabric, w.kind === "cabin" ? C("#f1ede5") : cCock, INSIDE));
+    add("body", part(rev, XMAT.fabric, w.kind === "cabin" ? C("#f1ede5") : w.kind === "door" ? C("#cfc8ba") : cCock, INSIDE));
   }
   // Aft pressure bulkhead (behind the lavatory) and the lavatory's front wall with its door.
   const crossSection = (z, inset, yMin) => {
@@ -490,7 +495,8 @@ export function buildPhenom300(ac, kit) {
   }
   // Cheatline: a gold band with a dark line under it, laid on the skin as thin ribbons so the
   // edges are clean. It starts in a point under the cockpit and rises gently along the tailcone.
-  const ribbon = (side, zFrom, zTo, lo, hi, colour) => {
+  const doorParts = []; // the door's pieces (see "the airstair door" below), in model coordinates
+  const ribbon = (side, zFrom, zTo, lo, hi, colour, onDoor = false) => {
     const pos = [], idx = [];
     const n = Math.ceil((zFrom - zTo) / 0.08);
     for (let i = 0; i <= n; i++) {
@@ -501,14 +507,20 @@ export function buildPhenom300(ac, kit) {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     g.setIndex(idx);
-    add("body", part(orient(g, out), XMAT.skin, colour, { noOcclude: true }));
+    const pt = part(orient(g, out), XMAT.skin, colour, { noOcclude: true });
+    if (onDoor) doorParts.push(pt);
+    else add("body", pt);
   };
   {
     const base = (z) => 1.3 + Math.max(0, -z - 1.2) * 0.05;
     const taper = (z) => Math.min(1, Math.max(0, (6.05 - z) / 0.7)); // pointed front end
     for (const side of [1, -1]) {
-      ribbon(side, 6.05, -5.3, base, (z) => base(z) + 0.075 * taper(z), cGold);
-      ribbon(side, 5.95, -5.3, (z) => base(z) - 0.045 * taper(z + 0.1), (z) => base(z) - 0.02 * taper(z + 0.1), cDark);
+      // On the left the stretch across the door is drawn on the door, so it opens with it.
+      const spans = side > 0 ? [[6.05, DOOR.z1, false], [DOOR.z1 - 0.004, DOOR.z0 + 0.004, true], [DOOR.z0, -5.3, false]] : [[6.05, -5.3, false]];
+      for (const [a, b, onDoor] of spans) {
+        ribbon(side, a, b, base, (z) => base(z) + 0.075 * taper(z), cGold, onDoor);
+        ribbon(side, Math.min(a, 5.95), b, (z) => base(z) - 0.045 * taper(z + 0.1), (z) => base(z) - 0.02 * taper(z + 0.1), cDark, onDoor);
+      }
     }
   }
   /** A thin seam line on the skin through points [z, y] on one side. */
@@ -524,9 +536,94 @@ export function buildPhenom300(ac, kit) {
     for (let k = 1; k <= 3; k++) pts.push([lerp(z1, z0, k / 3), y0]);
     seam(side, pts);
   };
-  rectSeam(1, 3.52, 4.15, 0.88, 2.14); // airstair door, right behind the cockpit
+  // ---- the airstair door. Hinged along its bottom edge, it swings out and down (DOOR_OPEN
+  // degrees about the fuselage's axis) until its far end nearly touches the ground. Four steps
+  // folded inside it swing out level, and a handrail swings up from its rear edge.
+  const DOOR_OPEN = -160;
+  {
+    const w = WIN.find((q) => q.kind === "door");
+    const v0 = w.t0 * RV, v1 = w.t1 * RV, zc = (w.z0 + w.z1) / 2;
+    const outline = roundRect(w.z0, w.z1, v0, v1, w.r);
+    const hinge = ringPt(zc, w.t0, 0.03);
+    hinge.z = zc;
+    const dp = doorParts;
+    dp.push(part(onSkin(new THREE.Shape(outline), 0, out), XMAT.skin, skinColor));
+    dp.push(part(onSkin(new THREE.Shape(outline), LIN, inn), XMAT.fabric, C("#ddd6c8"), INSIDE));
+    const ringAt = (pts, inset) => pts.map((q) => ringPt(q.x, q.y / RV, inset));
+    dp.push(part(loft([ringAt(outline, 0), ringAt(outline, LIN)], { capStart: false, capEnd: false }), XMAT.fabric, C("#b9b2a5"), INSIDE));
+    // Handles: outside, and a grab handle inside.
+    dp.push(part(new THREE.BoxGeometry(0.02, 0.03, 0.14).applyMatrix4(T(halfW(3.6, 1.45) + 0.008, 1.45, 3.62)), MAT.metal, cMetal));
+    dp.push(part(new THREE.BoxGeometry(0.03, 0.025, 0.16).applyMatrix4(T(halfW(3.9, 1.7) - LIN - 0.02, 1.7, 3.9)), MAT.metal, cMetal, INSIDE));
+    for (const pt of dp) pt.geo.applyMatrix4(T(-hinge.x, -hinge.y, -hinge.z));
+    nodes.door = { parts: dp, translation: [hinge.x, hinge.y, hinge.z], moving: true };
+
+    // Rotations in the plane across the fuselage (x, y), about its axis (z).
+    const rot = (p, deg) => { const a = (deg * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a); return [p[0] * c - p[1] * sn, p[0] * sn + p[1] * c]; };
+    const ang = (v) => (Math.atan2(v[1], v[0]) * 180) / Math.PI;
+    /** A point on the door's inner face at height y (before the door moves), relative to the hinge. */
+    const face = (y, inset = LIN + 0.004) => { const q = ringPt(zc, thForY(zc, y, 1), inset); return [q.x - hinge.x, q.y - hinge.y]; };
+    /** How high (relative to the hinge) the face point at height y ends up with the door open. */
+    const openY = (y) => rot(face(y), DOOR_OPEN)[1];
+    // Steps evenly spaced down the open stair (the far end of the door is about 0.96 m below the sill).
+    rig.doorSteps = [];
+    const SD = 0.2, ST = 0.028, SW = w.z1 - w.z0 - 0.12;
+    [-0.24, -0.48, -0.72, -0.95].forEach((want, k) => {
+      let lo = DOOR.y0, hi = DOOR.y1 - 0.02;
+      for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (openY(m) > want) lo = m; else hi = m; }
+      const y = (lo + hi) / 2, at = face(y);
+      // Folded, the step lies along the face, pointing down it (hidden between skin and lining);
+      // open, it points straight out from the fuselage, level.
+      const t = [face(y - 0.01)[0] - at[0], face(y - 0.01)[1] - at[1]], tl = Math.hypot(...t);
+      const td = [t[0] / tl, t[1] / tl], nd = [td[1], -td[0]]; // nd: the outward side of the folded step
+      const level = rot([1, 0], -DOOR_OPEN); // "straight out, level" in the closed door's frame
+      let fold = ang(level) - ang(td);
+      while (fold > 180) fold -= 360;
+      while (fold < -180) fold += 360;
+      // (Fold the short way round, toward the cabin: through "pointing inward".)
+      const pos = [], idx = [];
+      const corners = [[0, 0], [td[0] * SD, td[1] * SD], [td[0] * SD + nd[0] * ST, td[1] * SD + nd[1] * ST], [nd[0] * ST, nd[1] * ST]];
+      for (const zz of [-SW / 2, SW / 2]) for (const [cx, cy] of corners) pos.push(cx, cy, zz);
+      for (const [a, b, c2, d] of [[0, 1, 2, 3], [4, 7, 6, 5], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]]) idx.push(a, b, c2, a, c2, d);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      const name = `doorStep${k + 1}`;
+      nodes[name] = { parts: [part(g, MAT.metal, C("#8e949b"))], translation: [at[0], at[1], 0], parent: "door", moving: true };
+      const o = rot(at, DOOR_OPEN);
+      rig.doorSteps.push({ node: name, deg: +fold.toFixed(1), x: [+(hinge.x + o[0]).toFixed(3), +(hinge.x + o[0] + SD).toFixed(3)], y: +(hinge.y + o[1]).toFixed(3) });
+    });
+    // Handrail: two posts and a rail along the stair, on the door's rear edge. Folded flat across
+    // the inside of the door; it swings 90 degrees about the line through the posts' feet.
+    {
+      const zr = w.z0 + 0.045 - zc; // (door-local, like face())
+      const b1 = face(DOOR.y0 + 0.16), b2 = face(DOOR.y1 - 0.2);
+      const axis = V(b2[0] - b1[0], b2[1] - b1[1], 0).normalize();
+      const nrm = V(-axis.y, axis.x, 0); // perpendicular to the door, pointing into the cabin (closed)
+      if (nrm.x > 0) nrm.negate();
+      const H = 0.72;
+      const rp = [];
+      const p1 = V(b1[0], b1[1], zr), p2 = V(b2[0], b2[1], zr);
+      const t1 = p1.clone().addScaledVector(nrm, H), t2 = p2.clone().addScaledVector(nrm, H * 0.9);
+      // Built standing up (deployed), then folded flat (turned -90 degrees about the axis) for its rest position.
+      rp.push(part(cylinderBetween(p1, t1, 0.014, 8), MAT.metal, cMetal));
+      rp.push(part(cylinderBetween(p2, t2, 0.014, 8), MAT.metal, cMetal));
+      rp.push(part(cylinderBetween(t1.clone().addScaledVector(axis, -0.05), t2.clone().addScaledVector(axis, 0.04), 0.016, 8), MAT.metal, cMetal));
+      // Node frame: origin at the first post's foot, local Y along the fold axis.
+      const q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), axis);
+      const toLocal = new THREE.Matrix4().compose(p1, q, V(1, 1, 1)).invert();
+      // Rest (folded) = deployed turned by +90 degrees about the axis: the game turns it -90 to open.
+      const fold = new THREE.Matrix4().makeRotationY(Math.PI / 2);
+      for (const pt of rp) pt.geo.applyMatrix4(toLocal).applyMatrix4(fold);
+      nodes.doorRail = { parts: rp, translation: [p1.x, p1.y, p1.z], rotation: [q.x, q.y, q.z, q.w], parent: "door", moving: true };
+      rig.doorRail = { node: "doorRail", deg: -90 };
+    }
+    // Where you walk: the open steps, in the playne's frame (before the lift onto the gear).
+    rig.doorHinge = [hinge.x, hinge.y, hinge.z];
+    rig.doorZ = [w.z0, w.z1];
+    rig.doorOpen = DOOR_OPEN;
+  }
   rectSeam(-1, 0.88, 1.34, 1.6, 2.13); // emergency exit over the right wing
-  add("body", part(new THREE.BoxGeometry(0.02, 0.03, 0.14).applyMatrix4(T(halfW(3.6, 1.45) + 0.008, 1.45, 3.62)), MAT.metal, cMetal)); // door handle
   // Antennas and the pitot probes.
   for (const [z, h] of [[3.6, 0.2], [0.2, 0.16], [-2.4, 0.14]]) add("body", part(new THREE.BoxGeometry(0.012, h, 0.12).applyMatrix4(new THREE.Matrix4().makeRotationX(-0.35)).applyMatrix4(T(0, FUS(z)[1] + h / 2 - 0.02, z)), MAT.dark, C("#2b2d30")));
   for (const side of [1, -1]) add("body", part(cylinderBetween(V(side * halfW(6.9, 1.3), 1.3, 6.9), V(side * (halfW(6.9, 1.3) + 0.09), 1.3, 7.02), 0.01, 6), MAT.metal, cMetal));
@@ -841,5 +938,43 @@ export function buildPhenom300(ac, kit) {
   }
   rig.eye[1] += LIFT;
   rig.windowEye[1] += LIFT;
+  // ---- for your own avatar: the pilot's seat (where the figure above sits), and the cabin you
+  // can walk around in: floor areas (with their height and the headroom over them), seats with
+  // a place to stand beside each, the door and its steps. Playne frame: x left, y up, z forward.
+  const L = (y) => +(y + LIFT).toFixed(3);
+  rig.seat = { hip: [0.36, L(1.25), 4.87], rec: 0.2, hands: [[0.5, L(1.27), 5.28], [0.22, L(1.27), 5.28]], feet: [[0.46, L(0.84), 5.54], [0.26, L(0.84), 5.54]] };
+  const steps = rig.doorSteps.map((st) => ({ x: st.x, y: L(st.y) }));
+  const hz = rig.doorZ;
+  rig.cabin = {
+    // Walkable areas: [x0, x1, z0, z1, floor y, ceiling y].
+    floors: [
+      [-0.12, 0.12, -0.2, 3.5, L(AISLE), L(2.19)], // the aisle between the seats
+      [-0.2, 0.6, 3.4, 4.25, L(LEDGE), L(2.2)], // inside the door, opposite the refreshment centre
+      [0.5, 0.8, hz[0] + 0.14, hz[1] - 0.14, L(DOOR.y0), L(DOOR.y1)], // the doorway
+      [-0.22, 0.22, 4.2, 4.55, L(0.75), L(2.2)], // the cockpit entrance, behind the pilots' seats
+    ],
+    stairs: { z: [hz[0] + 0.14, hz[1] - 0.14], steps, sill: [0.8, L(DOOR.y0)] },
+    door: {
+      kind: "airstair",
+      parts: [{ node: "door", axis: "z", deg: rig.doorOpen }, ...rig.doorSteps.map((st) => ({ node: st.node, axis: "z", deg: st.deg })), { node: "doorRail", axis: "y", deg: rig.doorRail.deg }],
+      // Stand here (on the ground, at the foot of the steps) to open it from outside.
+      outside: [Math.max(...steps.map((st) => st.x[1])) + 0.45, (hz[0] + hz[1]) / 2],
+      inside: [0.45, (hz[0] + hz[1]) / 2],
+    },
+    seats: [
+      { kind: "pilot", hip: [0.36, L(1.25), 4.87], facing: 0, rec: 0.2, stand: [0.12, 4.45] },
+      { kind: "copilot", hip: [-0.36, L(1.25), 4.87], facing: 0, rec: 0.2, stand: [-0.12, 4.45] },
+      ...[1, -1].flatMap((sd) => [
+        { kind: "pax", hip: [sd * 0.43, L(LEDGE + 0.5), 2.58], facing: 180, rec: 0.22, stand: [sd * 0.08, 2.55] },
+        { kind: "pax", hip: [sd * 0.43, L(LEDGE + 0.5), 1.12], facing: 0, rec: 0.22, stand: [sd * 0.08, 1.15] },
+        { kind: "pax", hip: [sd * 0.43, L(LEDGE + 0.5), 0.11], facing: 0, rec: 0.22, stand: [sd * 0.08, 0.14] },
+      ]),
+    ],
+  };
+  delete rig.doorSteps;
+  delete rig.doorRail;
+  delete rig.doorHinge;
+  delete rig.doorZ;
+  delete rig.doorOpen;
   return { nodes, extraMaterials, rig };
 }

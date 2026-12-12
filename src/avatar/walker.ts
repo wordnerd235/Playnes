@@ -1,16 +1,29 @@
 // Walking around as your avatar: on foot anywhere on the map (airport or not), in first person
-// or with the camera over your shoulder. The ground under your feet is measured a few times a
-// second (in Google's 3D world each reading is a small extra render, so it reads just ahead of
-// where you are walking, not every frame). Anything more than a step higher than the ground
-// you're on (a wall, a building) stops you; a drop makes you fall. The playne parked beside you
-// is solid; walk up to its door and press the action button to climb in.
+// or with the camera over your shoulder; and inside a playne that has a cabin.
+//
+// Outside ("ground"), the avatar's position is latitude, longitude and height. The ground under
+// your feet is measured a few times a second (in Google's 3D world each reading is a small extra
+// render, so it reads just ahead of where you are walking, not every frame). Anything more than
+// a step higher than the ground you're on (a wall, a building) stops you; a drop makes you fall.
+// The playne parked beside you is solid; its door opens, and you climb in.
+//
+// Inside ("cabin", "seat", and moving between them), the avatar's position is kept in the
+// playne's own frame (metres from the playne's origin: x left, y up, z forward), never as a
+// free object in the world. Each frame the playne's pose (its model matrix) carries the avatar
+// and the camera along, so walking about the cabin in flight is as steady as on the ground, at
+// any speed or bank. Walls are simply the edges of the walkable floor areas the model gives.
 
-import { Cartesian3, HeadingPitchRoll, Matrix3, Matrix4, Model, type ModelNode, type PerspectiveFrustum } from "cesium";
+import { Cartesian3, Cartographic, HeadingPitchRoll, Matrix4, type PerspectiveFrustum } from "cesium";
 import type { World } from "../world/world.ts";
 import { clamp, DEG, type LatLon } from "../sim/geo.ts";
 import { frameMatrix } from "../game/planeView.ts";
-import { bodySize, type AvatarLook } from "./look.ts";
-import { EYE_HEIGHT, EYE_IN_HEAD, JOINT_NAMES, type JointName } from "./rig.ts";
+import type { CabinRig, CabinSeat, SeatRig } from "../data/rigTypes.ts";
+import type { AvatarLook } from "./look.ts";
+import { bodySize } from "./look.ts";
+import { AvatarActor } from "./actor.ts";
+import { EYE_HEIGHT, EYE_IN_HEAD } from "./rig.ts";
+import { blendPose, HEAD_TOP, standPose, type Pose, type V3 } from "./pose.ts";
+import { localMatrix, seatFit, seatMatrix, seatPose, seatRoot, seatedEye, toModel } from "./cabin.ts";
 
 export interface WalkInput {
   /** -1..1: forward (+) / back, and right (+) / left. */
@@ -37,36 +50,65 @@ export interface ParkedPlayne {
   door: { x: number; z: number };
 }
 
+/** The playne you can get into: where it is now, its cabin, and its door. */
+export interface PlayneLink {
+  /** Its model matrix now (Cesium's model frame: x forward, y left, z up). */
+  frame(): Matrix4 | null;
+  cabin: CabinRig | null;
+  /** The pilot's seat (hands and feet on the controls). */
+  seat: SeatRig | null;
+  /** How far open the door is (0..1), and where it's heading. */
+  door(): number;
+  doorTarget(): number;
+  /** In the air (the door stays shut). */
+  flying(): boolean;
+}
+
+/** Things the walker asks the flight to do. */
+export type WalkEvent = { type: "door"; open: boolean } | { type: "fly" };
+
 const WALK = 1.5; // m/s
 const RUN = 4.2;
+const CABIN_WALK = 1.1;
 const STEP = 0.55; // highest step you can walk up, m
 const GRAVITY = 9.8;
 const M_PER_DEG = 111320;
+const ACT_DIST = 1.4; // how near the door you must be to open it, m
 
 export type WalkView = "first" | "third";
+type Where = "ground" | "cabin" | "seat" | "move";
+
+interface Key {
+  p: V3;
+  yaw: number;
+  sit: number;
+}
 
 export class Walker {
   lat: number;
   lon: number;
   /** Height of the feet (ellipsoid metres). */
   h: number;
-  /** Body facing, degrees. */
+  /** Body facing, degrees (outside: from north; inside: right of the playne's nose). */
   heading: number;
-  /** Where the camera looks (first person: where you face). Degrees. */
+  /** Where the camera looks (first person: where you face). Degrees, like heading. */
   yaw: number;
   pitch = 0;
   view: WalkView = "first";
-  private model: Model | null = null;
-  private nodes: Partial<Record<JointName, ModelNode>> = {};
-  private originals: Partial<Record<JointName, Matrix4>> = {};
+  where: Where = "ground";
+  /** Inside: the feet, in the playne's frame. */
+  local: V3 = [0, 0, 0];
+  /** Inside: the seat you're in (or moving into). */
+  seat: CabinSeat | null = null;
+  private actor: AvatarActor | null = null;
   private ground: number;
   private groundTarget: number;
   private vy = 0;
   private airborne = false;
   private vel = { e: 0, n: 0 };
+  private lvel = { x: 0, z: 0 };
   private phase = 0;
   private stride = 0;
-  private frame = 0;
   private clock = 0;
   private pending = false;
   private lastAsk: LatLon | null = null;
@@ -74,6 +116,10 @@ export class Walker {
   private walls: { lat: number; lon: number; t: number }[] = [];
   private readonly scale: number;
   private destroyed = false;
+  private duck = 0;
+  private headroom = Infinity;
+  private move: { keys: Key[]; t: number; dur: number; then: () => void } | null = null;
+  private events: WalkEvent[] = [];
   /** The last ground reading (for tests). */
   lastProbe: number | undefined;
   /** Seconds walking straight into something solid (for a gentle hint). */
@@ -87,6 +133,7 @@ export class Walker {
     private playne: ParkedPlayne | null,
     /** Google's 3D world: measured in the background instead (see update). */
     private groundAsync?: (p: LatLon) => Promise<number | undefined>,
+    private link: PlayneLink | null = null,
   ) {
     this.lat = start.lat;
     this.lon = start.lon;
@@ -96,34 +143,13 @@ export class Walker {
   }
 
   async load(): Promise<void> {
-    const { avatarGlb } = await import("./build.ts");
-    const glb = await avatarGlb(this.look);
-    if (this.destroyed) return;
-    const url = URL.createObjectURL(new Blob([glb as BlobPart], { type: "model/gltf-binary" }));
-    let model: Model;
-    try {
-      model = await Model.fromGltfAsync({ url });
-    } finally {
-      // (Cesium has fetched it by the time the model exists; the data lives on in the model.)
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
-    }
+    const actor = new AvatarActor(this.world, this.look);
+    this.actor = actor;
+    await actor.load();
     if (this.destroyed) {
-      model.destroy();
+      actor.destroy();
       return;
     }
-    this.model = model;
-    const scene = this.world.widget.scene;
-    scene.primitives.add(model);
-    this.world.exclude.push(model);
-    model.readyEvent.addEventListener(() => {
-      for (const j of JOINT_NAMES) {
-        const n = model.getNode(j);
-        if (!n) continue;
-        this.nodes[j] = n;
-        this.originals[j] = Matrix4.clone(n.originalMatrix);
-      }
-      this.pose(0);
-    });
     this.place();
   }
 
@@ -132,12 +158,23 @@ export class Walker {
     return EYE_HEIGHT * this.scale;
   }
 
-  /** Metres from the playne's door, or Infinity with no playne. */
+  /** Inside the playne (its frame carries you). */
+  get inside(): boolean {
+    return this.where !== "ground";
+  }
+
+  /** Metres from the playne's door (outside), or Infinity with no playne. */
   doorDistance(): number {
     const p = this.playne;
-    if (!p) return Infinity;
+    if (!p || this.inside) return Infinity;
     const d = this.toPlayne(this.lat, this.lon);
-    return Math.hypot(d.x - p.door.x, d.z - p.door.z);
+    const at = this.link?.cabin?.door.outside;
+    return at ? Math.hypot(d.x - at[0], d.z - at[1]) : Math.hypot(d.x - p.door.x, d.z - p.door.z);
+  }
+
+  /** The next thing the flight should do (door, take the controls), if any. */
+  takeEvent(): WalkEvent | null {
+    return this.events.shift() ?? null;
   }
 
   toggleView(): void {
@@ -149,9 +186,290 @@ export class Walker {
     this.pitch = clamp(this.pitch + dPitch, -75, 70);
   }
 
+  // ------------------------------------------------------------------ getting in and out
+
+  /** Start inside: standing at a spot in the cabin, facing yaw (right of the nose). */
+  enterCabin(at: V3, yaw: number): void {
+    this.where = "cabin";
+    this.local = [...at];
+    this.heading = this.yaw = yaw;
+    this.lvel = { x: 0, z: 0 };
+  }
+
+  /** Start sitting in a seat (getting up from it is your next action). */
+  enterSeat(seat: CabinSeat): void {
+    this.where = "seat";
+    this.seat = seat;
+    const k = seatFit(seat, this.scale);
+    this.local = seatRoot(seat.hip, this.scale * k);
+    this.heading = this.yaw = seat.facing;
+    this.pitch = 0;
+  }
+
+  /** Out of the pilot's seat of a playne with a car-style door: out along the path to the ground. */
+  climbOut(): void {
+    const door = this.link?.cabin?.door;
+    if (!door?.path || !this.seat) return;
+    const keys = this.pathKeys().reverse();
+    this.startMove(keys, 2.2, () => this.toGround(keys[keys.length - 1].p, door.outside));
+  }
+
+  /** Stand up from a seat into the cabin, at its standing spot. */
+  standUp(): void {
+    const seat = this.seat;
+    if (!seat?.stand || this.where !== "seat") return;
+    const y = this.floorAt(seat.stand[0], seat.stand[1])?.y ?? this.local[1];
+    const from = this.local;
+    this.startMove([{ p: from, yaw: seat.facing, sit: 1 }, { p: [seat.stand[0], y, seat.stand[1]], yaw: seat.facing === 180 ? 180 : 0, sit: 0 }], 0.9, () => {
+      this.seat = null;
+      this.where = "cabin";
+    });
+  }
+
+  /** What the action button would do right now ("Open door", "Sit", ...), or null. */
+  actionLabel(): string | null {
+    const cabin = this.link?.cabin;
+    if (!cabin || this.where === "move") return this.where === "ground" && this.doorDistance() < 2.2 && !cabin ? "Climb in" : null;
+    const open = this.link!.doorTarget() > 0.5;
+    if (this.where === "ground") {
+      if (this.doorDistance() > ACT_DIST + 0.6) return null;
+      if (!open) return "Open door";
+      return cabin.door.kind === "car" && this.link!.door() > 0.8 ? "Climb in" : "Close door";
+    }
+    if (this.where === "seat") return this.seat?.stand ? "Stand up" : null;
+    // In the cabin: a seat to sit in, or the door.
+    const seat = this.nearSeat();
+    if (seat) return seat.kind === "pilot" ? "Fly" : "Sit";
+    const inside = cabin.door.inside;
+    if (inside && !this.link!.flying() && Math.hypot(this.local[0] - inside[0], this.local[2] - inside[1]) < 0.75) return open ? "Close door" : "Open door";
+    return null;
+  }
+
+  /** Do what the action button says. */
+  act(): void {
+    const label = this.actionLabel();
+    if (!label) return;
+    const cabin = this.link?.cabin;
+    if (label === "Open door" || label === "Close door") {
+      this.events.push({ type: "door", open: label === "Open door" });
+      return;
+    }
+    if (label === "Climb in") {
+      if (!cabin) {
+        this.events.push({ type: "fly" });
+        return;
+      }
+      const pilot = cabin.seats.find((s) => s.kind === "pilot")!;
+      this.seat = pilot;
+      // Turn to the door, step up, slide in: from where you stand, along the door's path.
+      const start: Key = { p: this.toLocal3(), yaw: this.facingTo(this.pathKeys()[0].p), sit: 0 };
+      this.where = "move";
+      this.startMove([start, ...this.pathKeys()], 2.4, () => {
+        this.enterSeat(pilot);
+        this.events.push({ type: "fly" });
+      });
+      return;
+    }
+    if (label === "Stand up") return this.standUp();
+    if (label === "Sit" || label === "Fly") {
+      const seat = this.nearSeat()!;
+      this.seat = seat;
+      const k = seatFit(seat, this.scale);
+      this.startMove([{ p: [...this.local], yaw: this.heading, sit: 0 }, { p: seatRoot(seat.hip, this.scale * k), yaw: seat.facing, sit: 1 }], 1.0, () => {
+        this.enterSeat(seat);
+        if (seat.kind === "pilot") this.events.push({ type: "fly" });
+      });
+    }
+  }
+
+  private nearSeat(): CabinSeat | null {
+    const cabin = this.link?.cabin;
+    if (!cabin || this.where !== "cabin") return null;
+    let best: CabinSeat | null = null, bestD = 0.6;
+    for (const s of cabin.seats) {
+      if (!s.stand) continue;
+      const d = Math.hypot(this.local[0] - s.stand[0], this.local[2] - s.stand[1]);
+      if (d < bestD) {
+        best = s;
+        bestD = d;
+      }
+    }
+    return best;
+  }
+
+  /** The car-style door's path: feet positions from outside to the seat. */
+  private pathKeys(): Key[] {
+    const cabin = this.link!.cabin!;
+    const pilot = cabin.seats.find((s) => s.kind === "pilot")!;
+    const k = seatFit(pilot, this.scale);
+    const keys: Key[] = (cabin.door.path ?? []).map((q, i) => ({ p: [q[0], q[1], q[2]] as V3, yaw: i === 0 ? -90 : -90 + 90 * q[3], sit: q[3] }));
+    keys.push({ p: seatRoot(pilot.hip, this.scale * k), yaw: 0, sit: 1 });
+    return keys;
+  }
+
+  private startMove(keys: Key[], dur: number, then: () => void): void {
+    this.where = "move";
+    this.move = { keys, t: 0, dur, then };
+  }
+
+  /** Outside again, standing at a playne-frame spot (on the ground). */
+  private toGround(p: V3, at: number[]): void {
+    void p;
+    const pk = this.playne;
+    this.where = "ground";
+    this.seat = null;
+    if (!pk) return;
+    const ll = this.fromPlayne(at[0], at[1]);
+    this.lat = ll.lat;
+    this.lon = ll.lon;
+    this.h = this.ground = this.groundTarget = pk.alt;
+    this.heading = this.yaw = (pk.heading + 90 + 360) % 360; // facing away from the door
+    this.airborne = false;
+    this.vy = 0;
+    this.lastAsk = null;
+  }
+
+  // ------------------------------------------------------------------ every frame
+
   update(dt: number, input: WalkInput): void {
     if (dt <= 0) return;
-    this.frame++;
+    this.clock += dt;
+    if (this.where === "move") this.updateMove(dt);
+    else if (this.where === "cabin") this.updateCabin(dt, input);
+    else if (this.where === "seat") this.pose(seatPose(this.seat!, this.scale, this.seat!.kind === "pilot" ? (this.link?.seat ?? undefined) : undefined, this.view === "third" ? 0 : -this.pitch * 0.3 * DEG));
+    else this.updateGround(dt, input);
+    this.place();
+  }
+
+  private updateMove(dt: number): void {
+    const m = this.move!;
+    m.t = Math.min(m.dur, m.t + dt);
+    const u = m.t / m.dur;
+    // Along the keys by distance travelled.
+    const keys = m.keys;
+    const segs = keys.slice(1).map((k, i) => Math.hypot(k.p[0] - keys[i].p[0], k.p[1] - keys[i].p[1], k.p[2] - keys[i].p[2]) + 0.05);
+    const total = segs.reduce((a, b) => a + b, 0);
+    let d = u * total, i = 0;
+    while (i < segs.length - 1 && d > segs[i]) d -= segs[i++];
+    const f = segs.length ? clamp(d / segs[i], 0, 1) : 1;
+    const a = keys[i], b = keys[Math.min(i + 1, keys.length - 1)];
+    this.local = [a.p[0] + (b.p[0] - a.p[0]) * f, a.p[1] + (b.p[1] - a.p[1]) * f, a.p[2] + (b.p[2] - a.p[2]) * f];
+    const dy = ((b.yaw - a.yaw + 540) % 360) - 180;
+    this.heading = (a.yaw + dy * f + 360) % 360;
+    if (this.view === "first") this.yaw = this.heading;
+    const sit = a.sit + (b.sit - a.sit) * f;
+    this.phase += dt * 5;
+    const seat = this.seat;
+    const sitting = seat ? seatPose(seat, this.scale, seat.kind === "pilot" ? (this.link?.seat ?? undefined) : undefined) : null;
+    const walk = standPose({ speed: sit < 0.95 ? 1.0 : 0, phase: this.phase, airborne: false, duck: this.duck });
+    this.pose(sitting ? blendPose(walk, sitting, sit) : walk);
+    if (m.t >= m.dur) {
+      this.move = null;
+      m.then();
+    }
+  }
+
+  // ---- inside: walking on the cabin floor (playne frame)
+
+  /** Floor height and the headroom over it at (x, z), or null where you can't stand. */
+  floorAt(x: number, z: number): { y: number; ceil: number; stairs?: boolean } | null {
+    const cabin = this.link?.cabin;
+    if (!cabin) return null;
+    let best: { y: number; ceil: number; stairs?: boolean } | null = null;
+    for (const f of cabin.floors ?? []) {
+      if (x >= f[0] && x <= f[1] && z >= f[2] && z <= f[3] && (!best || f[4] > best.y)) best = { y: f[4], ceil: f[5] };
+    }
+    const st = cabin.stairs;
+    if (st && this.link!.door() > 0.97 && z >= st.z[0] && z <= st.z[1]) {
+      // The steps, as a slope from the sill to the ground (you step down it smoothly).
+      const prof: [number, number][] = [[st.sill[0], st.sill[1]], ...st.steps.map((s) => [s.x[1], s.y] as [number, number])];
+      const last = prof[prof.length - 1];
+      prof.push([last[0] + 0.25, 0]);
+      if (x >= prof[0][0] && x <= prof[prof.length - 1][0] + 0.3) {
+        let y = 0;
+        for (let i = 0; i < prof.length - 1; i++) {
+          if (x <= prof[i + 1][0]) {
+            const t = (x - prof[i][0]) / Math.max(1e-6, prof[i + 1][0] - prof[i][0]);
+            y = prof[i][1] + (prof[i + 1][1] - prof[i][1]) * clamp(t, 0, 1);
+            break;
+          }
+        }
+        if (!best || x > st.sill[0]) best = { y, ceil: Infinity, stairs: true };
+      }
+    }
+    return best;
+  }
+
+  /** The foot of the steps: walking past it puts you back on the ground. */
+  private stairsEnd(): number {
+    const st = this.link?.cabin?.stairs;
+    return st ? st.steps[st.steps.length - 1].x[1] + 0.25 : Infinity;
+  }
+
+  private updateCabin(dt: number, input: WalkInput): void {
+    const mag = Math.min(1, Math.hypot(input.fwd, input.side));
+    const speed = mag * CABIN_WALK * (input.run ? 1.4 : 1);
+    const yr = this.yaw * DEG;
+    let wx = 0, wz = 0;
+    if (mag > 0.05) {
+      const f = input.fwd / mag, s = input.side / mag;
+      // Forward (toward yaw) and right, in the playne's frame (x is to its left).
+      wx = (-Math.sin(yr) * f - Math.cos(yr) * s) * speed;
+      wz = (Math.cos(yr) * f - Math.sin(yr) * s) * speed;
+    }
+    const k = 1 - Math.exp(-dt * 12);
+    this.lvel.x += (wx - this.lvel.x) * k;
+    this.lvel.z += (wz - this.lvel.z) * k;
+    let [x, , z] = this.local;
+    const nx = x + this.lvel.x * dt, nz = z + this.lvel.z * dt;
+    // Walls: only where there's floor. Slide along them.
+    const ok = (px: number, pz: number) => {
+      const f = this.floorAt(px, pz);
+      return f && Math.abs(f.y - this.local[1]) < STEP + (f.stairs ? 0.4 : 0) ? f : null;
+    };
+    let fl = ok(nx, nz);
+    if (fl) [x, z] = [nx, nz];
+    else if ((fl = ok(nx, z))) x = nx;
+    else if ((fl = ok(x, nz))) z = nz;
+    else {
+      fl = this.floorAt(x, z);
+      this.lvel = { x: 0, z: 0 };
+      if (mag > 0.05) this.bumped += dt;
+    }
+    if (mag <= 0.05) this.bumped = 0;
+    // Down the steps and off the end: back on the ground.
+    if (this.playne && x > this.stairsEnd() && !this.link!.flying()) {
+      this.local = [x, 0, z];
+      this.where = "ground";
+      const ll = this.fromPlayne(x, z);
+      this.lat = ll.lat;
+      this.lon = ll.lon;
+      this.h = this.ground = this.groundTarget = this.playne.alt;
+      this.heading = (this.playne.heading + this.heading + 360) % 360;
+      this.yaw = (this.playne.heading + this.yaw + 360) % 360;
+      this.vel = { e: 0, n: 0 };
+      this.lastAsk = null;
+      return;
+    }
+    const y = fl ? this.local[1] + (fl.y - this.local[1]) * (1 - Math.exp(-dt * 14)) : this.local[1];
+    this.local = [x, y, z];
+    this.headroom = fl ? fl.ceil - fl.y : Infinity;
+    this.duck += (clamp(HEAD_TOP * this.scale + 0.05 - this.headroom, 0, 0.75) - this.duck) * (1 - Math.exp(-dt * 8));
+    if (this.view === "first") this.heading = this.yaw;
+    else if (Math.hypot(this.lvel.x, this.lvel.z) > 0.2) {
+      const want = Math.atan2(-this.lvel.x, this.lvel.z) / DEG;
+      const d = ((want - this.heading + 540) % 360) - 180;
+      this.heading = (this.heading + d * (1 - Math.exp(-dt * 10)) + 360) % 360;
+    }
+    const moving = Math.hypot(this.lvel.x, this.lvel.z);
+    this.stride = moving;
+    this.phase += (moving * dt) / (0.62 * this.scale) * Math.PI;
+    this.pose(standPose({ speed: moving, phase: this.phase, airborne: false, duck: this.duck / this.scale, headPitch: this.view === "third" ? -this.pitch * 0.25 * DEG : 0 }));
+  }
+
+  // ---- outside: walking on the ground (world)
+
+  private updateGround(dt: number, input: WalkInput): void {
     // ---- movement, relative to where the camera looks
     const mag = Math.min(1, Math.hypot(input.fwd, input.side));
     const run = input.run;
@@ -171,6 +489,23 @@ export class Walker {
     const cosLat = Math.cos(this.lat * DEG);
     let nlat = this.lat + (this.vel.n * dt) / M_PER_DEG;
     let nlon = this.lon + (this.vel.e * dt) / (M_PER_DEG * cosLat);
+
+    // ---- onto the open door's steps: inside from here on (the playne's frame)
+    if (this.playne && this.link?.cabin?.stairs && this.link.door() > 0.97 && !this.airborne) {
+      const q = this.toPlayne(nlat, nlon);
+      const st = this.link.cabin.stairs;
+      if (q.z >= st.z[0] && q.z <= st.z[1] && q.x < this.stairsEnd() && q.x > st.sill[0]) {
+        const f = this.floorAt(q.x, q.z);
+        if (f) {
+          this.where = "cabin";
+          this.local = [q.x, f.y, q.z];
+          this.heading = (this.heading - this.playne.heading + 360) % 360;
+          this.yaw = (this.yaw - this.playne.heading + 360) % 360;
+          this.lvel = { x: 0, z: 0 };
+          return;
+        }
+      }
+    }
 
     // ---- the parked playne is solid
     if (this.playne) {
@@ -201,7 +536,6 @@ export class Walker {
         });
       }
     }
-    this.clock += dt;
     // Something too high to step onto is a wall: don't walk into it.
     const blocked = this.walls.some((w) => {
       const dNew = Math.hypot((nlat - w.lat) * M_PER_DEG, (nlon - w.lon) * M_PER_DEG * cosLat);
@@ -250,8 +584,8 @@ export class Walker {
     // ---- limbs
     this.stride = moving;
     this.phase += (moving * dt) / (0.62 * this.scale) * Math.PI;
-    this.pose(dt);
-    this.place();
+    this.duck = 0;
+    this.pose(standPose({ speed: moving, phase: this.phase, airborne: this.airborne, headPitch: this.view === "third" ? -this.pitch * 0.25 * DEG : 0 }));
   }
 
   /** A measured ground height ahead: walk onto it, or remember it as a wall if it's too high. */
@@ -266,6 +600,8 @@ export class Walker {
     this.groundTarget = g;
   }
 
+  // ------------------------------------------------------------------ camera
+
   /** Put the camera at the eyes (first person) or over the shoulder (third). */
   updateCamera(): void {
     const scene = this.world.widget.scene;
@@ -273,16 +609,15 @@ export class Walker {
     const fov = (this.view === "first" ? 72 : 62) * DEG;
     if (frustum.fov !== undefined && Math.abs(frustum.fov - fov) > 1e-6) frustum.fov = fov;
     if (frustum.near !== undefined && frustum.near > 0.05) frustum.near = 0.05;
-    const head = this.nodes.head;
+    if (this.actor) this.actor.headShown = this.view !== "first";
+    if (this.inside) return this.cabinCamera();
     if (this.view === "first") {
-      if (head) head.show = false;
       const hr = this.heading * DEG;
       const fwd = EYE_IN_HEAD[2] * this.scale;
       const eye = this.offset(Math.sin(hr) * fwd, Math.cos(hr) * fwd, this.h + this.eyeHeight + this.bob());
       scene.camera.setView({ destination: eye, orientation: new HeadingPitchRoll(this.yaw * DEG, this.pitch * DEG, 0) });
       return;
     }
-    if (head) head.show = true;
     const back = 3.4 * this.scale + 0.6;
     const el = clamp(this.pitch, -60, 50);
     const yr = this.yaw * DEG;
@@ -298,23 +633,97 @@ export class Walker {
     scene.camera.setView({ destination: eye, orientation: { direction: dir, up: camUp } });
   }
 
+  /** Inside: the camera rides with the playne (its frame), at your eyes or just behind you. */
+  private cabinCamera(): void {
+    const frame = this.link?.frame();
+    if (!frame) return;
+    const yr = this.yaw * DEG, pr = this.pitch * DEG;
+    // Look direction and its up, in the playne's frame (x left, y up, z forward).
+    const dir: V3 = [-Math.sin(yr) * Math.cos(pr), Math.sin(pr), Math.cos(yr) * Math.cos(pr)];
+    const right: V3 = [-Math.cos(yr), 0, -Math.sin(yr)];
+    const up: V3 = [right[1] * dir[2] - right[2] * dir[1], right[2] * dir[0] - right[0] * dir[2], right[0] * dir[1] - right[1] * dir[0]];
+    let eye: V3;
+    if (this.where === "seat" && this.seat) eye = seatedEye(this.seat, this.scale);
+    else {
+      const hr = this.heading * DEG;
+      const f = EYE_IN_HEAD[2] * this.scale;
+      const eh = Math.min(this.eyeHeight - this.duck, this.headroom - 0.12);
+      eye = [this.local[0] - Math.sin(hr) * f, this.local[1] + Math.max(0.6, eh), this.local[2] + Math.cos(hr) * f];
+    }
+    if (this.view === "third") {
+      const cabin = this.link?.cabin;
+      if (!cabin?.floors?.length) {
+        // A small cabin you can't stand up in (the Cessna): watch from outside, by the door.
+        const out = cabin?.door.outside ?? [1.2, 0];
+        const cam: V3 = [out[0] + 2.4, 1.9, out[1] - 1.2];
+        const d: V3 = [eye[0] - cam[0], eye[1] - 0.25 - cam[1], eye[2] - cam[2]];
+        const n = Math.hypot(...d);
+        dir[0] = d[0] / n;
+        dir[1] = d[1] / n;
+        dir[2] = d[2] / n;
+        // up = world-ish up, made square to the view.
+        const ux = -dir[1] * dir[0], uy = 1 - dir[1] * dir[1], uz = -dir[1] * dir[2];
+        const un = Math.hypot(ux, uy, uz);
+        up[0] = ux / un;
+        up[1] = uy / un;
+        up[2] = uz / un;
+        eye = cam;
+      } else {
+        // Just behind your head, kept inside the cabin (it's small) and under its ceiling.
+        const b = this.cabinBox();
+        const back = 1.3;
+        const cx = clamp(eye[0] - dir[0] * back, b.x0, b.x1), cz = clamp(eye[2] - dir[2] * back, b.z0, b.z1);
+        const ceil = this.floorAt(cx, cz)?.ceil ?? b.top;
+        eye = [cx, Math.min(eye[1] + 0.12 - dir[1] * back, ceil - 0.12, b.top), cz];
+      }
+    }
+    const pos = Matrix4.multiplyByPoint(frame, toModel(eye), new Cartesian3());
+    const wdir = Cartesian3.normalize(Matrix4.multiplyByPointAsVector(frame, toModel(dir), new Cartesian3()), new Cartesian3());
+    const wup = Cartesian3.normalize(Matrix4.multiplyByPointAsVector(frame, toModel(up), new Cartesian3()), new Cartesian3());
+    this.world.widget.scene.camera.setView({ destination: pos, orientation: { direction: wdir, up: wup } });
+  }
+
+  /**
+   * Where the over-the-shoulder camera may go inside: the cabin's length and height, and a
+   * little less than its width (seats and windows sit at the sides). In the doorway or on the
+   * steps, out through the door too.
+   */
+  private cabinBox(): { x0: number; x1: number; z0: number; z1: number; top: number } {
+    const fl = this.link?.cabin?.floors ?? [];
+    if (!fl.length) return { x0: -9, x1: 9, z0: -99, z1: 99, top: 99 };
+    const out = this.local[0] > 0.5;
+    return {
+      x0: -0.58,
+      x1: out ? 3 : 0.58,
+      z0: Math.min(...fl.map((f) => f[2])),
+      z1: Math.max(...fl.map((f) => f[3])),
+      top: out ? 99 : Math.max(...fl.map((f) => f[5])) - 0.08,
+    };
+  }
+
   /** Where the camera is (for scenery and clouds). */
   get position(): LatLon & { height: number } {
+    if (this.inside) {
+      const frame = this.link?.frame();
+      if (frame) {
+        const c = Cartographic.fromCartesian(Matrix4.multiplyByPoint(frame, toModel([this.local[0], this.local[1] + 1.5, this.local[2]]), new Cartesian3()));
+        if (c) return { lat: c.latitude / DEG, lon: c.longitude / DEG, height: c.height };
+      }
+    }
     return { lat: this.lat, lon: this.lon, height: this.h + this.eyeHeight };
   }
 
   destroy(): void {
     this.destroyed = true;
-    const scene = this.world.widget.scene;
-    if (this.model) {
-      const i = this.world.exclude.indexOf(this.model);
-      if (i >= 0) this.world.exclude.splice(i, 1);
-      scene.primitives.remove(this.model);
-      this.model = null;
-    }
+    this.actor?.destroy();
+    this.actor = null;
   }
 
   // ------------------------------------------------------------------ helpers
+
+  private pose(p: Pose): void {
+    this.actor?.setPose(p);
+  }
 
   private bob(): number {
     if (this.airborne || this.stride < 0.2) return 0;
@@ -326,8 +735,34 @@ export class Walker {
   }
 
   private place(): void {
-    if (!this.model) return;
-    this.model.modelMatrix = frameMatrix({ lat: this.lat, lon: this.lon }, this.h + (this.airborne ? 0 : this.bob() * 0.6), this.heading, 0, 0, 1);
+    const a = this.actor;
+    if (!a?.model) return;
+    if (this.inside) {
+      const frame = this.link?.frame();
+      if (!frame) return;
+      const local = this.where === "seat" && this.seat ? seatMatrix(this.seat, this.scale) : localMatrix(this.local, this.heading);
+      // (Moving into a low seat, shrink as you sit, like seatMatrix does.)
+      if (this.where === "move" && this.seat && this.move) {
+        const k = 1 + (seatFit(this.seat, this.scale) - 1) * clamp(this.move.t / this.move.dur, 0, 1);
+        if (k < 1) Matrix4.multiplyByUniformScale(local, k, local);
+      }
+      a.setMatrix(Matrix4.multiply(frame, local, new Matrix4()));
+      return;
+    }
+    a.setMatrix(frameMatrix({ lat: this.lat, lon: this.lon }, this.h + (this.airborne ? 0 : this.bob() * 0.6), this.heading, 0, 0, 1));
+  }
+
+  /** Your feet in the playne's frame (outside: from latitude and longitude, on its ground level). */
+  private toLocal3(): V3 {
+    if (this.inside || !this.playne) return [...this.local];
+    const q = this.toPlayne(this.lat, this.lon);
+    return [q.x, this.h - this.playne.alt, q.z];
+  }
+
+  /** Which way (right of the nose) faces from your feet toward a playne-frame point. */
+  private facingTo(p: V3): number {
+    const q = this.toLocal3();
+    return Math.atan2(-(p[0] - q[0]), p[2] - q[2]) / DEG;
   }
 
   /** Position relative to the playne: x to its left, z toward its nose (metres). */
@@ -363,47 +798,5 @@ export class Walker {
     const nx = d > 1e-3 ? q.x / d : 1;
     const nz = d > 1e-3 ? (q.z - z) / d : 0;
     return this.fromPlayne(nx * r, z + nz * r);
-  }
-
-  /** Arms and legs: walking / running swing, a jump, standing still. */
-  private pose(dt: number): void {
-    const n = this.nodes, o = this.originals;
-    const set = (j: JointName, ax: number, az = 0) => {
-      const node = n[j], orig = o[j];
-      if (!node || !orig) return;
-      const r = Matrix3.multiply(Matrix3.fromRotationZ(az), Matrix3.fromRotationX(ax), new Matrix3());
-      node.matrix = Matrix4.multiply(orig, Matrix4.fromRotation(r), new Matrix4());
-    };
-    void dt;
-    const v = this.stride;
-    const runK = clamp((v - WALK) / (RUN - WALK), 0, 1);
-    const walkK = clamp(v / WALK, 0, 1);
-    const swing = (28 + 14 * runK) * DEG * walkK;
-    const s = Math.sin(this.phase), c = Math.cos(this.phase);
-    if (this.airborne) {
-      set("legL", -25 * DEG);
-      set("shinL", 40 * DEG);
-      set("legR", 10 * DEG);
-      set("shinR", 20 * DEG);
-      set("armL", -20 * DEG, 50 * DEG);
-      set("armR", -20 * DEG, -50 * DEG);
-      set("foreL", -20 * DEG);
-      set("foreR", -20 * DEG);
-      set("torso", 0);
-      return;
-    }
-    // Legs: forward swing is a negative turn about X; the knee bends as the leg comes through.
-    set("legL", -swing * s);
-    set("legR", swing * s);
-    set("shinL", (Math.max(0, c) * (25 + 40 * runK) + 4) * DEG * walkK);
-    set("shinR", (Math.max(0, -c) * (25 + 40 * runK) + 4) * DEG * walkK);
-    // Arms swing opposite the legs, elbows bend more when running.
-    const arm = (18 + 30 * runK) * DEG * walkK;
-    set("armL", arm * s, 4 * DEG);
-    set("armR", -arm * s, -4 * DEG);
-    set("foreL", -(10 + 70 * runK) * DEG * walkK - 6 * DEG);
-    set("foreR", -(10 + 70 * runK) * DEG * walkK - 6 * DEG);
-    set("torso", -8 * DEG * runK);
-    set("head", 6 * DEG * runK + (this.view === "third" ? -this.pitch * 0.25 * DEG : 0));
   }
 }

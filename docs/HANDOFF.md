@@ -55,7 +55,8 @@ and the model section of `docs/SETUP.md`.
         Plan: docs/PLAN-multiplayer-and-avatars.md. Waiting on the owner's decisions there.
   - [ ] First-person avatars: creator, walking, doors/entry for each playne, seats, stable
         in flight, later boarding a friend's playne. Same plan file. Step A1 (creator +
-        walking) done 12 Dec 2026, see "Avatars" below; next is A2 (doors, entry, seats).
+        walking) and A2 (doors, entry, seats, walking in the cabin in flight; Cessna 172 and
+        Phenom 300E) done 12 Dec 2026, see "Avatars" below; next is A3 (the other 13 playnes).
 - **Owner's decisions (12 Dec 2026) on the plan.** Multiplayer = separate devices on the same
   Wi-Fi (iPads first; computers too if easy). Joining by room code with a small Cloudflare
   relay (the owner will make the free account when multiplayer starts). Toy-figure avatars
@@ -84,8 +85,46 @@ and the model section of `docs/SETUP.md`.
   late, so too-high readings become remembered "walls" (6 s). The offline map reads every
   frame, and trees / houses (obstacleTop) count as walls. Tests: tests/avatar.test.ts,
   tools/smoke-walk.cjs (GOOGLE=1 for Google mode; prints the ground-read rate).
-  Not done yet (A2): doors that open, entry animations, sitting in seats (the avatar in the
-  pilot's seat instead of the built-in figure), walking in the cabin in flight.
+- **Avatars A2 (12 Dec 2026): doors, seats, the cabin.**
+  - *Model data.* Rigs (`src/data/rigs.ts`, generated; types in `src/data/rigTypes.ts`) gain
+    `seat` (pilot's hip point, recline, hands on the controls, feet on the pedals; every
+    playne) and `cabin` (C172 and Phenom only): door (`kind` car | airstair, the nodes that
+    move and by how much, standing spot outside / inside, and for a car door a path of feet
+    positions from outside to the seat with a 0..1 "sitting" amount), seats (kind, hip,
+    facing 0 / 180, recline, headroom, standing spot), walkable `floors` as boxes
+    `[x0,x1,z0,z1,floorY,ceilY]` in the playne frame (glTF: x left, y up, z nose; Phenom
+    values include its LIFT), and the airstair's `stairs` profile.
+  - *Models.* C172: the left door is its own node `door` (skin, window `doorGlass`, trim,
+    handles) hinged at its front edge, opens -75 deg about y. Phenom: the airstair door is
+    hinged at its bottom edge (-160 deg about z, `DOOR_OPEN`), with four folding steps
+    `doorStep1..4` and a handrail `doorRail` (rest folded +90 deg, opens -90 deg about y).
+    `tools/preview-model.html?rot=name:deg:axis` previews a moving node.
+  - *Runtime.* `PlaneView.setDoor / door / doorTarget` (car 0.9 s, airstair 2.4 s,
+    smoothstep). `PlaneView.loadPilot(look)`: your avatar sits in the pilot's seat instead of
+    the built-in figure (all playnes with `rig.seat`); a tall avatar sits smaller under a low
+    roof (`seatFit`, min 0.72). `src/avatar/pose.ts`: stand / walk / duck pose, two-bone
+    reach (hands and feet onto the controls), sit pose, blending. `actor.ts`: the avatar's
+    model (cached glb in localStorage `playnes.avatar.glb.v1`). `cabin.ts`: playne frame to
+    Cesium model frame (`toModel`: [z, x, y]), seat matrices and eye points.
+  - *Walker modes.* "ground" (A1, world lat/lon), "cabin" (feet in the playne frame; walls are
+    the edges of the floor boxes; ducks under low ceilings; the steps are a slope from the
+    sill to the ground once the door is fully open), "seat", and "move" (scripted path that
+    blends walking into sitting). Inside, the playne's model matrix carries the avatar and
+    the camera each frame, so the cabin is steady at any speed or bank. Actions
+    (`actionLabel / act`): Open / Close door, Climb in (car door), Sit, Fly (pilot's seat:
+    hands the controls back), Stand up. Events to the flight: `{type:"door"}`, `{type:"fly"}`.
+  - *Flight.* Get out from the C172: the door opens, you climb out along the path. From the
+    Phenom: you stand up by the cockpit and walk to the door. "Stand up" in flight (Phenom,
+    Free Flight, 150 m+ above the ground, bank under 35 deg): the map autopilot holds
+    heading, height and speed while you're up (`walkAutopilot`), physics keeps running, and
+    sitting in the pilot's seat hands back the controls. A crash while you're up ends
+    walking. Other playnes keep the A1 behaviour (appear by the door, Climb in).
+  - *Tests.* tests/avatar.test.ts (cabin floors, steps down and up, seats), tools/
+    smoke-cabin.cjs (Phenom: out of the seat, door, steps, back in, in-flight walk and
+    passenger seat; C172: out and in). tools/smoke-walk.cjs waits for the C172 climb-out.
+  - *Next (A3).* Doors and entry for the other 13 playnes: jets mostly like the Phenom
+    (airstair or plug door), the F-16 a canopy and ladder, the Chinook its rear ramp, the
+    PC-12 its rear cargo door and forward airstair.
 
 ## Where things stand
 

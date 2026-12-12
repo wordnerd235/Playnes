@@ -65,8 +65,9 @@ const path = require("path");
   console.log("info", JSON.stringify(await page.evaluate(() => { const f = window.playnes.flight; return { phase: f.phase, ground: f.s.onGround, speed: f.s.speed, paused: f.paused, thr: f.s.throttle }; })));
   check(await page.isVisible(".getout-btn"), "Get out button shows while stopped on the ground");
   await page.click(".getout-btn", { force: true });
-  await page.waitForFunction(() => !!window.playnes.flight.walker, null, { timeout: 30000 });
-  await page.waitForTimeout(2000);
+  // (Playnes with a door: it opens and you climb out first.)
+  await page.waitForFunction(() => { const w = window.playnes.flight.walker; return w && w.where === "ground"; }, null, { timeout: 60000 });
+  await page.waitForTimeout(1000);
   let w = await W();
   check(!!w && w.door < 1.5, `standing at the door (${w && w.door.toFixed(2)} m)`);
   check(!(await page.isVisible(".hud-top")), "flight HUD hidden while walking");
@@ -134,15 +135,16 @@ const path = require("path");
   await page.waitForTimeout(1200);
   check(await page.isVisible(".walk-btn.action"), "Climb in button back at the door");
   await page.keyboard.press("e");
-  await page.waitForTimeout(1500);
-  check(!(await page.evaluate(() => !!window.playnes.flight.walker)), "E climbs back in");
+  check(await page.waitForFunction(() => !window.playnes.flight.walker, null, { timeout: 30000 }).then(() => true, () => false), "E climbs back in");
+  await page.waitForTimeout(1000);
   check(await page.isVisible(".hud-top"), "flight HUD back");
   check(!(await page.isVisible(".walk-pad")), "walking controls gone");
   await shot("5-back-in");
 
   // Jump and the pause menu while walking.
   await page.click(".getout-btn", { force: true });
-  await page.waitForFunction(() => !!window.playnes.flight.walker, null, { timeout: 30000 });
+  await page.waitForFunction(() => { const w = window.playnes.flight.walker; return w && w.where === "ground"; }, null, { timeout: 60000 });
+  await page.waitForTimeout(500);
   const h0 = (await W()).h;
   await page.keyboard.down(" ");
   await page.waitForTimeout(400);
