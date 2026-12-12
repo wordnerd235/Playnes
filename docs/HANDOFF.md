@@ -7,7 +7,7 @@ and the model section of `docs/SETUP.md`.
 ## Start here (state on 12 Dec 2026)
 
 - **Versions.** Main game (`.../Playnes/`) = `.stable-ref` = `b6af96b` (promoted 12 Dec 2026 at
-  the owner's request). Branch `v1` = `d16eec6`, the previous main game ("initial working
+  the owner's request). Test copy last deployed at `fd78d46` (avatars step 2). Branch `v1` = `d16eec6`, the previous main game ("initial working
   copy"). Branch `good-2026-11-27` = `cacf95c`, the last Southeast-only version. Test copy
   (`.../Playnes/test/`) = the tip of `claude/awesome-pasteur-jvhruw`, where all work goes.
 - **Deploying.** The GitHub MCP tools are retired. Push the branch, then start the workflow:
@@ -40,7 +40,25 @@ and the model section of `docs/SETUP.md`.
   test (version 60557a0): automatic 59-60 fps everywhere; but real flights out of LGA / JFK and
   even the home screen at LGA were still choppy before the height rules (b6af96b), which the
   owner has not tried yet.
+- **Cloudflare (set up 12 Dec 2026, for the multiplayer relay).** The owner made an API token
+  from the "Edit Cloudflare Workers" template (their account; all zones; no IP filter). It is
+  saved as a network secret on the "playnes" cloud environment for api.cloudflare.com: the
+  proxy adds it, no variable holds it, so run wrangler with
+  `CLOUDFLARE_API_TOKEN=proxy-injected`. Checked: it lists 1 account and can read Workers
+  scripts (none yet). The account's workers.dev subdomain was still not set after the owner
+  opened Workers & Pages (12 Dec); it is needed before the first deploy (the owner picks the
+  name in the dashboard, or we set it with the API once they choose one; it shows in the
+  relay's public address). developers.cloudflare.com is on the environment's allowed hosts.
+  Cloudflare's agent setup (developers.cloudflare.com/agent-setup/prompt.md) installed the
+  `cloudflare@cloudflare` Claude Code plugin (skills + mcp.cloudflare.com) in the container's
+  ~/.claude only: it is gone when the container is rebuilt (reinstall with
+  `claude plugin marketplace add cloudflare/skills && claude plugin install cloudflare@cloudflare`),
+  and its MCP server needs a browser sign-in, so it does not work in the cloud (the token above
+  is what we use). The optional `cf` CLI was skipped.
 - **Checklist (owner-facing, 12 Dec 2026).**
+  - [ ] Owner: try avatars step 2 on the iPad (Cessna door, Phenom door / steps / cabin, "Stand
+        up" in flight).
+  - [ ] Cloudflare workers.dev subdomain (see "Cloudflare" above).
   - [ ] Try New York on the new main version (home screen at LGA, takeoff from LGA, JFK->LGA);
         a screenshot of the performance overlay at a slow moment shows "height ... m×", "far",
         "near×", "tiles", "ground reads".
@@ -52,7 +70,7 @@ and the model section of `docs/SETUP.md`.
   - [ ] Housekeeping: split src/game/flight.ts, a linter, shared helpers for the test scripts,
         trim the site.
   - [ ] Local multiplayer (same Wi-Fi first; internet private sessions on the back burner).
-        Plan: docs/PLAN-multiplayer-and-avatars.md. Waiting on the owner's decisions there.
+        Plan: docs/PLAN-multiplayer-and-avatars.md. Decisions made; Cloudflare token saved.
   - [ ] First-person avatars: creator, walking, doors/entry for each playne, seats, stable
         in flight, later boarding a friend's playne. Same plan file. Step A1 (creator +
         walking) and A2 (doors, entry, seats, walking in the cabin in flight; Cessna 172 and
