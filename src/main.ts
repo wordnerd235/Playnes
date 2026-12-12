@@ -300,7 +300,7 @@ class Game implements ScreenHost {
     const planeId = m.kind === "lesson" ? "c172" : m.kind === "sandbox" ? (m.resume ? m.resume.aircraft : this.progress.selectedPlane) : charterPlaneId(this.progress);
     const ac = aircraftById(planeId);
     const flight = new FlightSession(
-      { world: this.world, audio: this.audio, controls: this.controls, hud: this.hud, aircraft: ac, assistLevel: this.settings.assistLevel, crashes: this.settings.crashes, autoSpeed: this.settings.freeAutoSpeed, solo: m.kind === "charter" && this.settings.soloCharters !== false && landedBefore(this.progress, m.to), firstLanding: (code) => !this.progress.freeLandedAt.includes(code), freeHelp: this.settings.freeLandingHelp === true, realControls: this.settings.realControls === true, realStalls: this.settings.realStalls === true, realism: this.settings.realism === true, wind: this.settings.wind ?? "off", freeTips: this.settings.freeTips === true },
+      { world: this.world, audio: this.audio, controls: this.controls, hud: this.hud, aircraft: ac, assistLevel: this.settings.assistLevel, crashes: this.settings.crashes, autoSpeed: this.settings.freeAutoSpeed, solo: m.kind === "charter" && this.settings.soloCharters !== false && landedBefore(this.progress, m.to), firstLanding: (code) => !this.progress.freeLandedAt.includes(code), freeHelp: this.settings.freeLandingHelp === true, realControls: this.settings.realControls === true, realStalls: this.settings.realStalls === true, realism: this.settings.realism === true, wind: this.settings.wind ?? "off", freeTips: this.settings.freeTips === true, walkStart: m.kind === "sandbox" && !m.resume && this.settings.walkStart === true },
       m,
     );
     this.flight = flight;
@@ -624,7 +624,7 @@ class Game implements ScreenHost {
     this.pauseEl?.remove();
     const el = document.createElement("div");
     el.className = "pause-overlay arrival";
-    el.innerHTML = `<div class="pause-card"><div class="arrival-icon">${a.icon}</div><h1>Welcome to ${a.spoken}!</h1><p class="pause-note">You landed safely at ${a.name}. What would you like to do next?</p><div class="pause-actions arrival-actions"><button type="button" class="btn secondary" data-a="home">Go home</button><button type="button" class="btn secondary" data-a="pick">Pick another airport</button><button type="button" class="btn primary" data-a="again">Fly again from here</button></div></div>`;
+    el.innerHTML = `<div class="pause-card"><div class="arrival-icon">${a.icon}</div><h1>Welcome to ${a.spoken}!</h1><p class="pause-note">You landed safely at ${a.name}. What would you like to do next?</p><div class="pause-actions arrival-actions"><button type="button" class="btn secondary" data-a="home">Go home</button><button type="button" class="btn secondary" data-a="pick">Pick another airport</button><button type="button" class="btn secondary" data-a="walk">Get out and walk</button><button type="button" class="btn primary" data-a="again">Fly again from here</button></div></div>`;
     el.addEventListener("click", (e) => {
       const act = (e.target as HTMLElement).closest("button")?.dataset.a;
       if (!act) return;
@@ -633,6 +633,11 @@ class Game implements ScreenHost {
       this.pauseEl = null;
       if (act === "again") {
         flight.flyAgainFromHere();
+        return;
+      }
+      if (act === "walk") {
+        flight.setPaused(false);
+        void flight.getOut();
         return;
       }
       // The trip is over: no "keep flying" save for it.
@@ -686,7 +691,7 @@ class Game implements ScreenHost {
     el.className = "pause-overlay arrival";
     const heli = isHelicopter(aircraftById(this.flightPlane));
     const note = heli ? "You landed the Chinook out in the open. Helicopters can land almost anywhere!" : "You landed safely in a field, just like a real pilot in an emergency. Great flying!";
-    el.innerHTML = `<div class="pause-card"><div class="arrival-icon">${heli ? "🚁" : "🌾"}</div><h1>Safe landing!</h1><p class="pause-note">${note}</p>${wings ? `<p class="arrival-reward"><span class="wing-icon">${ICONS.wing}</span> +${wings} Wings</p>` : ""}<div class="pause-actions arrival-actions"><button type="button" class="btn secondary" data-a="home">Go home</button><button type="button" class="btn secondary" data-a="field">Take off from here</button><button type="button" class="btn primary" data-a="nearest">Fly from ${nearest.spoken}</button></div></div>`;
+    el.innerHTML = `<div class="pause-card"><div class="arrival-icon">${heli ? "🚁" : "🌾"}</div><h1>Safe landing!</h1><p class="pause-note">${note}</p>${wings ? `<p class="arrival-reward"><span class="wing-icon">${ICONS.wing}</span> +${wings} Wings</p>` : ""}<div class="pause-actions arrival-actions"><button type="button" class="btn secondary" data-a="home">Go home</button><button type="button" class="btn secondary" data-a="field">Take off from here</button><button type="button" class="btn secondary" data-a="walk">Get out and walk</button><button type="button" class="btn primary" data-a="nearest">Fly from ${nearest.spoken}</button></div></div>`;
     el.addEventListener("click", (e) => {
       const act = (e.target as HTMLElement).closest("button")?.dataset.a;
       if (!act) return;
@@ -695,6 +700,10 @@ class Game implements ScreenHost {
       this.pauseEl = null;
       if (act === "nearest") flight.flyFromNearest();
       else if (act === "field") flight.continueFromField();
+      else if (act === "walk") {
+        flight.setPaused(false);
+        void flight.getOut();
+      }
       else {
         this.endFlight();
         this.clearFreeSave();

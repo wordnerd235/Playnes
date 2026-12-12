@@ -14,6 +14,7 @@ import { MEET_SPOTS } from "../data/meetSpots.ts";
 import { FEATURE_NAMES, resetSafety, safetyReport } from "../world/safety.ts";
 import { clear, h } from "./dom.ts";
 import { ICONS } from "./icons.ts";
+import { BUILDS, CLOTH, EYES, HAIR_COLOR, HAIR_STYLES, HATS, SKIN, loadLook, randomLook, saveLook, type AvatarLook } from "../avatar/look.ts";
 
 export interface ScreenHost {
   progress: Progress;
@@ -201,7 +202,13 @@ export class Screens {
     holdToOpen(gate, onParent);
     this.show(
       h("div.home", {}, [
-        h("div.topbar", {}, [gate, h("h1.screen-title", {}, `At ${ap.spoken}`), this.fullscreenButton(), h("div.wings-pill", {}, [h("span.wing-icon", { html: ICONS.wing }), h("b", {}, String(p.wings))])]),
+        h("div.topbar", {}, [
+          gate,
+          h("h1.screen-title", {}, `At ${ap.spoken}`),
+          this.fullscreenButton(),
+          h("button.pilot-pill", { type: "button", "aria-label": "My pilot: make your avatar", onclick: () => { this.host.sfx("click"); this.pilot(); } }, [h("span.pilot-icon", { html: ICONS.person }), h("b", {}, loadLook().name)]),
+          h("div.wings-pill", {}, [h("span.wing-icon", { html: ICONS.wing }), h("b", {}, String(p.wings))]),
+        ]),
         h("div.home-grid", {}, [
           card("school", ICONS.school, "Flight School", nextLesson ? `Next: ${nextLesson.title}` : "All done! ⭐", () => this.school()),
           card("charter", ICONS.map, "Charter Flights", p.graduated ? "Fly passengers" : "Fly passengers", () => this.charters()),
@@ -213,6 +220,86 @@ export class Screens {
           : null,
       ]),
     );
+  }
+
+  // ------------------------------------------------------------ my pilot (avatar)
+
+  /** "My pilot": design the avatar, with a live 3D figure you can spin. Saved as you go. */
+  pilot(): void {
+    let look: AvatarLook = loadLook();
+    const stage = h("div.pilot-stage", {}, [h("div.spin-hint", { "aria-hidden": "true" }, "👆 Drag to spin")]);
+    let spinner: { setModel(m: unknown): void } | null = null;
+    let build: ((l: AvatarLook) => unknown) | null = null;
+    const redraw = () => {
+      if (spinner && build) spinner.setModel(build(look));
+    };
+    void Promise.all([import("../avatar/build.ts"), import("./planeSpin.ts")])
+      .then(([b, sp]) => {
+        if (!stage.isConnected) return;
+        build = b.buildAvatar as (l: AvatarLook) => unknown;
+        spinner = sp.mountPlaneSpinner(stage, b.buildAvatar(look), (e) => console.warn("3D viewer unavailable", e), { yaw: -0.45, pitch: 0.12 }) as typeof spinner;
+      })
+      .catch((e) => console.warn("3D viewer unavailable", e));
+    const set = <K extends keyof AvatarLook>(k: K, v: AvatarLook[K]) => {
+      look = { ...look, [k]: v };
+      saveLook(look);
+      redraw();
+      refresh();
+    };
+    const LABEL: Record<string, string> = {
+      small: "Small", medium: "Medium", tall: "Tall",
+      short: "Short", buzz: "Buzz", spiky: "Spiky", curly: "Curly", long: "Long", ponytail: "Ponytail", bun: "Bun",
+      none: "None", pilotCap: "Pilot cap", headset: "Headset", helmet: "Helmet", baseball: "Ball cap", beanie: "Beanie",
+      round: "Round", happy: "Happy", wide: "Wide",
+    };
+    const chips = <K extends keyof AvatarLook>(k: K, list: readonly AvatarLook[K][]) =>
+      h("div.pilot-chips", {}, list.map((v) => h(`button.pilot-chip${look[k] === v ? ".on" : ""}`, { type: "button", onclick: () => { this.host.sfx("click"); set(k, v); } }, LABEL[String(v)] ?? String(v))));
+    const swatches = <K extends keyof AvatarLook>(k: K, list: readonly string[]) =>
+      h("div.pilot-swatches", {}, list.map((c) => h(`button.pilot-swatch${look[k] === c ? ".on" : ""}`, { type: "button", style: `--c:${c}`, "aria-label": `Colour ${c}`, onclick: () => { this.host.sfx("click"); set(k, c as AvatarLook[K]); } })));
+    const row = (label: string, body: HTMLElement) => h("div.pilot-row", {}, [h("div.pilot-label", {}, label), body]);
+    const nameInput = h("input.pilot-name", { type: "text", maxlength: "16", value: look.name, autocomplete: "off", spellcheck: false, "aria-label": "Name" }) as HTMLInputElement;
+    nameInput.addEventListener("input", () => {
+      look = { ...look, name: nameInput.value };
+      saveLook(look);
+    });
+    nameInput.addEventListener("change", () => {
+      look = loadLook();
+      nameInput.value = look.name;
+    });
+    const panel = h("div.pilot-panel");
+    const refresh = () => {
+      clear(panel);
+      panel.append(
+        row("Name", nameInput),
+        row("Size", chips("build", BUILDS)),
+        row("Skin", swatches("skin", SKIN)),
+        row("Hair", chips("hairStyle", HAIR_STYLES)),
+        row("Hair colour", swatches("hairColor", HAIR_COLOR)),
+        row("Eyes", chips("eyes", EYES)),
+        row("Glasses", h("div.pilot-chips", {}, [false, true].map((v) => h(`button.pilot-chip${look.glasses === v ? ".on" : ""}`, { type: "button", onclick: () => { this.host.sfx("click"); set("glasses", v); } }, v ? "Yes" : "No")))),
+        row("Hat", chips("hat", HATS)),
+        row("Top", h("div.pilot-chips", {}, [true, false].map((v) => h(`button.pilot-chip${look.jacket === v ? ".on" : ""}`, { type: "button", onclick: () => { this.host.sfx("click"); set("jacket", v); } }, v ? "Pilot jacket" : "T-shirt")))),
+        row("Top colour", swatches("top", CLOTH)),
+        row("Trousers", swatches("bottom", CLOTH)),
+        row("Shoes", swatches("shoes", CLOTH)),
+      );
+    };
+    refresh();
+    const dice = h("button.round-btn.pilot-dice", {
+      type: "button",
+      "aria-label": "Surprise me: a random look",
+      html: ICONS.dice,
+      onclick: () => {
+        this.host.sfx("click");
+        look = randomLook();
+        saveLook(look);
+        redraw();
+        refresh();
+      },
+    });
+    const bar = this.topBar("My pilot", () => this.home());
+    bar.insertBefore(dice, bar.lastChild);
+    this.show(h("div.pilot", {}, [bar, h("div.pilot-body", {}, [stage, panel])]));
   }
 
   // ------------------------------------------------------------ flight school
@@ -425,10 +512,24 @@ export class Screens {
       fill();
       finder = h("div.airport-finder", {}, [search, state]);
     }
+    const st = this.host.settings;
+    const walkToggle = h(`button.walk-start${st.walkStart ? ".on" : ""}`, {
+      type: "button",
+      "aria-pressed": String(!!st.walkStart),
+      onclick: () => {
+        this.host.sfx("click");
+        st.walkStart = !st.walkStart;
+        this.host.saveSettings(false);
+        walkToggle.classList.toggle("on", st.walkStart);
+        walkToggle.setAttribute("aria-pressed", String(st.walkStart));
+        (walkToggle.lastElementChild as HTMLElement).textContent = st.walkStart ? "On" : "Off";
+      },
+    }, [h("span.walk-start-icon", { html: ICONS.person }), h("span", {}, "Start outside your playne"), h("b", {}, st.walkStart ? "On" : "Off")]);
     this.show(
       h("div.free-pick", {}, [
         this.topBar("Free Flight", () => this.home()),
         resume,
+        walkToggle,
         h("p.hint", {}, AIRPORTS.length > 30 ? `Pick an airport to take off from (${AIRPORTS.length} across the country):` : "Pick an airport to take off from:"),
         finder,
         grid,

@@ -54,7 +54,38 @@ and the model section of `docs/SETUP.md`.
   - [ ] Local multiplayer (same Wi-Fi first; internet private sessions on the back burner).
         Plan: docs/PLAN-multiplayer-and-avatars.md. Waiting on the owner's decisions there.
   - [ ] First-person avatars: creator, walking, doors/entry for each playne, seats, stable
-        in flight, later boarding a friend's playne. Same plan file.
+        in flight, later boarding a friend's playne. Same plan file. Step A1 (creator +
+        walking) done 12 Dec 2026, see "Avatars" below; next is A2 (doors, entry, seats).
+- **Owner's decisions (12 Dec 2026) on the plan.** Multiplayer = separate devices on the same
+  Wi-Fi (iPads first; computers too if easy). Joining by room code with a small Cloudflare
+  relay (the owner will make the free account when multiplayer starts). Toy-figure avatars
+  (changeable later). Walk-around start optional (today's quick start stays). Walking must work
+  anywhere, not just at airports. Avatars first, then multiplayer.
+- **Avatars (A1, 12 Dec 2026).** `src/avatar/`: `look.ts` (choices, saved as
+  `playnes.avatar.v1`, `cleanLook` sanitises anything loaded or received), `rig.ts` (joint
+  positions and eye height, no three.js), `build.ts` (three.js toy figure built in the browser;
+  one vertex-coloured mesh per joint: avatar > hips > torso > head / armL > foreL / armR >
+  foreR, hips > legL > shinL / legR > shinR; glTF +Y up, facing +Z, left +X, origin at the
+  feet; exported to glb for Cesium with GLTFExporter, loaded from a blob URL), `walker.ts`
+  (walking: ground following, steps up to 0.55 m, higher = a wall, falling, jumping, the parked
+  playne as a solid tube, door distance, first / third person camera, limb swing),
+  `footprint.ts` (fuselage nose/tail from the glb's "body" accessor bounds; door beside the
+  cockpit on the left, Chinook's rear ramp). `src/ui/walkPad.ts`: floating thumb stick on the
+  left, drag elsewhere to look, Jump, contextual action ("Climb in"), View, Pause; keyboard and
+  gamepad via `Controls.walkInput`. "My pilot" screen (home top bar pill) uses the hangar's
+  spinner (`mountPlaneSpinner` now takes a three.js object too). Free Flight: "Get out" button
+  when stopped on the ground (`FlightSession.getOut / climbIn / updateWalking`); the simulation
+  pauses while walking, engine off, pilot figure hidden (`PlaneView.setPilotAway`).
+  "Start outside your playne" switch on the Free Flight picker (`settings.walkStart`).
+  **Google-mode ground for walking:** the quick `groundHeight` (sampleHeight) can read a coarser
+  version of the 3D tiles, about 1 m below what is drawn up close (seen at CLT: avatar sunk to
+  the knees). Walking uses `world.groundHeightDetailed` (sampleHeightMostDetailed, in the
+  background, one at a time, every 0.3 m or 1.5 s, reading ~0.45 s ahead); answers arrive
+  late, so too-high readings become remembered "walls" (6 s). The offline map reads every
+  frame, and trees / houses (obstacleTop) count as walls. Tests: tests/avatar.test.ts,
+  tools/smoke-walk.cjs (GOOGLE=1 for Google mode; prints the ground-read rate).
+  Not done yet (A2): doors that open, entry animations, sitting in seats (the avatar in the
+  pilot's seat instead of the built-in figure), walking in the cabin in flight.
 
 ## Where things stand
 

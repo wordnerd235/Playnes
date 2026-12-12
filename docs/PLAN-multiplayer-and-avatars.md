@@ -9,8 +9,9 @@ Owner's request (12 Dec 2026), test copy only, planning first:
    Realistic, dynamic entry for each playne. Later, one player can board a playne another
    player is flying. Avatars must stay stable and contained inside playnes during flight.
 
-No code has been written for either yet. This file is the plan; HANDOFF.md's checklist
-points here.
+Status: the owner's decisions are in HANDOFF.md ("Owner's decisions"). Avatars first. A1
+(avatar creator + walking anywhere + get out / climb back in) was built on 12 Dec 2026; the
+details are in HANDOFF.md ("Avatars"). Next: A2.
 
 ## What already exists to build on
 

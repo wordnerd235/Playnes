@@ -20,6 +20,8 @@ export const ICONS = {
   lock: svg(`<rect x="10" y="21" width="28" height="21" rx="4" fill="currentColor" stroke="none"/><path d="M16 21v-6a8 8 0 0 1 16 0v6"/>`),
   compass: svg(`<circle cx="24" cy="24" r="18"/><path d="M24 10l5 14-5 14-5-14z" fill="currentColor" stroke-width="2"/><circle cx="24" cy="24" r="2.5" fill="#fff" stroke="none"/>`),
   pin: svg(`<path d="M24 43s-13-13.5-13-23a13 13 0 0 1 26 0c0 9.5-13 23-13 23z"/><circle cx="24" cy="20" r="5" fill="currentColor"/>`),
+  person: svg(`<circle cx="24" cy="14" r="8" fill="currentColor" stroke="none"/><path d="M8 44c0-10 7-17 16-17s16 7 16 17z" fill="currentColor" stroke="none"/>`),
+  dice: svg(`<rect x="7" y="7" width="34" height="34" rx="8"/><circle cx="16" cy="16" r="3" fill="currentColor" stroke="none"/><circle cx="32" cy="32" r="3" fill="currentColor" stroke="none"/><circle cx="24" cy="24" r="3" fill="currentColor" stroke="none"/><circle cx="32" cy="16" r="3" fill="currentColor" stroke="none"/><circle cx="16" cy="32" r="3" fill="currentColor" stroke="none"/>`),
   eye: svg(`<path d="M3 24c6-10 13-15 21-15s15 5 21 15c-6 10-13 15-21 15S9 34 3 24z"/><circle cx="24" cy="24" r="7" fill="currentColor"/>`),
   reset: svg(`<path d="M10 24a14 14 0 1 0 4-10"/><path d="M10 8v8h8"/>`),
   check: svg(`<path d="M9 25l10 10 20-22" stroke-width="5"/>`),

@@ -54,6 +54,8 @@ export class PlaneView {
   lookYaw = 0;
   lookPitch = 0;
   mode: CameraMode = "chase";
+  /** The pilot has got out (walking around): no figure in the seat. */
+  pilotAway = false;
   /** What the panel altimeter reads (feet above the sea), set by the flight each frame. */
   altimeterFt: number | null = null;
   /** Camera shake amount (meters), decays (crash effect). */
@@ -121,6 +123,12 @@ export class PlaneView {
       f.fwd.z * k, left.z * k, f.up.z * k, centre.z,
       0, 0, 0, 1,
     );
+  }
+
+  /** Show or hide the pilot figure right away (getting out and back in). */
+  setPilotAway(away: boolean): void {
+    this.pilotAway = away;
+    if (this.nodes.pilot) this.nodes.pilot.show = !away && this.mode !== "cockpit";
   }
 
   resetCameraHeading(h: number): void {
@@ -270,7 +278,7 @@ export class PlaneView {
     // Looking out through the pilot's eyes: no pilot in the way, and no tint from the glass.
     if (rig.eye) {
       const inside = this.mode === "cockpit";
-      if (n.pilot) n.pilot.show = !inside;
+      if (n.pilot) n.pilot.show = !inside && !this.pilotAway;
       if (n.canopy) n.canopy.show = !inside && !(this.mode === "window" && rig.windowEye);
     }
     // Panel instruments that work: airspeed (one turn = 200 kt, nearly), altimeter (one turn of

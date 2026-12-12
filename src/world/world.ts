@@ -61,7 +61,14 @@ export interface World {
   kind: WorldKind;
   widget: CesiumWidget;
   /** Best-effort ellipsoid ground height under a point, from data already loaded. */
-  groundHeight(p: LatLon): number | undefined;
+  /** `precise`: don't reuse a reading from a few metres away (walking needs the exact spot). */
+  groundHeight(p: LatLon, precise?: boolean): number | undefined;
+  /**
+   * The ground exactly as drawn up close (Google's 3D world: its most detailed version; the quick
+   * groundHeight can read a coarser one, a metre off). For walking. Doesn't hide anything while
+   * it measures (the player's own models are in `exclude`).
+   */
+  groundHeightDetailed(p: LatLon): Promise<number | undefined>;
   /** Precise ellipsoid heights (loads data as needed). Missing values are undefined. */
   sampleHeights(points: LatLon[]): Promise<(number | undefined)[]>;
   setGroundVisible(v: boolean): void;
@@ -598,20 +605,32 @@ async function createGoogleWorld(container: HTMLElement, key: string, q: "high" 
     kind: "google",
     widget,
     exclude,
-    groundHeight(p) {
+    groundHeight(p, precise) {
       if (!tileset.show || !scene.sampleHeightSupported) return undefined;
+      const near = precise ? 3e-6 : 6e-5;
       // Each reading is an extra small render of the tiles below the point. The physics and
       // the camera both ask about nearly the same spots several times a second: share the
       // answers for a moment instead of re-rendering for each.
       const now = performance.now();
       for (const m of heightMemo) {
-        if (now - m.t < 150 && Math.abs(m.lat - p.lat) < 6e-5 && Math.abs(m.lon - p.lon) < 6e-5) return m.h;
+        if (now - m.t < 150 && Math.abs(m.lat - p.lat) < near && Math.abs(m.lon - p.lon) < near) return m.h;
       }
       groundReads++;
       const h = onlyTheMap(() => scene.sampleHeight(Cartographic.fromDegrees(p.lon, p.lat), exclude, 1));
       heightMemo[memoNext] = { lat: p.lat, lon: p.lon, h, t: now };
       memoNext = (memoNext + 1) % heightMemo.length;
       return h;
+    },
+    async groundHeightDetailed(p) {
+      if (!tileset.show) return undefined;
+      groundReads++;
+      try {
+        const out = await withTimeout(scene.sampleHeightMostDetailed([Cartographic.fromDegrees(p.lon, p.lat)], exclude, 0.3), 4000);
+        const h = out[0]?.height;
+        return h !== undefined && Number.isFinite(h) ? h : undefined;
+      } catch {
+        return undefined;
+      }
     },
     async sampleHeights(points) {
       const carts = points.map((p) => Cartographic.fromDegrees(p.lon, p.lat));
@@ -730,6 +749,9 @@ async function createIonWorld(container: HTMLElement, token: string, q: "high" |
       if (!scene.globe.show) return undefined;
       return scene.globe.getHeight(Cartographic.fromDegrees(p.lon, p.lat));
     },
+    async groundHeightDetailed(p) {
+      return scene.globe.show ? scene.globe.getHeight(Cartographic.fromDegrees(p.lon, p.lat)) : undefined;
+    },
     async sampleHeights(points) {
       const carts = points.map((p) => Cartographic.fromDegrees(p.lon, p.lat));
       try {
@@ -788,6 +810,9 @@ async function createBasicWorld(container: HTMLElement, q: "high" | "medium" | "
     widget,
     exclude: [],
     groundHeight(p) {
+      return cartoon ? cartoon.height(p.lat, p.lon) : 0;
+    },
+    async groundHeightDetailed(p) {
       return cartoon ? cartoon.height(p.lat, p.lon) : 0;
     },
     async sampleHeights(points) {

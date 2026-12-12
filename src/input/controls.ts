@@ -190,6 +190,56 @@ export class Controls {
     this.state.brake = brake;
   }
 
+  private walkPrev = { jump: false, act: false, view: false, pause: false };
+
+  /**
+   * Walking (call once per frame): W/S or up/down arrows move, A/D step sideways, left/right
+   * arrows turn, Shift runs, Space jumps, E or Enter acts (climb in). A game controller: left
+   * stick moves, right stick looks, A jumps, X acts, Y switches view, Start pauses.
+   */
+  walkInput(dt: number): { fwd: number; side: number; turn: number; lookUp: number; run: boolean; jump: boolean; act: boolean; view: boolean } {
+    const k = this.keys;
+    let fwd = 0, side = 0, turn = 0, lookUp = 0;
+    if (k.has("w") || k.has("ArrowUp")) fwd += 1;
+    if (k.has("s") || k.has("ArrowDown")) fwd -= 1;
+    if (k.has("d")) side += 1;
+    if (k.has("a")) side -= 1;
+    if (k.has("ArrowRight")) turn += 1;
+    if (k.has("ArrowLeft")) turn -= 1;
+    let jump = k.has(" ");
+    let act = k.has("e") || k.has("Enter");
+    let view = false;
+    let pause = false;
+    const pads = typeof navigator.getGamepads === "function" ? navigator.getGamepads() : [];
+    for (const pad of pads) {
+      if (!pad) continue;
+      const dz = (v: number) => (Math.abs(v) < 0.15 ? 0 : v);
+      side += dz(pad.axes[0] ?? 0);
+      fwd -= dz(pad.axes[1] ?? 0);
+      turn += dz(pad.axes[2] ?? 0);
+      lookUp -= dz(pad.axes[3] ?? 0);
+      jump ||= !!pad.buttons[0]?.pressed;
+      act ||= !!pad.buttons[2]?.pressed;
+      view = !!pad.buttons[3]?.pressed;
+      pause = !!pad.buttons[9]?.pressed;
+      break;
+    }
+    const p = this.walkPrev;
+    const out = {
+      fwd: clamp(fwd, -1, 1),
+      side: clamp(side, -1, 1),
+      turn: clamp(turn, -1, 1) * dt,
+      lookUp: clamp(lookUp, -1, 1) * dt,
+      run: k.has("Shift"),
+      jump: jump && !p.jump,
+      act: act && !p.act,
+      view: view && !p.view,
+    };
+    if (pause && !p.pause) this.emit("pause");
+    this.walkPrev = { jump, act, view, pause };
+    return out;
+  }
+
   reset(): void {
     this.state = { roll: 0, pitch: 0, throttle: 0, brake: 0, throttleTouched: false, slide: 0 };
     this.touchActive = false;

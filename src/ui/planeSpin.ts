@@ -14,7 +14,12 @@ const AUTO_SPIN = 0.35; // radians per second when nobody is touching it
  * Turns `host` (the big picture box) into a live 3D view of `modelUrl`. The picture already in
  * the box stays until the model is ready. Cleans itself up when the box leaves the page.
  */
-export function mountPlaneSpinner(host: HTMLElement, modelUrl: string, onError?: (e: unknown) => void): void {
+export interface Spinner {
+  /** Swap in a new model (e.g. the avatar after a change); keeps the current angle and zoom. */
+  setModel(m: THREE.Object3D): void;
+}
+
+export function mountPlaneSpinner(host: HTMLElement, model: string | THREE.Object3D, onError?: (e: unknown) => void, view?: { yaw?: number; pitch?: number }): Spinner | null {
   const canvas = document.createElement("canvas");
   canvas.className = "plane-spin";
   canvas.setAttribute("aria-label", "3D playne: drag to spin it");
@@ -23,7 +28,7 @@ export function mountPlaneSpinner(host: HTMLElement, modelUrl: string, onError?:
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" });
   } catch (e) {
     onError?.(e);
-    return;
+    return null;
   }
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.setClearColor(0x000000, 0);
@@ -53,47 +58,59 @@ export function mountPlaneSpinner(host: HTMLElement, modelUrl: string, onError?:
   tiltNode.add(turnNode);
   scene.add(tiltNode);
   let points: THREE.Vector3[] = [];
-  let yaw = 0.87; // start in the same three-quarter view as the hangar picture (nose to the right)
-  let pitch = 0.32;
+  let yaw = view?.yaw ?? 0.87; // start in the same three-quarter view as the hangar picture (nose to the right)
+  let pitch = view?.pitch ?? 0.32;
   let spinV = 0; // yaw speed after a flick
   let zoom = 1; // 1 = whole playne fits; smaller = closer
   let dist = 0; // smoothed camera distance
   let lastTouch = -1e9;
   let disposed = false;
 
-  new GLTFLoader().load(
-    modelUrl,
-    (g) => {
-      if (disposed) return;
-      const m = g.scene;
-      // Parked on show: no afterburner flame.
-      const burner = m.getObjectByName("burner");
-      if (burner) burner.visible = false;
-      const box = new THREE.Box3().setFromObject(m);
-      const centre = box.getCenter(new THREE.Vector3());
-      m.position.sub(centre);
-      turnNode.add(m);
-      // A sample of the model's own corners, used to fit the camera to its true outline.
-      m.updateMatrixWorld(true);
-      const all: THREE.Vector3[] = [];
-      m.traverse((o) => {
-        const mesh = o as THREE.Mesh;
-        if (!mesh.isMesh) return;
-        const pos = mesh.geometry.getAttribute("position");
-        const step = Math.max(1, Math.floor(pos.count / 600));
-        for (let i = 0; i < pos.count; i += step) all.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld));
-      });
-      points = all;
+  let current: THREE.Object3D | null = null;
+  const setModel = (m: THREE.Object3D): void => {
+    if (disposed) return;
+    if (current) {
+      turnNode.remove(current);
+      disposeTree(current);
+    }
+    current = m;
+    // Parked on show: no afterburner flame.
+    const burner = m.getObjectByName("burner");
+    if (burner) burner.visible = false;
+    m.position.set(0, 0, 0);
+    m.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(m);
+    const centre = box.getCenter(new THREE.Vector3());
+    m.position.sub(centre);
+    turnNode.add(m);
+    // A sample of the model's own corners, used to fit the camera to its true outline.
+    m.updateMatrixWorld(true);
+    const all: THREE.Vector3[] = [];
+    m.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const pos = mesh.geometry.getAttribute("position");
+      const step = Math.max(1, Math.floor(pos.count / 600));
+      for (let i = 0; i < pos.count; i += step) all.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld));
+    });
+    points = all;
+    if (!canvas.isConnected) {
       host.append(canvas);
       host.classList.add("spinning");
       requestAnimationFrame(() => canvas.classList.add("ready"));
-    },
-    undefined,
-    (e) => {
-      onError?.(e);
-      cleanup();
-    },
-  );
+    }
+  };
+  if (typeof model === "string") {
+    new GLTFLoader().load(
+      model,
+      (g) => setModel(g.scene),
+      undefined,
+      (e) => {
+        onError?.(e);
+        cleanup();
+      },
+    );
+  } else setModel(model);
 
   // ----- Touch and mouse -----
   const pointers = new Map<number, { x: number; y: number }>();
@@ -211,16 +228,7 @@ export function mountPlaneSpinner(host: HTMLElement, modelUrl: string, onError?:
   function cleanup(): void {
     if (disposed) return;
     disposed = true;
-    scene.traverse((o) => {
-      const mesh = o as THREE.Mesh;
-      if (!mesh.isMesh) return;
-      mesh.geometry.dispose();
-      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      for (const m of mats) {
-        for (const val of Object.values(m)) if (val instanceof THREE.Texture) val.dispose();
-        m.dispose();
-      }
-    });
+    disposeTree(scene);
     envTex.dispose();
     pmrem.dispose();
     renderer.dispose();
@@ -228,4 +236,18 @@ export function mountPlaneSpinner(host: HTMLElement, modelUrl: string, onError?:
     renderer.forceContextLoss();
     canvas.remove();
   }
+  return { setModel };
+}
+
+function disposeTree(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.geometry.dispose();
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const m of mats) {
+      for (const val of Object.values(m)) if (val instanceof THREE.Texture) val.dispose();
+      m.dispose();
+    }
+  });
 }

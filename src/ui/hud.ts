@@ -105,6 +105,9 @@ export class Hud {
   onOpenMap: () => void = () => {};
   /** The "Names" button (Google mode): town and city names on or off. */
   onPlaceNames: () => void = () => {};
+  /** "Get out" (stopped on the ground in Free Flight): walk around as your avatar. */
+  onGetOut: () => void = () => {};
+  private getOutBtn!: HTMLButtonElement;
   private namesBtn!: HTMLButtonElement;
   private minimap: Minimap;
   private bigmap: BigMap;
@@ -272,9 +275,17 @@ export class Hud {
       this.onPlaceNames();
     });
     this.minimap.el.hidden = true;
+    this.getOutBtn = el("button", "getout-btn", `${ICONS.person}<span>Get out</span>`) as HTMLButtonElement;
+    this.getOutBtn.type = "button";
+    this.getOutBtn.setAttribute("aria-label", "Get out and walk around");
+    this.getOutBtn.hidden = true;
+    this.getOutBtn.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      this.onGetOut();
+    });
     this.bigmap = new BigMap(parent);
 
-    this.root.append(top, this.caption, this.yoke, rightCtl, look, this.minimap.el, this.namesBtn, this.toastEl, this.warpEl, this.hoopsEl, this.hintEl);
+    this.root.append(top, this.caption, this.yoke, rightCtl, look, this.getOutBtn, this.minimap.el, this.namesBtn, this.toastEl, this.warpEl, this.hoopsEl, this.hintEl);
     parent.append(this.root, this.whiteEl);
   }
 
@@ -552,6 +563,11 @@ export class Hud {
     this.namesBtn.hidden = !available;
     this.namesBtn.classList.toggle("on", on);
     this.namesBtn.setAttribute("aria-pressed", String(on));
+  }
+
+  /** The "Get out" button (only while stopped on the ground in Free Flight). */
+  setGetOut(on: boolean): void {
+    if (this.getOutBtn.hidden === on) this.getOutBtn.hidden = !on;
   }
 
   /** Show or hide the trip bar at the top (Free Flight hides it with no destination). */

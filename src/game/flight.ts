@@ -59,6 +59,10 @@ import { CloudDeck } from "../world/clouds.ts";
 import { gfxOn } from "../world/safety.ts";
 import type { World } from "../world/world.ts";
 import { frameMatrix, PlaneView } from "./planeView.ts";
+import { Walker } from "../avatar/walker.ts";
+import { loadLook } from "../avatar/look.ts";
+import { playneFootprint } from "../avatar/footprint.ts";
+import { WalkPad } from "../ui/walkPad.ts";
 import { makeRunway, onRunwayArea, pickEnd, runwayCoords, runwayHeight, runwayPoint, type RunwayInUse } from "./runway.ts";
 
 /** Instruction lines the co-pilot keeps to itself on a solo charter. */
@@ -221,6 +225,8 @@ export interface FlightDeps {
   freeTips?: boolean;
   /** Free Flight: never landed at this airport in Free Flight yet (shows the sky guide line on the way). */
   firstLanding?: (code: string) => boolean;
+  /** Free Flight: start outside, standing beside the playne (walk to the door to climb in). */
+  walkStart?: boolean;
 }
 
 export interface FreeLanding {
@@ -274,6 +280,11 @@ export class FlightSession {
   /** Google / ion runways: how far their measured surface sits from the published one, averaged. */
   private runwayOffset: { r: RunwayInUse | null; off: number; target: number; frame: number; eased: number; recent: number[] } = { r: null, off: 0, target: 0, frame: -1, eased: -1, recent: [] };
   private frame = 0;
+  /** Walking around as the avatar (null while in the seat). */
+  private walker: Walker | null = null;
+  private walkPad: WalkPad | null = null;
+  private walkStarting = false;
+  private walkStartPending = false;
   private result: FlightResult;
   private destroyed = false;
   // cruise
@@ -411,6 +422,7 @@ export class FlightSession {
     const from = airportByCode(mission.kind === "charter" ? mission.from : mission.airport);
     const to = airportByCode(mission.kind === "charter" ? mission.to : mission.airport);
     deps.hud.onOpenMap = () => this.openMap();
+    deps.hud.onGetOut = () => void this.getOut();
     this.origin = from;
     this.destinationLL = to;
     this.routeTotal = Math.max(1, distance(from, to));
@@ -960,6 +972,7 @@ export class FlightSession {
     this.startFreeAt(airportByCode(code));
     this.wind = pickWind(this.d.wind ?? "off");
     if (resume) this.applySnapshot(resume);
+    else if (this.d.walkStart) this.walkStartPending = true;
     else void this.say(LINES.freeIntro);
   }
 
@@ -1794,6 +1807,11 @@ export class FlightSession {
 
   private onControl(e: ControlEvent): void {
     if (this.paused || !this.s) return;
+    if (this.walker) {
+      // On foot: the camera button switches between your eyes and over your shoulder.
+      if (e === "camera") this.walker.toggleView();
+      return;
+    }
     this.d.audio.sfx("click");
     switch (e) {
       case "gear":
@@ -1969,8 +1987,17 @@ export class FlightSession {
         this.viewPlaced = true;
         this.view.update(this.s, 0, { roll: 0, pitch: 0, yaw: 0 }, this.groundHeightAt(this.s));
       }
-      this.updateCamera(dt);
+      if (this.walker) this.walker.updateCamera();
+      else this.updateCamera(dt);
       return;
+    }
+    if (this.walker) {
+      this.updateWalking(dt);
+      return;
+    }
+    if (this.walkStartPending && this.phase === "free" && this.s.onGround && !this.walkStarting) {
+      this.walkStartPending = false;
+      void this.getOut();
     }
     // Fixed 1/60 s physics steps, so the plane flies the same on fast and slow devices.
     const STEP = 1 / 60;
@@ -2504,6 +2531,7 @@ export class FlightSession {
 
   private updateHud(): void {
     this.updateCockpit();
+    this.d.hud.setGetOut(this.canGetOut());
     const s = this.s;
     this.d.world.setMotion?.(s.speed);
     if (this.mission.kind === "sandbox") this.d.hud.updateMaps({ pos: s, heading: s.heading, target: this.navTarget, route: this.route ? this.route.points.slice(this.routeIndex + 1) : null, direct: this.heli });
@@ -2559,12 +2587,141 @@ export class FlightSession {
     if (!this.destroyed) this.onDone(this.result);
   }
 
+  // ------------------------------------------------------------------ walking (avatar)
+
+  /** Stopped on the ground in Free Flight: you may get out and walk around. */
+  private canGetOut(): boolean {
+    const s = this.s;
+    return this.mission.kind === "sandbox" && this.phase === "free" && !!s && s.onGround && s.speed < 0.5 && !this.walker && !this.walkStarting;
+  }
+
+  /** Climb out beside the door and walk around as your avatar. */
+  async getOut(): Promise<void> {
+    if (!this.canGetOut()) return;
+    this.walkStarting = true;
+    const s = this.s;
+    try {
+      const fp = await playneFootprint(this.ac);
+      if (this.destroyed || this.walker || this.phase !== "free" || !s.onGround) return;
+      // Standing at the door, facing away from the playne and a little forward.
+      const hr = s.heading * DEG;
+      const right = -fp.door.x;
+      const at: LatLon = {
+        lat: s.lat + (fp.door.z * Math.cos(hr) - right * Math.sin(hr)) / 111320,
+        lon: s.lon + (fp.door.z * Math.sin(hr) + right * Math.cos(hr)) / (111320 * Math.cos(s.lat * DEG)),
+      };
+      // (Google's 3D world: start level with the wheels, which sit on the ground you see; the
+      // detailed measurements take over as they come in.)
+      const g = this.d.world.kind === "google" ? s.alt : this.walkGround(at);
+      const facing = (s.heading - 60 + 360) % 360;
+      this.d.controls.setThrottle(0, false);
+      s.throttle = 0;
+      s.speed = 0;
+      const walker = new Walker(this.d.world, loadLook(), { ...at, h: g ?? s.alt, heading: facing }, (p) => this.walkGround(p), {
+        lat: s.lat, lon: s.lon, alt: s.alt, heading: s.heading, zMin: fp.zMin, zMax: fp.zMax, radius: fp.radius, door: fp.door,
+      }, this.d.world.kind === "google" ? (p) => this.d.world.groundHeightDetailed(p) : undefined);
+      await walker.load();
+      if (this.destroyed) {
+        walker.destroy();
+        return;
+      }
+      this.walker = walker;
+      if (!this.walkPad) {
+        const pad = new WalkPad(this.d.hud.root.parentElement ?? document.body);
+        pad.onLook = (dy, dp) => this.walker?.addLook(dy, dp);
+        pad.onView = () => this.walker?.toggleView();
+        pad.onAction = () => this.walkAction();
+        pad.onPause = () => this.d.controls.emit("pause");
+        this.walkPad = pad;
+      }
+      this.walkPad.show(true);
+      this.walkPad.setAction(null);
+      this.d.hud.setGetOut(false);
+      this.d.hud.hide();
+      this.cockpit.show(false);
+      this.paxWindow.show(false);
+      this.hudGlass.place(null);
+      if (this.view.model) this.view.model.show = true;
+      this.view.setPilotAway(true);
+      this.d.audio.stopEngine();
+      this.d.audio.sfx("thunk");
+    } finally {
+      this.walkStarting = false;
+    }
+  }
+
+  /** Back in the seat: the flight carries on where it was. */
+  private climbIn(): void {
+    if (!this.walker) return;
+    this.walker.destroy();
+    this.walker = null;
+    this.walkPad?.show(false);
+    this.view.setPilotAway(false);
+    this.view.resetLook();
+    this.d.hud.show("FREE", "—");
+    this.d.hud.setRouteShown(this.navTarget !== null);
+    this.d.hud.setSandbox(true);
+    this.d.hud.setHeli(this.heli);
+    this.d.hud.setAutoFlaps(this.autoFlaps);
+    this.d.hud.setRudder(!!this.d.realism && !this.heli);
+    this.d.audio.sfx("thunk");
+    this.d.audio.startEngine(this.ac.kind);
+    this.updateCamera(0);
+  }
+
+  private walkAction(): void {
+    if (this.walker && this.walker.doorDistance() < 2.2) this.climbIn();
+  }
+
+  /** The ground for walking: the drawn runway on the offline maps, the real ground elsewhere. */
+  private walkGround(p: LatLon): number | undefined {
+    const drawsRunways = this.d.world.kind === "cartoon" || this.d.world.kind === "basic";
+    if (drawsRunways)
+      for (const r of [this.dep, this.arr, ...this.allRunways]) {
+        if (r && Math.abs(r.end.lat - p.lat) < 0.06 && Math.abs(r.end.lon - p.lon) < 0.1 && onRunwayArea(r, p))
+          return runwayHeight(r, runwayCoords(r, p).s) + (this.runwayPrims.length ? RUNWAY_LIFT : 0);
+      }
+    const h = this.d.world.groundHeight(p, true);
+    if (h !== undefined && this.d.world.kind !== "google") {
+      // Trees and houses on the offline map are solid too: their tops count as the ground there.
+      const top = this.d.world.obstacleTop(p, 0.6);
+      if (top !== null && top > h) return top;
+    }
+    return h;
+  }
+
+  private updateWalking(dt: number): void {
+    const w = this.walker!;
+    const pad = this.walkPad!;
+    const k = this.d.controls.walkInput(dt);
+    if (k.turn || k.lookUp) w.addLook(k.turn * 110, k.lookUp * 70);
+    if (k.view) w.toggleView();
+    if (k.act) this.walkAction();
+    if (!this.walker) return; // climbed in
+    w.update(dt, {
+      fwd: Math.max(-1, Math.min(1, k.fwd + pad.stick.y)),
+      side: Math.max(-1, Math.min(1, k.side + pad.stick.x)),
+      run: k.run || Math.hypot(pad.stick.x, pad.stick.y) > 0.92,
+      jump: k.jump || pad.takeJump(),
+    });
+    w.updateCamera();
+    const near = w.doorDistance() < 2.2;
+    pad.setAction(near ? "Climb in" : null);
+    pad.setHint(w.bumped > 1.5 ? "Too high to climb: find another way!" : null);
+    const pos = w.position;
+    this.d.world.updateScenery(pos, pos.height, 1.7);
+  }
+
   setPaused(p: boolean): void {
     this.paused = p;
   }
 
   destroy(): void {
     this.destroyed = true;
+    this.walker?.destroy();
+    this.walker = null;
+    this.walkPad?.destroy();
+    this.walkPad = null;
     this.cockpit.el.remove();
     this.hudGlass.el.remove();
     this.paxWindow.el.remove();

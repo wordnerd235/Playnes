@@ -43,6 +43,8 @@ export interface Settings {
   perfStats: boolean;
   /** Google mode: names of cities and towns over the map (the "Names" button). */
   placeNames: boolean;
+  /** Free Flight: start outside, beside the playne, as your avatar (walk to the door, climb in). */
+  walkStart: boolean;
 }
 
 const KEY = "playnes.settings.v1";
@@ -70,6 +72,7 @@ export const DEFAULT_SETTINGS: Settings = {
   clouds: true,
   perfStats: false,
   placeNames: false,
+  walkStart: false,
 };
 
 export function loadSettings(): Settings {

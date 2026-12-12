@@ -1,0 +1,116 @@
+import { describe, expect, it } from "vitest";
+import { cleanLook, DEFAULT_LOOK, randomLook } from "../src/avatar/look.ts";
+import { Walker, type ParkedPlayne } from "../src/avatar/walker.ts";
+import type { World } from "../src/world/world.ts";
+
+const M = 111320;
+// A world with nothing in it: the walker only needs `kind`, `exclude` and the scene for its model,
+// which these tests never load.
+const world = { kind: "cartoon", exclude: [] } as unknown as World;
+const step = (w: Walker, secs: number, input: Partial<{ fwd: number; side: number; run: boolean; jump: boolean }>) => {
+  for (let t = 0; t < secs; t += 1 / 60) w.update(1 / 60, { fwd: 0, side: 0, run: false, jump: false, ...input });
+};
+const metres = (w: Walker, lat: number, lon: number) => ({ n: (w.lat - lat) * M, e: (w.lon - lon) * M * Math.cos((lat * Math.PI) / 180) });
+
+describe("avatar look", () => {
+  it("keeps only known choices and a tidy name", () => {
+    const l = cleanLook({ name: "  <b>Ava</b>!!  ", hat: "crown", skin: "#000000", glasses: "yes", hairStyle: "curly" });
+    expect(l.name).toBe("bAvab");
+    expect(l.hat).toBe(DEFAULT_LOOK.hat);
+    expect(l.skin).toBe(DEFAULT_LOOK.skin);
+    expect(l.glasses).toBe(false);
+    expect(l.hairStyle).toBe("curly");
+    expect(cleanLook(null)).toEqual(DEFAULT_LOOK);
+    expect(cleanLook({ name: "" }).name).toBe(DEFAULT_LOOK.name);
+  });
+  it("random looks are always valid", () => {
+    let seed = 1;
+    const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 50; i++) {
+      const l = randomLook(rand);
+      expect(cleanLook(l)).toEqual(l);
+    }
+  });
+});
+
+describe("walking", () => {
+  const start = { lat: 36.47, lon: -82.4, h: 100, heading: 0 };
+
+  it("walks forward where it looks, faster when running", () => {
+    const w = new Walker(world, DEFAULT_LOOK, start, () => 100, null);
+    step(w, 2, { fwd: 1 });
+    const walk = metres(w, start.lat, start.lon);
+    expect(walk.n).toBeGreaterThan(2.5);
+    expect(walk.n).toBeLessThan(3.2);
+    expect(Math.abs(walk.e)).toBeLessThan(0.01);
+    const w2 = new Walker(world, DEFAULT_LOOK, { ...start, heading: 90 }, () => 100, null);
+    step(w2, 2, { fwd: 1, run: true });
+    expect(metres(w2, start.lat, start.lon).e).toBeGreaterThan(7.5);
+  });
+
+  it("follows the ground up a gentle slope and falls off a ledge", () => {
+    // Ground rises 10 cm per metre northward.
+    const slope = (p: { lat: number }) => 100 + (p.lat - start.lat) * M * 0.1;
+    const w = new Walker(world, DEFAULT_LOOK, start, slope, null);
+    step(w, 4, { fwd: 1 });
+    expect(w.h).toBeGreaterThan(100.4);
+    expect(Math.abs(w.h - slope(w))).toBeLessThan(0.15);
+    // A 3 m drop just ahead: walk off it and land on the lower ground.
+    const ledge = (p: { lat: number }) => ((p.lat - start.lat) * M > 1 ? 97 : 100);
+    const w2 = new Walker(world, DEFAULT_LOOK, start, ledge, null);
+    step(w2, 3, { fwd: 1 });
+    expect(w2.h).toBeCloseTo(97, 1);
+  });
+
+  it("stops at a wall too high to step onto", () => {
+    const wall = (p: { lat: number }) => ((p.lat - start.lat) * M > 3 ? 104 : 100);
+    const w = new Walker(world, DEFAULT_LOOK, start, wall, null);
+    step(w, 6, { fwd: 1 });
+    const d = metres(w, start.lat, start.lon).n;
+    expect(d).toBeLessThan(3);
+    expect(d).toBeGreaterThan(2);
+    expect(w.h).toBeCloseTo(100, 1);
+    expect(w.bumped).toBeGreaterThan(1);
+  });
+
+  it("jumps and lands", () => {
+    const w = new Walker(world, DEFAULT_LOOK, start, () => 100, null);
+    w.update(1 / 60, { fwd: 0, side: 0, run: false, jump: true });
+    let top = 0;
+    for (let i = 0; i < 120; i++) {
+      w.update(1 / 60, { fwd: 0, side: 0, run: false, jump: false });
+      top = Math.max(top, w.h - 100);
+    }
+    expect(top).toBeGreaterThan(0.5);
+    expect(top).toBeLessThan(0.9);
+    expect(w.h).toBeCloseTo(100, 2);
+  });
+
+  it("can't walk through the parked playne, and finds its door", () => {
+    // A playne heading east, its fuselage from 6 m behind to 3 m ahead of the wheels.
+    const playne: ParkedPlayne = { lat: start.lat, lon: start.lon, alt: 100, heading: 90, zMin: -6, zMax: 3, radius: 0.7, door: { x: 1.4, z: 1 } };
+    // Start 4 m north of it (its left side), facing south, and walk straight at it.
+    const w = new Walker(world, DEFAULT_LOOK, { ...start, lat: start.lat + 4 / M, heading: 180 }, () => 100, playne);
+    step(w, 6, { fwd: 1 });
+    const pos = metres(w, start.lat, start.lon);
+    expect(pos.n).toBeGreaterThan(0.9);
+    // Its door is on the left (north side here), 1 m ahead of the wheels.
+    const w2 = new Walker(world, DEFAULT_LOOK, { ...start, lat: start.lat + 1.4 / M, lon: start.lon + 1 / (M * Math.cos((start.lat * Math.PI) / 180)) }, () => 100, playne);
+    expect(w2.doorDistance()).toBeLessThan(0.05);
+  });
+
+  it("measures Google's ground in the background and uses each answer when it arrives", async () => {
+    let asked = 0;
+    const later = (h: number) => () => {
+      asked++;
+      return new Promise<number>((r) => setTimeout(() => r(h), 5));
+    };
+    const w = new Walker({ ...world, kind: "google" } as unknown as World, DEFAULT_LOOK, start, () => 50, null, later(99.2));
+    step(w, 0.1, {});
+    expect(asked).toBe(1);
+    await new Promise((r) => setTimeout(r, 20));
+    step(w, 1, {});
+    // Settled on the detailed reading, not the quick one.
+    expect(w.h).toBeCloseTo(99.2, 1);
+  });
+});
