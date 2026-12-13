@@ -82,11 +82,17 @@ def main() -> int:
             # The hundreds of airports' own lines are a little smaller (the tower's radio voice has
             # nothing above 3.2 kHz anyway); the game's main lines keep the original quality.
             rate = "56k" if not line.get("group") else ("32k" if cfg["radio"] else "40k")
-            subprocess.run(
-                ["ffmpeg", "-y", "-loglevel", "error", "-i", tmp.name, "-af", ",".join(filters),
-                 "-ac", "1", "-ar", "24000", "-codec:a", "libmp3lame", "-b:a", rate, "-f", "mp3", str(target) + ".part"],
-                check=True,
-            )
+            def encode(chain):
+                subprocess.run(
+                    ["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-i", tmp.name, "-af", ",".join(chain),
+                     "-ac", "1", "-ar", "24000", "-codec:a", "libmp3lame", "-b:a", rate, "-f", "mp3", str(target) + ".part"],
+                    check=True, stdin=subprocess.DEVNULL, timeout=120,
+                )
+            try:
+                encode(filters)
+            except subprocess.TimeoutExpired:
+                # ffmpeg very rarely hangs on apad followed by loudnorm; padding last gives the same result.
+                encode([f for f in filters if not f.startswith("apad")] + ["apad=pad_dur=0.15"])
         # (Renamed only once finished: a run that's stopped never leaves half a file behind.)
         Path(str(target) + ".part").replace(target)
         Path(tmp.name).unlink(missing_ok=True)
