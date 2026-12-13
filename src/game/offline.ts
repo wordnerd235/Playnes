@@ -3,6 +3,7 @@
 
 import { asset } from "../assets.ts";
 import { AIRCRAFT } from "../data/aircraft.ts";
+import { ALL_AIRPORTS } from "../data/airports.ts";
 import type { WorldMeta } from "../world/cartoon.ts";
 
 function tileUrls(meta: WorldMeta): string[] {
@@ -22,6 +23,19 @@ function tileUrls(meta: WorldMeta): string[] {
   return Array.from(new Set(urls));
 }
 
+/**
+ * The voice lines the offline world can use: the game's own, plus the airport lines (in a folder
+ * per airport, "ABE/1234abcd.mp3") of the airports inside the offline map only.
+ */
+export function voiceFiles(manifest: Record<string, string>, meta: Pick<WorldMeta, "bounds">): string[] {
+  const b = meta.bounds;
+  const inside = new Set(ALL_AIRPORTS.filter((a) => a.lat >= b.south && a.lat <= b.north && a.lon >= b.west && a.lon <= b.east).map((a) => a.code));
+  return Object.values(manifest).filter((f) => {
+    const slash = f.indexOf("/");
+    return slash < 0 || inside.has(f.slice(0, slash));
+  });
+}
+
 export async function saveForOffline(onProgress: (done: number, total: number) => void): Promise<{ ok: number; failed: number }> {
   const meta = (await (await fetch("./world/world.json")).json()) as WorldMeta;
   const manifest = (await (await fetch("./audio/voice/manifest.json")).json()) as Record<string, string>;
@@ -38,7 +52,7 @@ export async function saveForOffline(onProgress: (done: number, total: number) =
     asset("models/ring.glb"),
     asset("models/shadow.glb"),
     asset("models/vaporcone.glb"),
-    ...Object.values(manifest).map((f) => `./audio/voice/${f}`),
+    ...voiceFiles(manifest, meta).map((f) => `./audio/voice/${f}`),
   ];
   // The hangar's 3D viewer is loaded on demand: fetch it now so it's kept for offline too.
   await import("../ui/planeSpin.ts").catch(() => {});

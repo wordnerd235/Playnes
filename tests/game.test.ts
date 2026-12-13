@@ -125,6 +125,18 @@ describe("voice lines", () => {
 
   it("makes the callsign pronounceable", () => {
     expect(speakable("Playnes one two three")).toBe("Planes one two three");
+    expect(speakable("Next stop, St. Louis! St George Tower.")).toBe("Next stop, Saint Louis! Saint George Tower.");
+  });
+
+  it("every airport's own lines are in its folder, and the offline download takes only those inside the offline map", async () => {
+    const { voiceLines } = await import("../src/data/lines.ts");
+    const { voiceFiles } = await import("../src/game/offline.ts");
+    const groups = new Set(voiceLines().map((x) => x.group).filter(Boolean));
+    expect(groups.size).toBe(412); // every airport but the 12 hand-made ones
+    expect(groups.has("TRI")).toBe(false);
+    const manifest = { a: "0001.mp3", b: "AGS/0002.mp3", c: "ABE/0003.mp3", d: "LAX/0004.mp3" };
+    const meta = JSON.parse(readFileSync("public/world/world.json", "utf8"));
+    expect(voiceFiles(manifest, meta)).toEqual(["0001.mp3", "AGS/0002.mp3"]); // Augusta is on the offline map
   });
 });
 

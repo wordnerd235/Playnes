@@ -202,6 +202,13 @@ node scripts/voice/collect-lines.mjs                   # list every line the gam
 ~/kokoro/venv/bin/python scripts/voice/generate.py --model-dir ~/kokoro   # makes only the missing files
 ```
 
+The 424 airports' own lines (tower calls, "welcome to", "next stop", charters) are recorded too: about 6,600 lines in all. Lines only one airport uses go in a folder per airport (`public/audio/voice/ABE/…`; the 12 hand-made airports keep theirs at the top), and "Save for offline play" fetches only the folders of airports inside the offline map. Those lines use a slightly lower bitrate (40 kbps, the tower's radio voice 32 kbps). Making them all takes about 1½ hours on 4 cores; run 4 at once, then once more to write the manifest:
+
+```bash
+for k in 0 1 2 3; do ~/kokoro/venv/bin/python scripts/voice/generate.py --model-dir ~/kokoro --shard $k/4 & done; wait
+~/kokoro/venv/bin/python scripts/voice/generate.py --model-dir ~/kokoro
+```
+
 The co-pilot uses the `af_heart` voice. The tower uses `am_michael` with a radio filter. To swap in a family recording, record the line and save it over `public/audio/voice/<id>.mp3`. The id is shown in `scripts/voice/lines.json` next to the line's text.
 
 ### Headless checks (optional)

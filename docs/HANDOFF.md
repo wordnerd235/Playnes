@@ -63,8 +63,13 @@ and the model section of `docs/SETUP.md`.
   - [ ] Satellite map mode for iPads near big cities: on hold (owner wants to keep realism).
   - [ ] Continental US step 2: the offline cartoon world for the whole country (terrain in
         ~1-degree chunks loaded as you fly; offline download of a home region only).
-  - [ ] Recorded voice lines for the 424 new airport names (now the device's voice); 3D
-        buildings at more airports.
+  - [x] Recorded voice lines for all 424 airports (13 Dec 2026: ~6,260 new files, a folder
+        per airport under public/audio/voice/, `voiceLines()` in src/data/lines.ts gives each
+        line's airport; offline download takes only airports on the offline map; "St." is read
+        "Saint"). Nobody has listened to most of them: report odd pronunciations, and fix them
+        in `speakable()` (the audio id comes from the text, so a pronunciation fix needs the
+        file deleted and regenerated).
+  - [ ] 3D buildings at more airports.
   - [ ] Housekeeping: split src/game/flight.ts, a linter, shared helpers for the test scripts,
         trim the site.
   - [ ] Owner: try "Fly with friends" on two iPads (see "Multiplayer M1" below).

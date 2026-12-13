@@ -6,7 +6,7 @@
 // runway names: crowd-sourced data had inconsistent CLT runway names (see docs/GAME_PLAN.md §15).
 
 import type { LatLon } from "../sim/geo.ts";
-import US_AIRPORTS from "./usAirports.json";
+import US_AIRPORTS from "./usAirports.json" with { type: "json" };
 
 export interface RunwayEnd extends LatLon {
   /** Runway designator at this end, e.g. "23". */

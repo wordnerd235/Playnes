@@ -4,7 +4,7 @@
 // This file must stay free of DOM/browser imports: Node scripts import it too.
 
 import { AIRCRAFT } from "./aircraft.ts";
-import { CORE_AIRPORTS, LANDMARKS } from "./airports.ts";
+import { ALL_AIRPORTS, CORE_AIRPORTS, LANDMARKS, type Airport } from "./airports.ts";
 
 export type Speaker = "copilot" | "tower";
 
@@ -188,32 +188,46 @@ export const tpl = {
 };
 
 /** Every concrete line the game can say, for the audio generator. */
-export function allLines(): Line[] {
-  const out: Line[] = Object.values(LINES);
-  // Recorded voice lines for the hand-made airports; the others use the device's voice.
-  for (const a of CORE_AIRPORTS) {
+/**
+ * Every line the game can say, for the voice recordings. A line that only one airport uses (its
+ * tower calls, "welcome to", charters there) carries that airport's code as `group`: its audio
+ * file goes in a folder of its own, so the offline download can take only the airports it needs.
+ */
+export function voiceLines(): { line: Line; group?: string }[] {
+  const out: { line: Line; group?: string }[] = Object.values(LINES).map((line) => ({ line }));
+  const forAirport = (a: Airport) => {
+    const group = a.code;
     for (const end of a.runway.ends) {
-      out.push(tpl.readyForTakeoff(a.towerName, end.spoken));
-      out.push(tpl.clearedTakeoff(a.towerName, end.spoken));
-      out.push(tpl.onFinal(a.towerName, end.spoken));
-      out.push(tpl.clearedLand(end.spoken));
+      out.push({ line: tpl.readyForTakeoff(a.towerName, end.spoken), group });
+      out.push({ line: tpl.clearedTakeoff(a.towerName, end.spoken), group });
+      out.push({ line: tpl.onFinal(a.towerName, end.spoken), group });
+      out.push({ line: tpl.clearedLand(end.spoken) }); // the same at every airport with that runway
     }
-    out.push(tpl.welcomeTo(a.spoken));
-    out.push(tpl.nextStop(a.spoken));
-    for (const p of PASSENGERS) out.push(tpl.charter(p.spoken, a.spoken));
-  }
-  for (const l of LANDMARKS) out.push(tpl.landmark(l.spoken, l.fact));
+    out.push({ line: tpl.welcomeTo(a.spoken), group });
+    out.push({ line: tpl.nextStop(a.spoken), group });
+    for (const p of PASSENGERS) out.push({ line: tpl.charter(p.spoken, a.spoken), group });
+  };
+  // The hand-made airports first (their files stay where they were), then all the others.
+  for (const a of CORE_AIRPORTS) forAirport({ ...a, code: "" });
+  for (const a of ALL_AIRPORTS) if (!CORE_AIRPORTS.some((c) => c.code === a.code)) forAirport(a);
+  for (const l of LANDMARKS) out.push({ line: tpl.landmark(l.spoken, l.fact) });
   for (const ac of AIRCRAFT) {
-    out.push(tpl.planeIntro(ac.spoken));
-    out.push(tpl.planeWow(ac.wow));
+    out.push({ line: tpl.planeIntro(ac.spoken) });
+    out.push({ line: tpl.planeWow(ac.wow) });
   }
-  const seen = new Set<string>();
-  return out.filter((l) => {
-    const k = lineKey(l);
-    if (seen.has(k)) return false;
-    seen.add(k);
-    return true;
-  });
+  // One file per line: the first use wins, and a line two airports share has no group.
+  const byKey = new Map<string, { line: Line; group?: string }>();
+  for (const x of out) {
+    const k = lineKey(x.line);
+    const had = byKey.get(k);
+    if (!had) byKey.set(k, { line: x.line, group: x.group || undefined });
+    else if (had.group !== (x.group || undefined)) had.group = undefined;
+  }
+  return [...byKey.values()];
+}
+
+export function allLines(): Line[] {
+  return voiceLines().map((x) => x.line);
 }
 
 /** Stable id for a line's audio file (FNV-1a of speaker + text). */
@@ -229,5 +243,9 @@ export function lineKey(l: Line): string {
 
 /** Text as it should be pronounced (TTS has never heard of "Playne"). */
 export function speakable(text: string): string {
-  return text.replace(/([Pp])layne/g, "$1lane").replace(/Tri-Cities/g, "Tri Cities").replace(/\.\.\./g, ",");
+  return text
+    .replace(/([Pp])layne/g, "$1lane")
+    .replace(/Tri-Cities/g, "Tri Cities")
+    .replace(/\bSt\.? (?=[A-Z])/g, "Saint ")
+    .replace(/\.\.\./g, ",");
 }
