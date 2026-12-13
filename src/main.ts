@@ -6,18 +6,18 @@ import "./styles.css";
 
 import { Cartesian3, Math as CMath } from "cesium";
 import { aircraftById, isHelicopter } from "./data/aircraft.ts";
-import { airportByCode, isPlayable, playableBounds, setPlayableArea, type Airport } from "./data/airports.ts";
+import { AIRPORTS, airportByCode, isPlayable, playableBounds, setPlayableArea, type Airport } from "./data/airports.ts";
 import { LINES, type Line } from "./data/lines.ts";
 import { Audio } from "./audio/audio.ts";
 import { FlightSession, type FlightResult, type FreeLanding, type FreeSnapshot, type Mission } from "./game/flight.ts";
 import { charterKey, charterPlaneId, charterRewards, freeLandingRewards, landedBefore, landingRewards, loadProgress, recordLanding, REWARDS, ringRewards, takeoffBonus, total, requestPersistence, saveProgress, type Progress, type Reward } from "./game/progress.ts";
 import { googleKey, ionToken, loadSettings, resolveWorld, saveSettings, type Settings } from "./game/settings.ts";
 import { Controls } from "./input/controls.ts";
-import { destination } from "./sim/geo.ts";
+import { destination, distance } from "./sim/geo.ts";
 import { Hud } from "./ui/hud.ts";
 import { ICONS } from "./ui/icons.ts";
 import { HELI_TOUR, TOUR } from "./ui/tour.ts";
-import { LESSONS, Screens, type ScreenHost } from "./ui/screens.ts";
+import { LESSONS, Screens, type RejoinInfo, type ScreenHost } from "./ui/screens.ts";
 import { createWorld, qualityLevel, setGraphicsRecoveredHandler, type World } from "./world/world.ts";
 import { runSpeedTest, type PhaseResult } from "./game/speedTest.ts";
 import { NetSession } from "./net/session.ts";
@@ -108,14 +108,20 @@ class Game implements ScreenHost {
       this.hud.setGroup(this.net.status === "ready" ? this.net.friends.size + 1 : 0);
       const label = document.querySelector(".group-btn-label");
       if (label) label.textContent = this.groupLabel();
+      this.screens.updateRejoin();
     });
-    // The group's leader picked an airport: guests waiting in the menus start there too.
+    // The group's leader picked an airport: guests waiting in the menus start there too (the
+    // first time only: after that, "Back to flying with friends" on the home screen).
     this.net.onWhere = (ap) => {
-      if (this.flight || this.net.isHost) return;
+      if (this.flight || this.net.isHost || this.groupFlown === this.net.code) return;
       this.groupPanel.close();
       this.startMission({ kind: "sandbox", airport: ap });
     };
     this.screens = new Screens(app, this);
+    // Friends taking off and landing while you're in the menus: keep the rejoin buttons current.
+    setInterval(() => {
+      if (!this.flight && this.net.status === "ready") this.screens.updateRejoin();
+    }, 2000);
     this.screens.onParent = () => this.openParent();
     this.audio.onCaption = (l) => this.hud.setCaption(l);
     this.audio.volume = this.settings.volume;
@@ -329,6 +335,54 @@ class Game implements ScreenHost {
     });
   }
 
+  /** The group this player has already flown with (guests aren't pulled into flights again). */
+  private groupFlown: string | null = null;
+  private joiningFriend = false;
+
+  /** In a group, in the menus: where they could rejoin (the group's airport, friends flying). */
+  rejoin(): RejoinInfo | null {
+    const net = this.net;
+    if (net.status !== "ready" || this.flight) return null;
+    const ap = net.groupAirport;
+    const friends: RejoinInfo["friends"] = [];
+    for (const f of net.friends.values()) {
+      const st = net.stateOf(f);
+      if (st && !st.rd) friends.push({ id: f.id, name: f.name, flying: !st.og });
+    }
+    if (!ap && !friends.length) return null;
+    return { airport: ap ? { code: ap, name: airportByCode(ap).spoken } : null, friends };
+  }
+
+  /** Back to flying with the group: from its airport, or next to a friend (in the air beside them). */
+  resumeWithFriends(how: { airport: string } | { friend: string }): void {
+    if ("airport" in how) {
+      this.startMission({ kind: "sandbox", airport: how.airport });
+      return;
+    }
+    const f = this.net.friends.get(how.friend);
+    const st = f && this.net.stateOf(f);
+    if (!st) return;
+    // Start at the airport nearest them, then join up (beside them in the air, or on their runway).
+    const near = AIRPORTS.reduce((b, a) => (distance(a, st) < distance(b, st) ? a : b), AIRPORTS[0]);
+    this.joiningFriend = true; // (not a new pick of the group's airport)
+    try {
+      this.startMission({ kind: "sandbox", airport: near.code });
+    } finally {
+      this.joiningFriend = false;
+    }
+    const flight = this.flight;
+    const t0 = performance.now();
+    const tryJoin = () => {
+      if (this.flight !== flight || !flight || performance.now() - t0 > 60_000) return;
+      if (flight.freeReady && this.screens.root.hidden && !flight.paused) {
+        if (!flight.joinFriend(how.friend)) this.hud.toast(`Couldn't find ${f!.name}: you're at ${near.spoken}.`, "info");
+        return;
+      }
+      setTimeout(tryJoin, 250);
+    };
+    setTimeout(tryJoin, 250);
+  }
+
   groupLabel(): string {
     return this.net.status === "ready" ? `Friends: ${this.net.code} (${this.net.friends.size + 1})` : "Fly with friends";
   }
@@ -341,11 +395,12 @@ class Game implements ScreenHost {
     if (!this.world) return;
     if (this.breakDue()) return;
     this.lastMission = m;
+    if (m.kind === "sandbox" && this.net.status === "ready") this.groupFlown = this.net.code;
     this.screens.loading(m.kind === "charter" ? `Flying to ${airportByCode(m.to).spoken}...` : m.kind === "sandbox" ? "Getting ready for free flight..." : "Heading to the runway...");
     const planeId = m.kind === "lesson" ? "c172" : m.kind === "sandbox" ? (m.resume ? m.resume.aircraft : this.progress.selectedPlane) : charterPlaneId(this.progress);
     const ac = aircraftById(planeId);
     const flight = new FlightSession(
-      { world: this.world, audio: this.audio, controls: this.controls, hud: this.hud, aircraft: ac, assistLevel: this.settings.assistLevel, crashes: this.settings.crashes, autoSpeed: this.settings.freeAutoSpeed, solo: m.kind === "charter" && this.settings.soloCharters !== false && landedBefore(this.progress, m.to), firstLanding: (code) => !this.progress.freeLandedAt.includes(code), freeHelp: this.settings.freeLandingHelp === true, realControls: this.settings.realControls === true, realStalls: this.settings.realStalls === true, realism: this.settings.realism === true, wind: this.settings.wind ?? "off", freeTips: this.settings.freeTips === true, walkStart: m.kind === "sandbox" && !m.resume && this.settings.walkStart === true, net: m.kind === "sandbox" ? this.net : null, spawnSlot: m.kind === "sandbox" && this.net.status === "ready" ? this.net.slot : 0 },
+      { world: this.world, audio: this.audio, controls: this.controls, hud: this.hud, aircraft: ac, assistLevel: this.settings.assistLevel, crashes: this.settings.crashes, autoSpeed: this.settings.freeAutoSpeed, solo: m.kind === "charter" && this.settings.soloCharters !== false && landedBefore(this.progress, m.to), firstLanding: (code) => !this.progress.freeLandedAt.includes(code), freeHelp: this.settings.freeLandingHelp === true, realControls: this.settings.realControls === true, realStalls: this.settings.realStalls === true, realism: this.settings.realism === true, wind: this.settings.wind ?? "off", freeTips: this.settings.freeTips === true, walkStart: m.kind === "sandbox" && !m.resume && !this.joiningFriend && this.settings.walkStart === true, net: m.kind === "sandbox" ? this.net : null, spawnSlot: m.kind === "sandbox" && this.net.status === "ready" ? this.net.slot : 0, announceWhere: !this.joiningFriend },
       m,
     );
     this.flight = flight;
@@ -597,6 +652,7 @@ class Game implements ScreenHost {
     this.perfEl?.remove();
     this.perfEl = null;
     if (this.flight && !this.speedTesting) this.storeFreeSave(this.flight.snapshot());
+    if (this.flight?.mission.kind === "sandbox") this.net.leftFlight();
     this.flight?.destroy();
     this.flight = null;
     this.world?.placeNames?.setVisible(false);

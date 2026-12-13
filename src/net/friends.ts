@@ -92,7 +92,12 @@ export class FriendsView {
     const now = performance.now();
     for (const f of this.net.friends.values()) {
       const s = this.net.stateOf(f);
-      if (!s || !AIRCRAFT.some((a) => a.id === s.ac)) continue;
+      if (!s || !AIRCRAFT.some((a) => a.id === s.ac)) {
+        // Left the flight (or gone quiet): their playne goes until they're back.
+        const gone = this.shown.get(f.id);
+        if (gone && !s) this.remove(f.id, gone);
+        continue;
+      }
       let sh = this.shown.get(f.id);
       if (!sh) {
         sh = {

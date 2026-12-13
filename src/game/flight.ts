@@ -54,14 +54,14 @@ import { hoopGuidance, sTurnCourse } from "../sim/course.ts";
 import { Cockpit, PassengerWindow } from "../ui/cockpit.ts";
 import { HudGlass } from "../ui/hudGlass.ts";
 import { createState, densityRatio, indicated, perfFor, speedOfSound, step, type Commands, type FlightState, type Perf } from "../sim/physics.ts";
-import type { Hud, Prompt } from "../ui/hud.ts";
+import type { Hud, HudData, Prompt } from "../ui/hud.ts";
 import { CloudDeck } from "../world/clouds.ts";
 import { gfxOn } from "../world/safety.ts";
 import type { World } from "../world/world.ts";
 import { frameMatrix, PlaneView, type CameraMode } from "./planeView.ts";
 import { Walker, type ParkedPlayne, type PlayneLink } from "../avatar/walker.ts";
 import { RIGS } from "../data/rigs.ts";
-import { SAYINGS, type NetSession, type NetState } from "../net/session.ts";
+import { BUTTONS, SAYINGS, type CtlMsg, type NetButton, type NetHud, type NetInput, type NetSession, type NetState, type PilotSettings } from "../net/session.ts";
 import { chat } from "../ui/chat.ts";
 import { FriendsView } from "../net/friends.ts";
 import { loadLook } from "../avatar/look.ts";
@@ -235,6 +235,8 @@ export interface FlightDeps {
   net?: NetSession | null;
   /** Flying with friends: start this many places further along the runway (so playnes don't overlap). */
   spawnSlot?: number;
+  /** Flying with friends: false = this start isn't a new pick of the group's airport (joining a friend). */
+  announceWhere?: boolean;
 }
 
 export interface FreeLanding {
@@ -297,6 +299,22 @@ export class FlightSession {
   private watchPrevMode: CameraMode | null = null;
   /** Walking up to (or riding in) a friend's playne: their id. */
   private guestOf: string | null = null;
+  /** Riding in a friend's playne: their instruments (latest, and when they came). */
+  private riderHud: { from: string; h: NetHud; at: number } | null = null;
+  /** The instruments are on screen while riding (riderHudOff = hidden with the "Gauges" button). */
+  private riderShown = false;
+  private riderHudOff = false;
+  /** When you last asked to fly a friend's playne. */
+  private askedAt = -1e9;
+  /** You're flying a friend's playne from its co-pilot seat: their id. */
+  private flyingFor: string | null = null;
+  /** A friend in your co-pilot seat is flying your playne: who, their latest controls, and your own settings to go back to. */
+  private copilot: { id: string; input: NetInput; at: number; own: PilotSettings } | null = null;
+  /** You offered the controls to this friend (waiting for their game to say yes). */
+  private giving: { id: string; at: number } | null = null;
+  /** A friend in your co-pilot seat asked to fly. */
+  private flyAsk: { id: string; at: number } | null = null;
+  private lastHudSent = 0;
   /** Your own parked playne, as the walker sees it. */
   private ownPark: ParkedPlayne | null = null;
   /** Friends' parked playnes (solid, and with doors to walk up to). */
@@ -443,7 +461,10 @@ export class FlightSession {
     this.cockpit = new Cockpit(deps.hud.root, deps.aircraft);
     this.hudGlass = new HudGlass(deps.hud.root);
     this.paxWindow = new PassengerWindow(deps.hud.root);
-    deps.hud.onLook = (dy, dp) => this.view.addLook(dy, dp);
+    deps.hud.onLook = (dy, dp) => (this.walker ? this.walker.addLook(dy, dp) : this.view.addLook(dy, dp));
+    deps.hud.onShare = () => this.share();
+    deps.hud.setRider(false);
+    deps.hud.setShare(null);
     deps.hud.onLookReset = () => this.view.resetLook(true);
     this.unsub = deps.controls.on((e) => this.onControl(e));
     const from = airportByCode(mission.kind === "charter" ? mission.from : mission.airport);
@@ -1001,7 +1022,7 @@ export class FlightSession {
     this.startFreeAt(airportByCode(code), this.d.spawnSlot ?? 0);
     if (this.d.net?.inGroup) {
       this.friends = this.makeFriends(this.d.net);
-      this.d.net.setWhere(code);
+      if (this.d.announceWhere !== false) this.d.net.setWhere(code);
     }
     this.wind = pickWind(this.d.wind ?? "off");
     if (resume) this.applySnapshot(resume);
@@ -1839,11 +1860,21 @@ export class FlightSession {
     this.d.audio.sfx("thunk");
   }
 
-  private onControl(e: ControlEvent): void {
+  private onControl(e: ControlEvent, remote = false): void {
     if (this.paused || !this.s) return;
     if (this.walker) {
       // On foot: the camera button switches between your eyes and over your shoulder.
       if (e === "camera") this.walker.toggleView();
+      // Flying a friend's playne: the buttons work theirs.
+      else if (this.flyingFor && (BUTTONS as readonly string[]).includes(e)) {
+        this.d.net?.sendButton(this.flyingFor, e as NetButton);
+        this.d.audio.sfx("click");
+      }
+      return;
+    }
+    // A friend has the controls: yours wait until you take them back.
+    if (this.copilot && !remote && e !== "camera" && e !== "pause" && e !== "help") {
+      this.d.hud.toast(`${this.friendName(this.copilot.id)} is flying. Tap "Take controls" first.`, "info");
       return;
     }
     this.d.audio.sfx("click");
@@ -2075,6 +2106,16 @@ export class FlightSession {
     const c = this.d.controls;
     c.update(dt);
     if (this.d.hud.brakeHeld) c.state.brake = 1;
+    if (this.copilot) {
+      // A friend in the co-pilot seat is flying: their stick, lever, brakes and rudder.
+      const i = this.copilot.input;
+      c.state.roll = i.r;
+      c.state.pitch = i.p;
+      c.state.throttle = i.t;
+      c.state.brake = i.b;
+      c.state.slide = i.sl;
+      c.state.throttleTouched = true;
+    }
 
     // Timed prompts: if the player doesn't act, the co-pilot helps.
     if (this.timed) {
@@ -2589,6 +2630,13 @@ export class FlightSession {
     const s = this.s;
     this.d.world.setMotion?.(s.speed);
     if (this.mission.kind === "sandbox") this.d.hud.updateMaps({ pos: s, heading: s.heading, target: this.navTarget, route: this.route ? this.route.points.slice(this.routeIndex + 1) : null, direct: this.heli, friends: this.friends?.positions() });
+    this.d.hud.update(this.hudData());
+    this.updateShare();
+  }
+
+  /** What the instruments show (yours, and sent to friends riding along). */
+  private hudData(): HudData {
+    const s = this.s;
     const ref = this.arr && this.cruiseProgressFraction() > 0.5 ? this.arr : this.dep;
     const altFt = (s.alt + ref.mslOffset) / FT;
     const inCruise = this.phase === "cruise";
@@ -2596,7 +2644,7 @@ export class FlightSession {
     // charter's fast-forwarded cruise, which flies at a pretend height).
     const aglFt = (s.alt - this.groundHeightAt(s)) / FT;
     const showAgl = !s.onGround && !inCruise && this.phase !== "crashed" && aglFt < 2500;
-    this.d.hud.update({
+    return {
       speedKt: indicated(s.speed, s.alt) / KT,
       groundKt: groundVelocity(s.heading, s.speed * Math.cos(s.gamma * DEG), s.onGround ? null : this.wind).speed / KT,
       windText: this.mission.kind === "sandbox" ? this.windText() : null,
@@ -2618,7 +2666,7 @@ export class FlightSession {
       airbrake: this.p.speedbrakes ? this.speedbrakeOut : null,
       cruiseAltFt: this.ac.cruiseAltFt,
       flapLimitsKt: [1, 2, 3].map((n) => this.flapLimit(n) / KT),
-    });
+    };
   }
 
   /** Phases where the lever is the player's, not the co-pilot's. */
@@ -2652,12 +2700,13 @@ export class FlightSession {
   /** Playnes with a cabin you can stand up in (the Phenom): up and about, high in Free Flight. */
   private canStandUp(): boolean {
     const s = this.s;
-    if (this.mission.kind !== "sandbox" || this.phase !== "free" || !s || s.onGround || this.heli || this.walker || this.walkStarting) return false;
+    if (this.mission.kind !== "sandbox" || this.phase !== "free" || !s || s.onGround || this.heli || this.walker || this.walkStarting || this.copilot) return false;
     if (!RIGS[this.ac.id]?.cabin?.floors?.length) return false;
     return s.alt - this.groundHeightAt(s) > 150 && s.bank < 35 && s.bank > -35;
   }
 
   private getOutLabel(): string | false {
+    if (this.copilot) return false;
     return this.canGetOut() ? "Get out" : this.canStandUp() ? "Stand up" : false;
   }
 
@@ -2705,6 +2754,7 @@ export class FlightSession {
 
   /** Climb out beside the door and walk around as your avatar. */
   async getOut(outside = false): Promise<void> {
+    if (this.flyingFor) return this.giveBack(); // the HUD's button says "Give back" then
     if (!this.canGetOut()) {
       if (!outside) void this.standUp();
       return;
@@ -2786,6 +2836,8 @@ export class FlightSession {
         pad.onSay = () => {
           if (this.d.net) chat.pick(this.d.net, () => this.d.audio.sfx("click"));
         };
+        pad.onHud = () => this.toggleRiderHud();
+        pad.onFly = () => this.askToFly();
         this.walkPad = pad;
       }
       this.walkPad.show(true);
@@ -2834,6 +2886,7 @@ export class FlightSession {
 
   /** Put the walking controls away (climbing back in, or a crash while you were up). */
   private endWalking(): void {
+    this.endRiding();
     this.walker?.destroy();
     this.walker = null;
     this.guestOf = null;
@@ -2885,6 +2938,7 @@ export class FlightSession {
     if (!this.walker) return; // climbed in
     this.friendPlaynes(w, dt);
     if (!this.walker) return; // the friend's playne went away while riding in it
+    this.updateRiding(w, dt);
     if (this.climbOutPending && this.view.door > 0.8) {
       this.climbOutPending = false;
       w.climbOut();
@@ -2929,6 +2983,280 @@ export class FlightSession {
       dr: this.view.door, away: !!w, w: ws, ap: this.landedAt ?? undefined, rd,
     });
     this.friends.update(dt);
+    // Sharing the controls: the friend flying your playne went quiet, or left the co-pilot seat.
+    if (this.copilot) {
+      const name = this.friendName(this.copilot.id);
+      if (performance.now() - this.copilot.at > 3000) this.endCopilot(`Lost ${name}'s controls: you have them.`);
+      else if (this.copilotFriend() !== this.copilot.id) this.endCopilot(`${name} left the seat: you have the controls.`);
+    }
+    // Friends riding in your playne see its instruments.
+    const now = performance.now();
+    if (net.me && !w && now - this.lastHudSent >= 100) {
+      const riders: string[] = [];
+      for (const f of net.friends.values()) if (net.stateOf(f)?.rd?.id === net.me) riders.push(f.id);
+      if (riders.length) {
+        this.lastHudSent = now;
+        const d = this.hudData();
+        net.sendHud(riders, {
+          spd: d.speedKt, gs: d.groundKt, alt: d.altFt, agl: d.aglFt, hd: d.heading, b: d.bank, pt: d.pitch, th: this.s.throttle,
+          gr: d.gearDown, fg: d.fixedGear, fl: d.flaps, og: d.onGround, ab: d.airbrake, cr: d.cruiseAltFt, fll: d.flapLimitsKt.map((v) => Math.round(v)), pl: this.copilot?.id ?? "",
+        });
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ sharing the controls
+
+  private friendName(id: string): string {
+    return this.d.net?.friends.get(id)?.name ?? "Your friend";
+  }
+
+  /** Your own settings that change how a playne flies (they go with you when you fly a friend's). */
+  private pilotSettings(): PilotSettings {
+    const d = this.d;
+    return { crashes: !!d.crashes, assistLevel: d.assistLevel, autoSpeed: !!d.autoSpeed, freeHelp: !!d.freeHelp, realControls: !!d.realControls, realStalls: !!d.realStalls, realism: !!d.realism };
+  }
+
+  /** The friend sitting in your playne's co-pilot seat, if any. */
+  private copilotFriend(): string | null {
+    const net = this.d.net;
+    const seats = RIGS[this.ac.id]?.cabin?.seats;
+    if (!net?.me || !seats || this.mission.kind !== "sandbox") return null;
+    for (const f of net.friends.values()) {
+      const rd = net.stateOf(f)?.rd;
+      if (rd && rd.id === net.me && rd.s >= 0 && seats[rd.s]?.kind === "copilot") return f.id;
+    }
+    return null;
+  }
+
+  /** Your playne's share button: "Let Ava fly" (a friend in the co-pilot seat) or "Take controls". */
+  private updateShare(): void {
+    if (this.copilot) return this.d.hud.setShare("Take controls");
+    const id = this.phase === "free" ? this.copilotFriend() : null;
+    if (!id) {
+      this.flyAsk = null;
+      this.giving = null;
+      return this.d.hud.setShare(null);
+    }
+    const now = performance.now();
+    if (this.giving && now - this.giving.at > 8000) this.giving = null;
+    const name = this.friendName(id);
+    this.d.hud.setShare(this.giving?.id === id ? `Asking ${name}…` : `Let ${name} fly`, this.flyAsk?.id === id && now - this.flyAsk.at < 20000);
+  }
+
+  /** The share button: hand the controls to the friend in the co-pilot seat, or take them back. */
+  private share(): void {
+    const net = this.d.net;
+    if (!net) return;
+    this.d.audio.sfx("click");
+    if (this.copilot) {
+      net.ctl(this.copilot.id, { c: "take" });
+      this.endCopilot("You have the controls.");
+      return;
+    }
+    const id = this.copilotFriend();
+    if (!id || this.walker || this.phase !== "free") return;
+    this.giving = { id, at: performance.now() };
+    net.ctl(id, { c: "give" });
+  }
+
+  /** A friend took your controls: their settings fly your playne until you take them back. */
+  private startCopilot(id: string, set: PilotSettings): void {
+    this.copilot = { id, input: { r: 0, p: 0, t: this.s.throttle, b: 0, sl: 0 }, at: performance.now(), own: this.pilotSettings() };
+    this.giving = this.flyAsk = null;
+    Object.assign(this.d, set);
+    this.autopilot = null;
+    this.d.hud.setRider(true);
+    this.d.hud.setRudder(!!this.d.realism && !this.heli);
+    this.d.hud.toast(`${this.friendName(id)} is flying!`, "good");
+    this.d.audio.sfx("chirp");
+  }
+
+  /** Your controls again (and your own settings). */
+  private endCopilot(msg: string | null): void {
+    const c = this.copilot;
+    if (!c) return;
+    Object.assign(this.d, c.own);
+    this.copilot = null;
+    this.d.controls.reset();
+    this.d.controls.setThrottle(this.s.throttle, false);
+    this.d.hud.setRider(false);
+    this.d.hud.setRudder(!!this.d.realism && !this.heli);
+    if (msg) this.d.hud.toast(msg, "info");
+  }
+
+  private onCtl(from: string, c: CtlMsg): void {
+    const net = this.d.net;
+    if (!net) return;
+    const now = performance.now();
+    const name = this.friendName(from);
+    if (c.c === "ask") {
+      if (this.copilot || this.copilotFriend() !== from) return;
+      this.flyAsk = { id: from, at: now };
+      this.d.hud.toast(`${name} would like to fly!`, "info");
+      this.d.audio.sfx("chirp");
+    } else if (c.c === "pilot") {
+      if (this.giving?.id === from && now - this.giving.at < 8000 && this.copilotFriend() === from && !this.walker && !this.copilot) this.startCopilot(from, c.set);
+    } else if (c.c === "back") {
+      if (this.copilot?.id === from) this.endCopilot(`${name} gave you the controls back.`);
+    } else if (c.c === "give") {
+      // You're in their co-pilot seat: you fly (with your own settings), or say no if you've moved.
+      if (this.copilotSeatOf(from) && !this.flyingFor) {
+        net.ctl(from, { c: "pilot", set: this.pilotSettings() });
+        this.startFlyingFor(from);
+      } else net.ctl(from, { c: "back" });
+    } else if (c.c === "take") {
+      if (this.flyingFor === from) this.stopFlyingFor(`${name} has the controls.`);
+    }
+  }
+
+  /** Sitting in this friend's co-pilot seat. */
+  private copilotSeatOf(id: string): boolean {
+    const w = this.walker;
+    if (!w || this.guestOf !== id || !w.inside || w.where !== "seat") return false;
+    return w.link?.cabin?.seats[w.seatIndex]?.kind === "copilot";
+  }
+
+  /** You fly your friend's playne: the full flying screen, its instruments, your controls sent to them. */
+  private startFlyingFor(id: string): void {
+    this.flyingFor = id;
+    this.riderShown = false;
+    this.walkPad?.show(false);
+    const hud = this.d.hud;
+    hud.show("FREE", "—");
+    hud.setRider(false);
+    hud.setRouteShown(false);
+    hud.setSandbox(true);
+    const st = this.friendState(id);
+    const heli = !!st && isHelicopter(AIRCRAFT.find((a) => a.id === st.ac) ?? this.ac);
+    hud.setHeli(heli);
+    hud.setAutoFlaps(false);
+    hud.setRudder(!!this.d.realism && !heli);
+    this.d.controls.reset();
+    this.d.controls.setThrottle(this.riderHud?.from === id ? this.riderHud.h.th : (st?.thr ?? 0), false);
+    hud.toast(`You're flying ${this.friendName(id)}'s playne!`, "good");
+    this.d.audio.sfx("chirp");
+  }
+
+  private stopFlyingFor(msg: string | null): void {
+    if (!this.flyingFor) return;
+    this.flyingFor = null;
+    this.d.hud.setGetOut(false);
+    this.d.hud.hide();
+    this.riderShown = false;
+    if (this.walker) this.walkPad?.show(true);
+    if (msg) this.d.hud.toast(msg, "info");
+  }
+
+  /** Flying a friend's playne: give them the controls back. */
+  private giveBack(): void {
+    if (!this.flyingFor) return;
+    this.d.audio.sfx("click");
+    this.d.net?.ctl(this.flyingFor, { c: "back" });
+    this.stopFlyingFor("You gave the controls back.");
+  }
+
+  private friendState(id: string): NetState | null {
+    const net = this.d.net;
+    const f = net?.friends.get(id);
+    return f ? net!.stateOf(f) : null;
+  }
+
+  /** A friend's instruments as your screen shows them. */
+  private hudFromNet(h: NetHud, throttle: number): HudData {
+    return {
+      speedKt: h.spd, groundKt: h.gs, windText: null, altFt: h.alt, aglFt: h.agl, heading: h.hd, bank: h.b, pitch: h.pt, throttle,
+      gearDown: h.gr, fixedGear: h.fg, flaps: h.fl, onGround: h.og, progress: null, from: "", to: "", warp: false, hoopsLeft: null,
+      airbrake: h.ab, cruiseAltFt: h.cr, flapLimitsKt: h.fll,
+    };
+  }
+
+  /**
+   * Riding in a friend's playne: their instruments (unless hidden with "Gauges"), "Ask to fly"
+   * from the co-pilot seat, and while you fly it, your controls go to their game.
+   */
+  private updateRiding(w: Walker, dt: number): void {
+    const net = this.d.net;
+    const pad = this.walkPad!;
+    const now = performance.now();
+    const riding = !!net && !!this.guestOf && w.inside;
+    if (this.flyingFor && !this.copilotSeatOf(this.flyingFor)) {
+      net?.ctl(this.flyingFor, { c: "back" });
+      this.stopFlyingFor(null);
+    }
+    const rh = this.riderHud;
+    const h = riding && rh && rh.from === this.guestOf && now - rh.at < 2000 ? rh.h : null;
+    const st = riding ? this.friendState(this.guestOf!) : null;
+    const maps = () => {
+      if (st) this.d.hud.updateMaps({ pos: { lat: st.lat, lon: st.lon }, heading: st.hd, target: null, route: null, direct: false, friends: this.friends?.positions() });
+    };
+    if (this.flyingFor) {
+      const c = this.d.controls;
+      c.update(dt);
+      if (this.d.hud.brakeHeld) c.state.brake = 1;
+      net!.sendInput(this.flyingFor, { r: c.state.roll, p: c.state.pitch, t: c.state.throttle, b: c.state.brake, sl: c.state.slide });
+      if (h) this.d.hud.update(this.hudFromNet(h, c.state.throttle));
+      this.d.hud.setGetOut("Give back");
+      maps();
+      return;
+    }
+    const show = riding && !!h && !this.riderHudOff;
+    if (show !== this.riderShown) {
+      this.riderShown = show;
+      const hud = this.d.hud;
+      if (show) {
+        hud.show("FREE", "—");
+        hud.setRouteShown(false);
+        hud.setSandbox(true);
+        hud.setRider(true);
+        hud.setGetOut(false);
+        hud.setShare(null);
+        hud.setHeli(!!st && isHelicopter(AIRCRAFT.find((a) => a.id === st.ac) ?? this.ac));
+      } else {
+        hud.setRider(false);
+        hud.hide();
+      }
+      pad.setRiding(show);
+    }
+    if (show) {
+      this.d.hud.update(this.hudFromNet(h!, h!.th));
+      maps();
+    }
+    pad.setHudToggle(riding && !!h, !this.riderHudOff);
+    const inCopilot = !!this.guestOf && this.copilotSeatOf(this.guestOf);
+    pad.setFly(inCopilot && !!h && h.pl === "" ? (now - this.askedAt < 10000 ? "Asked!" : "Ask to fly") : null);
+  }
+
+  /** Riding along: put the instruments away (or back). */
+  private toggleRiderHud(): void {
+    this.riderHudOff = !this.riderHudOff;
+    this.d.audio.sfx("click");
+  }
+
+  /** In a friend's co-pilot seat: ask them to let you fly. */
+  private askToFly(): void {
+    if (!this.guestOf || !this.d.net || performance.now() - this.askedAt < 10000) return;
+    this.askedAt = performance.now();
+    this.d.net.ctl(this.guestOf, { c: "ask" });
+    this.d.audio.sfx("click");
+    this.d.hud.toast(`Asked ${this.friendName(this.guestOf)}!`, "info");
+  }
+
+  /** Riding along: the instruments off the screen, controls back to walking. */
+  private endRiding(): void {
+    if (this.flyingFor) {
+      this.d.net?.ctl(this.flyingFor, { c: "back" });
+      this.flyingFor = null;
+      this.d.hud.setGetOut(false);
+    }
+    if (this.riderShown) {
+      this.riderShown = false;
+      this.d.hud.setRider(false);
+      this.d.hud.hide();
+    }
+    this.walkPad?.setRiding(false);
+    this.walkPad?.setHudToggle(false, false);
+    this.walkPad?.setFly(null);
   }
 
   /** Where your playne is (for the friends list). */
@@ -2980,6 +3308,19 @@ export class FlightSession {
       this.d.audio.sfx("chirp");
     };
     net.onDoor = (from, open) => this.friendAtDoor(from, open);
+    net.onCtl = (from, c) => this.onCtl(from, c);
+    net.onInput = (from, i) => {
+      if (this.copilot?.id === from) {
+        this.copilot.input = i;
+        this.copilot.at = performance.now();
+      }
+    };
+    net.onButton = (from, b) => {
+      if (this.copilot?.id === from) this.onControl(b, true);
+    };
+    net.onHud = (from, h) => {
+      this.riderHud = { from, h, at: performance.now() };
+    };
     return fv;
   }
 
@@ -2992,8 +3333,13 @@ export class FlightSession {
     this.friends?.destroy();
     this.friends = null;
     this.friendPark.clear();
+    this.endCopilot(null);
     net.onSay = () => {};
     net.onDoor = () => {};
+    net.onCtl = () => {};
+    net.onInput = () => {};
+    net.onButton = () => {};
+    net.onHud = () => {};
   }
 
   /** A friend at your door asks for it to open (or close): yes, while your playne is stopped. */

@@ -112,6 +112,9 @@ export class Hud {
   onGetOut: () => void = () => {};
   private getOutBtn!: HTMLButtonElement;
   private namesBtn!: HTMLButtonElement;
+  /** Sharing the controls with a friend in the co-pilot seat: "Let Ava fly" / "Take controls". */
+  onShare: () => void = () => {};
+  private shareBtn!: HTMLButtonElement;
   private groupBtn!: HTMLButtonElement;
   private sayBtn!: HTMLButtonElement;
   private minimap: Minimap;
@@ -306,7 +309,14 @@ export class Hud {
       e.preventDefault();
       this.onSay();
     });
-    this.root.append(top, this.caption, this.yoke, rightCtl, look, this.getOutBtn, this.minimap.el, this.namesBtn, this.groupBtn, this.sayBtn, this.toastEl, this.warpEl, this.hoopsEl, this.hintEl);
+    this.shareBtn = el("button", "share-btn", `<b>🎮</b><span></span>`) as HTMLButtonElement;
+    this.shareBtn.type = "button";
+    this.shareBtn.hidden = true;
+    this.shareBtn.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      this.onShare();
+    });
+    this.root.append(top, this.caption, this.yoke, rightCtl, look, this.getOutBtn, this.shareBtn, this.minimap.el, this.namesBtn, this.groupBtn, this.sayBtn, this.toastEl, this.warpEl, this.hoopsEl, this.hintEl);
     parent.append(this.root, this.whiteEl);
   }
 
@@ -595,6 +605,22 @@ export class Hud {
     const span = this.groupBtn.querySelector("span")!;
     const text = players > 1 ? `Friends ${players - 1}` : "Friends";
     if (span.textContent !== text) span.textContent = text;
+  }
+
+  /**
+   * Riding along (or watching a friend fly your playne): the instruments only, no flying
+   * controls. The playne's owner and its pilot see everything.
+   */
+  setRider(on: boolean): void {
+    this.root.classList.toggle("rider", on);
+  }
+
+  /** The share-the-controls button, with this label (pulsing when a friend asks), or hidden. */
+  setShare(label: string | null, pulse = false): void {
+    if (this.shareBtn.hidden === !!label) this.shareBtn.hidden = !label;
+    const span = this.shareBtn.querySelector("span")!;
+    if (label && span.textContent !== label) span.textContent = label;
+    this.shareBtn.classList.toggle("pulse", pulse);
   }
 
   /** Show the "Get out" button (or with another label, such as "Stand up"), or hide it. */

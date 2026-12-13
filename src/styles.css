@@ -422,6 +422,13 @@ svg { display: block; }
 .group-btn { display: flex; align-items: center; gap: 10px; border: none; border-radius: 999px; padding: 8px 18px 8px 12px; background: #8a3fd1; color: #fff; font-size: 18px; font-weight: 800; box-shadow: 0 4px 0 rgba(0,0,0,.15); }
 .group-btn .walk-start-icon { color: #fff; font-size: 22px; display: grid; place-items: center; }
 .group-card { max-width: 560px; }
+.rejoin-box { background: #f3eafd; border: 3px solid #8a3fd1; border-radius: 20px; padding: 10px 14px 12px; margin: 0 0 12px; display: flex; flex-direction: column; gap: 8px; }
+.rejoin-box[hidden] { display: none; }
+.rejoin-title { font-weight: 900; color: #5a2390; font-size: 18px; }
+.rejoin-choices { display: flex; gap: 10px; flex-wrap: wrap; }
+.rejoin-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; border: none; border-radius: 14px; padding: 10px 16px; background: #8a3fd1; color: #fff; box-shadow: 0 4px 0 rgba(0,0,0,.15); text-align: left; min-width: 0; }
+.rejoin-btn b { font-size: 18px; font-weight: 900; }
+.rejoin-btn span { font-size: 14px; font-weight: 700; opacity: .85; }
 .group-code-label { margin: 0; font-weight: 800; color: #5b6b7d; }
 .group-code { font-size: 40px; font-weight: 900; letter-spacing: .06em; color: #8a3fd1; background: #f3eafd; border-radius: 16px; padding: 8px 18px; margin: 4px 0 6px; user-select: all; }
 .group-choices { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin: 10px 0; }
@@ -817,3 +824,14 @@ svg { display: block; }
 .group-says .chat-say { padding: 8px 12px; font-size: 15px; }
 .walk-btn.small.say b { font-size: 22px; }
 .walk-btn.small.say { background: rgba(31,138,91,.85); }
+
+/* Riding in a friend's playne: their instruments only (no flying controls) */
+.hud.rider .yoke, .hud.rider .right-controls, .hud.rider .look, .hud.rider .getout-btn, .hud.rider #hud-help, .hud.rider #hud-pause, .hud.rider .group-hud-btn.say { display: none !important; }
+.walk-pad.riding .walk-top { top: calc(376px + var(--safe-t)); }
+@media (max-height: 600px), (max-width: 760px) { .walk-pad.riding .walk-top { top: calc(276px + var(--safe-t)); } }
+.walk-btn.hudtoggle.on { background: rgba(255,204,0,.92); color: var(--ink); }
+.walk-btn.fly { background: #8a3fd1; }
+.share-btn { position: absolute; left: 50%; top: calc(104px + var(--safe-t)); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; border: 3px solid #fff; border-radius: 999px; padding: 8px 18px; background: #8a3fd1; color: #fff; font-size: 18px; font-weight: 900; box-shadow: 0 4px 0 rgba(0,0,0,.2); z-index: 3; }
+.share-btn b { font-size: 22px; }
+.share-btn.pulse { animation: share-pulse 1s ease-in-out infinite; }
+@keyframes share-pulse { 50% { transform: translateX(-50%) scale(1.08); background: #b067f0; } }

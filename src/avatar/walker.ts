@@ -13,7 +13,7 @@
 // and the camera along, so walking about the cabin in flight is as steady as on the ground, at
 // any speed or bank. Walls are simply the edges of the walkable floor areas the model gives.
 
-import { Cartesian3, Cartographic, HeadingPitchRoll, Matrix4, type PerspectiveFrustum } from "cesium";
+import { Cartesian3, Cartographic, HeadingPitchRoll, Matrix4, Transforms, type PerspectiveFrustum } from "cesium";
 import type { World } from "../world/world.ts";
 import { clamp, DEG, type LatLon } from "../sim/geo.ts";
 import { frameMatrix } from "../game/planeView.ts";
@@ -227,9 +227,24 @@ export class Walker {
 
   toggleView(): void {
     this.view = this.view === "first" ? "third" : "first";
+    // Sitting as a passenger, the outside view starts behind the playne, a little above it.
+    if (this.view === "third") this.orbit = { yaw: 0, pitch: 0 };
+  }
+
+  /** The outside view while sitting as a passenger: round the playne (degrees from behind it, and up/down). */
+  private orbit = { yaw: 0, pitch: 0 };
+
+  /** Sitting in a passenger's (or co-pilot's) seat: the "View" button looks at the playne from outside. */
+  get orbiting(): boolean {
+    return this.view === "third" && this.where === "seat" && !!this.seat && this.seat.kind !== "pilot" && !!this.playne;
   }
 
   addLook(dYaw: number, dPitch: number): void {
+    if (this.orbiting) {
+      this.orbit.yaw = (((this.orbit.yaw + dYaw) % 360) + 360) % 360;
+      this.orbit.pitch = clamp(this.orbit.pitch + dPitch, -70, 15);
+      return;
+    }
     this.yaw = (((this.yaw + dYaw) % 360) + 360) % 360;
     this.pitch = clamp(this.pitch + dPitch, -75, 70);
   }
@@ -753,10 +768,36 @@ export class Walker {
     scene.camera.setView({ destination: eye, orientation: { direction: dir, up: camUp } });
   }
 
+  /**
+   * Sitting as a passenger, outside view: the camera circles the whole playne (drag to go round
+   * it, up and down); the horizon stays level however the playne banks.
+   */
+  private orbitCamera(frame: Matrix4): void {
+    const p = this.playne!;
+    const mid = (p.zMin + p.zMax) / 2;
+    const center = Matrix4.multiplyByPoint(frame, toModel([0, 1.2, mid]), new Cartesian3());
+    const ahead = Matrix4.multiplyByPoint(frame, toModel([0, 1.2, mid + 10]), new Cartesian3());
+    const enu = Transforms.eastNorthUpToFixedFrame(center);
+    const toLocal = Matrix4.inverseTransformation(enu, new Matrix4());
+    const f = Matrix4.multiplyByPoint(toLocal, ahead, new Cartesian3());
+    const heading = Math.atan2(f.x, f.y);
+    const dist = Math.max(11, (p.zMax - p.zMin) * 1.9);
+    const az = heading + this.orbit.yaw * DEG;
+    const el = clamp(14 - this.orbit.pitch, -4, 80) * DEG;
+    const local = new Cartesian3(-Math.sin(az) * Math.cos(el) * dist, -Math.cos(az) * Math.cos(el) * dist, Math.sin(el) * dist);
+    const eye = Matrix4.multiplyByPoint(enu, local, new Cartesian3());
+    const dir = Cartesian3.normalize(Cartesian3.subtract(center, eye, new Cartesian3()), new Cartesian3());
+    const upGeo = Cartesian3.normalize(eye, new Cartesian3());
+    const right = Cartesian3.normalize(Cartesian3.cross(dir, upGeo, new Cartesian3()), new Cartesian3());
+    const up = Cartesian3.cross(right, dir, new Cartesian3());
+    this.world.widget.scene.camera.setView({ destination: eye, orientation: { direction: dir, up } });
+  }
+
   /** Inside: the camera rides with the playne (its frame), at your eyes or just behind you. */
   private cabinCamera(): void {
     const frame = this.link?.frame();
     if (!frame) return;
+    if (this.orbiting) return this.orbitCamera(frame);
     const yr = this.yaw * DEG, pr = this.pitch * DEG;
     // Look direction and its up, in the playne's frame (x left, y up, z forward).
     const dir: V3 = [-Math.sin(yr) * Math.cos(pr), Math.sin(pr), Math.cos(yr) * Math.cos(pr)];

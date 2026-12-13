@@ -13,7 +13,7 @@ import { cleanLook } from "../avatar/look.ts";
 /** The relay. A copy saved under this key (tests, a local relay) is used instead. */
 const RELAY = "wss://relay.playnes-relay.workers.dev";
 /** Bump when the messages change: players on different versions are told to reload. */
-export const NET_VERSION = "2";
+export const NET_VERSION = "3";
 const SEND_HZ = 15;
 const DELAY = 0.15; // seconds friends are drawn in the past
 const DIRECT_WAIT = 8000; // ms to try a direct connection before using the relay
@@ -105,6 +105,54 @@ export interface NetState {
   rd?: NetRide;
 }
 
+/** Sharing the controls (see NetSession.onCtl). */
+export interface PilotSettings {
+  crashes: boolean;
+  assistLevel: number;
+  autoSpeed: boolean;
+  freeHelp: boolean;
+  realControls: boolean;
+  realStalls: boolean;
+  realism: boolean;
+}
+export type CtlMsg = { c: "ask" | "give" | "take" | "back" } | { c: "pilot"; set: PilotSettings };
+
+/** A co-pilot's controls: roll, pitch (-1..1), throttle lever (0..1), brakes (0..1), rudder or slide (-1..1). */
+export interface NetInput {
+  r: number;
+  p: number;
+  t: number;
+  b: number;
+  sl: number;
+}
+export const BUTTONS = ["gear", "flaps", "flaps-up", "speedbrake", "throttle-full"] as const;
+export type NetButton = (typeof BUTTONS)[number];
+
+/** The owner's instruments, for the friends riding along. */
+export interface NetHud {
+  /** Indicated airspeed and ground speed, knots. */
+  spd: number;
+  gs: number;
+  /** Height above sea level and above the ground (null = not shown), feet. */
+  alt: number;
+  agl: number | null;
+  hd: number;
+  b: number;
+  pt: number;
+  th: number;
+  gr: boolean;
+  fg: boolean;
+  fl: number;
+  og: boolean;
+  /** Speedbrakes: null = none, else out or not. */
+  ab: boolean | null;
+  cr: number;
+  /** Fastest speed for flaps 1, 2, FULL (knots). */
+  fll: number[];
+  /** Who has the controls: "" = the owner, else that friend's id. */
+  pl: string;
+}
+
 export interface Friend {
   id: string;
   name: string;
@@ -144,6 +192,19 @@ export class NetSession {
   onSay: (from: string, i: number) => void = () => {};
   /** A friend at your playne's door asks for it to open (or close). */
   onDoor: (from: string, open: boolean) => void = () => {};
+  /**
+   * Sharing the controls (see "Flying with a friend's hands" in docs/HANDOFF.md):
+   * "ask" = a friend in your co-pilot seat would like to fly; "give" = the owner hands you the
+   * controls of their playne; "take" = the owner takes them back; "back" = the co-pilot gives
+   * them back; "pilot" = the co-pilot has them (with their own settings, which the playne now uses).
+   */
+  onCtl: (from: string, c: CtlMsg) => void = () => {};
+  /** The co-pilot's stick, lever, brakes and rudder (they're flying your playne). */
+  onInput: (from: string, i: NetInput) => void = () => {};
+  /** The co-pilot pressed a button (gear, flaps...). */
+  onButton: (from: string, b: NetButton) => void = () => {};
+  /** The owner's instruments (you're riding in their playne). */
+  onHud: (from: string, h: NetHud) => void = () => {};
   private ws: WebSocket | null = null;
   private peers = new Map<string, Peer>();
   private name = "Pilot";
@@ -151,6 +212,8 @@ export class NetSession {
   private lastSend = 0;
   private ping = 0;
   private where: string | null = null;
+  /** The airport the group's leader last started from. */
+  private hostWhere: string | null = null;
   private lastSay = new Map<string, number>();
 
   /** Call fn when something changes (players, status). Returns a function that stops it. */
@@ -268,7 +331,7 @@ export class NetSession {
       }
     }
     this.code = this.me = this.host = null;
-    this.where = null;
+    this.where = this.hostWhere = null;
     if (this.status !== "idle") {
       this.status = "idle";
       this.changed();
@@ -278,7 +341,53 @@ export class NetSession {
   /** Tell the group where you're flying from (the host's choice is where guests start). */
   setWhere(airport: string): void {
     this.where = airport;
+    if (this.isHost) this.hostWhere = airport;
     this.event({ k: "where", ap: airport });
+  }
+
+  /** Where the group flies from: the airport its leader last picked (null before they have). */
+  get groupAirport(): string | null {
+    return this.hostWhere ?? this.where;
+  }
+
+  /** You left the flight (to the hangar, home...): friends stop drawing your playne straight away. */
+  leftFlight(): void {
+    if (this.status === "ready") this.event({ k: "off" });
+  }
+
+  /** Sharing the controls: a message to one friend. */
+  ctl(to: string, c: CtlMsg): void {
+    const p = this.peers.get(to);
+    if (p) this.sendTo(p, JSON.stringify({ k: "ctl", ...c }), true);
+  }
+
+  private lastInput = 0;
+  /** Flying a friend's playne: your controls, 20 times a second. */
+  sendInput(to: string, i: NetInput): void {
+    const now = performance.now();
+    if (now - this.lastInput < 50) return;
+    this.lastInput = now;
+    const p = this.peers.get(to);
+    if (p) this.sendTo(p, JSON.stringify({ k: "in", r: r3(i.r), p: r3(i.p), t: r3(i.t), b: r3(i.b), sl: r3(i.sl) }), false);
+  }
+
+  /** Flying a friend's playne: a button press. */
+  sendButton(to: string, b: NetButton): void {
+    const p = this.peers.get(to);
+    if (p) this.sendTo(p, JSON.stringify({ k: "btn", b }), true);
+  }
+
+  private lastHud = 0;
+  /** Your instruments, 10 times a second, to the friends riding in your playne. */
+  sendHud(to: string[], h: NetHud): void {
+    const now = performance.now();
+    if (now - this.lastHud < 100 || !to.length) return;
+    this.lastHud = now;
+    const msg = JSON.stringify({ k: "hud", ...h, spd: Math.round(h.spd * 10) / 10, gs: Math.round(h.gs * 10) / 10, alt: Math.round(h.alt), agl: h.agl === null ? null : Math.round(h.agl), b: r3(h.b), pt: r3(h.pt), th: r3(h.th) });
+    for (const id of to) {
+      const p = this.peers.get(id);
+      if (p) this.sendTo(p, msg, false);
+    }
   }
 
   /** Send a quick message (a number in SAYINGS) to everyone. */
@@ -307,6 +416,8 @@ export class NetSession {
     const s = f.snaps;
     if (!s.length) return null;
     const t = performance.now() - f.offset - DELAY * 1000;
+    // Nothing for 3 s (in the menus, or gone quiet): not drawn.
+    if (t - s[s.length - 1].t > 3000) return null;
     let i = s.length - 1;
     while (i > 0 && s[i - 1].t > t) i--;
     if (i === 0 || s.length === 1) return s[0].t >= t ? s[0] : extrapolate(s[s.length - 1], t);
@@ -463,7 +574,24 @@ export class NetSession {
       f.look = m.look ? cleanLook(m.look) : null;
       this.changed();
     } else if (m.k === "where" && typeof m.ap === "string" && /^[A-Z0-9]{3,4}$/.test(m.ap)) {
-      if (from === this.host) this.onWhere(m.ap, from);
+      if (from === this.host) {
+        this.hostWhere = m.ap;
+        this.onWhere(m.ap, from);
+        this.changed();
+      }
+    } else if (m.k === "off") {
+      f.snaps.length = 0; // left the flight: their playne goes
+    } else if (m.k === "ctl") {
+      const c = readCtl(m);
+      if (c) this.onCtl(from, c);
+    } else if (m.k === "in") {
+      const i = readInput(m);
+      if (i) this.onInput(from, i);
+    } else if (m.k === "btn" && typeof m.b === "string" && (BUTTONS as readonly string[]).includes(m.b)) {
+      this.onButton(from, m.b as NetButton);
+    } else if (m.k === "hud") {
+      const h = readHud(m);
+      if (h) this.onHud(from, h);
     } else if (m.k === "say" && typeof m.i === "number" && Number.isInteger(m.i) && m.i >= 0 && m.i < SAYINGS.length) {
       // (At most one every second from each friend.)
       const now = performance.now();
@@ -540,6 +668,56 @@ function readRide(v: unknown): NetRide | undefined {
   if (x === null || y === null || z === null) return undefined;
   const s = num(r.s, -1, 40);
   return { id: r.id, x, y, z, hd: num(r.hd, -720, 720) ?? 0, s: s === null ? -1 : Math.round(s), sp: num(r.sp, 0, 20) ?? 0 };
+}
+
+const r3 = (v: number) => Math.round(v * 1000) / 1000;
+
+export function readCtl(m: Record<string, unknown>): CtlMsg | null {
+  if (m.c === "ask" || m.c === "give" || m.c === "take" || m.c === "back") return { c: m.c };
+  if (m.c !== "pilot" || !m.set || typeof m.set !== "object") return null;
+  const x = m.set as Record<string, unknown>;
+  return {
+    c: "pilot",
+    set: {
+      crashes: x.crashes === true,
+      assistLevel: Math.round(num(x.assistLevel, 0, 4) ?? 3),
+      autoSpeed: x.autoSpeed === true,
+      freeHelp: x.freeHelp === true,
+      realControls: x.realControls === true,
+      realStalls: x.realStalls === true,
+      realism: x.realism === true,
+    },
+  };
+}
+
+export function readInput(m: Record<string, unknown>): NetInput | null {
+  const r = num(m.r, -1, 1), p = num(m.p, -1, 1), t = num(m.t, 0, 1);
+  if (r === null || p === null || t === null) return null;
+  return { r, p, t, b: num(m.b, 0, 1) ?? 0, sl: num(m.sl, -1, 1) ?? 0 };
+}
+
+export function readHud(m: Record<string, unknown>): NetHud | null {
+  const spd = num(m.spd, -50, 2000), alt = num(m.alt, -2000, 80000);
+  if (spd === null || alt === null) return null;
+  const fll = Array.isArray(m.fll) ? (m.fll as unknown[]).slice(0, 3).map((v) => num(v, 0, 2000) ?? 999) : [999, 999, 999];
+  while (fll.length < 3) fll.push(999);
+  return {
+    spd, alt,
+    gs: num(m.gs, -50, 2000) ?? spd,
+    agl: m.agl === null ? null : num(m.agl, -100, 80000),
+    hd: num(m.hd, -720, 720) ?? 0,
+    b: num(m.b, -180, 180) ?? 0,
+    pt: num(m.pt, -180, 180) ?? 0,
+    th: num(m.th, 0, 1) ?? 0,
+    gr: m.gr === true,
+    fg: m.fg === true,
+    fl: Math.round(num(m.fl, 0, 3) ?? 0),
+    og: m.og === true,
+    ab: m.ab === true ? true : m.ab === false ? false : null,
+    cr: num(m.cr, 0, 80000) ?? 10000,
+    fll,
+    pl: typeof m.pl === "string" && /^[A-Za-z0-9-]{0,40}$/.test(m.pl) ? m.pl : "",
+  };
 }
 
 /** Fewer digits on the wire (about a centimetre, a tenth of a degree). */

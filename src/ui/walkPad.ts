@@ -22,7 +22,11 @@ export class WalkPad {
   onView: () => void = () => {};
   onPause: () => void = () => {};
   onSay: () => void = () => {};
+  onHud: () => void = () => {};
+  onFly: () => void = () => {};
   private sayBtn: HTMLButtonElement;
+  private hudBtn: HTMLButtonElement;
+  private flyBtn: HTMLButtonElement;
   private actionBtn: HTMLButtonElement;
   private hintEl: HTMLElement;
   private stickBase: HTMLElement;
@@ -118,7 +122,13 @@ export class WalkPad {
     const top = el("div", "walk-top");
     this.sayBtn = btn("small say", `<b>💬</b><span>Say</span>`, "Say something to your friends", () => this.onSay());
     this.sayBtn.hidden = true;
+    this.hudBtn = btn("small hudtoggle", `<b>⏱</b><span>Gauges</span>`, "Show or hide the playne's instruments", () => this.onHud());
+    this.hudBtn.hidden = true;
+    this.flyBtn = btn("small fly", `<b>🎮</b><span>Ask to fly</span>`, "Ask the pilot to let you fly", () => this.onFly());
+    this.flyBtn.hidden = true;
     top.append(
+      this.flyBtn,
+      this.hudBtn,
       this.sayBtn,
       btn("small", `${ICONS.camera}<span>View</span>`, "Switch between your eyes and over your shoulder", () => this.onView()),
       btn("small", `${ICONS.pause}<span>Pause</span>`, "Pause", () => this.onPause()),
@@ -145,6 +155,24 @@ export class WalkPad {
   setAction(label: string | null): void {
     this.actionBtn.hidden = !label;
     if (label) (this.actionBtn.firstElementChild as HTMLElement).textContent = label;
+  }
+
+  /** Riding in a friend's playne: the instruments button (shown, and whether they're on). */
+  setHudToggle(shown: boolean, on: boolean): void {
+    if (this.hudBtn.hidden === shown) this.hudBtn.hidden = !shown;
+    this.hudBtn.classList.toggle("on", on);
+  }
+
+  /** In a friend's co-pilot seat: "Ask to fly" (null = hidden). */
+  setFly(label: string | null): void {
+    if (this.flyBtn.hidden === !!label) this.flyBtn.hidden = !label;
+    const span = this.flyBtn.querySelector("span")!;
+    if (label && span.textContent !== label) span.textContent = label;
+  }
+
+  /** Riding along with the instruments showing: the buttons move down, clear of them. */
+  setRiding(on: boolean): void {
+    this.root.classList.toggle("riding", on);
   }
 
   /** The quick-message button (flying with friends). */

@@ -146,6 +146,44 @@ and the model section of `docs/SETUP.md`.
     (`rd` checks and blending, SAYINGS); tools/smoke-board.cjs (two browsers: message,
     watch, open a friend's door, up the steps, sit, owner sees the passenger, door shuts when
     rolling, ride along in flight, owner leaves -> back in your own playne flying).
+- **Multiplayer polish (13 Dec 2026): rejoining, passengers' gauges, outside view, sharing the controls.**
+  `NET_VERSION` is now "3".
+  - *Rejoining* (`RejoinInfo`, `Screens.rejoinBox / updateRejoin`, `Game.rejoin / resumeWithFriends`):
+    in a group, in the menus, the home screen and the Free Flight picker show "Back to flying with
+    friends": **Start at <the group's airport>** (`NetSession.groupAirport` = the airport the
+    leader last picked) and **Next to <friend>** for each friend in a flight (starts at the airport
+    nearest them, then `joinFriend`: beside them in the air, or on their runway). Joining a friend
+    doesn't change the group's airport (`FlightDeps.announceWhere: false`) and ignores "start outside".
+    Guests waiting in the menus are pulled into the leader's flight the first time only
+    (`Game.groupFlown`). Leaving a flight sends `off` (friends drop your playne at once), and
+    `stateOf` returns null after 3 s without updates. The group itself never depended on the
+    leader being in a flight: the leader can go to the hangar and come back.
+  - *Riding along* (`FlightSession.updateRiding`): the owner sends their instruments (`hud`,
+    10/s, `NetHud`) to friends whose `rd` says they're in their playne. The passenger sees the HUD
+    in "rider" mode (`Hud.setRider`: no yoke, lever, buttons, look bubble, help/pause) with the
+    minimap following the friend's playne; walk pad "Gauges" hides / shows it (its top buttons
+    move below the minimap, `WalkPad.setRiding`).
+  - *Outside view while seated* (`Walker.orbiting / orbitCamera`): "View" in any passenger or
+    co-pilot seat circles the whole playne (1.9 × its length away, at least 11 m), level horizon,
+    drag to go round it and up / down (`orbit.yaw / pitch`, separate from the eyes' look).
+  - *Sharing the controls* (`ctl` messages: ask / give / pilot / take / back; `in` 20/s; `btn`):
+    a friend in your co-pilot seat (`CabinSeat.kind === "copilot"`) has "Ask to fly" on their walk
+    pad; your HUD shows "Let <name> fly" (pulsing when they asked). You tap it -> their game says
+    "pilot" with their settings (`PilotSettings`: crashes, assist level, auto speed, landing
+    help, real controls, real stalls, realistic details) -> your game keeps simulating your playne
+    but with their stick / lever / brakes / rudder (`copilot.input` over `Controls.state` in
+    `simulate`) and their buttons (gear, flaps, speedbrake), and `Object.assign(this.d, set)`
+    (your own settings saved in `copilot.own`, put back after). Your HUD goes to rider mode with
+    "Take controls"; your own buttons say "<name> is flying". Their game: full HUD from your
+    `hud` messages, lever from their own `Controls`, "Give back" on the Get out button, walk pad
+    hidden. Ends when: you tap Take controls, they tap Give back, they leave the co-pilot seat,
+    their controls stop for 3 s, or either leaves the flight / group. Only one pilot at a time:
+    the owner's game is the only one that simulates the playne.
+  - *Tests.* tests/net.test.ts (ctl / in / hud checks, quiet friends not drawn);
+    tools/smoke-share.cjs (two browsers: co-pilot seat, rider HUD and Gauges, outside view,
+    ask / let fly / bank / gear / owner's buttons wait / settings swap / take back / give back,
+    owner leaves -> gone from the friend's world, rejoin next to a friend in the air, guest not
+    pulled in again, rejoin at the group's airport).
 - **Owner's decisions (12 Dec 2026) on the plan.** Multiplayer = separate devices on the same
   Wi-Fi (iPads first; computers too if easy). Joining by room code with a small Cloudflare
   relay (the owner will make the free account when multiplayer starts). Toy-figure avatars

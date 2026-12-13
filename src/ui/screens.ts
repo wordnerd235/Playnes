@@ -34,6 +34,16 @@ export interface ScreenHost {
   /** Flying with friends: open the group panel; the button's label (code and players when in a group). */
   openGroup(): void;
   groupLabel(): string;
+  /** In a group, in the menus: where you could rejoin it (null = not in a group). */
+  rejoin(): RejoinInfo | null;
+  resumeWithFriends(how: { airport: string } | { friend: string }): void;
+}
+
+export interface RejoinInfo {
+  /** The airport the group's leader picked (null before they have). */
+  airport: { code: string; name: string } | null;
+  /** Friends in a flight right now (flying = in the air). */
+  friends: { id: string; name: string; flying: boolean }[];
 }
 
 const STATE_NAMES: Record<string, string> = { AL: "Alabama", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut", DE: "Delaware", DC: "Washington, D.C.", FL: "Florida", GA: "Georgia", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland", MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey", NM: "New Mexico", NY: "New York", NC: "North Carolina", ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island", SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah", VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming" };
@@ -55,6 +65,37 @@ export class Screens {
     this.layer = h("div.screen-layer");
     this.root.append(this.layer);
     parent.append(this.root);
+  }
+
+  /** "Back to flying with friends": the group's airport, or next to a friend. Empty when not in a group. */
+  private rejoinBox(): HTMLElement {
+    const box = h("div.rejoin-box");
+    this.fillRejoin(box);
+    return box;
+  }
+
+  private fillRejoin(box: HTMLElement): void {
+    const r = this.host.rejoin();
+    const key = JSON.stringify(r);
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    clear(box);
+    box.hidden = !r;
+    if (!r) return;
+    const btn = (label: string, sub: string, go: () => void) =>
+      h("button.rejoin-btn", { type: "button", onclick: () => { this.host.sfx("click"); go(); } }, [h("b", {}, label), h("span", {}, sub)]);
+    box.append(
+      h("div.rejoin-title", {}, "👥 Back to flying with friends"),
+      h("div.rejoin-choices", {}, [
+        r.airport ? btn(`Start at ${r.airport.name}`, "where the group took off", () => this.host.resumeWithFriends({ airport: r.airport!.code })) : null,
+        ...r.friends.map((f) => btn(`Next to ${f.name}`, f.flying ? "join them in the air" : "on their runway", () => this.host.resumeWithFriends({ friend: f.id }))),
+      ]),
+    );
+  }
+
+  /** The group changed (someone took off, joined, left): refresh the rejoin buttons on screen. */
+  updateRejoin(): void {
+    for (const box of this.layer.querySelectorAll<HTMLElement>(".rejoin-box")) this.fillRejoin(box);
   }
 
   hide(): void {
@@ -212,6 +253,7 @@ export class Screens {
           h("button.pilot-pill", { type: "button", "aria-label": "My pilot: make your avatar", onclick: () => { this.host.sfx("click"); this.pilot(); } }, [h("span.pilot-icon", { html: ICONS.person }), h("b", {}, loadLook().name)]),
           h("div.wings-pill", {}, [h("span.wing-icon", { html: ICONS.wing }), h("b", {}, String(p.wings))]),
         ]),
+        this.rejoinBox(),
         h("div.home-grid", {}, [
           card("school", ICONS.school, "Flight School", nextLesson ? `Next: ${nextLesson.title}` : "All done! ⭐", () => this.school()),
           card("charter", ICONS.map, "Charter Flights", p.graduated ? "Fly passengers" : "Fly passengers", () => this.charters()),
@@ -538,6 +580,7 @@ export class Screens {
     this.show(
       h("div.free-pick", {}, [
         this.topBar("Free Flight", () => this.home()),
+        this.rejoinBox(),
         resume,
         h("div.free-options", {}, [walkToggle, groupBtn]),
         h("p.hint", {}, AIRPORTS.length > 30 ? `Pick an airport to take off from (${AIRPORTS.length} across the country):` : "Pick an airport to take off from:"),

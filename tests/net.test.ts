@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanCode, lerpState, makeCode, readState, SAYINGS, type NetState } from "../src/net/session.ts";
+import { cleanCode, lerpState, makeCode, NetSession, readCtl, readHud, readInput, readState, SAYINGS, type Friend, type NetState } from "../src/net/session.ts";
 
 const state = (over: Partial<NetState> = {}): NetState => ({
   t: 1000, ac: "c172", lat: 36.4, lon: -82.4, alt: 500, hd: 350, p: 2, b: 0, spd: 50, thr: 0.6, fl: 1, gr: true, og: false, in: [0, 0, 0, 0], dr: 0, away: false, ...over,
@@ -47,5 +47,29 @@ describe("flying with friends", () => {
   it("quick messages are a short fixed list", () => {
     expect(SAYINGS.length).toBeGreaterThan(5);
     for (const t of SAYINGS) expect(t.length).toBeLessThan(24);
+  });
+
+  it("checks the messages for sharing the controls", () => {
+    expect(readCtl({ c: "ask" })).toEqual({ c: "ask" });
+    expect(readCtl({ c: "steal" })).toBeNull();
+    const p = readCtl({ c: "pilot", set: { crashes: true, assistLevel: 9, realism: "yes" } })!;
+    expect(p).toEqual({ c: "pilot", set: { crashes: true, assistLevel: 3, autoSpeed: false, freeHelp: false, realControls: false, realStalls: false, realism: false } });
+    expect(readInput({ r: 0.5, p: -1, t: 0.8, b: 0, sl: 0 })).toEqual({ r: 0.5, p: -1, t: 0.8, b: 0, sl: 0 });
+    expect(readInput({ r: 5, p: 0, t: 0 })).toBeNull();
+    expect(readInput({ r: 0, p: 0, t: 0, b: 9, sl: "x" })).toEqual({ r: 0, p: 0, t: 0, b: 0, sl: 0 });
+    const h = readHud({ spd: 120, alt: 3000, agl: null, fll: [140, "x"], pl: "<b>", ab: "?" })!;
+    expect(h.agl).toBeNull();
+    expect(h.fll).toEqual([140, 999, 999]);
+    expect(h.pl).toBe("");
+    expect(h.ab).toBeNull();
+    expect(readHud({ spd: "fast", alt: 0 })).toBeNull();
+  });
+
+  it("stops drawing a friend who has gone quiet (left the flight)", () => {
+    const net = new NetSession();
+    const f: Friend = { id: "a", name: "Ava", look: null, snaps: [state({ t: 0 })], offset: performance.now() - 200, heard: 0, direct: true };
+    expect(net.stateOf(f)).not.toBeNull();
+    f.offset = performance.now() - 5000; // their last update was ~5 s ago
+    expect(net.stateOf(f)).toBeNull();
   });
 });
