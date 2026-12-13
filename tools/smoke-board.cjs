@@ -28,6 +28,7 @@ const path = require("path");
       } catch {}
     }, [relay, name]);
     const page = await ctx.newPage();
+    page.setDefaultTimeout(90000); // headless frames can take seconds
     page.on("pageerror", (e) => errors.push(`${name}: ${e.message}`));
     await page.goto(base);
     await page.click(".big-go", { force: true });
@@ -43,7 +44,7 @@ const path = require("path");
       window.playnes.freeSave = null;
     }, plane);
     await page.click(".home-card.free", { force: true });
-    await page.waitForSelector(".group-btn", { timeout: 10000 });
+    await page.waitForSelector(".group-btn", { timeout: 60000 });
     return page;
   };
   const until = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { timeout: ms }).then(() => true, () => false);
@@ -91,8 +92,8 @@ const path = require("path");
 
   // ---- Ben walks to Ava's door
   await B.evaluate(() => window.playnes.flight.getOut());
-  check(await until(B, () => { const w = window.playnes.flight.walker; return w && w.where === "ground"; }, null, 90000), "Ben gets out");
-  check(await until(B, (id) => window.playnes.flight.friendPark.has(id), aId, 30000), "Ava's parked playne is known to Ben's walker");
+  check(await until(B, () => { const w = window.playnes.flight.walker; return w && w.where === "ground"; }, null, 240000), "Ben gets out");
+  check(await until(B, (id) => window.playnes.flight.friendPark.has(id), aId, 60000), "Ava's parked playne is known to Ben's walker");
   await B.evaluate((id) => {
     const f = window.playnes.flight, w = f.walker, e = f.friendPark.get(id);
     const pt = f.doorPoint(e.pk, e.ac);
