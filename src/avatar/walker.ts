@@ -293,11 +293,14 @@ export class Walker {
       return this.link!.guest && cabin.door.path && this.parked() && !this.outWhenOpen ? "Get out" : null;
     }
     // In the cabin: a seat to sit in, or the door.
+    // (Whichever is nearer: the Chinook's last troop seats are close to its ramp.)
     const seat = this.nearSeat();
-    if (seat) return seat.kind === "pilot" && !this.link!.guest ? "Fly" : "Sit";
     const inside = cabin.door.inside;
-    if (inside && !this.link!.flying() && Math.hypot(this.local[0] - inside[0], this.local[2] - inside[1]) < 0.75) return open ? "Close door" : "Open door";
-    return null;
+    const dDoor = inside && !this.link!.flying() ? Math.hypot(this.local[0] - inside[0], this.local[2] - inside[1]) : Infinity;
+    const dSeat = seat?.stand ? Math.hypot(this.local[0] - seat.stand[0], this.local[2] - seat.stand[1]) : Infinity;
+    if (seat && dSeat <= dDoor) return seat.kind === "pilot" && !this.link!.guest ? "Fly" : "Sit";
+    if (dDoor < 0.75) return open ? "Close door" : "Open door";
+    return seat ? (seat.kind === "pilot" && !this.link!.guest ? "Fly" : "Sit") : null;
   }
 
   /** Do what the action button says. */

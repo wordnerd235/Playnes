@@ -288,6 +288,9 @@ describe("doors for every playne (avatars step 3)", async () => {
     step(w, 10, { fwd: 1 });
     expect(w.where).toBe("cabin");
     expect(Math.abs(w.local[1] - cabin.ramp!.top[1])).toBeLessThan(0.15); // up in the hold
+    // At the ramp's control (the last troop seats are close by): the ramp, not a seat.
+    w.enterCabin([cabin.door.inside![0], cabin.ramp!.top[1], cabin.door.inside![1]], 180);
+    expect(w.actionLabel()).toBe("Close door");
     const troop = cabin.seats.find((s) => s.kind !== "pilot" && s.kind !== "copilot" && s.facing === 90)!;
     w.enterCabin([troop.stand![0], cabin.ramp!.top[1], troop.stand![1]], 0);
     expect(w.actionLabel()).toBe("Sit");

@@ -1,6 +1,7 @@
 // Dev tool: avatars step 3. A business jet's airstair (Latitude), the Chinook's rear ramp and the
 // F-16's canopy and ladder: get out, go outside, come back in, take the controls.
 // Usage: node --experimental-strip-types tools/smoke-doors.cjs <base-url> <out-dir> [airport]
+// (ONLY=latitude|ch47|f16 runs just that one.)
 const { chromium } = require("playwright");
 const path = require("path");
 
@@ -76,8 +77,9 @@ const path = require("path");
     check(await until(() => window.playnes.flight.view.door < 0.01, null, 90000), `${name}: door shut`);
   };
 
+  const only = process.env.ONLY;
   // ---------------- Latitude: the airstair
-  {
+  if (!only || only === "latitude") {
     const rig = RIGS.latitude, cabin = rig.cabin;
     await start("latitude");
     await getOut();
@@ -103,7 +105,7 @@ const path = require("path");
   }
 
   // ---------------- Chinook: the rear ramp
-  {
+  if (!only || only === "ch47") {
     const rig = RIGS.ch47, cabin = rig.cabin;
     await start("ch47");
     await getOut();
@@ -136,7 +138,7 @@ const path = require("path");
   }
 
   // ---------------- F-16: canopy and ladder
-  {
+  if (!only || only === "f16") {
     await start("f16");
     await getOut();
     check(await until(() => { const w = window.playnes.flight.walker; return w && w.where === "ground"; }, null, 60000), "F-16: canopy opens and you climb down the ladder");
