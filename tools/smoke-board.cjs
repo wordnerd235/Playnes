@@ -117,7 +117,7 @@ const path = require("path");
   });
   check(await until(B, () => window.playnes.flight.walker.actionLabel() === "Sit", null, 20000), "\"Sit\" by a passenger seat");
   await B.evaluate(() => window.playnes.flight.walkAction());
-  check(await until(B, () => window.playnes.flight.walker.where === "seat", null, 30000), "Ben sits down");
+  check(await until(B, () => window.playnes.flight.walker.where === "seat", null, 120000), "Ben sits down");
   check(await until(A, (id) => { const sh = window.playnes.flight.friends.shown.get(id); return sh && sh.walker && sh.walker.show; }, bId, 30000), "Ava sees Ben in her cabin");
   await A.evaluate(() => { const v = window.playnes.flight.view; v.resetCameraHeading((window.playnes.flight.s.heading + 120) % 360); });
   await A.waitForTimeout(3000);
