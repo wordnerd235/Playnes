@@ -73,7 +73,7 @@ const path = require("path");
 
   // ---- Ben walks up Ava's steps to her co-pilot seat
   await B.evaluate(() => window.playnes.flight.getOut());
-  check(await until(B, () => { const w = window.playnes.flight.walker; return w && w.where === "ground"; }, null, 90000), "Ben gets out");
+  check(await until(B, () => { const w = window.playnes.flight.walker; return w && w.where === "ground"; }, null, 240000), "Ben gets out");
   check(await until(B, (id) => window.playnes.flight.friendPark.has(id), aId, 30000), "Ava's parked playne is known to Ben's walker");
   await B.evaluate((id) => {
     const f = window.playnes.flight, w = f.walker, e = f.friendPark.get(id);

@@ -65,11 +65,11 @@ describe("flying with friends", () => {
     expect(readHud({ spd: "fast", alt: 0 })).toBeNull();
   });
 
-  it("stops drawing a friend who has gone quiet (left the flight)", () => {
+  it("stops drawing a friend who has gone quiet", () => {
     const net = new NetSession();
     const f: Friend = { id: "a", name: "Ava", look: null, snaps: [state({ t: 0 })], offset: performance.now() - 200, heard: 0, direct: true };
     expect(net.stateOf(f)).not.toBeNull();
-    f.offset = performance.now() - 5000; // their last update was ~5 s ago
+    f.offset = performance.now() - 12000; // their last update was ~12 s ago
     expect(net.stateOf(f)).toBeNull();
   });
 });

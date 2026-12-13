@@ -416,8 +416,9 @@ export class NetSession {
     const s = f.snaps;
     if (!s.length) return null;
     const t = performance.now() - f.offset - DELAY * 1000;
-    // Nothing for 3 s (in the menus, or gone quiet): not drawn.
-    if (t - s[s.length - 1].t > 3000) return null;
+    // Nothing for 10 s: gone quiet (leaving a flight says so straight away, with "off"). Long
+    // enough that a Wi-Fi hiccup or a slow moment doesn't drop a passenger out of the playne.
+    if (t - s[s.length - 1].t > 10000) return null;
     let i = s.length - 1;
     while (i > 0 && s[i - 1].t > t) i--;
     if (i === 0 || s.length === 1) return s[0].t >= t ? s[0] : extrapolate(s[s.length - 1], t);
