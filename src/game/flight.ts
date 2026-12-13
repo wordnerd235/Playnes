@@ -2754,7 +2754,6 @@ export class FlightSession {
 
   /** Climb out beside the door and walk around as your avatar. */
   async getOut(outside = false): Promise<void> {
-    if (this.flyingFor) return this.giveBack(); // the HUD's button says "Give back" then
     if (!this.canGetOut()) {
       if (!outside) void this.standUp();
       return;
@@ -3048,6 +3047,7 @@ export class FlightSession {
   private share(): void {
     const net = this.d.net;
     if (!net) return;
+    if (this.flyingFor) return this.giveBack();
     this.d.audio.sfx("click");
     if (this.copilot) {
       net.ctl(this.copilot.id, { c: "take" });
@@ -3141,7 +3141,7 @@ export class FlightSession {
   private stopFlyingFor(msg: string | null): void {
     if (!this.flyingFor) return;
     this.flyingFor = null;
-    this.d.hud.setGetOut(false);
+    this.d.hud.setShare(null);
     this.d.hud.hide();
     this.riderShown = false;
     if (this.walker) this.walkPad?.show(true);
@@ -3196,7 +3196,7 @@ export class FlightSession {
       if (this.d.hud.brakeHeld) c.state.brake = 1;
       net!.sendInput(this.flyingFor, { r: c.state.roll, p: c.state.pitch, t: c.state.throttle, b: c.state.brake, sl: c.state.slide });
       if (h) this.d.hud.update(this.hudFromNet(h, c.state.throttle));
-      this.d.hud.setGetOut("Give back");
+      this.d.hud.setShare("Give back");
       maps();
       return;
     }
@@ -3247,7 +3247,7 @@ export class FlightSession {
     if (this.flyingFor) {
       this.d.net?.ctl(this.flyingFor, { c: "back" });
       this.flyingFor = null;
-      this.d.hud.setGetOut(false);
+      this.d.hud.setShare(null);
     }
     if (this.riderShown) {
       this.riderShown = false;

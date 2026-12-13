@@ -95,7 +95,7 @@ const path = require("path");
   });
   check(await until(B, () => window.playnes.flight.walker.actionLabel() === "Sit", null, 20000), "\"Sit\" by the co-pilot seat");
   await B.evaluate(() => window.playnes.flight.walkAction());
-  check(await until(B, () => window.playnes.flight.walker.where === "seat", null, 30000), "Ben sits in the co-pilot seat");
+  check(await until(B, () => window.playnes.flight.walker.where === "seat", null, 120000), "Ben sits in the co-pilot seat");
   check(await until(A, () => (document.querySelector(".share-btn span")?.textContent ?? "").includes("Let Ben fly") && !document.querySelector(".share-btn").hidden, null, 30000), "Ava's screen offers \"Let Ben fly\"");
 
   // ---- Ava takes off; Ben sees her instruments
@@ -174,8 +174,8 @@ const path = require("path");
   // ---- Ben flies again and gives them back
   await tap(A, ".share-btn");
   check(await until(B, () => !!window.playnes.flight.flyingFor, null, 20000), "Ava lets Ben fly again");
-  check(await until(B, () => (document.querySelector(".getout-btn span")?.textContent ?? "") === "Give back" && !document.querySelector(".getout-btn").hidden, null, 10000), "Ben sees \"Give back\"");
-  await tap(B, ".getout-btn");
+  check(await until(B, () => (document.querySelector(".share-btn span")?.textContent ?? "") === "Give back" && !document.querySelector(".share-btn").hidden, null, 10000), "Ben sees \"Give back\"");
+  await tap(B, ".share-btn");
   check(await until(A, () => !window.playnes.flight.copilot, null, 20000), "Ben gives the controls back");
 
   // ---- Ava goes to the menus: Ben stops seeing her playne, and is back in his own

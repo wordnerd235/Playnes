@@ -826,7 +826,8 @@ svg { display: block; }
 .walk-btn.small.say { background: rgba(31,138,91,.85); }
 
 /* Riding in a friend's playne: their instruments only (no flying controls) */
-.hud.rider .yoke, .hud.rider .right-controls, .hud.rider .look, .hud.rider .getout-btn, .hud.rider #hud-help, .hud.rider #hud-pause, .hud.rider .group-hud-btn.say { display: none !important; }
+.hud.rider .yoke, .hud.rider .right-controls, .hud.rider .look, .hud.rider .getout-btn, .hud.rider .group-hud-btn.say { display: none !important; }
+.hud.rider #hud-help, .hud.rider #hud-pause { visibility: hidden; pointer-events: none; }
 .walk-pad.riding .walk-top { top: calc(376px + var(--safe-t)); }
 @media (max-height: 600px), (max-width: 760px) { .walk-pad.riding .walk-top { top: calc(276px + var(--safe-t)); } }
 .walk-btn.hudtoggle.on { background: rgba(255,204,0,.92); color: var(--ink); }
