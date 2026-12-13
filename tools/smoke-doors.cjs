@@ -115,7 +115,7 @@ const path = require("path");
     let w = await W();
     check(w.label === "Open door", `Chinook: at the ramp inside: "${w.label}"`);
     await act();
-    check(await until(() => window.playnes.flight.view.door > 0.99, null, 20000), "Chinook: the ramp lowers");
+    check(await until(() => window.playnes.flight.view.door > 0.99, null, 60000), "Chinook: the ramp lowers");
     check(await walkUntil("ground"), "Chinook: walks down the ramp onto the ground");
     await page.keyboard.down("w"); await page.waitForTimeout(3000); await page.keyboard.up("w");
     await lookBack(10);

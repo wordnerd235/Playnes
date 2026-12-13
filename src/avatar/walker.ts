@@ -488,7 +488,7 @@ export class Walker {
       }
     }
     const r = cabin.ramp;
-    if (r && this.link!.door() > 0.97 && x >= r.x[0] && x <= r.x[1] && z <= r.top[0] && z >= r.foot[0] - 0.3) {
+    if (r && this.link!.door() > 0.97 && x >= r.x[0] && x <= r.x[1] && z <= r.top[0] && z >= r.foot[0] - 0.6) {
       // The Chinook's lowered ramp: a slope from the hold's floor down to its foot.
       const t = clamp((r.top[0] - z) / Math.max(1e-6, r.top[0] - r.foot[0]), 0, 1);
       const y = r.top[1] + (r.foot[1] - r.top[1]) * t;

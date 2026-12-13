@@ -303,7 +303,8 @@ describe("doors for every playne (avatars step 3)", async () => {
     // Back out down the ramp.
     w.yaw = 180;
     w.local = [0, cabin.ramp!.top[1], cabin.ramp!.top[0] + 0.3];
-    step(w, 12, { fwd: 1 });
+    // At a slow frame rate too (big steps mustn't jump the gap between the ramp and the ground).
+    for (let t = 0; t < 12; t += 0.1) w.update(0.1, { fwd: 1, side: 0, run: false, jump: false });
     expect(w.where).toBe("ground");
   });
 
