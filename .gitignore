@@ -8,3 +8,4 @@ public/cesium/
 test-results/
 playwright-report/
 __pycache__/
+*.mp3.part
