@@ -177,7 +177,7 @@ and the model section of `docs/SETUP.md`.
     "Take controls"; your own buttons say "<name> is flying". Their game: full HUD from your
     `hud` messages, lever from their own `Controls`, "Give back" on the Get out button, walk pad
     hidden. Ends when: you tap Take controls, they tap Give back, they leave the co-pilot seat,
-    their controls stop for 3 s, or either leaves the flight / group. Only one pilot at a time:
+    their controls stop for 8 s (after 1 s the stick centres), or either leaves the flight / group. Only one pilot at a time:
     the owner's game is the only one that simulates the playne.
   - *Tests.* tests/net.test.ts (ctl / in / hud checks, quiet friends not drawn);
     tools/smoke-share.cjs (two browsers: co-pilot seat, rider HUD and Gauges, outside view,

@@ -2107,13 +2107,15 @@ export class FlightSession {
     c.update(dt);
     if (this.d.hud.brakeHeld) c.state.brake = 1;
     if (this.copilot) {
-      // A friend in the co-pilot seat is flying: their stick, lever, brakes and rudder.
+      // A friend in the co-pilot seat is flying: their stick, lever, brakes and rudder. If their
+      // controls stop coming for a moment (Wi-Fi), the stick centres; the lever stays.
       const i = this.copilot.input;
-      c.state.roll = i.r;
-      c.state.pitch = i.p;
+      const fresh = performance.now() - this.copilot.at < 1000;
+      c.state.roll = fresh ? i.r : 0;
+      c.state.pitch = fresh ? i.p : 0;
       c.state.throttle = i.t;
-      c.state.brake = i.b;
-      c.state.slide = i.sl;
+      c.state.brake = fresh ? i.b : 0;
+      c.state.slide = fresh ? i.sl : 0;
       c.state.throttleTouched = true;
     }
 
@@ -2985,7 +2987,7 @@ export class FlightSession {
     // Sharing the controls: the friend flying your playne went quiet, or left the co-pilot seat.
     if (this.copilot) {
       const name = this.friendName(this.copilot.id);
-      if (performance.now() - this.copilot.at > 3000) this.endCopilot(`Lost ${name}'s controls: you have them.`);
+      if (performance.now() - this.copilot.at > 8000) this.endCopilot(`Lost ${name}'s controls: you have them.`);
       else if (this.copilotFriend() !== this.copilot.id) this.endCopilot(`${name} left the seat: you have the controls.`);
     }
     // Friends riding in your playne see its instruments.
