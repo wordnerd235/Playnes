@@ -459,7 +459,8 @@ export function buildPhenom300(ac, kit) {
   add("body", part(lathe([[0.001, 0], [0.06, 0.12], [0.1, 0.4], [0.11, 1.0], [0.09, 1.5], [0.04, 1.8], [0.001, 1.9]], 18, T(0, HT.y + 0.02, -7.7)), MAT.paint, cWhite));
   nodes.beacon = { parts: [part(new THREE.SphereGeometry(0.045, 10, 8), MAT.navRed, C("#ffffff"), { noAO: true })], translation: [0, HT.y + 0.14, -6.6] };
   add("beacon", part(new THREE.SphereGeometry(0.04, 10, 8).applyMatrix4(T(0, 0.32 - (HT.y + 0.14), 0.6 + 6.6)), MAT.navRed, C("#ffffff"), { noAO: true }));
-  add("body", part(new THREE.SphereGeometry(0.035, 8, 6).applyMatrix4(T(0, 2.0, -6.86)), MAT.white, C("#ffffff"), { noAO: true }));
+  // White tail light, on the tip of the tail cone.
+  { const f = FUS(Z_TAIL + 0.05); add("body", part(new THREE.SphereGeometry(0.035, 8, 6).applyMatrix4(T(0, (f[1] + f[2]) / 2, Z_TAIL - 0.02)), MAT.white, C("#ffffff"), { noAO: true })); }
 
   // ---------------------------------------------------------------- engines
   for (const side of [1, -1]) {
