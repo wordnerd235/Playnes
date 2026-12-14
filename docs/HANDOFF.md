@@ -99,6 +99,14 @@ and the model section of `docs/SETUP.md`.
         - Avatar size: kept realistic (medium 1.72 m); the cabins were the thing that was off.
         - Tests: every walk-in cabin, cockpit to each seat with the head under the ceiling
           all the way; stooping under the door frame on six airstairs.
+  - [ ] Voice lines sound unnatural in their phrasing (owner, 14 Dec 2026). Today: Kokoro TTS,
+        the *quantized* ONNX model (scripts/voice/generate.py; co-pilot af_heart 0.95x, tower
+        am_michael 1.05x with a radio filter), lines from src/data/lines.ts via
+        scripts/voice/collect-lines.mjs (6,000+ files). Ideas: the full-precision Kokoro
+        model; rewrite the line text for speech (commas for breath pauses, numbers and
+        runway/frequency words spelled the way pilots say them, shorter sentences); try other
+        voices/speeds per role; compare against another free open TTS; listen-test a sample
+        set with the owner before regenerating everything.
   - [ ] Housekeeping: split src/game/flight.ts, a linter, shared helpers for the test scripts,
         trim the site.
   - [ ] Owner: try "Fly with friends" on two iPads (see "Multiplayer M1" below).
