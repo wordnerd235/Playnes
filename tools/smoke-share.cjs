@@ -165,6 +165,28 @@ const path = require("path");
   await A.waitForTimeout(500);
   check(await A.evaluate((g) => window.playnes.flight.s.gearDown === g, gearNow), "Ava's own buttons wait while Ben flies");
 
+  // ---- While Ben flies, Ava stands up and walks her cabin; then sits back in her seat
+  check(await until(A, () => { const b = document.querySelector(".getout-btn"); return b && !b.hidden && b.textContent.includes("Stand up"); }, null, 20000), "Ava can stand up while Ben flies");
+  await tap(A, ".getout-btn");
+  check(await until(A, () => { const w = window.playnes.flight.walker; return w && w.where === "cabin"; }, null, 60000), "Ava stands up in the cabin");
+  check(await A.evaluate(() => !window.playnes.flight.autopilot && !!window.playnes.flight.copilot), "…no autopilot: Ben is still flying");
+  await B.evaluate(() => window.playnes.controls.setTouchYoke(-1, 0, true));
+  check(await until(A, () => window.playnes.flight.s.bank < -10, null, 30000), "Ben's stick still flies the playne while Ava walks");
+  await B.evaluate(() => window.playnes.controls.setTouchYoke(0, 0, false));
+  const hudT = await B.evaluate(() => document.querySelector(".gauge-speed .gauge-v").textContent);
+  await B.waitForTimeout(3000);
+  check(await B.evaluate(() => !document.querySelector(".hud").hidden && !!document.querySelector(".gauge-speed .gauge-v").textContent), `Ben keeps Ava's instruments (${hudT} knots)`);
+  await A.evaluate(() => {
+    const w = window.playnes.flight.walker, seat = w.link.cabin.seats.find((x) => x.kind === "pilot");
+    w.local = [seat.stand[0], w.local[1], seat.stand[1]];
+    w.yaw = w.heading = 0;
+  });
+  await A.waitForTimeout(400);
+  check(await A.evaluate(() => window.playnes.flight.walker.actionLabel() === "Fly"), "Ava: \"Fly\" by her seat");
+  await A.evaluate(() => window.playnes.flight.walkAction());
+  check(await until(A, () => !window.playnes.flight.walker, null, 30000), "Ava sits back down");
+  check(await A.evaluate((id) => window.playnes.flight.copilot && window.playnes.flight.copilot.id === id && document.querySelector(".hud").classList.contains("rider"), bId), "…Ben still flying, Ava has \"Take controls\"");
+
   // ---- Ava takes the controls back
   await tap(A, ".share-btn");
   check(await until(B, () => !window.playnes.flight.flyingFor, null, 20000), "Ava takes the controls back");

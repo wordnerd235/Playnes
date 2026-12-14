@@ -2058,7 +2058,7 @@ export class FlightSession {
       return;
     }
     if (this.walker) {
-      if (this.walker.inside && !this.s.onGround) {
+      if (this.walker.inside && (!this.s.onGround || this.copilot)) {
         // Up and about in flight: the autopilot flies the playne, and you ride along in it.
         const STEP = 1 / 60;
         this.accum = Math.min(this.accum + dt, 0.25);
@@ -2699,16 +2699,24 @@ export class FlightSession {
     return this.mission.kind === "sandbox" && this.phase === "free" && !!s && s.onGround && s.speed < 0.5 && !this.walker && !this.walkStarting;
   }
 
-  /** Playnes with a cabin you can stand up in (the Phenom): up and about, high in Free Flight. */
+  /**
+   * Playnes with a cabin you can stand up in (the jets, the PC-12, the Chinook): up and about,
+   * high in Free Flight. The autopilot flies (the Chinook hovers), or a friend in the co-pilot
+   * seat carries on flying.
+   */
   private canStandUp(): boolean {
     const s = this.s;
-    if (this.mission.kind !== "sandbox" || this.phase !== "free" || !s || s.onGround || this.heli || this.walker || this.walkStarting || this.copilot) return false;
+    if (this.mission.kind !== "sandbox" || this.phase !== "free" || !s || s.onGround || this.walker || this.walkStarting) return false;
     if (!RIGS[this.ac.id]?.cabin?.floors?.length) return false;
-    return s.alt - this.groundHeightAt(s) > 150 && s.bank < 35 && s.bank > -35;
+    return s.alt - this.groundHeightAt(s) > this.standUpHeight() && s.bank < 35 && s.bank > -35;
+  }
+
+  /** How high above the ground before you may stand up (m): a hovering Chinook can be lower. */
+  private standUpHeight(): number {
+    return this.heli ? 45 : 150;
   }
 
   private getOutLabel(): string | false {
-    if (this.copilot) return false;
     return this.canGetOut() ? "Get out" : this.canStandUp() ? "Stand up" : false;
   }
 
@@ -2735,8 +2743,8 @@ export class FlightSession {
       const fp = await playneFootprint(this.ac);
       if (this.destroyed || this.walker || this.phase !== "free" || s.onGround) return;
       const link = this.playneLink()!;
-      this.autopilot = { heading: s.heading, alt: Math.max(s.alt, this.groundHeightAt(s) + 150), ias: Math.max(indicated(s.speed, s.alt), this.p.vapp * 1.3) };
-      this.walkAutopilot = true;
+      // A friend flying your playne carries on; otherwise the autopilot takes over.
+      if (!this.copilot) this.walkAutopilotOn();
       const walker = new Walker(this.d.world, loadLook(), { lat: s.lat, lon: s.lon, h: s.alt, heading: s.heading }, (p) => this.walkGround(p), {
         lat: s.lat, lon: s.lon, alt: s.alt, heading: s.heading, zMin: fp.zMin, zMax: fp.zMax, radius: fp.radius, door: fp.door, wing: fp.wing,
       }, undefined, link);
@@ -2752,6 +2760,13 @@ export class FlightSession {
     } finally {
       this.walkStarting = false;
     }
+  }
+
+  /** The autopilot holds the playne while you're out of the pilot's seat (the Chinook hovers). */
+  private walkAutopilotOn(): void {
+    const s = this.s;
+    this.autopilot = { heading: s.heading, alt: Math.max(s.alt, this.groundHeightAt(s) + this.standUpHeight()), ias: Math.max(indicated(s.speed, s.alt), this.p.vapp * 1.3) };
+    this.walkAutopilot = true;
   }
 
   /** Climb out beside the door and walk around as your avatar. */
@@ -2880,6 +2895,8 @@ export class FlightSession {
     this.d.hud.setHeli(this.heli);
     this.d.hud.setAutoFlaps(this.autoFlaps);
     this.d.hud.setRudder(!!this.d.realism && !this.heli);
+    // Back in your seat while a friend flies: their flight carries on, with the passenger view.
+    if (this.copilot) this.d.hud.setRider(true);
     this.d.audio.sfx("thunk");
     this.d.audio.startEngine(this.ac.kind);
     this.updateCamera(0);
@@ -2992,7 +3009,7 @@ export class FlightSession {
     }
     // Friends riding in your playne see its instruments.
     const now = performance.now();
-    if (net.me && !w && now - this.lastHudSent >= 100) {
+    if (net.me && (!w || this.copilot) && now - this.lastHudSent >= 100) {
       const riders: string[] = [];
       for (const f of net.friends.values()) if (net.stateOf(f)?.rd?.id === net.me) riders.push(f.id);
       if (riders.length) {
@@ -3084,6 +3101,11 @@ export class FlightSession {
     this.d.controls.setThrottle(this.s.throttle, false);
     this.d.hud.setRider(false);
     this.d.hud.setRudder(!!this.d.realism && !this.heli);
+    // Out of the pilot's seat (walking the cabin): the autopilot flies until you sit back down.
+    if (this.walker && this.walker.inside && !this.s.onGround) {
+      this.walkAutopilotOn();
+      if (msg) msg += " The autopilot is flying until you sit down.";
+    }
     if (msg) this.d.hud.toast(msg, "info");
   }
 
