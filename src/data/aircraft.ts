@@ -92,7 +92,7 @@ export const AIRCRAFT: AircraftDef[] = [
     rangeNm: 1180,
     cruiseKt: 406,
     unlock: { type: "graduation" },
-    wow: "This is your very first jet! It flies more than three times faster than the Skyhawk.",
+    wow: "This is your very first jet! It flies more than three times as fast as the Skyhawk.",
     vr: 100, vapp: 105, vclimb: 160, vstall: 82, vmo: 275, mmo: 0.7, climbFpm: 3000, rollRate: 30, cruiseAltFt: 30000,
     reverser: 0,
     shape: { length: 12.8, span: 12.3, fuselageDiameter: 1.7, wing: "low", sweepDeg: 10, tail: "t-tail", engines: "rear-twin", winglets: false, fixedGear: false },
@@ -313,7 +313,7 @@ export const AIRCRAFT: AircraftDef[] = [
     rangeNm: 400,
     cruiseKt: 160,
     unlock: { type: "wings", price: 1500, afterAllOthers: true },
-    wow: "The Chinook has two giant rotors that spin opposite ways, so it can lift a truck and fly straight up, sideways or stay still in the air!",
+    wow: "The Chinook has two giant rotors that spin opposite ways, so it can lift a truck, fly straight up or sideways, and even stay still in the air!",
     // Helicopter: these fixed-wing numbers only feed the hangar cards; it flies with src/sim/heli.ts.
     vr: 0, vapp: 60, vclimb: 100, vstall: 0, vmo: 170, mmo: 1, climbFpm: 1500, rollRate: 60, cruiseAltFt: 3000,
     shape: { length: 15.9, span: 18.3, fuselageDiameter: 3.8, wing: "high", sweepDeg: 0, tail: "conventional", engines: "tandem-rotor", winglets: false, fixedGear: true },

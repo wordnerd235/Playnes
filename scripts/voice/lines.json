@@ -36,10 +36,10 @@
   "speak": "Welcome to Flight School! Let's learn to fly."
  },
  {
-  "id": "1636a13b",
+  "id": "90fdfb00",
   "who": "copilot",
-  "text": "Let's finish the lesson before this one first.",
-  "speak": "Let's finish the lesson before this one first."
+  "text": "Let's finish the earlier lesson first.",
+  "speak": "Let's finish the earlier lesson first."
  },
  {
   "id": "cc6db836",
@@ -198,10 +198,10 @@
   "speak": "I'll put the wheels down."
  },
  {
-  "id": "dcc63a71",
+  "id": "358eaa08",
   "who": "copilot",
-  "text": "Flaps down! Move the flap lever all the way down. Flaps help us fly slow.",
-  "speak": "Flaps down! Move the flap lever all the way down. Flaps help us fly slow."
+  "text": "Flaps down! Move the flap lever all the way down. Flaps help us fly slowly.",
+  "speak": "Flaps down! Move the flap lever all the way down. Flaps help us fly slowly."
  },
  {
   "id": "afe204f0",
@@ -234,16 +234,16 @@
   "speak": "Butter! That was super smooth!"
  },
  {
-  "id": "3505d85d",
+  "id": "be309f14",
   "who": "copilot",
-  "text": "Nice and smooth landing!",
-  "speak": "Nice and smooth landing!"
+  "text": "Nice, smooth landing!",
+  "speak": "Nice, smooth landing!"
  },
  {
-  "id": "4fa282ae",
+  "id": "3d9729f7",
   "who": "copilot",
-  "text": "Firm landing! We're down safe.",
-  "speak": "Firm landing! We're down safe."
+  "text": "Firm landing! We're down safely.",
+  "speak": "Firm landing! We're down safely."
  },
  {
   "id": "210cfdcc",
@@ -390,16 +390,16 @@
   "speak": "Boom! We just broke the sound barrier!"
  },
  {
-  "id": "d99ee910",
+  "id": "db086db6",
   "who": "copilot",
-  "text": "Fighter jets only have one seat, so we'll fly a playne with seats for charters.",
-  "speak": "Fighter jets only have one seat, so we'll fly a plane with seats for charters."
+  "text": "Fighter jets have only one seat, so we'll take a playne with passenger seats for charters.",
+  "speak": "Fighter jets have only one seat, so we'll take a plane with passenger seats for charters."
  },
  {
-  "id": "ea061b29",
+  "id": "717ceb67",
   "who": "copilot",
-  "text": "The Chinook flies in Free Flight, so we'll take a playne for this charter.",
-  "speak": "The Chinook flies in Free Flight, so we'll take a plane for this charter."
+  "text": "The Chinook flies only in Free Flight, so we'll take a playne for this charter.",
+  "speak": "The Chinook flies only in Free Flight, so we'll take a plane for this charter."
  },
  {
   "id": "4c403eac",
@@ -480,10 +480,10 @@
   "speak": "The stick pusher shoved the nose down to stop a stall!"
  },
  {
-  "id": "ad57a12e",
+  "id": "73c4a2d0",
   "who": "copilot",
-  "text": "Hold the stick back to keep the nose up. The air slows us down, like real F-16 pilots do!",
-  "speak": "Hold the stick back to keep the nose up. The air slows us down, like real F-16 pilots do!"
+  "text": "Hold the stick back to keep the nose up, like real F-16 pilots do. The air slows us down!",
+  "speak": "Hold the stick back to keep the nose up, like real F-16 pilots do. The air slows us down!"
  },
  {
   "id": "12475cb9",
@@ -546,10 +546,10 @@
   "speak": "This ball shows the sky and the ground. It tells us if our wings are level and if the nose is up or down."
  },
  {
-  "id": "05bac76d",
+  "id": "ad3cf322",
   "who": "copilot",
-  "text": "This is our height above the sea, in feet. The bar fills up as we climb to cruising height. When we're close to the ground, the arrow shows how high we are above it. Orange means low, red means very low!",
-  "speak": "This is our height above the sea, in feet. The bar fills up as we climb to cruising height. When we're close to the ground, the arrow shows how high we are above it. Orange means low, red means very low!"
+  "text": "This is our height above sea level, in feet. The bar fills up as we climb to cruising height. When we're close to the ground, the arrow shows how high we are above it. Orange means low, red means very low!",
+  "speak": "This is our height above sea level, in feet. The bar fills up as we climb to cruising height. When we're close to the ground, the arrow shows how high we are above it. Orange means low, red means very low!"
  },
  {
   "id": "2ae26dea",
@@ -588,10 +588,10 @@
   "speak": "This button puts the wheels up after takeoff, and down before landing."
  },
  {
-  "id": "4ed6f58c",
+  "id": "8cadd9dc",
   "who": "copilot",
-  "text": "Hold the brakes to stop on the ground. In jets, it becomes the air brake when we're flying.",
-  "speak": "Hold the brakes to stop on the ground. In jets, it becomes the air brake when we're flying."
+  "text": "Hold the brakes to stop on the ground. In jets, the same button works the air brake when we're flying.",
+  "speak": "Hold the brakes to stop on the ground. In jets, the same button works the air brake when we're flying."
  },
  {
   "id": "b35480a5",
@@ -600,10 +600,10 @@
   "speak": "The radio lets us talk to the tower before takeoff and landing."
  },
  {
-  "id": "6f25a89e",
+  "id": "2ba782ea",
   "who": "copilot",
-  "text": "The camera button changes the view. Behind the playne, the cockpit, or a passenger window.",
-  "speak": "The camera button changes the view. Behind the plane, the cockpit, or a passenger window."
+  "text": "The camera button changes the view: behind the playne, the cockpit, or a passenger window.",
+  "speak": "The camera button changes the view: behind the plane, the cockpit, or a passenger window."
  },
  {
   "id": "85a7eee2",
@@ -642,10 +642,10 @@
   "speak": "This is your plane! Tap each part to learn its name."
  },
  {
-  "id": "3516a837",
+  "id": "b7b6082b",
   "who": "copilot",
-  "text": "These are the wings. Wings lift us up like a bird!",
-  "speak": "These are the wings. Wings lift us up like a bird!"
+  "text": "These are the wings. Wings lift us up, just like a bird's!",
+  "speak": "These are the wings. Wings lift us up, just like a bird's!"
  },
  {
   "id": "117a6600",
@@ -696,16 +696,16 @@
   "speak": "Press the brakes to stop!"
  },
  {
-  "id": "b07a638a",
+  "id": "e8935592",
   "who": "copilot",
-  "text": "Great stopping! You're the boss of the throttle.",
-  "speak": "Great stopping! You're the boss of the throttle."
+  "text": "Great stop! You're the boss of the throttle.",
+  "speak": "Great stop! You're the boss of the throttle."
  },
  {
-  "id": "bd94e3b0",
+  "id": "5fd96f74",
   "who": "copilot",
-  "text": "Today we learn to take off!",
-  "speak": "Today we learn to take off!"
+  "text": "Today, we're learning to take off!",
+  "speak": "Today, we're learning to take off!"
  },
  {
   "id": "f41cfe81",
@@ -726,10 +726,10 @@
   "speak": "You're a turning pro!"
  },
  {
-  "id": "8ed9eb60",
+  "id": "7525b857",
   "who": "copilot",
-  "text": "Now the most important part: landing! Steer toward the hoops.",
-  "speak": "Now the most important part: landing! Steer toward the hoops."
+  "text": "Now for the most important part: landing! Steer toward the hoops.",
+  "speak": "Now for the most important part: landing! Steer toward the hoops."
  },
  {
   "id": "64d6a259",
@@ -45846,10 +45846,10 @@
   "speak": "This is the Embraer Phenom one hundred!"
  },
  {
-  "id": "b5b1b5d7",
+  "id": "61c4a3c9",
   "who": "copilot",
-  "text": "This is your very first jet! It flies more than three times faster than the Skyhawk.",
-  "speak": "This is your very first jet! It flies more than three times faster than the Skyhawk."
+  "text": "This is your very first jet! It flies more than three times as fast as the Skyhawk.",
+  "speak": "This is your very first jet! It flies more than three times as fast as the Skyhawk."
  },
  {
   "id": "6793ee61",
@@ -46002,9 +46002,9 @@
   "speak": "This is the Chinook!"
  },
  {
-  "id": "6d34d168",
+  "id": "b0f85df8",
   "who": "copilot",
-  "text": "The Chinook has two giant rotors that spin opposite ways, so it can lift a truck and fly straight up, sideways or stay still in the air!",
-  "speak": "The Chinook has two giant rotors that spin opposite ways, so it can lift a truck and fly straight up, sideways or stay still in the air!"
+  "text": "The Chinook has two giant rotors that spin opposite ways, so it can lift a truck, fly straight up or sideways, and even stay still in the air!",
+  "speak": "The Chinook has two giant rotors that spin opposite ways, so it can lift a truck, fly straight up or sideways, and even stay still in the air!"
  }
 ]
