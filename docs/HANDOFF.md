@@ -107,6 +107,13 @@ and the model section of `docs/SETUP.md`.
         runway/frequency words spelled the way pilots say them, shorter sentences); try other
         voices/speeds per role; compare against another free open TTS; listen-test a sample
         set with the owner before regenerating everything.
+        Tried 14 Dec 2026: full-precision Kokoro (from the kokoro-onnx GitHub release), text
+        rewritten for speech, faster speeds, other voices: owner didn't like any. Decision:
+        Google Cloud Text-to-Speech, Chirp 3 HD voices (352k characters for all 6,638 lines,
+        inside the 1M/month free allowance). Waiting on the owner: a key for
+        texttospeech.googleapis.com saved as a network secret (header X-Goog-Api-Key) in the
+        environment settings, from a computer (the mobile app wouldn't save it, and
+        request_credential can't save an X-Goog-Api-Key secret). Then: samples first.
   - [ ] Housekeeping: split src/game/flight.ts, a linter, shared helpers for the test scripts,
         trim the site.
   - [ ] Owner: try "Fly with friends" on two iPads (see "Multiplayer M1" below).
