@@ -942,14 +942,15 @@ export function buildPhenom300(ac, kit) {
   // can walk around in: floor areas (with their height and the headroom over them), seats with
   // a place to stand beside each, the door and its steps. Playne frame: x left, y up, z forward.
   const L = (y) => +(y + LIFT).toFixed(3);
+  const STRIP = FUS(1)[1] - LIN - 0.065; // under the overhead strip (reading lights), not the lining
   rig.seat = { hip: [0.36, L(1.25), 4.87], rec: 0.2, hands: [[0.5, L(1.27), 5.28], [0.22, L(1.27), 5.28]], feet: [[0.46, L(0.84), 5.54], [0.26, L(0.84), 5.54]] };
   const steps = rig.doorSteps.map((st) => ({ x: st.x, y: L(st.y) }));
   const hz = rig.doorZ;
   rig.cabin = {
     // Walkable areas: [x0, x1, z0, z1, floor y, ceiling y].
     floors: [
-      [-0.12, 0.12, -0.2, 3.5, L(AISLE), L(2.19)], // the aisle between the seats
-      [-0.2, 0.6, 3.4, 4.25, L(LEDGE), L(2.2)], // inside the door, opposite the refreshment centre
+      [-0.12, 0.12, -0.2, 3.5, L(AISLE), L(Math.min(2.19, STRIP))], // the aisle between the seats
+      [-0.2, 0.6, 3.4, 4.25, L(LEDGE), L(Math.min(2.2, STRIP))], // inside the door, opposite the refreshment centre
       [0.5, 0.8, hz[0] + 0.14, hz[1] - 0.14, L(DOOR.y0), L(DOOR.y1)], // the doorway
       [-0.22, 0.22, 4.2, 4.55, L(0.75), L(2.2)], // the cockpit entrance, behind the pilots' seats
     ],

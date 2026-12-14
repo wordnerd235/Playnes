@@ -868,7 +868,11 @@ export class Walker {
         const back = 1.3;
         const cx = clamp(eye[0] - dir[0] * back, b.x0, b.x1), cz = clamp(eye[2] - dir[2] * back, b.z0, b.z1);
         const ceil = this.floorAt(cx, cz)?.ceil ?? b.top;
+        const head = eye;
         eye = [cx, Math.min(eye[1] + 0.12 - dir[1] * back, ceil - 0.12, b.top), cz];
+        // Squeezed up against your own head (a wall right behind you): hide it rather than
+        // look out from inside it.
+        if (this.actor && Math.hypot(eye[0] - head[0], eye[1] - head[1], eye[2] - head[2]) < 0.4 * this.scale) this.actor.headShown = false;
       }
     }
     const pos = Matrix4.multiplyByPoint(frame, toModel(eye), new Cartesian3());

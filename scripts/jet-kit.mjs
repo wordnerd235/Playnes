@@ -1353,7 +1353,7 @@ export function buildJet(ac, kit, S) {
   {
     const L = (y) => +(y + LIFT).toFixed(3), r3 = (v) => +v.toFixed(3);
     const dz = doorRig.z, zc = (dz[0] + dz[1]) / 2;
-    const ceil = HEADY - 0.02;
+    const ceil = HEADY - 0.065; // under the overhead strip (reading lights) down the middle
     const walkHalf = Math.max(0.12, Math.min(aisleHalf, SX - SW / 2 - 0.09) - 0.1);
     if (process.env.KIT_CABIN) console.log(`CABIN ${ac.id} aisle ${AISLE.toFixed(3)} ledge ${LEDGE} ceil ${ceil.toFixed(3)} head ${(ceil - AISLE).toFixed(3)} SX ${SX.toFixed(3)} SW ${SW} inner ${(SX - SW / 2).toFixed(3)} walkHalf ${walkHalf.toFixed(3)} aisleHalf ${aisleHalf} wallAtMid ${wallAt(cabinMid).toFixed(3)} floorHalf ${floorHalf.toFixed(3)} doorTop ${(D.y1 - AISLE).toFixed(3)} winTop ${(W.yc + W.h / 2 - AISLE).toFixed(3)} hw[floor,+.2,+.45,+.65,+1.0] ${[0.04, 0.2, 0.45, 0.65, 1.0].map((d) => (halfW(cabinMid, LEDGE + d) - LIN).toFixed(3)).join(',')} LIN ${LIN}`);
     const sillX = doorRig.hinge[0];

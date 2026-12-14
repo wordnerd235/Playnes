@@ -210,7 +210,7 @@ export const RIGS: Record<string, Rig> = {
           -0.05,
           2.8,
           1.09,
-          2.631
+          2.586
         ],
         [
           -0.12,
@@ -218,7 +218,7 @@ export const RIGS: Record<string, Rig> = {
           2.08,
           2.54,
           1.16,
-          2.631
+          2.586
         ],
         [
           -0.22,
@@ -471,7 +471,7 @@ export const RIGS: Record<string, Rig> = {
           -3.3,
           0.5,
           1.32,
-          2.77
+          2.725
         ],
         [
           -0.12,
@@ -479,7 +479,7 @@ export const RIGS: Record<string, Rig> = {
           -3.27,
           -2.63,
           1.32,
-          2.77
+          2.725
         ],
         [
           -0.22,
@@ -772,7 +772,7 @@ export const RIGS: Record<string, Rig> = {
           -0.6,
           2.95,
           0.84,
-          2.303
+          2.258
         ],
         [
           -0.12,
@@ -780,7 +780,7 @@ export const RIGS: Record<string, Rig> = {
           2.48,
           2.94,
           0.98,
-          2.303
+          2.258
         ],
         [
           -0.22,
@@ -1310,7 +1310,7 @@ export const RIGS: Record<string, Rig> = {
           -1.15,
           4.85,
           1.255,
-          2.805
+          2.76
         ],
         [
           -0.133,
@@ -1318,7 +1318,7 @@ export const RIGS: Record<string, Rig> = {
           4.03,
           4.6,
           1.29,
-          2.805
+          2.76
         ],
         [
           -0.22,
@@ -1639,7 +1639,7 @@ export const RIGS: Record<string, Rig> = {
           -0.45,
           5.35,
           1.375,
-          3.185
+          3.14
         ],
         [
           -0.173,
@@ -1647,7 +1647,7 @@ export const RIGS: Record<string, Rig> = {
           4.43,
           5.12,
           1.375,
-          3.185
+          3.14
         ],
         [
           -0.22,
@@ -1940,7 +1940,7 @@ export const RIGS: Record<string, Rig> = {
           -0.75,
           6.65,
           1.53,
-          3.343
+          3.298
         ],
         [
           -0.221,
@@ -1948,7 +1948,7 @@ export const RIGS: Record<string, Rig> = {
           5.7,
           6.36,
           1.53,
-          3.343
+          3.298
         ],
         [
           -0.22,
@@ -2281,7 +2281,7 @@ export const RIGS: Record<string, Rig> = {
           -0.45,
           7.15,
           1.73,
-          3.59
+          3.545
         ],
         [
           -0.35,
@@ -2289,7 +2289,7 @@ export const RIGS: Record<string, Rig> = {
           6.11,
           6.85,
           1.815,
-          3.59
+          3.545
         ],
         [
           -0.22,
@@ -2622,7 +2622,7 @@ export const RIGS: Record<string, Rig> = {
           -0.75,
           9.4,
           1.435,
-          3.295
+          3.25
         ],
         [
           -0.38,
@@ -2630,7 +2630,7 @@ export const RIGS: Record<string, Rig> = {
           8.78,
           9.46,
           1.435,
-          3.295
+          3.25
         ],
         [
           -0.22,
@@ -2979,7 +2979,7 @@ export const RIGS: Record<string, Rig> = {
           -0.85,
           10.35,
           2.19,
-          4.119
+          4.074
         ],
         [
           -0.4,
@@ -2987,7 +2987,7 @@ export const RIGS: Record<string, Rig> = {
           10.23,
           10.92,
           2.19,
-          4.119
+          4.074
         ],
         [
           -0.22,
@@ -3360,7 +3360,7 @@ export const RIGS: Record<string, Rig> = {
           -0.85,
           13.42,
           2.19,
-          4.119
+          4.074
         ],
         [
           -0.4,
@@ -3368,7 +3368,7 @@ export const RIGS: Record<string, Rig> = {
           13.3,
           13.99,
           2.19,
-          4.119
+          4.074
         ],
         [
           -0.22,
@@ -3797,7 +3797,7 @@ export const RIGS: Record<string, Rig> = {
           -1.35,
           14.35,
           2.98,
-          4.829
+          4.784
         ],
         [
           -0.4,
@@ -3805,7 +3805,7 @@ export const RIGS: Record<string, Rig> = {
           13.94,
           14.82,
           2.98,
-          4.829
+          4.784
         ],
         [
           -0.22,
