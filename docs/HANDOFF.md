@@ -57,6 +57,10 @@ and the model section of `docs/SETUP.md`.
 - **Checklist (owner-facing, 12 Dec 2026).**
   - [ ] Owner: try avatars step 2 on the iPad (Cessna door, Phenom door / steps / cabin, "Stand
         up" in flight).
+  - [x] "Stand up" also in the Chinook (from 45 m up; the autopilot holds a hover) and while a
+        friend flies your playne (no autopilot; they keep flying and keep your instruments; if
+        they hand back while you're up, the autopilot flies until you sit). The Get out / Stand
+        up button now sits beside the look-around bubble on the left (14 Dec 2026).
   - [ ] Try New York on the new main version (home screen at LGA, takeoff from LGA, JFK->LGA);
         a screenshot of the performance overlay at a slow moment shows "height ... m×", "far",
         "near×", "tiles", "ground reads".
@@ -70,6 +74,25 @@ and the model section of `docs/SETUP.md`.
         in `speakable()` (the audio id comes from the text, so a pronunciation fix needs the
         file deleted and regenerated).
   - [ ] 3D buildings at more airports.
+  - [ ] Playne interiors review (owner, 14 Dec 2026; after the trailer). Every walk-in cabin
+        (12 jets + PC-12 + Chinook), two goals: (1) match the real interior of that model
+        (layout, seat count and size, cabin height/width, galley, lav, cockpit bulkhead);
+        (2) easy for the avatar to walk. Known problems:
+        - The avatar's head goes through the ceiling coming in up the airstairs.
+        - Standing up in the cockpit: the camera drifts around oddly.
+        - Phenom 100: proportions wrong; seats too big, no room to get from the cockpit to the
+          passenger seats.
+        - Avatar size: medium is 1.72 m tall (small 1.34, tall 1.86; bodySize() in
+          src/avatar/look.ts), with toy proportions (big head, wide shoulders). Floor-to-ceiling
+          walkable heights in the rigs (m): HondaJet 1.38, Phenom 300 1.48, PC-24 1.52,
+          Phenom 100 1.54, PC-12 1.60, Challenger 3500 1.78, Praetor 600 1.81, Global 8000
+          1.85, G650ER/G700 1.93, Chinook 1.98, Latitude 2.00, Falcon 8X 2.12. Published cabin
+          heights: HondaJet 1.46, Phenom 100/300 1.50, PC-12 1.47, PC-24 1.55, Latitude 1.83,
+          Praetor 600 1.83, Challenger 3500 1.86, Falcon 8X 1.88, G650ER 1.96, G700 1.91,
+          Global 8000 1.88, Chinook ~1.98. So a medium avatar can't stand up straight in the
+          small jets (real people stoop there too), and the Latitude and Falcon 8X cabins are
+          too tall. Options: a stoop/crouch pose in low cabins, a smaller avatar scale, and
+          fixing cabin heights to the published ones. Compare and decide with the owner.
   - [ ] Housekeeping: split src/game/flight.ts, a linter, shared helpers for the test scripts,
         trim the site.
   - [ ] Owner: try "Fly with friends" on two iPads (see "Multiplayer M1" below).
