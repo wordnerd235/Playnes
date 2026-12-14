@@ -97,6 +97,15 @@ and the model section of `docs/SETUP.md`.
         - The magenta stripe on the centre display (all kit cockpits and the Phenom 300) is
           gone.
         - Avatar size: kept realistic (medium 1.72 m); the cabins were the thing that was off.
+        - Follow-up (owner, 14 Dec): the stoop only lowered the head ~2/3 as far as asked
+          (a forward lean by angle drops the head by L(1-cos)); pose.ts now solves the lean
+          from LEAN_DROP, measured on the built model, knees sink up to 0.38 m, and the
+          ceiling height uses the worn hat (headTop: the beanie is 1.92 m). Seat backs are
+          fitted per row so the headrest's outer corner keeps 2.5 cm from the curved lining
+          (jet-kit fitBack; roomy cabins first move seats inboard, keeping a 0.6 m aisle):
+          Phenom 100 backLen 0.56, HondaJet 0.46, PC-24 0.52, PC-12 aft row 0.51,
+          Challenger 3500 0.61; Global 8000 moved inboard. `KIT_CABIN=1 FAST=1` prints them.
+          Hangar details show the stall speed (vstall, flaps down; the Chinook "hovers").
         - Tests: every walk-in cabin, cockpit to each seat with the head under the ceiling
           all the way; stooping under the door frame on six airstairs.
   - [x] (done 14 Dec 2026: all 6,638 lines regenerated with Google Cloud Text-to-Speech, Chirp 3 HD,
