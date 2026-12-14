@@ -32,7 +32,7 @@ export const LINES = {
   throttleHelp: c("I'll help you push the throttle."),
   airspeedAlive: c("Airspeed alive!"),
   eightyKnots: c("Eighty knots!"),
-  rotate: c("Rotate! Pull back gently!"),
+  rotate: c("Rotate! That means pull back gently, so the nose lifts up!"),
   rotateHelp: c("I'll help you pull back."),
   positiveRate: c("Positive rate! Gear up!"),
   fixedGear: c("Our wheels stay down on this playne. Some playnes keep their wheels out all the time!"),
