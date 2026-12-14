@@ -74,25 +74,31 @@ and the model section of `docs/SETUP.md`.
         in `speakable()` (the audio id comes from the text, so a pronunciation fix needs the
         file deleted and regenerated).
   - [ ] 3D buildings at more airports.
-  - [ ] Playne interiors review (owner, 14 Dec 2026; after the trailer). Every walk-in cabin
-        (12 jets + PC-12 + Chinook), two goals: (1) match the real interior of that model
-        (layout, seat count and size, cabin height/width, galley, lav, cockpit bulkhead);
-        (2) easy for the avatar to walk. Known problems:
-        - The avatar's head goes through the ceiling coming in up the airstairs.
-        - Standing up in the cockpit: the camera drifts around oddly.
-        - Phenom 100: proportions wrong; seats too big, no room to get from the cockpit to the
-          passenger seats.
-        - Avatar size: medium is 1.72 m tall (small 1.34, tall 1.86; bodySize() in
-          src/avatar/look.ts), with toy proportions (big head, wide shoulders). Floor-to-ceiling
-          walkable heights in the rigs (m): HondaJet 1.38, Phenom 300 1.48, PC-24 1.52,
-          Phenom 100 1.54, PC-12 1.60, Challenger 3500 1.78, Praetor 600 1.81, Global 8000
-          1.85, G650ER/G700 1.93, Chinook 1.98, Latitude 2.00, Falcon 8X 2.12. Published cabin
-          heights: HondaJet 1.46, Phenom 100/300 1.50, PC-12 1.47, PC-24 1.55, Latitude 1.83,
-          Praetor 600 1.83, Challenger 3500 1.86, Falcon 8X 1.88, G650ER 1.96, G700 1.91,
-          Global 8000 1.88, Chinook ~1.98. So a medium avatar can't stand up straight in the
-          small jets (real people stoop there too), and the Latitude and Falcon 8X cabins are
-          too tall. Options: a stoop/crouch pose in low cabins, a smaller avatar scale, and
-          fixing cabin heights to the published ones. Compare and decide with the owner.
+  - [x] Playne interiors review (owner's list of 14 Dec 2026; done 14 Dec 2026):
+        - Cabin heights now match the published ones: a lowered headliner (spec
+          `cabin.headroom`, metres over the aisle; jet-kit draws a flat panel with light coves,
+          and the walk ceiling follows) in the Latitude 1.83, Falcon 8X 1.88 and PC-12 1.47;
+          deeper dropped aisles in the HondaJet (aisleDrop 0.14 -> 1.46), Challenger 3500
+          (0.085 -> 1.86) and PC-24 (0.035 -> 1.55). The rest were already within ~5 cm.
+        - Seats sit as far out as the hull allows (cushion under the side shelf, a narrower
+          0.30 m base clearing the wall at the floor). The Phenom 100's seats nearly met in
+          the middle (inner edges 3 cm off the centreline); now 19 cm, with 0.44 m seats in the
+          Phenom 100 and HondaJet. All jets' aisles got wider.
+        - Narrow aisles (floor area under 0.4 m wide: Phenom 100, HondaJet, PC-12, PC-24): the
+          avatar turns side-on and shuffles (walker `crab`), as people do in those cabins.
+        - Stooping: on the airstairs the door frame is the ceiling (walker floorAt), stooping
+          is quick when the ceiling drops and slow when it rises, and you start already
+          stooped when placed in a low spot. Getting up from a seat (the cockpit too) stoops
+          as you rise, so the camera no longer pokes through the roof and drifts back.
+        - Latitude layout: the standard nine (club of four, two seats behind, a two-place
+          divan, belted lav). Others checked against typical layouts and kept: Phenom 100 and
+          HondaJet club four; PC-12 club + two; PC-24 "6+2"; Praetor 600 and Challenger 3500
+          double club; Falcon 8X, G650ER/G700, Global 8000 multi-zone with divans.
+        - The magenta stripe on the centre display (all kit cockpits and the Phenom 300) is
+          gone.
+        - Avatar size: kept realistic (medium 1.72 m); the cabins were the thing that was off.
+        - Tests: every walk-in cabin, cockpit to each seat with the head under the ceiling
+          all the way; stooping under the door frame on six airstairs.
   - [ ] Housekeeping: split src/game/flight.ts, a linter, shared helpers for the test scripts,
         trim the site.
   - [ ] Owner: try "Fly with friends" on two iPads (see "Multiplayer M1" below).

@@ -828,11 +828,10 @@ export function buildPhenom300(ac, kit) {
   const mfd = (x) => {
     bezel(x);
     disp(DSW, DSH, x, SCY, 0, "#08111f");
-    // Map: land and water, a magenta route, range rings and the white ownship symbol.
+    // Map: land and water, range rings and the white ownship symbol.
     const mx = x + 0.03;
     for (const [dx, dy, w, h, c] of [[-0.06, 0.04, 0.12, 0.09, "#2e6a3a"], [0.04, 0.05, 0.1, 0.08, "#3f7d46"], [-0.02, -0.04, 0.14, 0.08, "#5a7a3a"], [0.07, -0.05, 0.08, 0.07, "#7a6d3c"], [0.0, 0.0, 0.05, 0.03, "#2a5c9a"], [-0.08, -0.06, 0.04, 0.05, "#2a5c9a"]]) disp(w, h, mx + dx, SCY + dy, 0.004, c);
     for (const rr of [0.045, 0.085]) add("body", part(new THREE.TorusGeometry(rr, 0.0011, 4, 48).applyMatrix4(T(mx, SCY - 0.04, D0 - 0.007)), XMAT.display, C("#e8ecf2"), { noAO: true, noOcclude: true }));
-    dispR(0.16, 0.003, mx + 0.03, SCY + 0.005, 0.008, "#e040d8", 0.55);
     add("body", part(new THREE.CircleGeometry(0.01, 3).applyMatrix4(RZ(Math.PI / 2)).applyMatrix4(new THREE.Matrix4().makeScale(0.8, 1.3, 1)).applyMatrix4(T(mx, SCY - 0.04, D0 - 0.009)), XMAT.display, C("#ffffff"), { noAO: true, noOcclude: true }));
     for (const [dx, dy] of [[-0.05, 0.07], [0.07, 0.03], [0.02, -0.075]]) disp(0.022, 0.006, mx + dx, SCY + dy, 0.008, "#e8ecf2");
     // Engine strip on the left: two N1 bars, temperatures, fuel.

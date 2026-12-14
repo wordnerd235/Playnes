@@ -11,13 +11,13 @@ export const HONDAJET = {
     [-3.6, 0.52, 2.28, 1.25, 2.1], [-4.2, 0.4, 2.24, 1.42, 2.05], [-4.5, 0.3, 2.18, 1.55, 2], [-4.62, 0.1, 2.02, 1.74, 2],
   ],
   floor: 0.98,
-  aisleDrop: 0.06,
+  aisleDrop: 0.14, // the real cabin is 1.46 m tall over its dropped aisle
   windows: { w: 0.3, h: 0.36, yc: 1.72, r: 0.14, left: [1.95, 1.2, 0.45], right: [2.65, 1.95, 1.2, 0.45] },
   cockpitWindows: [{ z0: 3.12, z1: 3.76, y0: 1.75, y1: 2.15, r: 0.08 }],
   windshield: { z1: 4.487, lower: [[3.85, 1.93], [4.039, 1.86], [4.196, 1.81], [4.354, 1.77], [4.456, 1.75]] },
   lining: { z0: 3.82, z1: -1.1 },
   cockpit: { bulkheadZ: 2.9, panelZ: 3.8, seatX: 0.35, seatWidth: 0.46, backLen: 0.52 },
-  cabin: { lavZ: -0.75, rows: [{ z: 2.05, facing: "aft" }, { z: 0.85 }], tables: [1.45], galleyZ: 2.75, windowSeat: 1.2, aisleHalf: 0.34, backLen: 0.5 }, // low cabin: shorter seat backs
+  cabin: { lavZ: -0.75, rows: [{ z: 2.05, facing: "aft" }, { z: 0.85 }], tables: [1.45], galleyZ: 2.75, windowSeat: 1.2, aisleHalf: 0.34, seatWidth: 0.44, backLen: 0.5 }, // low cabin: shorter seat backs
   door: { z0: 2.4, z1: 3.02, y0: 0.82, y1: 2.2 },
   wing: { dihedral: 4, sweep: 6, span: 5.925, y0: 0.62, rootChord: 2.2, tipChord: 0.85, le0: 0.95, flap: [0.85, 3.6], aileron: [3.75, 5.5], thickness: 0.13, winglet: { out: 0.12, height: 0.6, back: 0.5, tipChord: 0.35 } },
   // A long keel fairing (checked from below against photos), not a pod under the wing.

@@ -129,6 +129,8 @@ export function buildJet(ac, kit, S) {
   const HW = CAB[0], TOP = CAB[1];
   const LEDGE = S.floor; // the floor the seats stand on
   const AISLE = LEDGE - (S.aisleDrop ?? 0.07);
+  // A lowered headliner where the real cabin is lower than our hull leaves room for (published
+  // cabin height over the aisle); otherwise the lining is the ceiling.
 
   // ---- openings
   const RV = S.rv ?? HW * 1.047; // metres per radian (true-size rounded corners)
@@ -306,6 +308,7 @@ export function buildJet(ac, kit, S) {
     return orient(g, want);
   };
   const LIN = 0.065;
+  const HEADY = Math.min(TOP - LIN, S.cabin.headroom ? AISLE + S.cabin.headroom : Infinity);
   const out = (m) => radial(m), inn = (m) => radial(m).negate();
   /**
    * Window frames as light rings: sample the window's rounded outline and its rectangular
@@ -1125,14 +1128,18 @@ export function buildJet(ac, kit, S) {
       parts.push(part(pad(0.075, 0.07, 0.46, at(sx * (width / 2 + 0.03), cushionY + 0.2, 0.0), 0.03), XMAT.leather, trim));
       parts.push(part(box(0.05, 0.2, 0.08, sx * (width / 2 + 0.03), cushionY + 0.07, -0.12), MAT.dark, C("#3b3732")));
     }
-    if (base) parts.push(part(box(0.36, cushionY - 0.11, 0.42, 0, (cushionY - 0.11) / 2, 0.02), MAT.dark, C("#38342f")));
+    if (base) parts.push(part(box(0.3, cushionY - 0.11, 0.42, 0, (cushionY - 0.11) / 2, 0.02), MAT.dark, C("#38342f")));
     for (const pt of parts) { pt.geo.applyMatrix4(m); Object.assign(pt, INSIDE); add("body", pt); }
   };
   // Cabin seats: rows of a seat each side (facing forward or aft), tables between facing pairs,
   // a polished side shelf under the windows (the outboard armrest), a divan if the spec has one.
   const CB = S.cabin, SW = CB.seatWidth ?? 0.46;
   const wallAt = (z) => halfW(z, LEDGE + 0.645) - LIN;
-  const SX = CB.seatX ?? Math.min(wallAt(cabinMid) - 0.355, halfW(cabinMid, LEDGE + 0.04) - LIN - SW / 2 - 0.09);
+  // Seats sit as far out as the hull allows: the cushion tucks in under the side shelf, the
+  // narrow base clears the wall at the floor, the back clears it higher up. (That leaves the
+  // aisle between them as wide as the real one, even in the small jets.)
+  const inside = (y) => halfW(cabinMid, LEDGE + y) - LIN;
+  const SX = CB.seatX ?? Math.min(wallAt(cabinMid) - SW / 2 - 0.1, inside(0.45) - SW / 2 - 0.02, inside(1.0) - SW / 2 - 0.04, inside(0.04) - 0.17, inside(0.2) - 0.2);
   for (const row of CB.rows) for (const side of [1, -1]) {
     if (row.sides && !row.sides.includes(side)) continue;
     const aft = row.facing === "aft";
@@ -1160,7 +1167,18 @@ export function buildJet(ac, kit, S) {
     add("body", part(box(0.01, 0.06, z1 - z0 - 0.02, side * (wallX - 0.115), LEDGE + 0.6, (z0 + z1) / 2), XMAT.wood, C("#4a2e1a"), INSIDE));
   }
   {
-    const zc = cabinMid, len = cabinLen - 0.9, yTop = TOP - LIN;
+    const zc = cabinMid, len = cabinLen - 0.9, yTop = HEADY;
+    if (HEADY < TOP - LIN - 0.02) {
+      // The headliner: a flat panel across the cabin, in short lengths that follow the hull,
+      // with a light cove along each edge.
+      const z0 = floorEnd + 0.02, z1 = CK.bulkheadZ - 0.02, n = Math.ceil((z1 - z0) / 0.1);
+      for (let k = 0; k < n; k++) {
+        const a = z0 + ((z1 - z0) * k) / n, b = z0 + ((z1 - z0) * (k + 1)) / n;
+        const hw = Math.min(halfW(a, HEADY), halfW(b, HEADY), halfW(a, HEADY + 0.03), halfW(b, HEADY + 0.03)) - LIN + 0.01;
+        add("body", part(box(2 * hw, 0.03, b - a + 0.002, 0, HEADY + 0.015, (a + b) / 2), XMAT.fabric, C("#e4dfd3"), INSIDE));
+        for (const sx of [-1, 1]) add("body", part(box(0.03, 0.012, b - a + 0.002, sx * (hw - 0.12), HEADY - 0.004, (a + b) / 2), MAT.white, C("#fff6e0"), { noAO: true, noOcclude: true }));
+      }
+    }
     add("body", part(pad(0.42, 0.05, len, at(0, yTop - 0.03, zc), 0.02), XMAT.fabric, C("#d9d3c6"), INSIDE));
     for (const sx of [-1, 1]) add("body", part(box(0.012, 0.008, len - 0.1, sx * 0.23, yTop - 0.045, zc), MAT.white, C("#ffffff"), { noAO: true, noOcclude: true }));
     for (const z of W.left) for (const sx of [-1, 1]) add("body", part(new THREE.CylinderGeometry(0.022, 0.022, 0.012, 14).applyMatrix4(T(sx * 0.15, yTop - 0.058, z)), MAT.metal, cMetal, INSIDE));
@@ -1245,7 +1263,6 @@ export function buildJet(ac, kit, S) {
     const mx = x + 0.03;
     for (const [dx, dy, w, h, c] of [[-0.06, 0.04, 0.12, 0.09, "#2e6a3a"], [0.04, 0.05, 0.1, 0.08, "#3f7d46"], [-0.02, -0.04, 0.14, 0.08, "#5a7a3a"], [0.07, -0.05, 0.08, 0.07, "#7a6d3c"], [0.0, 0.0, 0.05, 0.03, "#2a5c9a"], [-0.08, -0.06, 0.04, 0.05, "#2a5c9a"]]) disp(w, h, mx + dx, SCY + dy, 0.004, c);
     for (const rr of [0.045, 0.085]) add("body", part(new THREE.TorusGeometry(rr, 0.0011, 4, 48).applyMatrix4(T(mx, SCY - 0.04, D0 - 0.007)), XMAT.display, C("#e8ecf2"), { noAO: true, noOcclude: true }));
-    dispR(0.16, 0.003, mx + 0.03, SCY + 0.005, 0.008, "#e040d8", 0.55);
     add("body", part(new THREE.CircleGeometry(0.01, 3).applyMatrix4(RZ(Math.PI / 2)).applyMatrix4(new THREE.Matrix4().makeScale(0.8, 1.3, 1)).applyMatrix4(T(mx, SCY - 0.04, D0 - 0.009)), XMAT.display, C("#ffffff"), { noAO: true, noOcclude: true }));
     for (const [dx, dy] of [[-0.05, 0.07], [0.07, 0.03], [0.02, -0.075]]) disp(0.022, 0.006, mx + dx, SCY + dy, 0.008, "#e8ecf2");
     disp(0.07, DSH, x - 0.115, SCY, 0.003, "#0e1218");
@@ -1336,8 +1353,9 @@ export function buildJet(ac, kit, S) {
   {
     const L = (y) => +(y + LIFT).toFixed(3), r3 = (v) => +v.toFixed(3);
     const dz = doorRig.z, zc = (dz[0] + dz[1]) / 2;
-    const ceil = TOP - LIN - 0.02;
+    const ceil = HEADY - 0.02;
     const walkHalf = Math.max(0.12, Math.min(aisleHalf, SX - SW / 2 - 0.09) - 0.1);
+    if (process.env.KIT_CABIN) console.log(`CABIN ${ac.id} aisle ${AISLE.toFixed(3)} ledge ${LEDGE} ceil ${ceil.toFixed(3)} head ${(ceil - AISLE).toFixed(3)} SX ${SX.toFixed(3)} SW ${SW} inner ${(SX - SW / 2).toFixed(3)} walkHalf ${walkHalf.toFixed(3)} aisleHalf ${aisleHalf} wallAtMid ${wallAt(cabinMid).toFixed(3)} floorHalf ${floorHalf.toFixed(3)} doorTop ${(D.y1 - AISLE).toFixed(3)} winTop ${(W.yc + W.h / 2 - AISLE).toFixed(3)} hw[floor,+.2,+.45,+.65,+1.0] ${[0.04, 0.2, 0.45, 0.65, 1.0].map((d) => (halfW(cabinMid, LEDGE + d) - LIN).toFixed(3)).join(',')} LIN ${LIN}`);
     const sillX = doorRig.hinge[0];
     // (Feet can go as far out as the wall at floor height, which is narrower than higher up.)
     const vestX = Math.min(halfW(zc, LEDGE + 0.05), halfW(zc, LEDGE + 1.0), sillX - 0.06) - LIN - 0.02;

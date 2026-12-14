@@ -233,6 +233,8 @@ export class Walker {
 
   /** The outside view while sitting as a passenger: round the playne (degrees from behind it, and up/down). */
   private orbit = { yaw: 0, pitch: 0 };
+  /** How far you've turned side-on to squeeze down a narrow aisle (0..1). */
+  private crab = 0;
 
   /** Sitting in a passenger's (or co-pilot's) seat: the "View" button looks at the playne from outside. */
   get orbiting(): boolean {
@@ -257,6 +259,13 @@ export class Walker {
     this.local = [...at];
     this.heading = this.yaw = yaw;
     this.lvel = { x: 0, z: 0 };
+    const fl = this.floorAt(at[0], at[2]);
+    if (fl) this.duck = this.duckFor(fl.ceil - fl.y);
+  }
+
+  /** How far to stoop for this much headroom (metres). */
+  private duckFor(headroom: number): number {
+    return clamp(HEAD_TOP * this.scale + 0.05 - headroom, 0, 0.75);
   }
 
   /** Start sitting in a seat (getting up from it is your next action). */
@@ -463,10 +472,18 @@ export class Walker {
     this.heading = (a.yaw + dy * f + 360) % 360;
     if (this.view === "first") this.yaw = this.heading;
     const sit = a.sit + (b.sit - a.sit) * f;
+    // Getting up (or sitting down) under a low ceiling: duck as you rise, so your head (and the
+    // camera at your eyes) stays inside, rather than going up through the roof and back down.
+    const fl = this.link?.cabin?.floors?.length ? this.floorAt(this.local[0], this.local[2]) : null;
+    if (fl && Number.isFinite(fl.ceil)) {
+      this.headroom = fl.ceil - fl.y;
+      const want = this.duckFor(this.headroom) * (1 - sit);
+      this.duck += (want - this.duck) * (1 - Math.exp(-dt * 14));
+    }
     this.phase += dt * 5;
     const seat = this.seat;
     const sitting = seat ? seatPose(seat, this.scale, seat.kind === "pilot" ? (this.link?.seat ?? undefined) : undefined) : null;
-    const walk = standPose({ speed: sit < 0.95 ? 1.0 : 0, phase: this.phase, airborne: false, duck: this.duck });
+    const walk = standPose({ speed: sit < 0.95 ? 1.0 : 0, phase: this.phase, airborne: false, duck: this.duck / this.scale });
     this.pose(sitting ? blendPose(walk, sitting, sit) : walk);
     if (m.t >= m.dur) {
       this.move = null;
@@ -477,12 +494,12 @@ export class Walker {
   // ---- inside: walking on the cabin floor (playne frame)
 
   /** Floor height and the headroom over it at (x, z), or null where you can't stand. */
-  floorAt(x: number, z: number): { y: number; ceil: number; stairs?: boolean } | null {
+  floorAt(x: number, z: number): { y: number; ceil: number; stairs?: boolean; w?: number } | null {
     const cabin = this.link?.cabin;
     if (!cabin) return null;
-    let best: { y: number; ceil: number; stairs?: boolean } | null = null;
+    let best: { y: number; ceil: number; stairs?: boolean; w?: number } | null = null;
     for (const f of cabin.floors ?? []) {
-      if (x >= f[0] && x <= f[1] && z >= f[2] && z <= f[3] && (!best || f[4] > best.y)) best = { y: f[4], ceil: f[5] };
+      if (x >= f[0] && x <= f[1] && z >= f[2] && z <= f[3] && (!best || f[4] > best.y)) best = { y: f[4], ceil: f[5], w: f[1] - f[0] };
     }
     const st = cabin.stairs;
     if (st && this.link!.door() > 0.97 && z >= st.z[0] && z <= st.z[1]) {
@@ -499,7 +516,17 @@ export class Walker {
             break;
           }
         }
-        if (!best || x > st.sill[0]) best = { y, ceil: Infinity, stairs: true };
+        if (!best || x > st.sill[0]) {
+          // The door frame overhead: duck under it on the top steps (the doorway's own floor
+          // area holds the frame's height); further out, nothing above you.
+          let top = Infinity;
+          for (const f of cabin.floors ?? []) {
+            if (z >= f[2] - 0.05 && z <= f[3] + 0.05 && st.sill[0] >= f[0] - 0.05 && st.sill[0] <= f[1] + 0.05) top = Math.min(top, f[5]);
+          }
+          const out = x - st.sill[0];
+          const ceil = out < 0.55 ? top : out < 1.05 ? top + (out - 0.55) * 2.5 : Infinity;
+          best = { y, ceil, stairs: true };
+        }
       }
     }
     const r = cabin.ramp;
@@ -581,7 +608,10 @@ export class Walker {
     const y = fl ? this.local[1] + (fl.y - this.local[1]) * (1 - Math.exp(-dt * 14)) : this.local[1];
     this.local = [x, y, z];
     this.headroom = fl ? fl.ceil - fl.y : Infinity;
-    this.duck += (clamp(HEAD_TOP * this.scale + 0.05 - this.headroom, 0, 0.75) - this.duck) * (1 - Math.exp(-dt * 8));
+    // Stoop quickly as the ceiling comes down (it has to be there before your head is), stand up
+    // slowly as it rises.
+    const want = this.duckFor(this.headroom);
+    this.duck += (want - this.duck) * (1 - Math.exp(-dt * (want > this.duck ? 30 : 8)));
     if (this.view === "first") this.heading = this.yaw;
     else if (Math.hypot(this.lvel.x, this.lvel.z) > 0.2) {
       const want = Math.atan2(-this.lvel.x, this.lvel.z) / DEG;
@@ -589,9 +619,12 @@ export class Walker {
       this.heading = (this.heading + d * (1 - Math.exp(-dt * 10)) + 360) % 360;
     }
     const moving = Math.hypot(this.lvel.x, this.lvel.z);
+    // A narrow aisle (the small jets'): turn side-on and shuffle through between the seats.
+    const squeeze = fl && (fl.w ?? 9) < 0.4 && moving > 0.15 && Math.abs(this.lvel.z) > Math.abs(this.lvel.x) ? 1 : 0;
+    this.crab += (squeeze - this.crab) * (1 - Math.exp(-dt * 6));
     this.stride = moving;
-    this.phase += (moving * dt) / (0.62 * this.scale) * Math.PI;
-    this.pose(standPose({ speed: moving, phase: this.phase, airborne: false, duck: this.duck / this.scale, headPitch: this.view === "third" ? -this.pitch * 0.25 * DEG : 0 }));
+    this.phase += (moving * dt) / (0.62 * this.scale) * Math.PI * (1 - 0.3 * this.crab);
+    this.pose(standPose({ speed: moving * (1 - 0.6 * this.crab), phase: this.phase, airborne: false, duck: this.duck / this.scale, headPitch: this.view === "third" ? -this.pitch * 0.25 * DEG : 0 }));
   }
 
   // ---- outside: walking on the ground (world)
@@ -901,7 +934,7 @@ export class Walker {
     if (this.inside) {
       const frame = this.link?.frame();
       if (!frame) return;
-      const local = this.where === "seat" && this.seat ? seatMatrix(this.seat, this.scale) : localMatrix(this.local, this.heading);
+      const local = this.where === "seat" && this.seat ? seatMatrix(this.seat, this.scale) : localMatrix(this.local, this.heading + (this.where === "cabin" ? this.crab * 75 : 0));
       // (Moving into a low seat, shrink as you sit, like seatMatrix does.)
       if (this.where === "move" && this.seat && this.move) {
         const k = 1 + (seatFit(this.seat, this.scale) - 1) * clamp(this.move.t / this.move.dur, 0, 1);

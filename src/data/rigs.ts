@@ -352,7 +352,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.259,
+            0.409,
             1.66,
             1.63
           ],
@@ -366,7 +366,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.259,
+            -0.409,
             1.66,
             1.63
           ],
@@ -380,7 +380,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.259,
+            0.409,
             1.66,
             0.38
           ],
@@ -394,7 +394,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.259,
+            -0.409,
             1.66,
             0.38
           ],
@@ -413,7 +413,7 @@ export const RIGS: Record<string, Rig> = {
       2.91
     ],
     "windowEye": [
-      0.24898860381327415,
+      0.39898860381327406,
       2.3,
       0.26
     ],
@@ -471,7 +471,7 @@ export const RIGS: Record<string, Rig> = {
           -3.3,
           0.5,
           1.32,
-          2.918
+          2.77
         ],
         [
           -0.12,
@@ -479,7 +479,7 @@ export const RIGS: Record<string, Rig> = {
           -3.27,
           -2.63,
           1.32,
-          2.918
+          2.77
         ],
         [
           -0.22,
@@ -625,7 +625,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.319,
+            0.406,
             1.82,
             0.08
           ],
@@ -639,7 +639,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.319,
+            -0.406,
             1.82,
             0.08
           ],
@@ -653,7 +653,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.319,
+            0.406,
             1.82,
             -1.18
           ],
@@ -667,7 +667,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.319,
+            -0.406,
             1.82,
             -1.18
           ],
@@ -681,7 +681,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.319,
+            0.406,
             1.82,
             -2.28
           ],
@@ -695,7 +695,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.319,
+            -0.406,
             1.82,
             -2.28
           ],
@@ -714,7 +714,7 @@ export const RIGS: Record<string, Rig> = {
       0.6599999999999999
     ],
     "windowEye": [
-      0.30937086732285446,
+      0.39640126029974854,
       2.35,
       -0.85
     ],
@@ -771,7 +771,7 @@ export const RIGS: Record<string, Rig> = {
           0.12,
           -0.6,
           2.95,
-          0.92,
+          0.84,
           2.303
         ],
         [
@@ -902,7 +902,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.331,
+            0.421,
             1.48,
             2.08
           ],
@@ -916,7 +916,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.331,
+            -0.421,
             1.48,
             2.08
           ],
@@ -930,7 +930,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.331,
+            0.421,
             1.48,
             0.82
           ],
@@ -944,7 +944,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.331,
+            -0.421,
             1.48,
             0.82
           ],
@@ -963,7 +963,7 @@ export const RIGS: Record<string, Rig> = {
       3.01
     ],
     "windowEye": [
-      0.3210451716906858,
+      0.41055845578425104,
       1.8399999999999999,
       1.2
     ],
@@ -1305,15 +1305,15 @@ export const RIGS: Record<string, Rig> = {
     "cabin": {
       "floors": [
         [
-          -0.12,
-          0.12,
+          -0.133,
+          0.133,
           -1.15,
           4.85,
-          1.29,
+          1.255,
           2.805
         ],
         [
-          -0.12,
+          -0.133,
           0.625,
           4.03,
           4.6,
@@ -1464,112 +1464,112 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.468,
+            0.553,
             1.79,
             3.48
           ],
           "facing": 180,
           "rec": 0.22,
           "stand": [
-            0.072,
+            0.08,
             3.45
           ]
         },
         {
           "kind": "pax",
           "hip": [
-            -0.468,
+            -0.553,
             1.79,
             3.48
           ],
           "facing": 180,
           "rec": 0.22,
           "stand": [
-            -0.072,
+            -0.08,
             3.45
           ]
         },
         {
           "kind": "pax",
           "hip": [
-            0.468,
+            0.553,
             1.79,
             2.22
           ],
           "facing": 0,
           "rec": 0.22,
           "stand": [
-            0.072,
+            0.08,
             2.25
           ]
         },
         {
           "kind": "pax",
           "hip": [
-            -0.468,
+            -0.553,
             1.79,
             2.22
           ],
           "facing": 0,
           "rec": 0.22,
           "stand": [
-            -0.072,
+            -0.08,
             2.25
           ]
         },
         {
           "kind": "pax",
           "hip": [
-            0.468,
+            0.553,
             1.79,
             0.77
           ],
           "facing": 0,
           "rec": 0.22,
           "stand": [
-            0.072,
+            0.08,
             0.8
           ]
         },
         {
           "kind": "pax",
           "hip": [
-            -0.468,
+            -0.553,
             1.79,
             0.77
           ],
           "facing": 0,
           "rec": 0.22,
           "stand": [
-            -0.072,
+            -0.08,
             0.8
           ]
         },
         {
           "kind": "pax",
           "hip": [
-            0.468,
+            0.553,
             1.79,
             -0.53
           ],
           "facing": 0,
           "rec": 0.22,
           "stand": [
-            0.072,
+            0.08,
             -0.5
           ]
         },
         {
           "kind": "pax",
           "hip": [
-            -0.468,
+            -0.553,
             1.79,
             -0.53
           ],
           "facing": 0,
           "rec": 0.22,
           "stand": [
-            -0.072,
+            -0.08,
             -0.5
           ]
         }
@@ -1581,7 +1581,7 @@ export const RIGS: Record<string, Rig> = {
       5.418965517241379
     ],
     "windowEye": [
-      0.4581035356140516,
+      0.5432392574494715,
       2.35,
       2.1
     ],
@@ -1634,20 +1634,20 @@ export const RIGS: Record<string, Rig> = {
     "cabin": {
       "floors": [
         [
-          -0.12,
-          0.12,
+          -0.173,
+          0.173,
           -0.45,
           5.35,
           1.375,
-          3.381
+          3.185
         ],
         [
-          -0.12,
+          -0.173,
           0.603,
           4.43,
           5.12,
           1.375,
-          3.3
+          3.185
         ],
         [
           -0.22,
@@ -1793,113 +1793,85 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.443,
+            0.613,
             1.875,
             3.63
           ],
           "facing": 180,
           "rec": 0.22,
           "stand": [
-            0.072,
+            0.08,
             3.6
           ]
         },
         {
           "kind": "pax",
           "hip": [
-            -0.443,
+            -0.613,
             1.875,
             3.63
           ],
           "facing": 180,
           "rec": 0.22,
           "stand": [
-            -0.072,
+            -0.08,
             3.6
           ]
         },
         {
           "kind": "pax",
           "hip": [
-            0.443,
+            0.613,
             1.875,
             2.45
           ],
           "facing": 0,
           "rec": 0.22,
           "stand": [
-            0.072,
+            0.08,
             2.48
           ]
         },
         {
           "kind": "pax",
           "hip": [
-            -0.443,
+            -0.613,
             1.875,
             2.45
           ],
           "facing": 0,
           "rec": 0.22,
           "stand": [
-            -0.072,
+            -0.08,
             2.48
           ]
         },
         {
           "kind": "pax",
           "hip": [
-            0.443,
+            0.613,
             1.875,
             1.26
           ],
           "facing": 0,
           "rec": 0.22,
           "stand": [
-            0.072,
+            0.08,
             1.29
           ]
         },
         {
           "kind": "pax",
           "hip": [
-            -0.443,
+            -0.613,
             1.875,
             1.26
           ],
           "facing": 0,
           "rec": 0.22,
           "stand": [
-            -0.072,
+            -0.08,
             1.29
-          ]
-        },
-        {
-          "kind": "pax",
-          "hip": [
-            0.443,
-            1.875,
-            0.07
-          ],
-          "facing": 0,
-          "rec": 0.22,
-          "stand": [
-            0.072,
-            0.1
-          ]
-        },
-        {
-          "kind": "pax",
-          "hip": [
-            -0.443,
-            1.875,
-            0.07
-          ],
-          "facing": 0,
-          "rec": 0.22,
-          "stand": [
-            -0.072,
-            0.1
           ]
         }
       ]
@@ -1910,7 +1882,7 @@ export const RIGS: Record<string, Rig> = {
       5.806363636363637
     ],
     "windowEye": [
-      0.432824903814616,
+      0.602824903814616,
       2.49,
       2.33
     ],
@@ -1963,15 +1935,15 @@ export const RIGS: Record<string, Rig> = {
     "cabin": {
       "floors": [
         [
-          -0.12,
-          0.12,
+          -0.221,
+          0.221,
           -0.75,
           6.65,
           1.53,
           3.343
         ],
         [
-          -0.12,
+          -0.221,
           0.553,
           5.7,
           6.36,
@@ -2134,112 +2106,112 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.491,
+            0.661,
             2.03,
             4.91
           ],
           "facing": 180,
           "rec": 0.22,
           "stand": [
-            0.072,
+            0.08,
             4.88
           ]
         },
         {
           "kind": "pax",
           "hip": [
-            -0.491,
+            -0.661,
             2.03,
             4.91
           ],
           "facing": 180,
           "rec": 0.22,
           "stand": [
-            -0.072,
+            -0.08,
             4.88
           ]
         },
         {
           "kind": "pax",
           "hip": [
-            0.491,
+            0.661,
             2.03,
             3.65
           ],
           "facing": 0,
           "rec": 0.22,
           "stand": [
-            0.072,
+            0.08,
             3.68
           ]
         },
         {
           "kind": "pax",
           "hip": [
-            -0.491,
+            -0.661,
             2.03,
             3.65
           ],
           "facing": 0,
           "rec": 0.22,
           "stand": [
-            -0.072,
+            -0.08,
             3.68
           ]
         },
         {
           "kind": "pax",
           "hip": [
-            0.491,
+            0.661,
             2.03,
             2.33
           ],
           "facing": 180,
           "rec": 0.22,
           "stand": [
-            0.072,
+            0.08,
             2.3
           ]
         },
         {
           "kind": "pax",
           "hip": [
-            -0.491,
+            -0.661,
             2.03,
             2.33
           ],
           "facing": 180,
           "rec": 0.22,
           "stand": [
-            -0.072,
+            -0.08,
             2.3
           ]
         },
         {
           "kind": "pax",
           "hip": [
-            0.491,
+            0.661,
             2.03,
             1.37
           ],
           "facing": 0,
           "rec": 0.22,
           "stand": [
-            0.072,
+            0.08,
             1.4
           ]
         },
         {
           "kind": "pax",
           "hip": [
-            -0.491,
+            -0.661,
             2.03,
             1.37
           ],
           "facing": 0,
           "rec": 0.22,
           "stand": [
-            -0.072,
+            -0.08,
             1.4
           ]
         }
@@ -2251,7 +2223,7 @@ export const RIGS: Record<string, Rig> = {
       7.17
     ],
     "windowEye": [
-      0.48126358739112896,
+      0.6512635873911289,
       2.67,
       3.53
     ],
@@ -2304,15 +2276,15 @@ export const RIGS: Record<string, Rig> = {
     "cabin": {
       "floors": [
         [
-          -0.302,
-          0.302,
+          -0.35,
+          0.35,
           -0.45,
           7.15,
-          1.815,
+          1.73,
           3.59
         ],
         [
-          -0.302,
+          -0.35,
           0.672,
           6.11,
           6.85,
@@ -2475,7 +2447,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.752,
+            0.831,
             2.315,
             5.53
           ],
@@ -2489,7 +2461,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.752,
+            -0.831,
             2.315,
             5.53
           ],
@@ -2503,7 +2475,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.752,
+            0.831,
             2.315,
             4.48
           ],
@@ -2517,7 +2489,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.752,
+            -0.831,
             2.315,
             4.48
           ],
@@ -2531,7 +2503,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.752,
+            0.831,
             2.315,
             3.28
           ],
@@ -2545,7 +2517,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.752,
+            -0.831,
             2.315,
             3.28
           ],
@@ -2559,7 +2531,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.752,
+            0.831,
             2.315,
             2.05
           ],
@@ -2573,7 +2545,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.752,
+            -0.831,
             2.315,
             2.05
           ],
@@ -2592,7 +2564,7 @@ export const RIGS: Record<string, Rig> = {
       7.430000000000001
     ],
     "windowEye": [
-      0.7415374991485463,
+      0.8210116407286719,
       2.955,
       4.36
     ],
@@ -2645,20 +2617,20 @@ export const RIGS: Record<string, Rig> = {
     "cabin": {
       "floors": [
         [
-          -0.202,
-          0.202,
+          -0.38,
+          0.38,
           -0.75,
           9.4,
           1.435,
-          3.556
+          3.295
         ],
         [
-          -0.202,
+          -0.38,
           0.708,
           8.78,
           9.46,
           1.435,
-          3.37
+          3.295
         ],
         [
           -0.22,
@@ -2804,7 +2776,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.652,
+            0.832,
             1.935,
             7.63
           ],
@@ -2818,7 +2790,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.652,
+            -0.832,
             1.935,
             7.63
           ],
@@ -2832,7 +2804,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.652,
+            0.832,
             1.935,
             6.34
           ],
@@ -2846,7 +2818,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.652,
+            -0.832,
             1.935,
             6.34
           ],
@@ -2860,7 +2832,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.652,
+            0.832,
             1.935,
             4.93
           ],
@@ -2874,7 +2846,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.652,
+            -0.832,
             1.935,
             4.93
           ],
@@ -2888,7 +2860,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.652,
+            0.832,
             1.935,
             3.75
           ],
@@ -2902,7 +2874,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.652,
+            -0.832,
             1.935,
             3.75
           ],
@@ -2916,7 +2888,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.652,
+            0.832,
             1.935,
             0.14
           ],
@@ -2930,7 +2902,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.652,
+            -0.832,
             1.935,
             0.14
           ],
@@ -2949,7 +2921,7 @@ export const RIGS: Record<string, Rig> = {
       9.570728744939274
     ],
     "windowEye": [
-      0.6421078464962205,
+      0.8221078464962205,
       2.575,
       6.22
     ],
@@ -3002,15 +2974,15 @@ export const RIGS: Record<string, Rig> = {
     "cabin": {
       "floors": [
         [
-          -0.227,
-          0.227,
+          -0.4,
+          0.4,
           -0.85,
           10.35,
           2.19,
           4.119
         ],
         [
-          -0.227,
+          -0.4,
           0.596,
           10.23,
           10.92,
@@ -3185,7 +3157,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.697,
+            0.884,
             2.69,
             9.03
           ],
@@ -3199,7 +3171,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.697,
+            -0.884,
             2.69,
             9.03
           ],
@@ -3213,7 +3185,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.697,
+            0.884,
             2.69,
             7.77
           ],
@@ -3227,7 +3199,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.697,
+            -0.884,
             2.69,
             7.77
           ],
@@ -3241,7 +3213,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.697,
+            0.884,
             2.69,
             5.63
           ],
@@ -3255,7 +3227,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.697,
+            -0.884,
             2.69,
             5.63
           ],
@@ -3269,7 +3241,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.697,
+            0.884,
             2.69,
             4.47
           ],
@@ -3283,7 +3255,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.697,
+            -0.884,
             2.69,
             4.47
           ],
@@ -3297,7 +3269,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.697,
+            0.884,
             2.69,
             1.17
           ],
@@ -3311,7 +3283,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.697,
+            -0.884,
             2.69,
             1.17
           ],
@@ -3330,7 +3302,7 @@ export const RIGS: Record<string, Rig> = {
       11.059999999999999
     ],
     "windowEye": [
-      0.6867224495540026,
+      0.8740996493849337,
       3.33,
       7.9
     ],
@@ -3383,15 +3355,15 @@ export const RIGS: Record<string, Rig> = {
     "cabin": {
       "floors": [
         [
-          -0.227,
-          0.227,
+          -0.4,
+          0.4,
           -0.85,
           13.42,
           2.19,
           4.119
         ],
         [
-          -0.227,
+          -0.4,
           0.596,
           13.3,
           13.99,
@@ -3566,7 +3538,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.697,
+            0.884,
             2.69,
             12.1
           ],
@@ -3580,7 +3552,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.697,
+            -0.884,
             2.69,
             12.1
           ],
@@ -3594,7 +3566,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.697,
+            0.884,
             2.69,
             10.84
           ],
@@ -3608,7 +3580,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.697,
+            -0.884,
             2.69,
             10.84
           ],
@@ -3622,7 +3594,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.697,
+            0.884,
             2.69,
             8.63
           ],
@@ -3636,7 +3608,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.697,
+            -0.884,
             2.69,
             8.63
           ],
@@ -3650,7 +3622,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.697,
+            0.884,
             2.69,
             7.47
           ],
@@ -3664,7 +3636,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.697,
+            -0.884,
             2.69,
             7.47
           ],
@@ -3678,7 +3650,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.697,
+            0.884,
             2.69,
             4.33
           ],
@@ -3692,7 +3664,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.697,
+            -0.884,
             2.69,
             4.33
           ],
@@ -3706,7 +3678,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.697,
+            0.884,
             2.69,
             3.17
           ],
@@ -3720,7 +3692,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.697,
+            -0.884,
             2.69,
             3.17
           ],
@@ -3734,7 +3706,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.697,
+            0.884,
             2.69,
             0.57
           ],
@@ -3748,7 +3720,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.697,
+            -0.884,
             2.69,
             0.57
           ],
@@ -3767,7 +3739,7 @@ export const RIGS: Record<string, Rig> = {
       14.129999999999999
     ],
     "windowEye": [
-      0.6871939053102835,
+      0.8743233998456498,
       3.33,
       10.6
     ],
@@ -4011,7 +3983,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.917,
+            0.913,
             3.48,
             12.33
           ],
@@ -4025,7 +3997,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.917,
+            -0.913,
             3.48,
             12.33
           ],
@@ -4039,7 +4011,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.917,
+            0.913,
             3.48,
             10.97
           ],
@@ -4053,7 +4025,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.917,
+            -0.913,
             3.48,
             10.97
           ],
@@ -4067,7 +4039,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.917,
+            0.913,
             3.48,
             8.73
           ],
@@ -4081,7 +4053,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.917,
+            -0.913,
             3.48,
             8.73
           ],
@@ -4095,7 +4067,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.917,
+            0.913,
             3.48,
             7.57
           ],
@@ -4109,7 +4081,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.917,
+            -0.913,
             3.48,
             7.57
           ],
@@ -4123,7 +4095,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.917,
+            0.913,
             3.48,
             5.03
           ],
@@ -4137,7 +4109,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.917,
+            -0.913,
             3.48,
             5.03
           ],
@@ -4151,7 +4123,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.917,
+            0.913,
             3.48,
             3.87
           ],
@@ -4165,7 +4137,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.917,
+            -0.913,
             3.48,
             3.87
           ],
@@ -4179,7 +4151,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            0.917,
+            0.913,
             3.48,
             0.87
           ],
@@ -4193,7 +4165,7 @@ export const RIGS: Record<string, Rig> = {
         {
           "kind": "pax",
           "hip": [
-            -0.917,
+            -0.913,
             3.48,
             0.87
           ],
@@ -4212,7 +4184,7 @@ export const RIGS: Record<string, Rig> = {
       14.91
     ],
     "windowEye": [
-      0.907039537386139,
+      0.9028960411051743,
       3.93,
       11.05
     ],

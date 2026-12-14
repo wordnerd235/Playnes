@@ -61,6 +61,8 @@ new GLTFLoader().load(`../public/models/${id}.glb?${Date.now()}`, (g) => {
     cam.position.set(...q.get("eye").split(",").map(Number));
     cam.lookAt(new THREE.Vector3(...(q.get("at") || "0,0,100").split(",").map(Number)));
   }
+  // clipy=Y: cut the model away above height Y (a look down into the cabin).
+  if (q.get("clipy")) renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, -1, 0), Number(q.get("clipy")))];
   renderer.render(scene, cam);
   document.title = "ready";
 });

@@ -25,7 +25,7 @@ export const FALCON8X = {
   cockpit: { bulkheadZ: 9.35, panelZ: 10.3, seatX: 0.55, sidestick: true, extraScreens: true },
   cabin: {
     lavZ: -0.9, rows: [{ z: 7.6, facing: "aft" }, { z: 6.37 }, { z: 4.9, facing: "aft" }, { z: 3.78 }, { z: 0.17 }],
-    tables: [7.0, 4.35], divan: { z0: 1.1, z1: 2.9, side: 1 }, galleyZ: 9.2, windowSeat: 6.22, aisleHalf: 0.48, seatWidth: 0.52,
+    tables: [7.0, 4.35], divan: { z0: 1.1, z1: 2.9, side: 1 }, galleyZ: 9.2, windowSeat: 6.22, aisleHalf: 0.48, seatWidth: 0.52, headroom: 1.88,
   },
   door: { z0: 8.7, z1: 9.54, y0: 1.3, y1: 3.07 },
   wing: { dihedral: 3.5, sweep: 34, span: 12.82, y0: 1.05, rootChord: 6.2, tipChord: 1.4, le0: 5.0, flap: [1.6, 7.2], aileron: [7.4, 11.0], thickness: 0.11, winglet: { out: 0.3, height: 1.3, back: 1.1, tipChord: 0.5 } },

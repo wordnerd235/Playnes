@@ -260,6 +260,53 @@ describe("doors for every playne (avatars step 3)", async () => {
     }
   });
 
+  it("walks every cabin from the cockpit to each seat, head under the ceiling all the way", async () => {
+    const { HEAD_TOP } = await import("../src/avatar/pose.ts");
+    const ids = Object.keys(RIGS).filter((id) => RIGS[id]?.cabin?.floors?.length && !RIGS[id]!.cabin!.ramp);
+    expect(ids.length).toBeGreaterThanOrEqual(12);
+    for (const id of ids) {
+      const cabin = RIGS[id]!.cabin!;
+      const pilot = cabin.seats.find((s) => s.kind === "pilot")!;
+      for (const seat of cabin.seats.filter((s) => s.kind === "pax")) {
+        const w = new Walker(world, DEFAULT_LOOK, start, () => 100, parkedFor(-9, 9, 1.1), undefined, linkFor(id, { v: 1 }));
+        w.enterCabin([pilot.stand![0], w.floorAt(pilot.stand![0], pilot.stand![1])!.y, pilot.stand![1]], 180);
+        const p = w as unknown as { scale: number; duck: number };
+        let worst = -Infinity;
+        for (const [tx, tz] of [[0, pilot.stand![1] - 0.3], [0, seat.stand![1]], seat.stand!]) {
+          for (let t = 0; t < 30; t += 1 / 60) {
+            const dx = tx - w.local[0], dz = tz - w.local[2];
+            if (Math.hypot(dx, dz) < 0.06) break;
+            w.yaw = (Math.atan2(-dx, dz) * 180) / Math.PI;
+            w.update(1 / 60, { fwd: Math.min(1, Math.hypot(dx, dz) * 3), side: 0, run: false, jump: false });
+            const f = w.floorAt(w.local[0], w.local[2]);
+            if (f && Number.isFinite(f.ceil)) worst = Math.max(worst, w.local[1] + HEAD_TOP * p.scale - p.duck - f.ceil);
+          }
+        }
+        expect(Math.hypot(w.local[0] - seat.stand![0], w.local[2] - seat.stand![1]), `${id}: reach the seat at z ${seat.stand![1]}`).toBeLessThan(0.15);
+        expect(worst, `${id}: head through the ceiling on the way to z ${seat.stand![1]}`).toBeLessThan(0.08);
+      }
+    }
+  });
+
+  it("ducks under the door frame on the airstair", async () => {
+    const { HEAD_TOP } = await import("../src/avatar/pose.ts");
+    for (const id of ["phenom300", "phenom100", "latitude", "pc12", "hondajet", "pc24"]) {
+      const cabin = RIGS[id]!.cabin!;
+      const out = cabin.door.outside;
+      const w = new Walker(world, DEFAULT_LOOK, at(out[0], out[1], 90), () => 100, parkedFor(-9, 9, 1.1), undefined, linkFor(id, { v: 1 }));
+      const p = w as unknown as { scale: number; duck: number };
+      let worst = -Infinity;
+      for (let t = 0; t < 10 && w.where !== "cabin"; t += 1 / 60) w.update(1 / 60, { fwd: 1, side: 0, run: false, jump: false });
+      for (let t = 0; t < 1.5; t += 1 / 60) {
+        w.update(1 / 60, { fwd: 1, side: 0, run: false, jump: false });
+        const f = w.floorAt(w.local[0], w.local[2]);
+        if (f && Number.isFinite(f.ceil)) worst = Math.max(worst, w.local[1] + HEAD_TOP * p.scale - p.duck - f.ceil);
+      }
+      expect(w.where, id).toBe("cabin");
+      expect(worst, `${id}: head through the door frame`).toBeLessThan(0.08);
+    }
+  });
+
   it("walks up a business jet's airstair into the cabin (Latitude)", () => {
     const door = { v: 0 };
     const cabin = RIGS.latitude!.cabin!;

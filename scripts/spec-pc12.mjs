@@ -17,7 +17,7 @@ export const PC12 = {
   windshield: { z1: 2.6, lower: [[1.55, 2.32], [1.85, 2.28], [2.1, 2.27], [2.35, 2.26], [2.55, 2.26]] },
   lining: { z0: 1.55, z1: -3.6 },
   cockpit: { bulkheadZ: 0.45, panelZ: 1.45, seatX: 0.33, seatWidth: 0.46, floorDrop: 0.05 },
-  cabin: { lavZ: -3.5, rows: [{ z: 0.05, facing: "aft" }, { z: -1.15 }, { z: -2.25 }], tables: [-0.55], galleyZ: -2.95, windowSeat: -0.85, aisleHalf: 0.32, seatWidth: 0.46, backLen: 0.58 },
+  cabin: { lavZ: -3.5, rows: [{ z: 0.05, facing: "aft" }, { z: -1.15 }, { z: -2.25 }], tables: [-0.55], galleyZ: -2.95, windowSeat: -0.85, aisleHalf: 0.32, seatWidth: 0.46, headroom: 1.47, backLen: 0.58 },
   door: { z0: -3.35, z1: -2.55, y0: 1.22, y1: 2.7 },
   wing: { dihedral: 6, sweep: 2, span: 7.97, y0: 0.9, rootChord: 2.6, tipChord: 1.15, le0: 1.35, flap: [0.9, 4.8], aileron: [5.0, 7.2], thickness: 0.14, winglet: { out: 0.15, height: 0.75, back: 0.6, tipChord: 0.4 } },
   // A long keel fairing (checked from below against photos), not a pod under the wing.

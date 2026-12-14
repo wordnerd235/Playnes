@@ -18,7 +18,8 @@ export const LATITUDE = {
   windshield: { z1: 7.6, lower: [[6.7, 2.33], [6.95, 2.31], [7.2, 2.29], [7.45, 2.27], [7.56, 2.26]] },
   lining: { z0: 6.66, z1: -1.4 },
   cockpit: { bulkheadZ: 5.3, panelZ: 6.58, seatX: 0.46, floorDrop: 0.07 },
-  cabin: { lavZ: -0.6, rows: [{ z: 3.6, facing: "aft" }, { z: 2.48 }, { z: 1.29 }, { z: 0.1 }], tables: [3.04], galleyZ: 4.8, windowSeat: 2.33, aisleHalf: 0.4, seatWidth: 0.5 },
+  // The standard nine: a club of four, two seats behind it, a two-place divan and the belted lav.
+  cabin: { lavZ: -0.6, rows: [{ z: 3.6, facing: "aft" }, { z: 2.48 }, { z: 1.29 }], tables: [3.04], divan: { z0: -0.4, z1: 0.72, side: -1 }, galleyZ: 4.8, windowSeat: 2.33, aisleHalf: 0.4, seatWidth: 0.5, headroom: 1.83 },
   door: { z0: 4.35, z1: 5.2, y0: 1.35, y1: 3.0 },
   exits: [{ side: -1, z0: 0.11, z1: 0.53, y0: 1.9, y1: 2.75 }],
   wing: { dihedral: 3, sweep: 16, span: 10.7, y0: 1.0, rootChord: 4.0, tipChord: 1.2, le0: 1.9, flap: [1.15, 6.3], aileron: [6.5, 9.9], thickness: 0.12, winglet: { out: 0.12, height: 0.55, back: 0.55, tipChord: 0.4 } },

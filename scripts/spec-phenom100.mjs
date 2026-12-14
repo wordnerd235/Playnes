@@ -16,7 +16,7 @@ export const PHENOM100 = {
   windshield: { z1: 4.27, lower: [[3.81, 2.15], [3.95, 2.11], [4.08, 2.08], [4.18, 2.06], [4.24, 2.05]] },
   lining: { z0: 3.78, z1: -0.8 },
   cockpit: { bulkheadZ: 2.75, panelZ: 3.7, seatX: 0.34, seatWidth: 0.44, floorDrop: 0.04 },
-  cabin: { lavZ: -0.35, rows: [{ z: 1.6, facing: "aft" }, { z: 0.41 }], tables: [1.0], galleyZ: 2.35, windowSeat: 0.26, aisleHalf: 0.36 },
+  cabin: { lavZ: -0.35, rows: [{ z: 1.6, facing: "aft" }, { z: 0.41 }], tables: [1.0], galleyZ: 2.35, windowSeat: 0.26, aisleHalf: 0.36, seatWidth: 0.44 },
   door: { z0: 2.0, z1: 2.62, y0: 0.98, y1: 2.5 },
   exits: [{ side: -1, z0: 0.7, z1: 1.14, y0: 1.83, y1: 2.52 }],
   wing: { dihedral: 5.5, sweep: 10, span: 6.0, y0: 0.72, rootChord: 2.25, tipChord: 0.9, le0: 1.425, flap: [0.5, 3.3], aileron: [3.45, 5.3], thickness: 0.13, winglet: null },

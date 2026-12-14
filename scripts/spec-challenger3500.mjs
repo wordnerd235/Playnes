@@ -13,7 +13,7 @@ export const CHALLENGER3500 = {
     [-7.2, 0.05, 3.32, 3.18, 2],
   ],
   floor: 1.815,
-  aisleDrop: 0,
+  aisleDrop: 0.085, // a dropped aisle: 1.86 m of headroom
   windows: { w: 0.28, h: 0.44, yc: 2.85, r: 0.14, left: [5.17, 4.36, 3.56, 2.76, 1.93, 1.11], right: [5.17, 4.36, 3.56, 2.76, 1.93, 1.11] },
   cockpitWindows: [{ z0: 7.55, z1: 8.25, y0: 3.0, y1: 3.36, r: 0.08 }],
   windshield: { z1: 8.8, lower: [[8.35, 2.98], [8.48, 2.92], [8.6, 2.86], [8.7, 2.81], [8.76, 2.79]] },
