@@ -1139,11 +1139,33 @@ export function buildJet(ac, kit, S) {
   // narrow base clears the wall at the floor, the back clears it higher up. (That leaves the
   // aisle between them as wide as the real one, even in the small jets.)
   const inside = (y) => halfW(cabinMid, LEDGE + y) - LIN;
-  const SX = CB.seatX ?? Math.min(wallAt(cabinMid) - SW / 2 - 0.1, inside(0.45) - SW / 2 - 0.02, inside(1.0) - SW / 2 - 0.04, inside(0.04) - 0.17, inside(0.2) - 0.2);
-  for (const row of CB.rows) for (const side of [1, -1]) {
-    if (row.sides && !row.sides.includes(side)) continue;
-    const aft = row.facing === "aft";
-    seat(at(side * SX, LEDGE, row.z, 0, aft ? Math.PI : 0), { width: SW, arms: [aft ? side : -side], backLen: CB.backLen ?? 0.66 });
+  let SX = CB.seatX ?? Math.min(wallAt(cabinMid) - SW / 2 - 0.1, inside(0.45) - SW / 2 - 0.02, inside(1.0) - SW / 2 - 0.04, inside(0.04) - 0.17, inside(0.2) - 0.2);
+  // Seat backs as tall as the spec asks, but never through the curved hull near the ceiling:
+  // the headrest's outer top corner and the back's outer shoulder keep 2.5 cm from the lining
+  // (in the small jets that means a shorter back, as in the real ones).
+  const backGap = (bl, z0, dz) => Math.min(...[[SW * 0.33, bl + 0.2], [SW / 2, bl]].map(([hx, u]) => {
+    const y = LEDGE + 0.45 + u * Math.cos(0.22) + 0.03, z = z0 + dz * (0.2 + u * Math.sin(0.22));
+    return Math.min(halfW(z, y) - LIN - (SX + hx), HEADY - 0.06 - y);
+  }));
+  // In a roomy cabin, first move the seats a little inboard (keeping a 0.6 m aisle between them).
+  if (CB.seatX == null) {
+    const need = Math.max(0, ...CB.rows.map((row) => 0.025 - backGap(CB.backLen ?? 0.66, row.z, row.facing === "aft" ? 1 : -1)));
+    SX -= Math.min(need, Math.max(0, SX - SW / 2 - 0.3));
+  }
+  const fitBack = (row) => {
+    const dz = row.facing === "aft" ? 1 : -1;
+    let bl = CB.backLen ?? 0.66;
+    while (bl > 0.42 && backGap(bl, row.z, dz) < 0.025) bl -= 0.01;
+    if (process.env.KIT_CABIN) console.log(`SEAT ${ac.id} z ${row.z} backLen ${bl.toFixed(2)} gap ${backGap(bl, row.z, dz).toFixed(3)}`);
+    return bl;
+  };
+  for (const row of CB.rows) {
+    const bl = fitBack(row);
+    for (const side of [1, -1]) {
+      if (row.sides && !row.sides.includes(side)) continue;
+      const aft = row.facing === "aft";
+      seat(at(side * SX, LEDGE, row.z, 0, aft ? Math.PI : 0), { width: SW, arms: [aft ? side : -side], backLen: bl });
+    }
   }
   for (const tz of CB.tables ?? []) for (const side of [1, -1]) {
     add("body", part(pad(0.4, 0.03, 0.56, at(side * (SX + 0.07), LEDGE + 0.67, tz), 0.012), XMAT.wood, cWood, INSIDE));

@@ -283,8 +283,16 @@ describe("doors for every playne (avatars step 3)", async () => {
           }
         }
         expect(Math.hypot(w.local[0] - seat.stand![0], w.local[2] - seat.stand![1]), `${id}: reach the seat at z ${seat.stand![1]}`).toBeLessThan(0.15);
-        expect(worst, `${id}: head through the ceiling on the way to z ${seat.stand![1]}`).toBeLessThan(0.08);
+        expect(worst, `${id}: head through the ceiling on the way to z ${seat.stand![1]}`).toBeLessThan(0.01);
       }
+    }
+  });
+
+  it("ducking lowers the top of the head by the full amount asked (knees, then a forward lean)", async () => {
+    const { standPose, leanDrop } = await import("../src/avatar/pose.ts");
+    for (const d of [0.1, 0.3, 0.45, 0.6, 0.74]) {
+      const p = standPose({ speed: 0, phase: 0, airborne: false, duck: d });
+      expect(p.drop + leanDrop(p.turns.torso![0]), `duck ${d}`).toBeCloseTo(d, 2);
     }
   });
 
@@ -303,7 +311,7 @@ describe("doors for every playne (avatars step 3)", async () => {
         if (f && Number.isFinite(f.ceil)) worst = Math.max(worst, w.local[1] + HEAD_TOP * p.scale - p.duck - f.ceil);
       }
       expect(w.where, id).toBe("cabin");
-      expect(worst, `${id}: head through the door frame`).toBeLessThan(0.08);
+      expect(worst, `${id}: head through the door frame`).toBeLessThan(0.01);
     }
   });
 

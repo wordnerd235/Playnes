@@ -22,7 +22,7 @@ import type { AvatarLook } from "./look.ts";
 import { bodySize } from "./look.ts";
 import { AvatarActor } from "./actor.ts";
 import { EYE_HEIGHT, EYE_IN_HEAD } from "./rig.ts";
-import { blendPose, HEAD_TOP, standPose, type Pose, type V3 } from "./pose.ts";
+import { blendPose, headTop, standPose, type Pose, type V3 } from "./pose.ts";
 import { localMatrix, seatFit, seatMatrix, seatPose, seatRoot, seatedEye, toModel } from "./cabin.ts";
 import type { Wing } from "./footprint.ts";
 
@@ -265,7 +265,7 @@ export class Walker {
 
   /** How far to stoop for this much headroom (metres). */
   private duckFor(headroom: number): number {
-    return clamp(HEAD_TOP * this.scale + 0.05 - headroom, 0, 0.75);
+    return clamp(headTop(this.look.hat) * this.scale + 0.05 - headroom, 0, 0.75);
   }
 
   /** Start sitting in a seat (getting up from it is your next action). */

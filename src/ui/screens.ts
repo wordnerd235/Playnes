@@ -613,6 +613,8 @@ export class Screens {
     // The Chinook cruises low but can climb to about 15,000 ft.
     const ceil = (a: AircraftDef) => (isHelicopter(a) ? 15000 : a.cruiseAltFt);
     if (big) rows.push(["Flies up to", `${ceil(ac).toLocaleString()} ft`, ceil(ac) / max(ceil)]);
+    // Slowest it can fly with flaps and wheels down (a helicopter can stop and hover).
+    if (big) rows.push(["Stall speed", isHelicopter(ac) ? "0 kt (hovers)" : `${ac.vstall.toLocaleString()} kt`, ac.vstall / max((a) => a.vstall)]);
     return h(`div.plane-stats${big ? ".big" : ""}`, {}, rows.map(([label, value, f]) =>
       h("div.stat", {}, [
         h("span.stat-label", {}, label),

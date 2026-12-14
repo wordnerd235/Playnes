@@ -29,6 +29,26 @@ const FORE = 0.28; // elbow to the middle of the hand
 const HIP_Y = JOINTS.hips[1];
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
+/** How far the top of the head (with the pilot's cap, the least of the hats) drops when the torso
+ *  leans forward by 0, 10, 20 ... 80 degrees, with the head turned back by 0.7 of the lean to keep
+ *  looking ahead: measured on the built model (scale 1). */
+const LEAN_DROP = [0, 0, 0.01, 0.039, 0.083, 0.139, 0.207, 0.283, 0.366];
+export function leanDrop(lean: number): number {
+  const k = clamp(lean / (10 * DEG), 0, 8), i = Math.min(7, Math.floor(k));
+  return LEAN_DROP[i] + (LEAN_DROP[i + 1] - LEAN_DROP[i]) * (k - i);
+}
+/** The lean that lowers the head by `drop` (up to 0.366 m, bent nearly double). */
+function leanFor(drop: number): number {
+  if (drop <= 0) return 0;
+  let lo = 0, hi = 80 * DEG;
+  for (let k = 0; k < 24; k++) {
+    const mid = (lo + hi) / 2;
+    if (leanDrop(mid) < drop) lo = mid;
+    else hi = mid;
+  }
+  return hi;
+}
+
 /** Standing, walking or running (stride: m/s; phase: the stride cycle), maybe ducking. */
 export function standPose(o: { speed: number; phase: number; airborne: boolean; headPitch?: number; duck?: number }): Pose {
   const WALK = 1.5, RUN = 4.2;
@@ -51,9 +71,9 @@ export function standPose(o: { speed: number; phase: number; airborne: boolean; 
   const s = Math.sin(o.phase), c = Math.cos(o.phase);
   // Ducking: knees bend (the hips sink) and the body leans forward.
   const duck = clamp(o.duck ?? 0, 0, 0.75);
-  const sink = Math.min(duck, 0.3);
+  const sink = Math.min(duck, 0.38);
   const bend = Math.acos(clamp(1 - sink / (THIGH + SHIN), -1, 1)); // thigh forward, shin back by twice that
-  const lean = Math.min(55 * DEG, ((duck - sink) / 0.55) * 55 * DEG);
+  const lean = leanFor(duck - sink);
   turns.legL = [-swing * s - bend, 0];
   turns.legR = [swing * s - bend, 0];
   turns.shinL = [(Math.max(0, c) * (25 + 40 * runK) + 4) * DEG * walkK + 2 * bend, 0];
@@ -139,5 +159,10 @@ export function blendPose(a: Pose, b: Pose, t: number): Pose {
   return { turns, drop: a.drop + (b.drop - a.drop) * k };
 }
 
-/** Standing height to the top of the head (scale 1). */
+/** Standing height to the top of the head (scale 1), with the pilot's cap. */
 export const HEAD_TOP = 1.86;
+/** ... and with each hat (measured on the built model): the beanie's bobble is the tallest. */
+const HAT_TOP: Record<string, number> = { none: 1.82, pilotCap: 1.86, headset: 1.853, helmet: 1.85, baseball: 1.832, beanie: 1.92 };
+export function headTop(hat: string): number {
+  return HAT_TOP[hat] ?? HEAD_TOP;
+}
