@@ -1374,6 +1374,20 @@ export function buildJet(ac, kit, S) {
   // forward (lifted onto the gear like everything else).
   {
     const L = (y) => +(y + LIFT).toFixed(3), r3 = (v) => +v.toFixed(3);
+    // The highest the top of a seated head can go there (inside the lining): the crown (6 cm
+    // either side of the middle) and the hat's brim (13 cm either side, 8 cm lower).
+    const roofOver = (x, y0, z) => {
+      const inside = (dx, y) => halfW(z, y + LIN) - LIN - 0.012 >= Math.abs(x) + dx;
+      let lo = y0, hi = y0 + 1.6;
+      for (let k = 0; k < 30; k++) {
+        const mid = (lo + hi) / 2;
+        if (inside(0.06, mid) && inside(0.13, mid - 0.08)) lo = mid;
+        else hi = mid;
+      }
+      return lo;
+    };
+    // A seat's headroom: the head sits about 10 cm behind the hip point, leaning back with the seat.
+    const headroomFor = (hip, facing) => L(roofOver(hip[0], hip[1] - LIFT, hip[2] + (facing === 180 ? 0.1 : -0.1)));
     const dz = doorRig.z, zc = (dz[0] + dz[1]) / 2;
     const ceil = HEADY - 0.065; // under the overhead strip (reading lights) down the middle
     const walkHalf = Math.max(0.12, Math.min(aisleHalf, SX - SW / 2 - 0.09) - 0.1);
@@ -1417,6 +1431,8 @@ export function buildJet(ac, kit, S) {
         ...pax,
       ],
     };
+    for (const st of rig.cabin.seats) st.headroom = headroomFor(st.hip, st.facing);
+    rig.seat.headroom = L(roofOver(rig.seat.hip[0], rig.seat.hip[1], rig.seat.hip[2] - 0.1)); // (rig.seat is lifted below)
   }
   rig.eye = [CX, FY + 1.16, PZ - 0.79];
   const we = CB.windowSeat;

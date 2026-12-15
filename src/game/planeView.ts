@@ -153,8 +153,8 @@ export class PlaneView {
       return;
     }
     if (this.seatActor !== actor) return;
-    this.seatLocal = seatMatrix(seat, actor.scale);
-    actor.setPose(seatPose(seat, actor.scale, seat));
+    this.seatLocal = seatMatrix(seat, actor.scale, look.hat);
+    actor.setPose(seatPose(seat, actor.scale, seat, 0, look.hat));
     actor.show = false; // placed (and shown) with the next frame
   }
 

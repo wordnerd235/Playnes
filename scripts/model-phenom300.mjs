@@ -943,7 +943,21 @@ export function buildPhenom300(ac, kit) {
   // a place to stand beside each, the door and its steps. Playne frame: x left, y up, z forward.
   const L = (y) => +(y + LIFT).toFixed(3);
   const STRIP = FUS(1)[1] - LIN - 0.065; // under the overhead strip (reading lights), not the lining
-  rig.seat = { hip: [0.36, L(1.25), 4.87], rec: 0.2, hands: [[0.5, L(1.27), 5.28], [0.22, L(1.27), 5.28]], feet: [[0.46, L(0.84), 5.54], [0.26, L(0.84), 5.54]] };
+  // The highest the top of a seated head can go there (inside the lining): the crown (6 cm
+  // either side of the middle) and the hat's brim (13 cm either side, 8 cm lower).
+  const roofOver = (x, y0, z) => {
+    const inside = (dx, y) => halfW(z, y + LIN) - LIN - 0.012 >= Math.abs(x) + dx;
+    let lo = y0, hi = y0 + 1.6;
+    for (let k = 0; k < 30; k++) {
+      const mid = (lo + hi) / 2;
+      if (inside(0.06, mid) && inside(0.13, mid - 0.08)) lo = mid;
+      else hi = mid;
+    }
+    return lo;
+  };
+  // A seat's headroom: the head sits about 10 cm behind the hip point, leaning back with the seat.
+  const headroomFor = (hip, facing) => L(roofOver(hip[0], hip[1] - LIFT, hip[2] + (facing === 180 ? 0.1 : -0.1)));
+  rig.seat = { hip: [0.36, L(1.25), 4.87], rec: 0.2, headroom: headroomFor([0.36, L(1.25), 4.87], 0), hands: [[0.5, L(1.27), 5.28], [0.22, L(1.27), 5.28]], feet: [[0.46, L(0.84), 5.54], [0.26, L(0.84), 5.54]] };
   const steps = rig.doorSteps.map((st) => ({ x: st.x, y: L(st.y) }));
   const hz = rig.doorZ;
   rig.cabin = {
@@ -972,6 +986,7 @@ export function buildPhenom300(ac, kit) {
       ]),
     ],
   };
+  for (const st of rig.cabin.seats) st.headroom = headroomFor(st.hip, st.facing);
   delete rig.doorSteps;
   delete rig.doorRail;
   delete rig.doorHinge;

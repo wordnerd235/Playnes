@@ -225,8 +225,8 @@ export class FriendsView {
     const seat = rd.s >= 0 ? cabin.seats[rd.s] : undefined;
     let local: Matrix4;
     if (seat) {
-      a.setPose(seatPose(seat, scale));
-      local = seatMatrix(seat, scale);
+      a.setPose(seatPose(seat, scale, undefined, 0, f.look.hat));
+      local = seatMatrix(seat, scale, f.look.hat);
     } else {
       sh.phase += ((rd.sp * dt) / 0.62) * Math.PI;
       a.setPose(standPose({ speed: rd.sp, phase: sh.phase, airborne: false }));

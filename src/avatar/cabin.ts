@@ -4,7 +4,7 @@
 import { Cartesian3, Matrix3, Matrix4 } from "cesium";
 import type { CabinSeat, SeatRig } from "../data/rigTypes.ts";
 import { JOINTS } from "./rig.ts";
-import { sitPose, type Pose, type V3 } from "./pose.ts";
+import { headTop, sitPose, type Pose, type V3 } from "./pose.ts";
 
 const DEG = Math.PI / 180;
 
@@ -36,15 +36,16 @@ function inAvatar(p: ArrayLike<number>, root: V3, facing: number, scale: number)
  * tall avatar sits a little smaller, so its head stays inside. Crown above the hips, at scale 1:
  * the back (leaning with the seat) plus the head.
  */
-export function seatFit(seat: { hip: number[]; rec: number; headroom?: number }, scale: number): number {
+export function seatFit(seat: { hip: number[]; rec: number; headroom?: number }, scale: number, hat = "pilotCap"): number {
   if (!seat.headroom) return 1;
-  const crown = ((JOINTS.torso[1] + JOINTS.head[1]) * Math.cos(seat.rec) + 0.33) * scale;
-  return Math.max(0.72, Math.min(1, (seat.headroom - seat.hip[1]) / crown));
+  const neck = JOINTS.hips[1] + JOINTS.torso[1] + JOINTS.head[1]; // head joint height, standing
+  const crown = ((JOINTS.torso[1] + JOINTS.head[1]) * Math.cos(seat.rec) + headTop(hat) - neck) * scale;
+  return Math.max(0.6, Math.min(1, (seat.headroom - seat.hip[1]) / crown));
 }
 
 /** Sitting in a seat: hands on the controls and feet on the pedals in the pilot's seat. */
-export function seatPose(seat: { hip: number[]; rec: number; facing?: number; headroom?: number }, scale0: number, pilot?: SeatRig, lookPitch = 0): Pose {
-  const scale = scale0 * seatFit(seat, scale0);
+export function seatPose(seat: { hip: number[]; rec: number; facing?: number; headroom?: number }, scale0: number, pilot?: SeatRig, lookPitch = 0, hat?: string): Pose {
+  const scale = scale0 * seatFit(seat, scale0, hat);
   const root = seatRoot(seat.hip, scale);
   const facing = seat.facing ?? 0;
   const floor = 0.5 / scale; // seats are built with the hip point half a metre above the floor
@@ -65,15 +66,15 @@ export function pilotSeatOf(seat: SeatRig): CabinSeat {
 }
 
 /** The seated avatar's local matrix (feet origin, facing the seat's way; smaller under a low roof). */
-export function seatMatrix(seat: { hip: number[]; rec: number; facing?: number; headroom?: number }, scale: number): Matrix4 {
-  const k = seatFit(seat, scale);
+export function seatMatrix(seat: { hip: number[]; rec: number; facing?: number; headroom?: number }, scale: number, hat?: string): Matrix4 {
+  const k = seatFit(seat, scale, hat);
   const m = localMatrix(seatRoot(seat.hip, scale * k), seat.facing ?? 0);
   return k < 1 ? Matrix4.multiplyByUniformScale(m, k, m) : m;
 }
 
 /** Eye position of a seated avatar (playne frame), roughly: above the hips, leaning back with the seat. */
-export function seatedEye(seat: { hip: number[]; rec: number; facing?: number; headroom?: number }, scale0: number): V3 {
-  const scale = scale0 * seatFit(seat, scale0);
+export function seatedEye(seat: { hip: number[]; rec: number; facing?: number; headroom?: number }, scale0: number, hat?: string): V3 {
+  const scale = scale0 * seatFit(seat, scale0, hat);
   const up = (JOINTS.torso[1] + JOINTS.head[1] + 0.19) * scale;
   const a = (seat.facing ?? 0) * DEG, fwd = 0.2 * scale - up * Math.sin(seat.rec * 0.4);
   return [seat.hip[0] - Math.sin(a) * fwd, seat.hip[1] + up * Math.cos(seat.rec * 0.4), seat.hip[2] + Math.cos(a) * fwd];

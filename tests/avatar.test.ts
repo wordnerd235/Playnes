@@ -143,7 +143,7 @@ describe("cabin (avatars step 2)", async () => {
   it("a tall avatar sits a little smaller under the Cessna's roof", () => {
     const seat = RIGS.c172!.cabin!.seats[0];
     expect(seatFit(seat, 1.08)).toBeLessThan(1);
-    expect(seatFit(seat, 1.08)).toBeGreaterThanOrEqual(0.72);
+    expect(seatFit(seat, 1.08)).toBeGreaterThanOrEqual(0.6);
   });
 
   it("walks the aisle but not through the walls", () => {
@@ -284,6 +284,26 @@ describe("doors for every playne (avatars step 3)", async () => {
         }
         expect(Math.hypot(w.local[0] - seat.stand![0], w.local[2] - seat.stand![1]), `${id}: reach the seat at z ${seat.stand![1]}`).toBeLessThan(0.15);
         expect(worst, `${id}: head through the ceiling on the way to z ${seat.stand![1]}`).toBeLessThan(0.01);
+      }
+    }
+  });
+
+  it("every seat in a jet knows its headroom, and a seated head (any hat, any size) stays under it", async () => {
+    const { seatFit } = await import("../src/avatar/cabin.ts");
+    const { headTop } = await import("../src/avatar/pose.ts");
+    const { JOINTS } = await import("../src/avatar/rig.ts");
+    const neck = JOINTS.hips[1] + JOINTS.torso[1] + JOINTS.head[1];
+    for (const [id, rig] of Object.entries(RIGS)) {
+      if (!rig?.seat || id === "f16" || id === "ch47") continue;
+      for (const seat of [rig.seat, ...(rig.cabin?.seats ?? [])]) {
+        expect(seat.headroom, `${id} seat headroom`).toBeGreaterThan(seat.hip[1]);
+        for (const hat of ["pilotCap", "beanie", "none"]) for (const scale of [0.78, 1, 1.08]) {
+          const k = seatFit(seat, scale, hat);
+          const crown = ((JOINTS.torso[1] + JOINTS.head[1]) * Math.cos(seat.rec) + headTop(hat) - neck) * scale * k;
+          // (seatFit stops shrinking at 0.6: nothing should need that much)
+          expect(k, `${id} ${hat} ${scale}`).toBeGreaterThan(0.6);
+          expect(seat.hip[1] + crown, `${id} ${hat} ${scale}`).toBeLessThanOrEqual(seat.headroom! + 1e-6);
+        }
       }
     }
   });

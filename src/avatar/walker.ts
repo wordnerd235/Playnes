@@ -272,7 +272,7 @@ export class Walker {
   enterSeat(seat: CabinSeat): void {
     this.where = "seat";
     this.seat = seat;
-    const k = seatFit(seat, this.scale);
+    const k = seatFit(seat, this.scale, this.look.hat);
     this.local = seatRoot(seat.hip, this.scale * k);
     this.heading = this.yaw = seat.facing;
     this.pitch = 0;
@@ -284,7 +284,7 @@ export class Walker {
     if (!door?.path || !this.seat) return;
     const keys = this.pathKeys().reverse();
     // A passenger: from their own seat to the pilot's, then out along the same path.
-    if (this.seat.kind !== "pilot") keys.unshift({ p: seatRoot(this.seat.hip, this.scale * seatFit(this.seat, this.scale)), yaw: this.seat.facing, sit: 1 });
+    if (this.seat.kind !== "pilot") keys.unshift({ p: seatRoot(this.seat.hip, this.scale * seatFit(this.seat, this.scale, this.look.hat)), yaw: this.seat.facing, sit: 1 });
     this.startMove(keys, this.seat.kind !== "pilot" ? 3.0 : 2.2, () => this.toGround(keys[keys.length - 1].p, door.outside));
   }
 
@@ -353,7 +353,7 @@ export class Walker {
         // A passenger: in along the door's path, then over to a free seat.
         const seat = this.guestSeat()!;
         this.seat = seat;
-        const k = seatFit(seat, this.scale);
+        const k = seatFit(seat, this.scale, this.look.hat);
         const path = this.pathKeys();
         path[path.length - 1] = { p: seatRoot(seat.hip, this.scale * k), yaw: seat.facing, sit: 1 };
         const start: Key = { p: this.toLocal3(), yaw: this.facingTo(path[0].p), sit: 0 };
@@ -375,7 +375,7 @@ export class Walker {
     if (label === "Sit" || label === "Fly") {
       const seat = this.nearSeat()!;
       this.seat = seat;
-      const k = seatFit(seat, this.scale);
+      const k = seatFit(seat, this.scale, this.look.hat);
       this.startMove([{ p: [...this.local], yaw: this.heading, sit: 0 }, { p: seatRoot(seat.hip, this.scale * k), yaw: seat.facing, sit: 1 }], 1.0, () => {
         this.enterSeat(seat);
         if (seat.kind === "pilot") this.events.push({ type: "fly" });
@@ -410,7 +410,7 @@ export class Walker {
   private pathKeys(): Key[] {
     const cabin = this.link!.cabin!;
     const pilot = cabin.seats.find((s) => s.kind === "pilot")!;
-    const k = seatFit(pilot, this.scale);
+    const k = seatFit(pilot, this.scale, this.look.hat);
     const keys: Key[] = (cabin.door.path ?? []).map((q, i) => ({ p: [q[0], q[1], q[2]] as V3, yaw: i === 0 ? -90 : -90 + 90 * q[3], sit: q[3] }));
     keys.push({ p: seatRoot(pilot.hip, this.scale * k), yaw: 0, sit: 1 });
     return keys;
@@ -450,7 +450,7 @@ export class Walker {
     if (this.where !== "seat") this.outWhenOpen = false;
     if (this.where === "move") this.updateMove(dt);
     else if (this.where === "cabin") this.updateCabin(dt, input);
-    else if (this.where === "seat") this.pose(seatPose(this.seat!, this.scale, this.seat!.kind === "pilot" ? (this.link?.seat ?? undefined) : undefined, this.view === "third" ? 0 : -this.pitch * 0.3 * DEG));
+    else if (this.where === "seat") this.pose(seatPose(this.seat!, this.scale, this.seat!.kind === "pilot" ? (this.link?.seat ?? undefined) : undefined, this.view === "third" ? 0 : -this.pitch * 0.3 * DEG, this.look.hat));
     else this.updateGround(dt, input);
     this.place();
   }
@@ -482,7 +482,7 @@ export class Walker {
     }
     this.phase += dt * 5;
     const seat = this.seat;
-    const sitting = seat ? seatPose(seat, this.scale, seat.kind === "pilot" ? (this.link?.seat ?? undefined) : undefined) : null;
+    const sitting = seat ? seatPose(seat, this.scale, seat.kind === "pilot" ? (this.link?.seat ?? undefined) : undefined, 0, this.look.hat) : null;
     const walk = standPose({ speed: sit < 0.95 ? 1.0 : 0, phase: this.phase, airborne: false, duck: this.duck / this.scale });
     this.pose(sitting ? blendPose(walk, sitting, sit) : walk);
     if (m.t >= m.dur) {
@@ -837,7 +837,7 @@ export class Walker {
     const right: V3 = [-Math.cos(yr), 0, -Math.sin(yr)];
     const up: V3 = [right[1] * dir[2] - right[2] * dir[1], right[2] * dir[0] - right[0] * dir[2], right[0] * dir[1] - right[1] * dir[0]];
     let eye: V3;
-    if (this.where === "seat" && this.seat) eye = seatedEye(this.seat, this.scale);
+    if (this.where === "seat" && this.seat) eye = seatedEye(this.seat, this.scale, this.look.hat);
     else {
       const hr = this.heading * DEG;
       const f = EYE_IN_HEAD[2] * this.scale;
@@ -938,10 +938,10 @@ export class Walker {
     if (this.inside) {
       const frame = this.link?.frame();
       if (!frame) return;
-      const local = this.where === "seat" && this.seat ? seatMatrix(this.seat, this.scale) : localMatrix(this.local, this.heading + (this.where === "cabin" ? this.crab * 75 : 0));
+      const local = this.where === "seat" && this.seat ? seatMatrix(this.seat, this.scale, this.look.hat) : localMatrix(this.local, this.heading + (this.where === "cabin" ? this.crab * 75 : 0));
       // (Moving into a low seat, shrink as you sit, like seatMatrix does.)
       if (this.where === "move" && this.seat && this.move) {
-        const k = 1 + (seatFit(this.seat, this.scale) - 1) * clamp(this.move.t / this.move.dur, 0, 1);
+        const k = 1 + (seatFit(this.seat, this.scale, this.look.hat) - 1) * clamp(this.move.t / this.move.dur, 0, 1);
         if (k < 1) Matrix4.multiplyByUniformScale(local, k, local);
       }
       a.setMatrix(Matrix4.multiply(frame, local, new Matrix4()));

@@ -200,7 +200,8 @@ export const RIGS: Record<string, Rig> = {
           1.21,
           3.62
         ]
-      ]
+      ],
+      "headroom": 2.497
     },
     "cabin": {
       "floors": [
@@ -333,7 +334,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.12,
             2.53
-          ]
+          ],
+          "headroom": 2.497
         },
         {
           "kind": "copilot",
@@ -347,7 +349,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.12,
             2.53
-          ]
+          ],
+          "headroom": 2.497
         },
         {
           "kind": "pax",
@@ -361,7 +364,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.072,
             1.6
-          ]
+          ],
+          "headroom": 2.445
         },
         {
           "kind": "pax",
@@ -375,7 +379,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.072,
             1.6
-          ]
+          ],
+          "headroom": 2.445
         },
         {
           "kind": "pax",
@@ -389,7 +394,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.072,
             0.41
-          ]
+          ],
+          "headroom": 2.443
         },
         {
           "kind": "pax",
@@ -403,7 +409,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.072,
             0.41
-          ]
+          ],
+          "headroom": 2.443
         }
       ]
     },
@@ -461,7 +468,8 @@ export const RIGS: Record<string, Rig> = {
           1.36,
           1.37
         ]
-      ]
+      ],
+      "headroom": 2.782
     },
     "cabin": {
       "floors": [
@@ -606,7 +614,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.12,
             0.28
-          ]
+          ],
+          "headroom": 2.782
         },
         {
           "kind": "copilot",
@@ -620,7 +629,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.12,
             0.28
-          ]
+          ],
+          "headroom": 2.782
         },
         {
           "kind": "pax",
@@ -634,7 +644,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.072,
             0.05
-          ]
+          ],
+          "headroom": 2.697
         },
         {
           "kind": "pax",
@@ -648,7 +659,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.072,
             0.05
-          ]
+          ],
+          "headroom": 2.697
         },
         {
           "kind": "pax",
@@ -662,7 +674,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.072,
             -1.15
-          ]
+          ],
+          "headroom": 2.687
         },
         {
           "kind": "pax",
@@ -676,7 +689,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.072,
             -1.15
-          ]
+          ],
+          "headroom": 2.687
         },
         {
           "kind": "pax",
@@ -690,7 +704,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.072,
             -2.25
-          ]
+          ],
+          "headroom": 2.649
         },
         {
           "kind": "pax",
@@ -704,7 +719,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.072,
             -2.25
-          ]
+          ],
+          "headroom": 2.649
         }
       ]
     },
@@ -762,7 +778,8 @@ export const RIGS: Record<string, Rig> = {
           1.04,
           3.72
         ]
-      ]
+      ],
+      "headroom": 2.192
     },
     "cabin": {
       "floors": [
@@ -883,7 +900,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.12,
             2.63
-          ]
+          ],
+          "headroom": 2.192
         },
         {
           "kind": "copilot",
@@ -897,7 +915,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.12,
             2.63
-          ]
+          ],
+          "headroom": 2.192
         },
         {
           "kind": "pax",
@@ -911,7 +930,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.072,
             2.05
-          ]
+          ],
+          "headroom": 2.143
         },
         {
           "kind": "pax",
@@ -925,7 +945,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.072,
             2.05
-          ]
+          ],
+          "headroom": 2.143
         },
         {
           "kind": "pax",
@@ -939,7 +960,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.072,
             0.85
-          ]
+          ],
+          "headroom": 2.144
         },
         {
           "kind": "pax",
@@ -953,7 +975,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.072,
             0.85
-          ]
+          ],
+          "headroom": 2.144
         }
       ]
     },
@@ -1000,6 +1023,7 @@ export const RIGS: Record<string, Rig> = {
         4.87
       ],
       "rec": 0.2,
+      "headroom": 2.472,
       "hands": [
         [
           0.5,
@@ -1156,7 +1180,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.12,
             4.45
-          ]
+          ],
+          "headroom": 2.472
         },
         {
           "kind": "copilot",
@@ -1170,7 +1195,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.12,
             4.45
-          ]
+          ],
+          "headroom": 2.472
         },
         {
           "kind": "pax",
@@ -1184,7 +1210,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             2.55
-          ]
+          ],
+          "headroom": 2.425
         },
         {
           "kind": "pax",
@@ -1198,7 +1225,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             1.15
-          ]
+          ],
+          "headroom": 2.424
         },
         {
           "kind": "pax",
@@ -1212,7 +1240,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             0.14
-          ]
+          ],
+          "headroom": 2.421
         },
         {
           "kind": "pax",
@@ -1226,7 +1255,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             2.55
-          ]
+          ],
+          "headroom": 2.425
         },
         {
           "kind": "pax",
@@ -1240,7 +1270,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             1.15
-          ]
+          ],
+          "headroom": 2.424
         },
         {
           "kind": "pax",
@@ -1254,7 +1285,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             0.14
-          ]
+          ],
+          "headroom": 2.421
         }
       ]
     }
@@ -1300,7 +1332,8 @@ export const RIGS: Record<string, Rig> = {
           1.22,
           6.129
         ]
-      ]
+      ],
+      "headroom": 2.658
     },
     "cabin": {
       "floors": [
@@ -1445,7 +1478,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.12,
             5.039
-          ]
+          ],
+          "headroom": 2.658
         },
         {
           "kind": "copilot",
@@ -1459,7 +1493,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.12,
             5.039
-          ]
+          ],
+          "headroom": 2.658
         },
         {
           "kind": "pax",
@@ -1473,7 +1508,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.072,
             3.45
-          ]
+          ],
+          "headroom": 2.574
         },
         {
           "kind": "pax",
@@ -1487,7 +1523,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.072,
             3.45
-          ]
+          ],
+          "headroom": 2.574
         },
         {
           "kind": "pax",
@@ -1501,7 +1538,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.072,
             2.25
-          ]
+          ],
+          "headroom": 2.576
         },
         {
           "kind": "pax",
@@ -1515,7 +1553,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.072,
             2.25
-          ]
+          ],
+          "headroom": 2.576
         },
         {
           "kind": "pax",
@@ -1529,7 +1568,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.072,
             0.8
-          ]
+          ],
+          "headroom": 2.575
         },
         {
           "kind": "pax",
@@ -1543,7 +1583,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.072,
             0.8
-          ]
+          ],
+          "headroom": 2.575
         },
         {
           "kind": "pax",
@@ -1557,7 +1598,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.072,
             -0.5
-          ]
+          ],
+          "headroom": 2.574
         },
         {
           "kind": "pax",
@@ -1571,7 +1613,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.072,
             -0.5
-          ]
+          ],
+          "headroom": 2.574
         }
       ]
     },
@@ -1629,7 +1672,8 @@ export const RIGS: Record<string, Rig> = {
           1.395,
           6.516
         ]
-      ]
+      ],
+      "headroom": 3.191
     },
     "cabin": {
       "floors": [
@@ -1774,7 +1818,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.12,
             5.426
-          ]
+          ],
+          "headroom": 3.191
         },
         {
           "kind": "copilot",
@@ -1788,7 +1833,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.12,
             5.426
-          ]
+          ],
+          "headroom": 3.191
         },
         {
           "kind": "pax",
@@ -1802,7 +1848,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             3.6
-          ]
+          ],
+          "headroom": 3.115
         },
         {
           "kind": "pax",
@@ -1816,7 +1863,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             3.6
-          ]
+          ],
+          "headroom": 3.115
         },
         {
           "kind": "pax",
@@ -1830,7 +1878,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             2.48
-          ]
+          ],
+          "headroom": 3.114
         },
         {
           "kind": "pax",
@@ -1844,7 +1893,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             2.48
-          ]
+          ],
+          "headroom": 3.114
         },
         {
           "kind": "pax",
@@ -1858,7 +1908,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             1.29
-          ]
+          ],
+          "headroom": 3.107
         },
         {
           "kind": "pax",
@@ -1872,7 +1923,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             1.29
-          ]
+          ],
+          "headroom": 3.107
         }
       ]
     },
@@ -1930,7 +1982,8 @@ export const RIGS: Record<string, Rig> = {
           1.59,
           7.88
         ]
-      ]
+      ],
+      "headroom": 3.2
     },
     "cabin": {
       "floors": [
@@ -2087,7 +2140,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.12,
             6.79
-          ]
+          ],
+          "headroom": 3.2
         },
         {
           "kind": "copilot",
@@ -2101,7 +2155,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.12,
             6.79
-          ]
+          ],
+          "headroom": 3.2
         },
         {
           "kind": "pax",
@@ -2115,7 +2170,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             4.88
-          ]
+          ],
+          "headroom": 3.066
         },
         {
           "kind": "pax",
@@ -2129,7 +2185,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             4.88
-          ]
+          ],
+          "headroom": 3.066
         },
         {
           "kind": "pax",
@@ -2143,7 +2200,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             3.68
-          ]
+          ],
+          "headroom": 3.067
         },
         {
           "kind": "pax",
@@ -2157,7 +2215,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             3.68
-          ]
+          ],
+          "headroom": 3.067
         },
         {
           "kind": "pax",
@@ -2171,7 +2230,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             2.3
-          ]
+          ],
+          "headroom": 3.066
         },
         {
           "kind": "pax",
@@ -2185,7 +2245,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             2.3
-          ]
+          ],
+          "headroom": 3.066
         },
         {
           "kind": "pax",
@@ -2199,7 +2260,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             1.4
-          ]
+          ],
+          "headroom": 3.065
         },
         {
           "kind": "pax",
@@ -2213,7 +2275,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             1.4
-          ]
+          ],
+          "headroom": 3.065
         }
       ]
     },
@@ -2271,7 +2334,8 @@ export const RIGS: Record<string, Rig> = {
           1.875,
           8.14
         ]
-      ]
+      ],
+      "headroom": 3.427
     },
     "cabin": {
       "floors": [
@@ -2428,7 +2492,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.12,
             7.05
-          ]
+          ],
+          "headroom": 3.427
         },
         {
           "kind": "copilot",
@@ -2442,7 +2507,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.12,
             7.05
-          ]
+          ],
+          "headroom": 3.427
         },
         {
           "kind": "pax",
@@ -2456,7 +2522,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             5.5
-          ]
+          ],
+          "headroom": 3.231
         },
         {
           "kind": "pax",
@@ -2470,7 +2537,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             5.5
-          ]
+          ],
+          "headroom": 3.231
         },
         {
           "kind": "pax",
@@ -2484,7 +2552,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             4.51
-          ]
+          ],
+          "headroom": 3.232
         },
         {
           "kind": "pax",
@@ -2498,7 +2567,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             4.51
-          ]
+          ],
+          "headroom": 3.232
         },
         {
           "kind": "pax",
@@ -2512,7 +2582,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             3.25
-          ]
+          ],
+          "headroom": 3.231
         },
         {
           "kind": "pax",
@@ -2526,7 +2597,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             3.25
-          ]
+          ],
+          "headroom": 3.231
         },
         {
           "kind": "pax",
@@ -2540,7 +2612,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             2.08
-          ]
+          ],
+          "headroom": 3.23
         },
         {
           "kind": "pax",
@@ -2554,7 +2627,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             2.08
-          ]
+          ],
+          "headroom": 3.23
         }
       ]
     },
@@ -2612,7 +2686,8 @@ export const RIGS: Record<string, Rig> = {
           1.495,
           10.281
         ]
-      ]
+      ],
+      "headroom": 3.438
     },
     "cabin": {
       "floors": [
@@ -2757,7 +2832,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.12,
             9.191
-          ]
+          ],
+          "headroom": 3.438
         },
         {
           "kind": "copilot",
@@ -2771,7 +2847,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.12,
             9.191
-          ]
+          ],
+          "headroom": 3.438
         },
         {
           "kind": "pax",
@@ -2785,7 +2862,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             7.6
-          ]
+          ],
+          "headroom": 3.231
         },
         {
           "kind": "pax",
@@ -2799,7 +2877,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             7.6
-          ]
+          ],
+          "headroom": 3.231
         },
         {
           "kind": "pax",
@@ -2813,7 +2892,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             6.37
-          ]
+          ],
+          "headroom": 3.227
         },
         {
           "kind": "pax",
@@ -2827,7 +2907,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             6.37
-          ]
+          ],
+          "headroom": 3.227
         },
         {
           "kind": "pax",
@@ -2841,7 +2922,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             4.9
-          ]
+          ],
+          "headroom": 3.219
         },
         {
           "kind": "pax",
@@ -2855,7 +2937,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             4.9
-          ]
+          ],
+          "headroom": 3.219
         },
         {
           "kind": "pax",
@@ -2869,7 +2952,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             3.78
-          ]
+          ],
+          "headroom": 3.21
         },
         {
           "kind": "pax",
@@ -2883,7 +2967,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             3.78
-          ]
+          ],
+          "headroom": 3.21
         },
         {
           "kind": "pax",
@@ -2897,7 +2982,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             0.17
-          ]
+          ],
+          "headroom": 3.213
         },
         {
           "kind": "pax",
@@ -2911,7 +2997,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             0.17
-          ]
+          ],
+          "headroom": 3.213
         }
       ]
     },
@@ -2969,7 +3056,8 @@ export const RIGS: Record<string, Rig> = {
           2.4,
           11.77
         ]
-      ]
+      ],
+      "headroom": 3.977
     },
     "cabin": {
       "floors": [
@@ -3138,7 +3226,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.12,
             10.68
-          ]
+          ],
+          "headroom": 3.977
         },
         {
           "kind": "copilot",
@@ -3152,7 +3241,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.12,
             10.68
-          ]
+          ],
+          "headroom": 3.977
         },
         {
           "kind": "pax",
@@ -3166,7 +3256,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             9
-          ]
+          ],
+          "headroom": 3.745
         },
         {
           "kind": "pax",
@@ -3180,7 +3271,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             9
-          ]
+          ],
+          "headroom": 3.745
         },
         {
           "kind": "pax",
@@ -3194,7 +3286,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             7.8
-          ]
+          ],
+          "headroom": 3.748
         },
         {
           "kind": "pax",
@@ -3208,7 +3301,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             7.8
-          ]
+          ],
+          "headroom": 3.748
         },
         {
           "kind": "pax",
@@ -3222,7 +3316,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             5.6
-          ]
+          ],
+          "headroom": 3.75
         },
         {
           "kind": "pax",
@@ -3236,7 +3331,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             5.6
-          ]
+          ],
+          "headroom": 3.75
         },
         {
           "kind": "pax",
@@ -3250,7 +3346,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             4.5
-          ]
+          ],
+          "headroom": 3.751
         },
         {
           "kind": "pax",
@@ -3264,7 +3361,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             4.5
-          ]
+          ],
+          "headroom": 3.751
         },
         {
           "kind": "pax",
@@ -3278,7 +3376,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             1.2
-          ]
+          ],
+          "headroom": 3.748
         },
         {
           "kind": "pax",
@@ -3292,7 +3391,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             1.2
-          ]
+          ],
+          "headroom": 3.748
         }
       ]
     },
@@ -3350,7 +3450,8 @@ export const RIGS: Record<string, Rig> = {
           2.4,
           14.84
         ]
-      ]
+      ],
+      "headroom": 3.977
     },
     "cabin": {
       "floors": [
@@ -3519,7 +3620,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.12,
             13.75
-          ]
+          ],
+          "headroom": 3.977
         },
         {
           "kind": "copilot",
@@ -3533,7 +3635,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.12,
             13.75
-          ]
+          ],
+          "headroom": 3.977
         },
         {
           "kind": "pax",
@@ -3547,7 +3650,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             12.07
-          ]
+          ],
+          "headroom": 3.744
         },
         {
           "kind": "pax",
@@ -3561,7 +3665,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             12.07
-          ]
+          ],
+          "headroom": 3.744
         },
         {
           "kind": "pax",
@@ -3575,7 +3680,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             10.87
-          ]
+          ],
+          "headroom": 3.747
         },
         {
           "kind": "pax",
@@ -3589,7 +3695,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             10.87
-          ]
+          ],
+          "headroom": 3.747
         },
         {
           "kind": "pax",
@@ -3603,7 +3710,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             8.6
-          ]
+          ],
+          "headroom": 3.749
         },
         {
           "kind": "pax",
@@ -3617,7 +3725,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             8.6
-          ]
+          ],
+          "headroom": 3.749
         },
         {
           "kind": "pax",
@@ -3631,7 +3740,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             7.5
-          ]
+          ],
+          "headroom": 3.75
         },
         {
           "kind": "pax",
@@ -3645,7 +3755,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             7.5
-          ]
+          ],
+          "headroom": 3.75
         },
         {
           "kind": "pax",
@@ -3659,7 +3770,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             4.3
-          ]
+          ],
+          "headroom": 3.751
         },
         {
           "kind": "pax",
@@ -3673,7 +3785,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             4.3
-          ]
+          ],
+          "headroom": 3.751
         },
         {
           "kind": "pax",
@@ -3687,7 +3800,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             3.2
-          ]
+          ],
+          "headroom": 3.75
         },
         {
           "kind": "pax",
@@ -3701,7 +3815,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             3.2
-          ]
+          ],
+          "headroom": 3.75
         },
         {
           "kind": "pax",
@@ -3715,7 +3830,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             0.6
-          ]
+          ],
+          "headroom": 3.747
         },
         {
           "kind": "pax",
@@ -3729,7 +3845,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             0.6
-          ]
+          ],
+          "headroom": 3.747
         }
       ]
     },
@@ -3787,7 +3904,8 @@ export const RIGS: Record<string, Rig> = {
           2.94,
           15.62
         ]
-      ]
+      ],
+      "headroom": 4.647
     },
     "cabin": {
       "floors": [
@@ -3964,7 +4082,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.12,
             14.53
-          ]
+          ],
+          "headroom": 4.647
         },
         {
           "kind": "copilot",
@@ -3978,7 +4097,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.12,
             14.53
-          ]
+          ],
+          "headroom": 4.647
         },
         {
           "kind": "pax",
@@ -3992,7 +4112,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             12.3
-          ]
+          ],
+          "headroom": 4.42
         },
         {
           "kind": "pax",
@@ -4006,7 +4127,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             12.3
-          ]
+          ],
+          "headroom": 4.42
         },
         {
           "kind": "pax",
@@ -4020,7 +4142,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             11
-          ]
+          ],
+          "headroom": 4.424
         },
         {
           "kind": "pax",
@@ -4034,7 +4157,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             11
-          ]
+          ],
+          "headroom": 4.424
         },
         {
           "kind": "pax",
@@ -4048,7 +4172,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             8.7
-          ]
+          ],
+          "headroom": 4.426
         },
         {
           "kind": "pax",
@@ -4062,7 +4187,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             8.7
-          ]
+          ],
+          "headroom": 4.426
         },
         {
           "kind": "pax",
@@ -4076,7 +4202,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             7.6
-          ]
+          ],
+          "headroom": 4.426
         },
         {
           "kind": "pax",
@@ -4090,7 +4217,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             7.6
-          ]
+          ],
+          "headroom": 4.426
         },
         {
           "kind": "pax",
@@ -4104,7 +4232,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             5
-          ]
+          ],
+          "headroom": 4.423
         },
         {
           "kind": "pax",
@@ -4118,7 +4247,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             5
-          ]
+          ],
+          "headroom": 4.423
         },
         {
           "kind": "pax",
@@ -4132,7 +4262,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             3.9
-          ]
+          ],
+          "headroom": 4.421
         },
         {
           "kind": "pax",
@@ -4146,7 +4277,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             3.9
-          ]
+          ],
+          "headroom": 4.421
         },
         {
           "kind": "pax",
@@ -4160,7 +4292,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             0.08,
             0.9
-          ]
+          ],
+          "headroom": 4.415
         },
         {
           "kind": "pax",
@@ -4174,7 +4307,8 @@ export const RIGS: Record<string, Rig> = {
           "stand": [
             -0.08,
             0.9
-          ]
+          ],
+          "headroom": 4.415
         }
       ]
     },
