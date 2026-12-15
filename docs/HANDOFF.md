@@ -142,6 +142,11 @@ and the model section of `docs/SETUP.md`.
         and fall back to the relay after 8 s. Relay-only was tested with two browsers; real
         different networks not yet. Adjust if it fails (15 Dec 2026; replaces "play over the
         internet, back burner").
+  - [ ] Sharing with more people with the Google 3D map built in, with a cap on Google's
+        charges: plan in docs/PLAN-sharing-and-google-costs.md (15 Dec 2026). Owner decides
+        option A (key in the site) or B (invite codes through the relay, recommended), the
+        daily ceiling, and the children's-terms question. Owner sets the Google daily quota and
+        budget alerts first.
   - [x] Multiplayer M2 and M3: quick messages, watch a friend, engine sounds, riding along
         in a friend's Cessna or Phenom (see below). Owner to try on iPads.
   - [ ] First-person avatars: creator, walking, doors/entry for each playne, seats, stable
