@@ -139,3 +139,29 @@ also need checking. That's a lot of cost and risk for a little more protection t
 - The daily ceiling: 33 a day (never pay) or higher (a few dollars a month at most)?
 - Who gets invite codes, and should a family be able to share theirs?
 - How to handle the children's-terms question before sharing beyond friends and family.
+
+## Follow-up answers (15 Dec 2026)
+
+- **Other 3D maps.** No one else offers a worldwide photoreal 3D mesh for the web. The closest
+  is Cesium ion, which the game already supports (grown-up settings → Map source: Cesium ion):
+  satellite photos on real 3D terrain with plain grey buildings.
+  - Its free Community plan is for personal, non-commercial projects. The pricing page listed
+    150 GB of streaming a month (check it).
+  - Cesium calls its limits "soft": going over means Cesium gets in touch, not a surprise bill.
+  - Its token is visible in the browser too.
+- **Why Google bans children's apps.** Google doesn't say. The likely reason is COPPA: it covers
+  personal information from under-13s, and that includes device identifiers and IP addresses.
+  Google's map servers receive these from every player, so a children's app would make Google
+  responsible for collecting it without parental consent.
+- **Hiding the key completely.** This is only possible if every map tile goes through our
+  Cloudflare server (Option C). Option B hides the key from casual players but not from someone
+  who opens the browser's developer tools. Option C:
+  - probably needs Cloudflare's $5/month plan;
+  - should be checked against Google's terms on proxying.
+  Measure how many tile requests a flight makes before deciding.
+- **Limiting by flights.** One Google session lasts up to 3 hours, so "one Google session" is
+  close to "one flight". To make that work:
+  1. Show the cartoon map on the home screen and in the hangar, so only flights count.
+  2. Count Google flights per invite code (or per device) per day, e.g. 3-5 a day.
+  3. Keep a total for the whole game per day, with Google's own daily quota as the backstop.
+  Limits per device can be dodged by clearing website data; limits per invite code can't.
