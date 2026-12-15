@@ -136,6 +136,12 @@ and the model section of `docs/SETUP.md`.
   - [ ] Housekeeping: split src/game/flight.ts, a linter, shared helpers for the test scripts,
         trim the site.
   - [ ] Owner: try "Fly with friends" on two iPads (see "Multiplayer M1" below).
+  - [ ] Owner: verify "Fly with friends" across different networks (e.g. host on home Wi-Fi,
+        join from a phone on mobile data with Wi-Fi off). Nothing limits it to one network:
+        codes go through the Cloudflare relay, devices try a direct WebRTC link (Google STUN)
+        and fall back to the relay after 8 s. Relay-only was tested with two browsers; real
+        different networks not yet. Adjust if it fails (15 Dec 2026; replaces "play over the
+        internet, back burner").
   - [x] Multiplayer M2 and M3: quick messages, watch a friend, engine sounds, riding along
         in a friend's Cessna or Phenom (see below). Owner to try on iPads.
   - [ ] First-person avatars: creator, walking, doors/entry for each playne, seats, stable

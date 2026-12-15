@@ -184,7 +184,7 @@ jumps straight into the seat. After landing and stopping, "Stand up" lets you wa
 5. **Avatar A3 (3–5):** doors and entries for the other 13 playnes, checked against photos
    like the rest of the model work.
 6. **Together M2 (2):** avatars in multiplayer; boarding a friend's playne.
-7. **Back burner M3:** play over the internet (relay for strict networks, private rooms).
+7. **Play over the internet:** probably already works (codes via the relay, direct WebRTC via STUN, relay fallback); owner to verify across different networks (15 Dec 2026).
 
 ## Decisions for the owner
 
