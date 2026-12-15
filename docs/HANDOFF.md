@@ -106,6 +106,12 @@ and the model section of `docs/SETUP.md`.
           Phenom 100 backLen 0.56, HondaJet 0.46, PC-24 0.52, PC-12 aft row 0.51,
           Challenger 3500 0.61; Global 8000 moved inboard. `KIT_CABIN=1 FAST=1` prints them.
           Hangar details show the stall speed (vstall, flaps down; the Chinook "hovers").
+        - Seated heads (owner, 15 Dec): only the Cessna's seats had a headroom, so the Phenom
+          300E pilot's cap poked ~1 cm through the cockpit roof. Every kit and Phenom 300E seat
+          now records `headroom` (roofOver: crown 6 cm and hat brim 13 cm either side of the
+          head inside the lining, head 10 cm behind the hip), and seatFit uses the worn hat
+          (headTop) and shrinks down to 0.6 (was 0.72) so no head ever pokes out. Test: every
+          seat x every hat x every size stays under its headroom.
         - Tests: every walk-in cabin, cockpit to each seat with the head under the ceiling
           all the way; stooping under the door frame on six airstairs.
   - [x] (done 14 Dec 2026: all 6,638 lines regenerated with Google Cloud Text-to-Speech, Chirp 3 HD,
