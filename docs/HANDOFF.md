@@ -6,8 +6,10 @@ and the model section of `docs/SETUP.md`.
 
 ## Start here (state on 12 Dec 2026)
 
-- **Versions.** Main game (`.../Playnes/`) = `.stable-ref` = `b6af96b` (promoted 12 Dec 2026 at
-  the owner's request). Test copy last deployed at `e1a76d5` (multiplayer polish: rejoin, passenger gauges, co-pilot flying, outside view; before that `27b27ed`, recorded voice for all 424 airports). Branch `v1` = `d16eec6`, the previous main game ("initial working
+- **Versions.** Main game (`.../Playnes/`) = `.stable-ref` = `de19afe` (promoted 15 Dec 2026 at
+  the owner's request: whole-USA Google mode, avatars, doors and cabins for all 15 playnes,
+  multiplayer, Google voices). The previous main game (`b6af96b`, promoted 12 Dec) is saved as
+  branch `good-2026-12-12`. Branch `v1` = `d16eec6`, the main game before that ("initial working
   copy"). Branch `good-2026-11-27` = `cacf95c`, the last Southeast-only version. Test copy
   (`.../Playnes/test/`) = the tip of `claude/awesome-pasteur-jvhruw`, where all work goes.
 - **Deploying.** The GitHub MCP tools are retired. Push the branch, then start the workflow:
@@ -345,7 +347,7 @@ and the model section of `docs/SETUP.md`.
 ## Where things stand
 
 - **Two published copies.** The stable game is at `.../Playnes/` and is built from the commit
-  named in `.stable-ref` (currently `b6af96b`, promoted 2026-12-12; the previous main game is saved as branch `v1` = d16eec6). Everything newer is published as the **test
+  named in `.stable-ref` (currently `de19afe`, promoted 2026-12-15; earlier main games are saved as branches `good-2026-12-12` = b6af96b and `v1` = d16eec6). Everything newer is published as the **test
   copy** at `.../Playnes/test/`. All work goes on branch `claude/awesome-pasteur-jvhruw`; the
   deploy workflow (`.github/workflows/deploy.yml`, run by hand with the GitHub tool) builds
   both. **Never change `.stable-ref` unless the owner says to promote the test copy.**
