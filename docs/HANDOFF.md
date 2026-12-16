@@ -6,7 +6,7 @@ and the model section of `docs/SETUP.md`.
 
 ## Start here (state on 12 Dec 2026)
 
-- **Versions.** Main game (`.../Playnes/`) = `.stable-ref` = `c09ee97` (promoted 16 Dec 2026 at
+- **Versions.** Main game (`.../Playnes/`) = `.stable-ref` = `1136db5` (promoted 16 Dec 2026 at
   the owner's request: cartoon map behind the menus, the free photo map test (Tri-Cities, New
   York) with lifelike buildings, roof photos and laser-scan trees, the second interior review).
   The main game before it was `de19afe` (promoted 15 Dec: whole-USA Google mode, avatars, doors
@@ -421,7 +421,7 @@ and the model section of `docs/SETUP.md`.
 ## Where things stand
 
 - **Two published copies.** The stable game is at `.../Playnes/` and is built from the commit
-  named in `.stable-ref` (currently `c09ee97`, promoted 2026-12-16; before it `de19afe`; earlier main games are saved as branches `good-2026-12-12` = b6af96b and `v1` = d16eec6). Everything newer is published as the **test
+  named in `.stable-ref` (currently `1136db5`, promoted 2026-12-16 with the Google-map fix; before it `c09ee97`, and before that `de19afe`; earlier main games are saved as branches `good-2026-12-12` = b6af96b and `v1` = d16eec6). Everything newer is published as the **test
   copy** at `.../Playnes/test/`. All work goes on branch `claude/awesome-pasteur-jvhruw`; the
   deploy workflow (`.github/workflows/deploy.yml`, run by hand with the GitHub tool) builds
   both. **Never change `.stable-ref` unless the owner says to promote the test copy.**
