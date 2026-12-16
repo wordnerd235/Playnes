@@ -403,6 +403,7 @@ export class FlightSession {
   /** Free Flight: taking off from a field after an emergency landing (bumpy ground is fine). */
   private fieldRoll = false;
   private edgeActive = false;
+  private edgeSaidAt = -999;
   private viewPlaced = false;
   private navTarget: Airport | null = null;
   /** Free Flight route to navTarget (curving onto the final approach), and how far along it we are. */
@@ -1436,23 +1437,27 @@ export class FlightSession {
   }
 
   /**
-   * Edge of the playable map: once the playne strays past it, the co-pilot holds the controls
-   * and turns back toward the middle until it's pointing inward and back inside (with some
-   * room to spare). Returns how far to turn (degrees, + = right), or null when not needed.
+   * Edge of the playable map: once the playne strays past it heading outward, the co-pilot takes
+   * the controls and turns back toward the middle, handing them back as soon as the nose points
+   * roughly inward (within 45°). Pointing inward already? No takeover at all.
+   * Returns how far to turn (degrees, + = right), or null when not needed.
    */
   private edgeTurn(): number | null {
     const s = this.s;
     // The offline maps' own area, or (3D map) a generous box around the lower 48 states.
     const B = areaAt(s.lat, s.lon) ?? { south: 21.5, north: 52.5, west: -128, east: -64 };
     const inside = (m: number) => s.lat > B.south + m && s.lat < B.north - m && s.lon > B.west + m && s.lon < B.east - m;
-    if (!s.onGround && !inside(0.06) && !this.edgeActive) {
-      this.edgeActive = true;
-      void this.say(LINES.edge, true);
-    }
-    if (!this.edgeActive) return null;
     const home = bearing(s, { lat: (B.north + B.south) / 2, lon: (B.east + B.west) / 2 });
     const err = angleDiff(home, s.heading);
-    if (s.onGround || (inside(0.12) && Math.abs(err) < 30)) {
+    if (!this.edgeActive && !s.onGround && !inside(0.06) && Math.abs(err) > 90) {
+      this.edgeActive = true;
+      if (this.time - this.edgeSaidAt > 30) {
+        this.edgeSaidAt = this.time;
+        void this.say(LINES.edge, true);
+      }
+    }
+    if (!this.edgeActive) return null;
+    if (s.onGround || Math.abs(err) < 45) {
       this.edgeActive = false;
       return null;
     }

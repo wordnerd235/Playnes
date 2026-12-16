@@ -22,6 +22,10 @@ export class Audio {
   private master: GainNode | null = null;
   private voiceGain: GainNode | null = null;
   private manifest: Record<string, string> = {};
+  /** Where the recordings are (Test2 has none of its own and uses the test copy's). */
+  private voiceBase = "./audio/voice/";
+  /** Lines spoken by the device voice instead of a recording, and why (newest last). */
+  readonly misses: { text: string; why: "no recording" | "slow" | "failed" }[] = [];
   private buffers = new Map<string, Promise<AudioBuffer | null>>();
   private queue: Queued[] = [];
   private speaking = false;
@@ -35,12 +39,18 @@ export class Audio {
   private endCurrent: (() => void) | null = null;
 
   async init(): Promise<void> {
-    try {
-      const res = await fetch("./audio/voice/manifest.json");
-      if (res.ok) this.manifest = await res.json();
-    } catch {
-      /* no generated voices: device speech will be used */
+    for (const base of ["./audio/voice/", "../test/audio/voice/"]) {
+      try {
+        const res = await fetch(`${base}manifest.json`);
+        if (!res.ok) continue;
+        this.manifest = await res.json();
+        this.voiceBase = base;
+        return;
+      } catch {
+        /* try the next place */
+      }
     }
+    /* no recordings: device speech will be used */
   }
 
   /** Call from a user tap. */
@@ -79,12 +89,14 @@ export class Audio {
       this.buffers.set(id, p);
     } else {
       const file = this.manifest[id];
-      p = file && this.ctx
-        ? fetch(`./audio/voice/${file}`)
-            .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
-            .then((b) => this.ctx!.decodeAudioData(b))
-            .catch(() => null)
-        : Promise.resolve(null);
+      // Asked for before the first tap (no sound system yet) or with no recording: don't remember
+      // the miss, or the line would stay on the device voice for the rest of the session.
+      if (!file || !this.ctx) return Promise.resolve(null);
+      const ctx = this.ctx;
+      p = fetch(`${this.voiceBase}${file}`)
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+        .then((b) => ctx.decodeAudioData(b))
+        .catch(() => null);
       this.buffers.set(id, p);
       this.trimBuffers();
     }
@@ -148,7 +160,23 @@ export class Audio {
     this.onCaption(item.line);
     const gen = this.voiceGen;
     // A voice file that never arrives (or never decodes) mustn't hold up the co-pilot.
-    const buf = await Promise.race([this.load(lineKey(item.line)), new Promise<null>((r) => setTimeout(() => r(null), 6000))]);
+    const key = lineKey(item.line);
+    let slow = false;
+    const buf = await Promise.race([
+      this.load(key),
+      new Promise<null>((r) =>
+        setTimeout(() => {
+          slow = true;
+          r(null);
+        }, 6000),
+      ),
+    ]);
+    if (!buf && gen === this.voiceGen) {
+      this.misses.push({ text: item.line.text, why: !this.manifest[key] ? "no recording" : slow ? "slow" : "failed" });
+      if (this.misses.length > 50) this.misses.shift();
+      // A failed download or decode isn't kept: the next time, try the file again.
+      if (!slow) this.buffers.delete(key);
+    }
     if (gen !== this.voiceGen) {
       // Cut off (a newer line interrupted) while its voice file was loading: skip it.
     } else if (buf && this.ctx && this.voiceGain) {
