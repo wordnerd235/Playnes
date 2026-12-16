@@ -478,31 +478,56 @@ export class Hud {
 
   private setupYoke(): void {
     let active: number | null = null;
-    const move = (e: PointerEvent) => {
+    // Where the finger first landed (relative to the pad's centre): the stick is measured from
+    // there, so touching a little off-centre doesn't jerk the playne, and a full turn needs only
+    // a short slide (a finger pushed to the screen's edge starts Safari's swipe-back, which
+    // cancels the touch).
+    let ox = 0;
+    let oy = 0;
+    const geom = () => {
       const r = this.yoke.getBoundingClientRect();
-      const cx = r.left + r.width / 2;
-      const cy = r.top + r.height / 2;
-      const rad = r.width * 0.36;
-      let dx = (e.clientX - cx) / rad;
-      let dy = (e.clientY - cy) / rad;
+      return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, rad: r.width * 0.3 };
+    };
+    const move = (e: PointerEvent) => {
+      const { cx, cy, rad } = geom();
+      let dx = (e.clientX - cx - ox) / rad;
+      let dy = (e.clientY - cy - oy) / rad;
       const m = Math.hypot(dx, dy);
       if (m > 1) {
         dx /= m;
         dy /= m;
       }
-      this.knob.style.transform = `translate(calc(-50% + ${dx * rad}px), calc(-50% + ${dy * rad}px)) rotate(${dx * 35}deg)`;
+      // A small dead zone in the middle: resting a finger holds the stick centred.
+      const dz = 0.06;
+      const mm = Math.min(m, 1);
+      const k = mm < dz ? 0 : (mm - dz) / (1 - dz) / mm;
+      const sx = dx * k;
+      const sy = dy * k;
+      this.knob.style.transform = `translate(calc(-50% + ${ox + dx * rad}px), calc(-50% + ${oy + dy * rad}px)) rotate(${sx * 35}deg)`;
       // Dragging toward you (down the screen) = pull back = nose up.
-      this.controls.setTouchYoke(dx, dy, true);
+      this.controls.setTouchYoke(sx, sy, true);
     };
-    const end = () => {
+    const end = (e: PointerEvent) => {
+      if (active !== e.pointerId) return;
       active = null;
+      ox = oy = 0;
       this.knob.style.transform = "translate(-50%, -50%)";
       this.controls.setTouchYoke(0, 0, false);
     };
     this.yoke.addEventListener("pointerdown", (e) => {
       e.preventDefault();
+      if (active !== null) return;
       active = e.pointerId;
       this.yoke.setPointerCapture(e.pointerId);
+      // The centre follows the finger, but only part way: a touch near the rim still starts
+      // with some turn, as you'd expect.
+      const { cx, cy, rad } = geom();
+      const px = e.clientX - cx;
+      const py = e.clientY - cy;
+      const d = Math.hypot(px, py);
+      const keep = Math.min(1, (rad * 0.5) / Math.max(d, 1e-6));
+      ox = px * keep;
+      oy = py * keep;
       move(e);
     });
     this.yoke.addEventListener("pointermove", (e) => {
@@ -510,6 +535,7 @@ export class Hud {
     });
     this.yoke.addEventListener("pointerup", end);
     this.yoke.addEventListener("pointercancel", end);
+    this.yoke.addEventListener("lostpointercapture", end);
   }
 
   private setupLever(): void {

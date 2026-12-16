@@ -138,6 +138,15 @@ export class QuadTerrain {
   readonly group = new Group();
   /** Allowed blur in screen pixels (lower = sharper, more tiles). */
   sseTarget = 2;
+  /**
+   * Graphics memory the map pictures may use (MB). Over it, the map eases its detail until it
+   * fits again (phones have little memory, and Safari reloads a page that uses too much).
+   */
+  pictureBudgetMB = Infinity;
+  /** Detail easing for memory: 1 = full detail. */
+  memScale = 1;
+  /** Graphics memory the map pictures use now (bytes). */
+  pictureBytes = 0;
   /** Most new tiles built per frame (spreads the work so frames stay even). */
   buildPerFrame = 2;
   stats: TerrainStats = { drawn: 0, built: 0, textures: 0, buildMs: 0 };
@@ -210,7 +219,7 @@ export class QuadTerrain {
       const ov = this.src.overlay;
       const px = ov && ov.tileSize && t.z <= ov.maxZoom && ov.url(t.x, t.y, t.z) !== null ? Math.max(256, ov.tileSize) : 256;
       const sse = ((t.size / px) * k) / d;
-      const split = sse > this.sseTarget && this.canSplit(t);
+      const split = sse > this.sseTarget * this.memScale && this.canSplit(t);
       if (split) {
         if (!t.children) t.children = [0, 1, 2, 3].map((i) => new Tile(t.z + 1, t.x * 2 + (i & 1), t.y * 2 + (i >> 1), t));
         // Children not ready yet: keep drawing this tile meanwhile (no holes).
@@ -262,15 +271,26 @@ export class QuadTerrain {
           if (t.ovTexture && t.ovFrom === t && !used.has(t) && this.frame - t.drawnAt > 120) {
             t.ovTexture.userData.gone = true;
             t.ovTexture.dispose();
-            this.stats.textures--;
+            this.counted(t.ovTexture, -1);
             this.clearOverlay(t);
           }
         }
       }
     }
+    // Memory: ease the detail while the pictures are over budget, sharpen again with room.
+    const budget = this.pictureBudgetMB * 1e6;
+    if (this.pictureBytes > budget) this.memScale = Math.min(6, this.memScale * 1.02);
+    else if (this.pictureBytes < budget * 0.8 && this.memScale > 1) this.memScale = Math.max(1, this.memScale / 1.005);
     this.stats.drawn = drawn;
     this.stats.built = this.all.size;
     this.stats.buildMs = performance.now() - t0;
+  }
+
+  private counted(tex: Texture, sign: 1 | -1): void {
+    this.stats.textures += sign;
+    // Picture plus its smaller copies (mipmaps): about 4/3 of the picture.
+    const img = tex.userData.size as { w: number; h: number } | undefined;
+    if (img) this.pictureBytes += sign * img.w * img.h * 4 * (4 / 3);
   }
 
   /** Let go of everything but the coarsest tiles (a sleeping world keeps little memory). */
@@ -290,12 +310,12 @@ export class QuadTerrain {
     }
     if (t.texture && t.texFrom === t) {
       t.texture.dispose();
-      this.stats.textures--;
+      this.counted(t.texture, -1);
     }
     t.texture = null;
-    if (t.ovTexture && t.ovFrom === t) {
+    if (t.ovTexture && t.ovFrom === t && !t.ovTexture.userData.gone) {
       t.ovTexture.dispose();
-      this.stats.textures--;
+      this.counted(t.ovTexture, -1);
     }
     t.ovTexture = null;
     this.all.delete(t);
@@ -458,7 +478,7 @@ export class QuadTerrain {
         tex.anisotropy = this.maxAniso;
         from.ovTexture = tex;
         from.ovFrom = from;
-        this.stats.textures++;
+        this.counted(tex, 1);
         this.useOverlay(t, from);
         // Tiles below still showing a coarser overlay get this sharper one.
         const fix = (p: Tile) => {
@@ -515,7 +535,7 @@ export class QuadTerrain {
         tex.anisotropy = this.maxAniso;
         from.texture = tex;
         from.texFrom = from;
-        this.stats.textures++;
+        this.counted(tex, 1);
         if (from === t) this.useTexture(t, t);
         else {
           // Not part of the tree as a mesh owner; give it to t only.
@@ -545,6 +565,7 @@ export class QuadTerrain {
  */
 function uploadOnce(bmp: ImageBitmap): CanvasTexture {
   const tex = new CanvasTexture(bmp as unknown as HTMLCanvasElement);
+  tex.userData.size = { w: bmp.width, h: bmp.height };
   tex.flipY = false;
   tex.colorSpace = SRGBColorSpace;
   tex.minFilter = LinearMipmapLinearFilter;

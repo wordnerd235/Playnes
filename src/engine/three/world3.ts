@@ -85,6 +85,8 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
       Math.min(8, engine.renderer.capabilities.getMaxAnisotropy()),
     );
     terrain.sseTarget = sseBase;
+    // Phones: map pictures in at most ~110 MB of graphics memory (about 75 photos).
+    terrain.pictureBudgetMB = touch ? 110 : 400;
     terrain.buildPerFrame = touch ? 2 : 4;
     engine.scene.add(terrain.group);
   }
@@ -110,13 +112,14 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
   const unlit = new Set<MeshBasicMaterial>();
   const litAt = new Vector3(-1, -1, -1);
   if (photo) {
-    const draco = new DRACOLoader().setDecoderPath("./draco/");
+    // One decoder helper on phones (each holds its own memory).
+    const draco = new DRACOLoader().setDecoderPath("./draco/").setWorkerLimit(touch ? 1 : 2);
     for (const url of photo.tilesetUrls()) {
       const t = new TilesRenderer(url);
       t.registerPlugin(new GLTFExtensionsPlugin({ dracoLoader: draco }));
       t.registerPlugin(new TilesFadePlugin({ fadeDuration: 300 }));
       t.errorTarget = 16;
-      t.lruCache.maxBytesSize = (touch ? 60 : 150) * 1e6;
+      t.lruCache.maxBytesSize = (touch ? 40 : 150) * 1e6;
       t.lruCache.minBytesSize = t.lruCache.maxBytesSize * 0.7;
       t.parseQueue.maxJobs = touch ? 1 : 3;
       // The buildings' photos are unlit (the sun is in them): shown at the sunlit ground's
@@ -244,7 +247,7 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
     perfStats() {
       const t = terrain?.stats;
       const info = engine.renderer.info;
-      return `three.js · terrain ${t ? `${t.drawn} drawn, ${t.built} built, ${t.textures} pictures` : "none"} · ${info.render.calls} draws, ${Math.round(info.render.triangles / 1000)}k triangles · resolution ${engine.resolution.toFixed(2)}x · detail ${governor.scale.toFixed(2)}`;
+      return `three.js · terrain ${t ? `${t.drawn} drawn, ${t.built} built, ${t.textures} pictures (${Math.round((terrain?.pictureBytes ?? 0) / 1e6)} MB${terrain && terrain.memScale > 1.01 ? `, eased ${terrain.memScale.toFixed(1)}x` : ""})` : "none"} · ${info.render.calls} draws, ${Math.round(info.render.triangles / 1000)}k triangles · resolution ${engine.resolution.toFixed(2)}x · detail ${governor.scale.toFixed(2)}`;
     },
     placeNames: null,
     destroy() {
