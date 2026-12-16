@@ -125,6 +125,8 @@ and the model section of `docs/SETUP.md`.
         - Others (Challenger, G650ER, G700, Global, Latitude, PC-24, Praetor, Phenom 300,
           Cessna, Chinook) looked right. Walk areas (rigs.ts) didn't change.
   - [ ] Owner: walk the Falcon 8X, HondaJet and PC-12 cabins on the iPad.
+  - [ ] Test2 (three.js engine at .../Playnes/test2/): planned in docs/PLAN-test2-threejs.md,
+        waiting for the owner's go-ahead (Phase 0, the measuring test, first).
           Hangar details show the stall speed (vstall, flaps down; the Chinook "hovers").
         - Seated heads (owner, 15 Dec): only the Cessna's seats had a headroom, so the Phenom
           300E pilot's cap poked ~1 cm through the cockpit roof. Every kit and Phenom 300E seat
