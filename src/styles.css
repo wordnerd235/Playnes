@@ -44,6 +44,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 4px s
 svg { display: block; }
 
 #world { position: fixed; inset: 0; }
+#world .world-layer { position: absolute; inset: 0; }
 #world .cesium-widget, #world canvas { width: 100%; height: 100%; }
 /* Map credits: small, tucked into the bottom-left corner (Google's logo must stay visible). */
 #world .cesium-widget-credits {

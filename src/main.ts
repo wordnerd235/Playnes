@@ -153,14 +153,47 @@ class Game implements ScreenHost {
     this.screens.home();
   }
 
+  /** The light cartoon world shown behind the menus when the flying map is a heavy one
+   *  (Google, Cesium ion, photos). Both stay loaded; only the one on screen draws. */
+  private homeWorld: World | null = null;
+  private homeEl: HTMLElement | null = null;
+  private flyEl: HTMLElement | null = null;
+
+  /** The world behind the menus. */
+  private get menuWorld(): World | null {
+    return this.homeWorld ?? this.world;
+  }
+
+  /** Show (and draw) the flying world, or the menu world. */
+  private showFlyingWorld(flying: boolean): void {
+    const home = this.homeWorld;
+    if (!home || !this.world || !this.homeEl || !this.flyEl) return;
+    this.flyEl.style.display = flying ? "" : "none";
+    this.homeEl.style.display = flying ? "none" : "";
+    this.world.widget.useDefaultRenderLoop = flying;
+    home.widget.useDefaultRenderLoop = !flying;
+  }
+
   private async loadWorld(): Promise<void> {
     this.worldNote = "";
     this.world?.destroy();
     this.world = null;
+    this.homeWorld?.destroy();
+    this.homeWorld = null;
+    // Two layers in the world container: the flying world, and the menus' cartoon world.
+    worldEl.replaceChildren();
+    const layer = () => {
+      const d = document.createElement("div");
+      d.className = "world-layer";
+      worldEl.append(d);
+      return d;
+    };
+    this.flyEl = layer();
+    this.homeEl = null;
     let kind = resolveWorld(this.settings);
     if (kind !== "basic" && !navigator.onLine) kind = "basic";
     try {
-      this.world = await createWorld(worldEl, kind, { googleKey: googleKey(this.settings), ionToken: ionToken(this.settings), quality: this.settings.quality });
+      this.world = await createWorld(this.flyEl, kind, { googleKey: googleKey(this.settings), ionToken: ionToken(this.settings), quality: this.settings.quality });
     } catch (err) {
       console.warn("World failed to load, using the simple globe", err);
       const msg = err instanceof Error ? err.message : String(err);
@@ -168,8 +201,23 @@ class Game implements ScreenHost {
       const why = kind === "google" ? await googleRefusal(googleKey(this.settings)) : "";
       this.worldNote = `${kind === "google" ? "Google" : "Cesium ion"} didn't load (${msg.slice(0, 160)}), so the offline map is showing.${why ? ` Google says: "${why}"` : kind === "google" ? " Check the key, that the Map Tiles API is enabled, and that the key allows this website." : ""}`;
       this.world?.destroy();
-      this.world = await createWorld(worldEl, "basic", { quality: this.settings.quality });
+      this.flyEl.replaceChildren();
+      this.world = await createWorld(this.flyEl, "basic", { quality: this.settings.quality });
       kind = "basic";
+    }
+    if (this.world.kind !== "cartoon" && this.world.kind !== "basic" && this.settings.homeCartoon !== false) {
+      this.homeEl = layer();
+      try {
+        this.homeWorld = await createWorld(this.homeEl, "basic", { quality: this.settings.quality });
+        this.homeWorld.setClouds(this.settings.clouds !== false);
+        this.homeWorld.widget.scene.preUpdate.addEventListener(() => this.safeFrame());
+        this.showFlyingWorld(false);
+      } catch (err) {
+        console.warn("Menu map failed; the flying map shows behind the menus", err);
+        this.homeWorld = null;
+        this.homeEl.remove();
+        this.homeEl = null;
+      }
     }
     this.worldKind = this.world.kind;
     // Google and Cesium ion cover the whole country; the offline maps only their own area.
@@ -192,18 +240,7 @@ class Game implements ScreenHost {
       this.freeSaveHidden = null;
     }
     this.world.setClouds(this.settings.clouds !== false);
-    this.world.widget.scene.preUpdate.addEventListener(() => {
-      // A bug in game code must never stop the 3D view from rendering.
-      this.cpuStart = performance.now();
-      try {
-        this.frame();
-        this.gameMs = performance.now() - this.cpuStart;
-      } catch (err) {
-        this.frameErrors++;
-        if (this.frameErrors < 5) console.error("frame error", err);
-        recordFrameError(err);
-      }
-    });
+    this.world.widget.scene.preUpdate.addEventListener(() => this.safeFrame());
     // Processor time per frame (game + map work, up to handing the picture to the graphics
     // chip). Much less than the frame time means the graphics chip is the bottleneck.
     this.world.widget.scene.postRender.addEventListener(() => {
@@ -265,6 +302,19 @@ class Game implements ScreenHost {
     this.perfEl.textContent = lines.join("\n");
   }
 
+  /** One game frame; a bug in game code must never stop the 3D view from rendering. */
+  private safeFrame(): void {
+    this.cpuStart = performance.now();
+    try {
+      this.frame();
+      this.gameMs = performance.now() - this.cpuStart;
+    } catch (err) {
+      this.frameErrors++;
+      if (this.frameErrors < 5) console.error("frame error", err);
+      recordFrameError(err);
+    }
+  }
+
   private frame(): void {
     const now = performance.now();
     const rawMs = now - this.lastFrame;
@@ -282,16 +332,17 @@ class Game implements ScreenHost {
       return;
     }
     // Menu background: slowly circle the current airport.
-    if (!this.world) return;
+    const mw = this.menuWorld;
+    if (!mw) return;
     this.orbit += dt * 4;
     const ap = airportByCode(this.progress.currentAirport);
-    const flat = this.worldKind === "basic";
+    const flat = mw.kind === "basic";
     const range = flat ? 9000 : 2600;
     const eyeLL = destination(ap, this.orbit, range);
     const eyeH = (flat ? 0 : ap.elevFt * 0.3048) + (flat ? 5000 : 900);
-    this.world.updateScenery(ap, ap.elevFt * 0.3048, 900);
+    mw.updateScenery(ap, ap.elevFt * 0.3048, 900);
     const eye = Cartesian3.fromDegrees(eyeLL.lon, eyeLL.lat, eyeH);
-    this.world.widget.scene.camera.setView({
+    mw.widget.scene.camera.setView({
       destination: eye,
       orientation: { heading: CMath.toRadians(this.orbit + 180), pitch: CMath.toRadians(flat ? -35 : -18), roll: 0 },
     });
@@ -316,6 +367,7 @@ class Game implements ScreenHost {
     this.audio.setVolume(this.settings.volume);
     this.applyControlSettings();
     this.world?.setClouds(this.settings.clouds !== false);
+    this.homeWorld?.setClouds(this.settings.clouds !== false);
     if (this.settings.tilt) void Controls.requestMotionPermission();
     if (reloadWorld) {
       this.screens.loading("Changing the world map...");
@@ -409,6 +461,7 @@ class Game implements ScreenHost {
       m,
     );
     this.flight = flight;
+    this.showFlyingWorld(true);
     flight.onDone = (r) => this.finishFlight(r);
     flight.onLanded = (l) => this.freeLanding(l);
     flight.onTakeoff = (code) => this.takeoff(code);
@@ -661,6 +714,7 @@ class Game implements ScreenHost {
     this.flight?.destroy();
     this.flight = null;
     this.world?.placeNames?.setVisible(false);
+    this.showFlyingWorld(false);
     this.hidePause();
   }
 

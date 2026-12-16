@@ -852,6 +852,7 @@ export class Screens {
     const realism = check("set-realism", s.realism === true);
     const wind = sel("set-wind", s.wind ?? "off", [["off", "Calm (no wind)"], ["light", "Light breeze (6 to 11 knots)"], ["strong", "Strong and gusty (14 to 22 knots)"]]);
     const clouds = check("set-clouds", s.clouds !== false);
+    const homeCartoon = check("set-home-cartoon", s.homeCartoon !== false);
     const freeTips = check("set-freetips", s.freeTips === true);
     const perf = check("set-perf", s.perfStats === true);
     const unlock = check("set-unlock", p.unlockAll);
@@ -862,7 +863,8 @@ export class Screens {
     const offlineMsg = h("p.field-msg", { role: "status" }, "Downloads about 25 MB so the cartoon world works in the car or on a playne. Install to the Home Screen first.");
 
     const save = () => {
-      const worldChanged = world.value !== s.world || gkey.value !== s.googleKey || ion.value !== s.ionToken || quality.value !== s.quality;
+      const worldChanged = world.value !== s.world || gkey.value !== s.googleKey || ion.value !== s.ionToken || quality.value !== s.quality || homeCartoon.checked !== (s.homeCartoon !== false);
+      s.homeCartoon = homeCartoon.checked;
       s.world = world.value as Settings["world"];
       s.googleKey = gkey.value.trim();
       s.ionToken = ion.value.trim();
@@ -916,6 +918,7 @@ export class Screens {
             field("Cesium ion token (optional)", ion),
             field("Graphics quality", quality),
             h("label.check", {}, [clouds, "Clouds (puffy clouds and the cloud layer on long charters)"]),
+            h("label.check", {}, [homeCartoon, "Cartoon map behind the menus (smoother on iPads; the chosen map still shows when flying)"]),
             h("label.check", {}, [perf, "Show performance numbers while flying (to help track down slowdowns: take a screenshot when it gets slow)"]),
             this.host.worldKind === "google"
               ? h("div.code-row", {}, [

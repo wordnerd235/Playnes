@@ -39,6 +39,9 @@ export interface Settings {
   freeTips: boolean;
   /** Puffy clouds and the cruise cloud layer. */
   clouds: boolean;
+  /** Menus show the light cartoon map instead of the flying map (Google, Cesium ion, photos):
+   *  smoother on iPads. Unset means on. */
+  homeCartoon?: boolean;
   /** Small performance readout in the corner while flying (for troubleshooting slowdowns). */
   perfStats: boolean;
   /** Google mode: names of cities and towns over the map (the "Names" button). */
