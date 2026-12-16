@@ -31,3 +31,20 @@
     var(--ow) calc(var(--ow) * -1) 0 var(--outline),
     calc(var(--ow) * -1) calc(var(--ow) * -1) 0 var(--outline);
 }
+
+/* Google's 3D map: its logo and the data credits (required by Google's terms). */
+.t2-credits {
+  position: fixed;
+  left: 8px;
+  bottom: 4px;
+  z-index: 50;
+  max-width: 60vw;
+  color: #fff;
+  font: 10px/1.3 system-ui, sans-serif;
+  text-shadow: 0 0 2px #000;
+  pointer-events: none;
+}
+.t2-google {
+  font: 600 14px/1 "Product Sans", system-ui, sans-serif;
+  margin-right: 6px;
+}

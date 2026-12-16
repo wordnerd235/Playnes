@@ -6,19 +6,11 @@
 
 import { Cartesian3, Color, DistanceDisplayCondition, HorizontalOrigin, LabelCollection, LabelStyle, NearFarScalar, VerticalOrigin, type Label, type Scene } from "cesium";
 import { LANDMARKS } from "../data/airports.ts";
+import { placeFont, placeReach, type Place } from "./placeData.ts";
 import type { LatLon } from "../sim/geo.ts";
 
-type Place = [name: string, state: string, lat: number, lon: number, population: number];
-
-/** How far away (m) a place of this size is named. */
-function reach(pop: number): number {
-  return pop >= 200_000 ? 90_000 : pop >= 50_000 ? 55_000 : pop >= 10_000 ? 30_000 : pop >= 3_000 ? 16_000 : 9_000;
-}
-
-function font(pop: number): string {
-  const px = pop >= 200_000 ? 26 : pop >= 50_000 ? 22 : pop >= 10_000 ? 19 : 16;
-  return `${pop >= 50_000 ? 900 : 800} ${px}px system-ui, -apple-system, sans-serif`;
-}
+const reach = placeReach;
+const font = placeFont;
 
 export class PlaceLabels {
   private labels: LabelCollection;

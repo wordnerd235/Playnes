@@ -85,6 +85,8 @@ export interface LabelOptions {
   scaleFar: number;
   /** Hidden beyond this distance, metres. */
   maxDistance: number;
+  /** Labels with a priority never overlap on screen: the higher one wins (three.js only). */
+  priority?: number;
 }
 
 export interface LabelSet {

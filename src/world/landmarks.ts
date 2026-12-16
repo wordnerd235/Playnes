@@ -16,6 +16,7 @@ import {
   type Scene,
 } from "cesium";
 import { LANDMARKS } from "../data/airports.ts";
+import { landmarkTitle } from "./placeData.ts";
 
 /** Star-on-a-stem pin, drawn once. */
 function pinImage(): string {
@@ -47,11 +48,7 @@ function pinImage(): string {
   return c.toDataURL();
 }
 
-/** "the city of Charlotte" -> "City of Charlotte" */
-function title(spoken: string): string {
-  const s = spoken.replace(/^the /i, "");
-  return s.charAt(0).toUpperCase() + s.slice(1);
-}
+const title = landmarkTitle;
 
 export class LandmarkMarkers {
   private pins: BillboardCollection;

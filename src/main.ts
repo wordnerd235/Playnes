@@ -192,10 +192,10 @@ class Game implements ScreenHost {
     this.homeEl = null;
     let kind = resolveWorld(this.settings);
     if (kind !== "basic" && !navigator.onLine) kind = "basic";
-    // Test2 (the three.js engine) doesn't draw Google's or Cesium ion's 3D maps yet.
-    if (__ENGINE__ === "three" && (kind === "google" || kind === "ion")) {
+    // Test2 (the three.js engine) doesn't draw Cesium ion's map.
+    if (__ENGINE__ === "three" && kind === "ion") {
       kind = "basic";
-      this.worldNote = "Test2 doesn't show Google's 3D map yet (it comes in the next step), so the cartoon map is showing.";
+      this.worldNote = "Test2 doesn't show Cesium ion's map, so the cartoon map is showing.";
     }
     try {
       this.world = await createWorld(this.flyEl, kind, { googleKey: googleKey(this.settings), ionToken: ionToken(this.settings), quality: this.settings.quality });

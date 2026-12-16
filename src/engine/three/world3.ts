@@ -3,7 +3,7 @@
 //
 // Phase 1: the cartoon map (offline terrain and pictures, trees, houses, puffy clouds, airport
 // buildings) and the photo map (aerial photos over it, real buildings, bridges and trees).
-// Google's 3D map, place names and landmark pins follow.
+// Google's 3D map: googleWorld3.ts. Every map has landmark stars and place names (a HUD button).
 
 import type { LatLon } from "../../sim/geo.ts";
 import { CartoonDataCore } from "../../world/cartoonData.ts";
@@ -20,6 +20,8 @@ import { GLTFExtensionsPlugin, TilesFadePlugin } from "3d-tiles-renderer/plugins
 import { QuadTerrain } from "./terrain.ts";
 import { enuAxes, llhFromEcef } from "../geo.ts";
 import { ThreeEngine } from "./engine3.ts";
+import { createGoogleWorld3 } from "./googleWorld3.ts";
+import { LandmarkPins, PlaceNames } from "../../world/placeNames.ts";
 import "./t3.css";
 
 export { qualityLevel, setGraphicsRecoveredHandler, type BenchSettings, type World, type WorldKind, type WorldOptions } from "../../world/types.ts";
@@ -43,10 +45,11 @@ function tileY(lat: number, z: number): number {
 }
 
 export async function createWorld(container: HTMLElement, kind: WorldKind, opts: WorldOptions): Promise<World> {
-  if (kind === "google" || kind === "ion") throw new Error("Test2 shows Google's 3D map from its next phase on");
+  if (kind === "ion") throw new Error("Test2 doesn't show Cesium ion's map");
   const q = qualityLevel(opts.quality);
   const touch = navigator.maxTouchPoints > 1;
   const cartoon = await loadCartoon();
+  if (kind === "google") return createGoogleWorld3(container, opts, q, cartoon);
   let treesArrived = (): void => undefined;
   const photo = kind === "photo" ? await PhotoPatches.load(undefined, () => treesArrived()).catch((e) => (console.warn("photo map unavailable", e), null)) : null;
   const cartoonGround = (lat: number, lon: number): number => (cartoon ? cartoon.height(lat, lon) : 0);
@@ -95,6 +98,9 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
   const scenery = new Scenery(engine, cartoon, q === "high" ? 1 : q === "medium" ? 0.75 : 0.4);
   const buildings = cartoon ? new AirportBuildings(engine, cartoon) : null;
   const onPhoto = (lat: number, lon: number) => (photo ? photo.covers(lat, lon) : false);
+  // Landmark stars and (a HUD button) town and city names, on every map in Test2.
+  const pins = new LandmarkPins(engine, ground);
+  const places = new PlaceNames(engine, ground);
   if (photo) {
     scenery.photo = { covers: onPhoto, tree: (lat, lon) => photo.treeAt(lat, lon), ground };
     treesArrived = () => scenery.refreshProps();
@@ -224,6 +230,8 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
       if (terrain) terrain.group.visible = v;
       scenery.setVisible(v);
       buildings?.setVisible(v);
+      pins.setVisible(v);
+      places.setGroundShown(v);
       for (const t of towers) t.group.visible = v;
     },
     groundReady: () => !terrain || terrain.ready(),
@@ -232,6 +240,7 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
     updateScenery(p, alt, agl) {
       scenery.update(p, alt, agl);
       buildings?.update(p);
+      places.update(p);
     },
     obstacleTop(p, radius) {
       let best: number | null = null;
@@ -249,9 +258,11 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
       const info = engine.renderer.info;
       return `three.js · terrain ${t ? `${t.drawn} drawn, ${t.built} built, ${t.textures} pictures (${Math.round((terrain?.pictureBytes ?? 0) / 1e6)} MB${terrain && terrain.memScale > 1.01 ? `, eased ${terrain.memScale.toFixed(1)}x` : ""})` : "none"} · ${info.render.calls} draws, ${Math.round(info.render.triangles / 1000)}k triangles · resolution ${engine.resolution.toFixed(2)}x · detail ${governor.scale.toFixed(2)}`;
     },
-    placeNames: null,
+    placeNames: places,
     destroy() {
       scenery.destroy();
+      pins.destroy();
+      places.destroy();
       buildings?.destroy();
       clearInterval(sleepCheck);
       for (const t of towers) t.dispose();

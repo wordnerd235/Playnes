@@ -426,6 +426,17 @@ class HtmlLabel implements EngineLabel {
   readonly el = document.createElement("div");
   position: CCartesian3;
   show = true;
+  // This frame's placement (see ThreeEngine.updateLabels).
+  visible = false;
+  sx = 0;
+  sy = 0;
+  scale = 1;
+  alpha = 1;
+  dist = 0;
+  /** Size in CSS pixels at scale 1 (-1: not measured yet). */
+  w = -1;
+  h = 0;
+  private wrote = { display: "", transform: "", opacity: "" };
   private _text = "";
   constructor(
     layer: HTMLElement,
@@ -448,6 +459,25 @@ class HtmlLabel implements EngineLabel {
     if (t === this._text) return;
     this._text = t;
     this.el.textContent = t;
+    this.w = -1;
+  }
+
+  measure(): void {
+    // (Sizes ignore the transform; a hidden label is shown for the measurement.)
+    if (this.wrote.display === "none") this.el.style.display = this.wrote.display = "";
+    this.w = this.el.offsetWidth;
+    this.h = this.el.offsetHeight;
+  }
+
+  write(): void {
+    const st = this.el.style;
+    const display = this.visible ? "" : "none";
+    if (display !== this.wrote.display) st.display = this.wrote.display = display;
+    if (!this.visible) return;
+    const transform = `translate(${this.sx.toFixed(1)}px, ${this.sy.toFixed(1)}px) translate(-50%, -100%) scale(${this.scale.toFixed(3)})`;
+    if (transform !== this.wrote.transform) st.transform = this.wrote.transform = transform;
+    const opacity = this.alpha >= 0.99 ? "" : this.alpha.toFixed(2);
+    if (opacity !== this.wrote.opacity) st.opacity = this.wrote.opacity = opacity;
   }
 }
 
@@ -775,23 +805,47 @@ export class ThreeEngine implements Engine {
   private updateLabels(cam: PerspectiveCamera): void {
     const w = this.container.clientWidth || innerWidth;
     const h = this.container.clientHeight || innerHeight;
+    // Where each label goes (no page writes yet).
+    const shown: HtmlLabel[] = [];
     for (const set of this.labelSets) {
       for (const l of set.items) {
         const o = l.o;
         _v.set(l.position.x, l.position.y, l.position.z);
         const d = _v.distanceTo(cam.position);
         _v.applyMatrix4(cam.matrixWorldInverse);
-        if (!l.show || d > o.maxDistance || _v.z >= 0) {
-          l.el.style.display = "none";
-          continue;
-        }
+        l.visible = l.show && d <= o.maxDistance && _v.z < 0;
+        if (!l.visible) continue;
         _v.applyMatrix4(cam.projectionMatrix);
         const t = Math.min(1, Math.max(0, (d - 200) / (40000 - 200)));
-        const s = o.scaleNear + (o.scaleFar - o.scaleNear) * t;
-        l.el.style.display = "";
-        l.el.style.transform = `translate(${((_v.x + 1) / 2) * w}px, ${((1 - _v.y) / 2) * h - o.liftPx}px) translate(-50%, -100%) scale(${s.toFixed(3)})`;
+        l.scale = o.scaleNear + (o.scaleFar - o.scaleNear) * t;
+        l.sx = ((_v.x + 1) / 2) * w;
+        l.sy = ((1 - _v.y) / 2) * h - o.liftPx;
+        // Fades out over the last quarter of its range.
+        l.alpha = Math.min(1, (o.maxDistance - d) / (o.maxDistance * 0.25));
+        l.dist = d;
+        shown.push(l);
       }
     }
+    // Labels with a priority (place names) don't overlap: the more important one wins, then
+    // the nearer one. Sizes are measured once per text.
+    const ranked = shown.filter((l) => l.o.priority !== undefined);
+    if (ranked.length > 1) {
+      for (const l of ranked) if (l.w < 0) l.measure();
+      ranked.sort((a, b) => b.o.priority! - a.o.priority! || a.dist - b.dist);
+      const taken: number[] = [];
+      for (const l of ranked) {
+        const hw = (l.w * l.scale) / 2 + 4;
+        const x0 = l.sx - hw, x1 = l.sx + hw, y0 = l.sy - l.h * l.scale - 2, y1 = l.sy + 2;
+        let clear = true;
+        for (let i = 0; i < taken.length && clear; i += 4) {
+          if (x0 < taken[i + 2] && x1 > taken[i] && y0 < taken[i + 3] && y1 > taken[i + 1]) clear = false;
+        }
+        if (clear) taken.push(x0, y0, x1, y1);
+        else l.visible = false;
+      }
+    }
+    // Page writes, only where something changed.
+    for (const set of this.labelSets) for (const l of set.items) l.write();
   }
 
   // ------------------------------------------------------------ Engine
