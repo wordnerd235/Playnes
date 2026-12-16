@@ -15,6 +15,8 @@ export class Sky {
   /** Milliseconds the lookup textures took to compute (shown in the perf overlay). */
   generateMs = 0;
   ready = false;
+  /** The lookup tables, once loaded (the sky reflections use them too). */
+  tables: PrecomputedTextures | null = null;
   private gen: PrecomputedTexturesGenerator | null = null;
 
   constructor(
@@ -37,6 +39,7 @@ export class Sky {
       tx = await loadTables(this.renderer);
     }
     this.generateMs = performance.now() - t0;
+    this.tables = tx;
     Object.assign(this.aerial, tx);
     this.sun.transmittanceTexture = tx.transmittanceTexture;
     this.skyLight.irradianceTexture = tx.irradianceTexture;

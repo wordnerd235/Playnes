@@ -44,7 +44,7 @@ import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js
 import { Line2 } from "three/examples/jsm/lines/Line2.js";
 import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
-import { EffectComposer, EffectPass, RenderPass, ToneMappingEffect, ToneMappingMode } from "postprocessing";
+import { BloomEffect, EffectComposer, EffectPass, HueSaturationEffect, RenderPass, SMAAEffect, ToneMappingEffect, ToneMappingMode } from "postprocessing";
 import type { Cartesian3 as CCartesian3, Color as CColor, Matrix4 as CMatrix4 } from "cesium";
 import { Matrix4 as CMat4 } from "cesium";
 import type {
@@ -68,6 +68,7 @@ import type {
 } from "../types.ts";
 import { ecefFromLLH, enuAxes, llhFromEcef } from "../geo.ts";
 import { Sky } from "./sky.ts";
+import { PlayneShadow, pickTier, rememberTierCap, SkyReflections, TierWatch, type Tier } from "./look.ts";
 
 /** Objects nearer the camera than this (m) are drawn in the close pass. */
 const NEAR_PASS_M = 350;
@@ -498,6 +499,19 @@ export class ThreeEngine implements Engine {
   private ready = false;
   /** Called with the frame time (ms) after each frame (the world's detail governor). */
   onFrameTime: (ms: number) => void = () => {};
+  /** Look tier (plan 5.1): low on phones, medium on tablets, high on computers. */
+  private _tier: Tier;
+  private reflections: SkyReflections;
+  private shadow: PlayneShadow;
+  private bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1, luminanceSmoothing: 0.2, intensity: 0.55, radius: 0.6 });
+  private bloomPass: EffectPass;
+  private smaaPass: EffectPass;
+  private tonePass: EffectPass;
+  readonly tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
+  readonly vivid = new HueSaturationEffect({ saturation: 0.2 });
+  private tierWatch = new TierWatch(() => this.stepDown());
+  private focus = new Vector3();
+  private tierForced: boolean;
 
   constructor(
     private container: HTMLElement,
@@ -513,7 +527,9 @@ export class ThreeEngine implements Engine {
     this.pixelRatio = Math.min(this.dprCap, devicePixelRatio || 1);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.toneMapping = NoToneMapping;
-    this.renderer.toneMappingExposure = 10;
+    // ACES at this exposure, plus a little colour (below), matched the Cesium game's vivid look
+    // best while keeping the real haze (AgX at 10 looked washed out).
+    this.renderer.toneMappingExposure = 5.5;
     this.renderer.info.autoReset = false;
     this.sky = new Sky(this.renderer, this.cam, this.scene);
     this.scene.add(this.bounce);
@@ -528,7 +544,23 @@ export class ThreeEngine implements Engine {
     rp.clearPass.depth = true;
     rp.ignoreBackground = true;
     this.composer.addPass(rp);
-    this.composer.addPass(new EffectPass(this.cam, new ToneMappingEffect({ mode: ToneMappingMode.AGX })));
+    // Glow around the brightest things (sun glints, lights), then tone mapping, then edge
+    // smoothing (SMAA) on the final picture. Medium and high tiers only.
+    this.bloomPass = new EffectPass(this.cam, this.bloom);
+    this.composer.addPass(this.bloomPass);
+    this.tonePass = new EffectPass(this.cam, this.tone, this.vivid);
+    this.composer.addPass(this.tonePass);
+    // Always in the chain and switched on or off (adding or removing passes on the fly upset
+    // the haze pass: the sky turned black).
+    this.smaaPass = new EffectPass(this.cam, new SMAAEffect());
+    this.composer.addPass(this.smaaPass);
+    this.reflections = new SkyReflections(this.renderer);
+    this.shadow = new PlayneShadow(this.renderer, this.nearSun, this.nearScene, opts.ground);
+    // ?tier=low|medium|high (test tools and screenshots): that look, no automatic step down.
+    const forced = new URLSearchParams(location.search).get("tier") as Tier | null;
+    this.tierForced = forced === "low" || forced === "medium" || forced === "high";
+    this._tier = this.tierForced ? forced! : pickTier(opts.quality);
+    this.applyTier();
     // Same sun as the Cesium game (midday-ish at the airports).
     this.date.setUTCHours(17, 0, 0, 0);
     this.cam.up.set(0, 0, 1);
@@ -582,9 +614,38 @@ export class ThreeEngine implements Engine {
     this.resize();
   }
 
+  get tier(): Tier {
+    return this._tier;
+  }
+
+  /** Grown-up settings or the slow-frames watch: change the look tier. */
+  setTier(t: Tier): void {
+    if (t === this._tier) return;
+    this._tier = t;
+    this.applyTier();
+  }
+
+  private stepDown(): void {
+    if (this._tier === "low") return;
+    const t: Tier = this._tier === "high" ? "medium" : "low";
+    rememberTierCap(t);
+    this.setTier(t);
+  }
+
+  private applyTier(): void {
+    const t = this._tier;
+    this.shadow.setTier(t);
+    this.reflections.every = t === "high" ? 5 : t === "medium" ? 10 : 30;
+    this.bloomPass.enabled = t !== "low";
+    const smaa = t !== "low";
+    this.smaaPass.enabled = this.smaaPass.renderToScreen = smaa;
+    this.tonePass.renderToScreen = !smaa;
+  }
+
   /** Download the sky tables and start drawing. */
   async start(): Promise<void> {
     await this.sky.init(false);
+    if (this.sky.tables) this.reflections.setTables(this.sky.tables);
     this.ready = true;
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.frame);
@@ -622,6 +683,7 @@ export class ThreeEngine implements Engine {
     this.render();
     for (const cb of this.post) cb();
     this.onFrameTime(dtMs);
+    if (!this.tierForced) this.tierWatch.frame(dtMs);
   };
 
   private render(): void {
@@ -651,7 +713,6 @@ export class ThreeEngine implements Engine {
     this.nearSun.target.position.copy(this.sky.sun.target.position);
     this.nearSun.target.updateMatrixWorld();
     this.nearProbe.sh.copy(this.sky.skyLight.sh);
-    this.nearProbe.intensity = this.sky.skyLight.intensity;
     enuAxes(g.lat, g.lon, _e, _n, _u);
     this.sky.groundRadiance(_u, this.bright);
     // Light bounced up off the ground (cabin ceilings, the playne's underside): about 15%.
@@ -680,6 +741,29 @@ export class ThreeEngine implements Engine {
         (near ? this.nearScene : this.scene).add(o);
       }
     }
+    // The player's playne (the nearest big model in the close pass): its shadow.
+    let focus: Vector3 | null = null;
+    let focusR = 0;
+    let best = Infinity;
+    for (const p of this.placed) {
+      if (!p.near || p.radius < 2.5 || !p.obj.visible) continue;
+      _v.setFromMatrixPosition(p.matrix);
+      const d = _v.distanceToSquared(cam.position);
+      if (d < best) {
+        best = d;
+        focus = this.focus.copy(_v);
+        focusR = p.radius;
+      }
+    }
+    this.shadow.update(focus, focusR, this.sky.sunDirection);
+    // Sky reflections for the close pass (they replace its sky-light probe).
+    if (this.sky.ready && this.reflections.update(cam.position, this.sky.sunDirection, performance.now() / 1000)) {
+      this.nearScene.environment = this.reflections.texture;
+    }
+    this.nearProbe.intensity = this.nearScene.environment ? 0 : this.sky.skyLight.intensity;
+    // Glow only for things brighter than sunlit white.
+    const lum = 0.2126 * this.bright.x + 0.7152 * this.bright.y + 0.0722 * this.bright.z;
+    this.bloom.luminanceMaterial.threshold = Math.max(1e-4, lum * 1.4);
     for (const b of this.billboardSets) b.frame(cam);
     this.updateLabels(cam);
     for (const cb of this.beforeDraw) cb();
@@ -729,6 +813,8 @@ export class ThreeEngine implements Engine {
     obj.matrixAutoUpdate = false;
     obj.traverse((c) => {
       c.frustumCulled = false;
+      const m = (c as Mesh).material as Material | undefined;
+      if (m && !(m as Material).transparent) c.castShadow = c.receiveShadow = true;
     });
     obj.updateMatrixWorld(true);
     const radius = boundsRadius(obj);
