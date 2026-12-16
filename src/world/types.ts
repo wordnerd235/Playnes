@@ -23,8 +23,19 @@ export interface BenchSettings {
   skipLod?: boolean;
 }
 
+/** For the test tools: the same questions answered by either engine. */
+export interface WorldDebug {
+  /** The camera: where it is (degrees, metres above the ellipsoid) and where it looks (degrees). */
+  camera(): { lat: number; lon: number; height: number; heading: number; pitch: number };
+  /** Is this world drawing and on screen? */
+  shown(): boolean;
+  /** Has the visible map finished loading? */
+  tilesLoaded(): boolean;
+}
+
 export interface World {
   kind: WorldKind;
+  debug: WorldDebug;
   /** What draws it (models, camera, lines and labels the game adds). */
   engine: Engine;
   /**

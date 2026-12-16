@@ -70,8 +70,9 @@ const path = require("path");
       const d = await page.evaluate(() => {
         const f = window.playnes.flight;
         const m = f.view.model.modelMatrix;
-        const C3 = window.playnes.world.widget.camera.position.constructor;
-        const at = C3.fromDegrees(f.s.lon, f.s.lat, f.s.alt);
+        const a = 6378137, e2 = 6.69437999014e-3, la = f.s.lat * Math.PI / 180, lo = f.s.lon * Math.PI / 180;
+        const N = a / Math.sqrt(1 - e2 * Math.sin(la) ** 2);
+        const at = { x: (N + f.s.alt) * Math.cos(la) * Math.cos(lo), y: (N + f.s.alt) * Math.cos(la) * Math.sin(lo), z: (N * (1 - e2) + f.s.alt) * Math.sin(la) };
         return Math.hypot(m[12] - at.x, m[13] - at.y, m[14] - at.z);
       });
       check(d < 20, `the Chinook is in place during the tour (${d.toFixed(1)} m from where it sits)`);

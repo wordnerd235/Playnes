@@ -18,6 +18,7 @@ import { Vector3, type Mesh, type MeshBasicMaterial, type Object3D } from "three
 import { TilesRenderer } from "3d-tiles-renderer";
 import { GLTFExtensionsPlugin, TilesFadePlugin } from "3d-tiles-renderer/plugins";
 import { QuadTerrain } from "./terrain.ts";
+import { enuAxes, llhFromEcef } from "../geo.ts";
 import { ThreeEngine } from "./engine3.ts";
 import "./t3.css";
 
@@ -178,6 +179,18 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
         }
       : {}),
     engine,
+    debug: {
+      camera() {
+        const at = llhFromEcef(engine.cam.position);
+        const e = new Vector3(), n = new Vector3(), u = new Vector3();
+        enuAxes(at.lat, at.lon, e, n, u);
+        const d = engine.cam.getWorldDirection(new Vector3());
+        const deg = 180 / Math.PI;
+        return { ...at, heading: (Math.atan2(d.dot(e), d.dot(n)) * deg + 360) % 360, pitch: Math.asin(Math.max(-1, Math.min(1, d.dot(u)))) * deg };
+      },
+      shown: () => engine.rendering && (container.closest(".world-layer") as HTMLElement | null)?.style.display !== "none",
+      tilesLoaded: () => !terrain || terrain.ready(),
+    },
     drawnGround: (lat, lon) => (groundShown ? ground(lat, lon) : undefined),
     groundHeight: (p: LatLon) => ground(p.lat, p.lon),
     groundHeightDetailed: async (p: LatLon) => ground(p.lat, p.lon),

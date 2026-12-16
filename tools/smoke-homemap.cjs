@@ -35,7 +35,7 @@ const fs = require("fs");
   const state = () =>
     page.evaluate(() => {
       const g = window.playnes;
-      const shown = (w) => !!w && w.widget.useDefaultRenderLoop && w.widget.container.closest(".world-layer").style.display !== "none";
+      const shown = (w) => !!w && w.debug.shown();
       return { fly: g.world?.kind, home: g.homeWorld?.kind, flyShown: shown(g.world), homeShown: shown(g.homeWorld) };
     });
   await page.waitForTimeout(6000);

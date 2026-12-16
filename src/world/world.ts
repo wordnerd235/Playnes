@@ -49,7 +49,7 @@ import { TreeTrimmer, type PrunableTileset } from "./tilePruner.ts";
 import { degrade, FEATURE_NAMES, gfxOn, type GfxFeature } from "./safety.ts";
 
 /** What each Cesium map type builds; createWorld adds the rest. */
-type BaseWorld = Omit<World, "cartoon" | "updateScenery" | "obstacleTop" | "setClouds" | "placeNames" | "engine" | "drawnGround"> & { widget: CesiumWidget };
+type BaseWorld = Omit<World, "debug" | "cartoon" | "updateScenery" | "obstacleTop" | "setClouds" | "placeNames" | "engine" | "drawnGround"> & { widget: CesiumWidget };
 
 
 /**
@@ -236,6 +236,15 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
   return {
     ...w,
     engine,
+    debug: {
+      camera() {
+        const c = w.widget.scene.camera;
+        const g = c.positionCartographic;
+        return { lat: CMath.toDegrees(g.latitude), lon: CMath.toDegrees(g.longitude), height: g.height, heading: CMath.toDegrees(c.heading), pitch: CMath.toDegrees(c.pitch) };
+      },
+      shown: () => engine.rendering && (container.closest(".world-layer") as HTMLElement | null)?.style.display !== "none",
+      tilesLoaded: () => w.groundReady(),
+    },
     drawnGround: globe ? (lat, lon) => (globe.show ? globe.getHeight(Cartographic.fromDegrees(lon, lat)) : undefined) : null,
     cartoon,
     setGroundVisible(v: boolean) {

@@ -19,14 +19,14 @@ const path = require("path");
   await page.waitForSelector(".home-grid", { timeout: 60000 });
   // Stop the 3D world behind the menu so headless rendering has time for the hangar viewer.
   await page.evaluate(() => {
-    window.playnes.world.widget.useDefaultRenderLoop = false;
+    window.playnes.world.engine.rendering = false;
     window.playnes.screens.hangar();
   });
   await page.waitForTimeout(500);
   for (const id of ["c172", "g700"]) {
     await page.evaluate((id) => {
       const cards = [...document.querySelectorAll(".plane-card")];
-      const card = cards.find((c) => c.querySelector("img.plane-pic")?.getAttribute("src")?.includes(`/${id}.webp`));
+      const card = cards.find((c) => c.querySelector("img.plane-pic")?.getAttribute("src")?.includes(`/${id}.`));
       card.click();
     }, id);
     await page.waitForSelector(".plane-sheet canvas.plane-spin.ready", { timeout: 60000 });

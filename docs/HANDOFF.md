@@ -153,7 +153,29 @@ and the model section of `docs/SETUP.md`.
         Cesium (/test/, 7cdec75): 25-31 fps, lows 22-27, 0-3 hitches, 75-332 tiles. Test2 passes
         the 1.5x rule (about 2x). Caveat: Test2 drew fewer tiles in the fixed-detail phases, so
         Phase 1 must confirm the Google detail looks the same up close.
-  - [ ] Owner: go-ahead for Phase 1.
+  - [x] Owner: go-ahead for Phase 1 (16 Dec: "Proceed with Phase 1!").
+  - [x] Test2 Phase 1 built (16 Dec): Test2 now runs the real game, not the spike.
+        - Engine layer: src/engine/types.ts (Engine, EngineModel/Node, points, glow line,
+          labels, billboards, extrusions, flat shapes, cloud layer, camera). Game code keeps
+          Cesium's *math* types only (Cartesian3, Matrix4, Color, Transforms; ~50 KB gzip in
+          Test2); everything drawn goes through `world.engine`.
+          Cesium adapter: src/engine/cesium/engine.ts (main game unchanged, smoke tests pass).
+          three adapter: src/engine/three/engine3.ts. Models: object matrix = Cesium model
+          matrix x GLTF_TO_MODEL (Cesium's X forward/Y left/Z up); node matrices in glTF space.
+        - Test2 build swap (vite.config.ts `engineEntry`, enforce "pre"): src/world/world.ts ->
+          src/engine/three/world3.ts, src/cesium-base.ts and Cesium's widgets.css -> empty.
+          Main chunk 490 KB (was 4.2 MB with Cesium).
+        - World3: cartoon map (QuadTerrain + Scenery + AirportBuildings) and photo map (photo
+          tiles as a terrain overlay layer with their own UVs, photo heights, buildings and
+          bridges via 3d-tiles-renderer drawn at the sky's brightness, laser trees, tall-top
+          crash checks). Google/ion worlds fall back to the cartoon map with a note (Phase 2).
+          Cesium-free data code: world/types.ts, cartoonData.ts, photoData.ts, cloudPrefs.ts.
+        - `world.debug` {camera(), shown(), tilesLoaded()} for the test tools; the smoke tools
+          use it (diag-* tools still use `world.widget`, Cesium only).
+        - Checked on Test2: smoke-free, smoke-route, smoke-solo, smoke-fieldtakeoff pass; all
+          15 playnes on ground/air/look-around/window (gear folds, props and rotors spin).
+        - Not yet in Test2: Google 3D, clouds (stub), place names, landmark pins, water,
+          shadows; haze looks heavy over the photo map (Phase 2 tuning).
           Hangar details show the stall speed (vstall, flaps down; the Chinook "hovers").
         - Seated heads (owner, 15 Dec): only the Cessna's seats had a headroom, so the Phenom
           300E pilot's cap poked ~1 cm through the cockpit roof. Every kit and Phenom 300E seat

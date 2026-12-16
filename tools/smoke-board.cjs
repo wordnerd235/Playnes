@@ -81,8 +81,8 @@ const path = require("path");
   await B.waitForTimeout(3000);
   const camGap = await B.evaluate((id) => {
     const net = window.playnes.net, st = net.stateOf(net.friends.get(id));
-    const c = window.playnes.flight.d.world.widget.scene.camera.positionCartographic;
-    return Math.hypot((c.latitude * 180 / Math.PI - st.lat) * 111320, (c.longitude * 180 / Math.PI - st.lon) * 111320 * Math.cos(st.lat * Math.PI / 180));
+    const c = window.playnes.flight.d.world.debug.camera();
+    return Math.hypot((c.lat - st.lat) * 111320, (c.lon - st.lon) * 111320 * Math.cos(st.lat * Math.PI / 180));
   }, aId);
   check(camGap < 80, `the camera is behind Ava's playne (${camGap.toFixed(0)} m)`);
   check(await B.isVisible(".watch-banner"), "a Watching banner with Stop");

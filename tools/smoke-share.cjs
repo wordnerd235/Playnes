@@ -125,8 +125,8 @@ const path = require("path");
   await B.waitForTimeout(1000);
   const orbit = async () => B.evaluate((id) => {
     const net = window.playnes.net, st = net.stateOf(net.friends.get(id));
-    const c = window.playnes.flight.d.world.widget.scene.camera.positionCartographic;
-    const n = (c.latitude * 180 / Math.PI - st.lat) * 111320, e = (c.longitude * 180 / Math.PI - st.lon) * 111320 * Math.cos(st.lat * Math.PI / 180);
+    const c = window.playnes.flight.d.world.debug.camera();
+    const n = (c.lat - st.lat) * 111320, e = (c.lon - st.lon) * 111320 * Math.cos(st.lat * Math.PI / 180);
     const brg = ((Math.atan2(e, n) * 180) / Math.PI + 360) % 360;
     return { d: Math.hypot(n, e), up: c.height - st.alt, behind: ((brg - st.hd + 540) % 360) - 180 };
   }, aId);
