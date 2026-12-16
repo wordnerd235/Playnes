@@ -1,10 +1,15 @@
 # Playnes public-data map host (test): serves the photo patches built by
-# scripts/world/photo_patches.py and photo_buildings.py as plain static files from a Cloudflare
-# Worker (no code runs; static files are free and unmetered on Workers).
-# Deploy:  cp maps-host/_headers maps-host/.assetsignore <out>/ &&
-#          CLOUDFLARE_ACCOUNT_ID=... npx wrangler deploy -c maps-host/wrangler.toml --assets <out>
+# scripts/world/photo_patches.py and photo_buildings.py. The files are packed into bundles in
+# Workers KV by scripts/world/photo_upload.py (static-asset uploads don't work through the cloud
+# environment's proxy), and this Worker hands out single files from them.
+# Deploy:  CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... npx wrangler@4 deploy -c maps-host/wrangler.toml
 # (in the Playnes cloud environment the token is added by the network proxy; see docs/HANDOFF.md).
 # Served at https://maps.playnes-relay.workers.dev/
 name = "maps"
+main = "src/index.ts"
 compatibility_date = "2025-11-01"
 workers_dev = true
+
+[[kv_namespaces]]
+binding = "MAPS"
+id = "8675a7888bdd478787c68e4975dc589a"

@@ -64,14 +64,15 @@ const fs = require("fs");
       const done = await page.evaluate(() => {
         const sc = window.playnes.world.widget.scene;
         const sets = sc.primitives._primitives.filter((p) => p && p.statistics && "numberOfPendingRequests" in p.statistics);
-        return sc.globe.tilesLoaded && sets.every((t) => t.tilesLoaded);
+        return (!sc.globe || sc.globe.tilesLoaded) && sets.every((t) => t.tilesLoaded);
       });
       if (done && i > 2) break;
     }
-    await page.evaluate(() => document.querySelectorAll(".hud, .pause, .overlay, .menu, .toast").forEach((e) => (e.style.visibility = "hidden")));
+    if (process.env.NOBLD) await page.evaluate(() => window.playnes.world.widget.scene.primitives._primitives.forEach((p) => { if (p && p.statistics && "numberOfPendingRequests" in p.statistics) p.show = false; }));
+    await page.evaluate(() => document.querySelectorAll("body > *:not(#world)").forEach((e) => (e.style.visibility = "hidden")));
     await page.waitForTimeout(800);
     await page.screenshot({ path: path.join(out, `${name}-${world}.png`) });
-    await page.evaluate(() => document.querySelectorAll(".hud, .pause, .overlay, .menu, .toast").forEach((e) => (e.style.visibility = "")));
+    await page.evaluate(() => document.querySelectorAll("body > *:not(#world)").forEach((e) => (e.style.visibility = "")));
     console.log(name, `${((Date.now() - t0) / 1000).toFixed(0)} s`);
   }
   console.log("errors:", errors.slice(0, 8));

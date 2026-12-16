@@ -137,6 +137,27 @@ def fade_alpha(p, z, x, y):
     return (t * 255).astype(np.uint8)
 
 
+WATER = np.array([62, 76, 74], np.float32)
+
+
+def fill_gaps(im):
+    """NAIP has no pictures over some open water (it comes back black): paint those parts with
+    the tile's own water colour (or a typical one), softly blended at the edges."""
+    a = np.asarray(im.convert("RGB"), np.float32)
+    gap = a.sum(2) <= 9
+    if gap.mean() < 0.002:
+        return None
+    from PIL import ImageFilter
+
+    m = Image.fromarray((gap * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(2))
+    m = np.asarray(m, np.float32)[:, :, None] / 255
+    bright = a.sum(2)
+    water = a[(~gap) & (bright > 120) & (bright < 330) & (a[:, :, 2] >= a[:, :, 0])]
+    colour = np.median(water, axis=0) if len(water) > 3000 else WATER
+    out = a * (1 - m) + colour[None, None, :] * m
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+
+
 def raw_tile(out, t):
     """The plain photo for one tile (cached as JPEG), fetched from the NAIP service."""
     z, x, y = t
@@ -144,7 +165,11 @@ def raw_tile(out, t):
     if not f.exists():
         data = get(NAIP.format(*tile_bounds(z, x, y)))
         f.parent.mkdir(parents=True, exist_ok=True)
-        f.with_suffix(".tmp").write_bytes(data)
+        fixed = fill_gaps(Image.open(io.BytesIO(data)))
+        if fixed is not None:
+            fixed.save(f.with_suffix(".tmp"), "JPEG", quality=92)
+        else:
+            f.with_suffix(".tmp").write_bytes(data)
         f.with_suffix(".tmp").rename(f)
     return f
 

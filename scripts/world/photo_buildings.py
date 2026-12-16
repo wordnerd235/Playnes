@@ -45,7 +45,7 @@ L1_M, L2_M = 4000.0, 1000.0
 TALL_M = 15.0
 SUN = np.array([-0.45, -0.55, 0.70])
 SUN = SUN / np.linalg.norm(SUN)
-WALL_TINT = np.array([206, 201, 191], np.float64)
+WALL_TINT = np.array([186, 180, 170], np.float64)
 
 A_WGS = 6378137.0
 E2 = 6.69437999014e-3
@@ -172,7 +172,7 @@ def building_mesh(poly, base, top, roof_rgb):
     cols = [np.tile(roof_rgb, (len(flat), 1))]
     faces = [tri]
     n = len(flat)
-    wall_base = roof_rgb * 0.45 + WALL_TINT * 0.55
+    wall_base = roof_rgb * 0.6 + WALL_TINT * 0.4
     for ri, r in enumerate(rings):
         # Outer ring counter-clockwise, holes clockwise, so wall normals point outwards.
         area2 = np.sum(r[:, 0] * np.roll(r[:, 1], -1) - np.roll(r[:, 0], -1) * r[:, 1])
@@ -189,8 +189,8 @@ def building_mesh(poly, base, top, roof_rgb):
         d = (p1 - p0) * np.array([k, 1])
         nrm = np.stack([d[:, 1], -d[:, 0], np.zeros(m)], -1)
         nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-9)
-        shade = 0.58 + 0.42 * np.clip(nrm @ SUN, 0, 1) / max(1e-9, math.hypot(SUN[0], SUN[1]))
-        shade = np.clip(shade, 0.55, 1.0)
+        shade = 0.5 + 0.4 * np.clip(nrm @ SUN, 0, 1) / max(1e-9, math.hypot(SUN[0], SUN[1]))
+        shade = np.clip(shade, 0.5, 0.9)
         wc = np.repeat(np.clip(wall_base[None, :] * shade[:, None], 0, 255), 4, axis=0)
         idx = n + np.arange(m)[:, None] * 4
         f = np.concatenate([idx + np.array([0, 1, 2]), idx + np.array([0, 2, 3])])

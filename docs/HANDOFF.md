@@ -142,6 +142,9 @@ and the model section of `docs/SETUP.md`.
         and fall back to the relay after 8 s. Relay-only was tested with two browsers; real
         different networks not yet. Adjust if it fails (15 Dec 2026; replaces "play over the
         internet, back burner").
+  - [ ] Owner: try the photo map test (16 Dec 2026): grown-up settings → Map source →
+        "Real photos, test (Tri-Cities and New York; no key)". Free public data only (see
+        "Photo map (test)" below). Decide whether to grow it (more areas, whole country).
   - [ ] Sharing with more people with the Google 3D map built in, with a cap on Google's
         charges: plan in docs/PLAN-sharing-and-google-costs.md (15 Dec 2026). Owner decides
         option A (key in the site) or B (invite codes through the relay, recommended), the
@@ -742,6 +745,39 @@ section (and any single part over 3,000) and stops. The kit jets now range from 
   environment (added to requests by the network), the browser pointed at the network proxy,
   and the game's website given as the referrer for the whole browser context. All of that is
   already in `tools/diag-google.cjs`; copy from there.
+
+## Photo map (test, 16 Dec 2026)
+
+A map built only from free public data, so it needs no key and costs nothing per flight:
+real aerial photos (USDA NAIP, public domain, ~0.6 m, via the USGS National Map image service),
+terrain (AWS Terrain Tiles = USGS 3DEP) and 3D buildings (Overture Maps = OpenStreetMap and
+others, ODbL; real footprints and heights where known, roof colour from the photo). Two test
+patches: Tri-Cities (Kingsport, Bristol, Johnson City; 170k buildings) and New York City
+(Manhattan, Brooklyn, Queens, LGA, JFK; 1.16M buildings). Outside the patches the offline
+cartoon map carries on; the photos fade into it over 700 m.
+
+- Map source "photo" (`WorldKind` "photo", `createPhotoWorld` in src/world/world.ts,
+  src/world/photo.ts). Runways aren't drawn on the patches (the photos show the real ones);
+  the ground is flattened under runways with the same code as the offline map
+  (src/world/runwayPads.ts). Tall buildings (15 m+) count for crashes.
+- Several playable areas: `setPlayableArea(bounds, extraBoxes, extraAirports)`; `areaAt()`
+  picks the area for edge warnings and the big map; charters only go to the same area.
+- Build: `python scripts/world/photo_patches.py <out> [TRI NYC]` (photos + terrain; ~1 tile/s
+  from the USGS server, about 1 hour per patch; resumable), then
+  `python scripts/world/photo_buildings.py <out>` (minutes). Patches are defined at the top
+  of photo_patches.py. Needs pyarrow, shapely, DracoPy, mapbox_earcut, pillow, numpy.
+  NAIP has no pictures over some open water (black): filled with water colour.
+- Host: Cloudflare Worker `maps` (https://maps.playnes-relay.workers.dev/, code in maps-host/)
+  serving files out of Workers KV bundles (one bundle per photo column / building column;
+  ~450 bundles, 550 MB). Upload: `CF_ACCOUNT=<id> python scripts/world/photo_upload.py <out>`
+  (sends only changed bundles; free plan = 1,000 KV writes a day, 100,000 reads a day, 1 GB).
+  Cloudflare's normal static-asset upload fails through the cloud environment's proxy (401),
+  hence KV. Edge copies refresh within an hour of an upload.
+- Testing: `node tools/shot-photo.cjs <game-url> <out> name=lat,lon,altM,heading[,airport]`
+  (WORLD=photo|google; PHOTOMAPS=<local folder server> to test before uploading). The game also
+  takes `?photomaps=<url>`.
+- Next if it's a keeper: more patches (each ~200-260 MB of photos), lower-resolution photos for
+  the whole country, nicer building walls, and trees.
 
 ## Google-mode stability (background you need before touching `src/world/`)
 

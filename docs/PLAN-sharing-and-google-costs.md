@@ -165,3 +165,10 @@ also need checking. That's a lot of cost and risk for a little more protection t
   2. Count Google flights per invite code (or per device) per day, e.g. 3-5 a day.
   3. Keep a total for the whole game per day, with Google's own daily quota as the backstop.
   Limits per device can be dodged by clearing website data; limits per invite code can't.
+
+## Update: a free public-data map (16 Dec 2026)
+
+A test map built only from free public data (government aerial photos, USGS terrain,
+OpenStreetMap buildings) now covers Tri-Cities and New York City, hosted on our own Cloudflare
+account at no cost. No Google key, no per-flight charge, no children's-terms question, and
+offline saving would be allowed. See "Photo map (test)" in docs/HANDOFF.md.

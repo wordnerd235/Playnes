@@ -36,7 +36,10 @@ interface Tall {
   lat: Float64Array;
   r: Float32Array;
   top: Float32Array;
+  /** Buildings by 250 m square (key: column * 100000 + row), for quick lookups. */
+  cells: Map<number, number[]>;
 }
+const CELL_M = 250;
 
 class Patch {
   private pads: RunwayPads;
@@ -92,17 +95,42 @@ class Patch {
     return w >= 1 ? mine : outside() * (1 - w) + mine * w;
   }
 
+  /** The 250 m square a point is in (buildings are filed by their centre). */
+  cellOf(lat: number, lon: number): [number, number] {
+    return [Math.floor(((lon - this.info.box[0]) * this.kx) / CELL_M), Math.floor(((lat - this.info.box[1]) * 111320) / CELL_M)];
+  }
+
+  setTall(lon: Float64Array, lat: Float64Array, r: Float32Array, top: Float32Array): void {
+    const cells = new Map<number, number[]>();
+    for (let i = 0; i < lon.length; i++) {
+      const [c, w] = this.cellOf(lat[i], lon[i]);
+      const k = c * 100000 + w;
+      const list = cells.get(k);
+      if (list) list.push(i);
+      else cells.set(k, [i]);
+    }
+    this.tall = { lon, lat, r, top, cells };
+  }
+
   tallTop(p: LatLon, radius: number): number | null {
     const t = this.tall;
     if (!t) return null;
     let best: number | null = null;
     const kx = this.kx;
-    for (let i = 0; i < t.lon.length; i++) {
-      const dx = (t.lon[i] - p.lon) * kx;
-      if (Math.abs(dx) > radius + t.r[i]) continue;
-      const dy = (t.lat[i] - p.lat) * 111320;
-      if (Math.abs(dy) > radius + t.r[i] || Math.hypot(dx, dy) > radius + t.r[i]) continue;
-      if (best === null || t.top[i] > best) best = t.top[i];
+    // Footprints are at most 200 m across (radius): look one square further.
+    const reach = Math.ceil((radius + 200) / CELL_M);
+    const [c0, w0] = this.cellOf(p.lat, p.lon);
+    for (let c = c0 - reach; c <= c0 + reach; c++) {
+      for (let w = w0 - reach; w <= w0 + reach; w++) {
+        const list = t.cells.get(c * 100000 + w);
+        if (!list) continue;
+        for (const i of list) {
+          const dx = (t.lon[i] - p.lon) * kx;
+          const dy = (t.lat[i] - p.lat) * 111320;
+          if (Math.hypot(dx, dy) > radius + t.r[i]) continue;
+          if (best === null || t.top[i] > best) best = t.top[i];
+        }
+      }
     }
     return best;
   }
@@ -137,14 +165,14 @@ export class PhotoPatches {
             .then((buf) => {
               const a = new Int32Array(buf);
               const n = a.length / 4;
-              const t: Tall = { lon: new Float64Array(n), lat: new Float64Array(n), r: new Float32Array(n), top: new Float32Array(n) };
+              const lon = new Float64Array(n), lat = new Float64Array(n), r = new Float32Array(n), top = new Float32Array(n);
               for (let i = 0; i < n; i++) {
-                t.lon[i] = a[i * 4] / 1e6;
-                t.lat[i] = a[i * 4 + 1] / 1e6;
-                t.r[i] = a[i * 4 + 2];
-                t.top[i] = a[i * 4 + 3];
+                lon[i] = a[i * 4] / 1e6;
+                lat[i] = a[i * 4 + 1] / 1e6;
+                r[i] = a[i * 4 + 2];
+                top[i] = a[i * 4 + 3];
               }
-              patch.tall = t;
+              patch.setTall(lon, lat, r, top);
             })
             .catch(() => undefined);
         }
