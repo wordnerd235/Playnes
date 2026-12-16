@@ -432,6 +432,10 @@ Nothing in the main game changes.
 
 ### Phase 1: engine layer and free flight on cartoon and photo maps
 
+**Status: done 16 Dec 2026** (all five steps; see docs/HANDOFF.md → "Done" → "Test2 Phase 1").
+Added on top of the plan after the owner's iPhone test: a picture memory budget on touch
+devices and the other phone memory cuts (same place in the handoff).
+
 1. `src/engine/types.ts` (3.3). Implement the Cesium adapter by moving today's code behind it:
    - planeView, flight (hoops, PAPI, runway pads), skyGuide, scenery, clouds, places,
      landmarks, buildings, friends, walker, actor, cabin, main.ts's orbit camera

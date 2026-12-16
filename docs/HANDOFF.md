@@ -4,8 +4,23 @@ Written at the end of the first stage of the "make the graphics excellent" work.
 first, then `docs/AUDIT.md` (what is and isn't realistic in the game, with a suggested order)
 and the model section of `docs/SETUP.md`.
 
-## Start here (state on 12 Dec 2026)
+## Start here (state on 16 Dec 2026)
 
+- **Today (16 Dec 2026), in short.**
+  - Google-map fix: the photo-trees change had broken createWorld's if/else chain, so Google
+    worlds were overwritten by a cartoon one (globe on the home screen, broken flights, no
+    speed-test button). Fixed (1136db5) and promoted to the main game at the owner's request.
+  - iPhone speed tests: Test2 60 fps in all 7 phases with 0 hitches; the Cesium game 25-31 fps.
+    The owner said "Proceed with Phase 1!".
+  - Test2 Phase 1: the real game on the three.js engine (engine layer with Cesium and three
+    adapters, cartoon and photo maps, all 15 playnes, every camera, every smoke test passing on
+    Test2, `world.debug` for the test tools).
+  - Phone memory: the photo map reloaded the page on the owner's iPhone (Safari killing it for
+    memory). Test2 now holds ~150-200 MB of graphics memory over LaGuardia, down from ~400
+    (Cesium copy ~245), with a picture budget on touch devices.
+  - Joystick: steadier (measures from where the finger lands, shorter throw, dead zone, away
+    from the screen edge where Safari's swipe-back cancelled left turns). Shared with /test/.
+  - Details of all of these: "Done" at the end of the checklist below.
 - **Versions.** Main game (`.../Playnes/`) = `.stable-ref` = `1136db5` (promoted 16 Dec 2026 at
   the owner's request: cartoon map behind the menus, the free photo map test (Tri-Cities, New
   York) with lifelike buildings, roof photos and laser-scan trees, the second interior review).
@@ -58,13 +73,15 @@ and the model section of `docs/SETUP.md`.
   `claude plugin marketplace add cloudflare/skills && claude plugin install cloudflare@cloudflare`),
   and its MCP server needs a browser sign-in, so it does not work in the cloud (the token above
   is what we use). The optional `cf` CLI was skipped.
-- **Checklist (owner-facing, 12 Dec 2026).**
+- **Open items (owner-facing checklist; updated 16 Dec 2026).** Only open items live here;
+  finished ones move to "Done" right after, with their details.
+  - [ ] Owner: on the iPhone in Test2, fly a few minutes around LaGuardia on the photo map,
+        open the big map, and fly the F-16 in cockpit view (after the 16 Dec memory budget and
+        joystick changes). Report any reload or stuck stick.
+  - [ ] Owner: fly Test2 on the iPhone (cartoon and photo maps) and say how it feels; point
+        out any other Test2 UI bugs.
   - [ ] Owner: try avatars step 2 on the iPad (Cessna door, Phenom door / steps / cabin, "Stand
         up" in flight).
-  - [x] "Stand up" also in the Chinook (from 45 m up; the autopilot holds a hover) and while a
-        friend flies your playne (no autopilot; they keep flying and keep your instruments; if
-        they hand back while you're up, the autopilot flies until you sit). The Get out / Stand
-        up button now sits beside the look-around bubble on the left (14 Dec 2026).
   - [ ] Try New York on the new main version (home screen at LGA, takeoff from LGA, JFK->LGA);
         a screenshot of the performance overlay at a slow moment shows "height ... m×", "far",
         "near×", "tiles", "ground reads".
@@ -72,14 +89,62 @@ and the model section of `docs/SETUP.md`.
         All the speed-up options are listed in "iPad performance options" below.
   - [ ] Continental US step 2: the offline cartoon world for the whole country (terrain in
         ~1-degree chunks loaded as you fly; offline download of a home region only).
-  - [x] Recorded voice lines for all 424 airports (13 Dec 2026: ~6,260 new files, a folder
+  - [ ] 3D buildings at more airports.
+  - [ ] Owner: walk the Falcon 8X, HondaJet and PC-12 cabins on the iPad.
+  - [ ] Owner: test Test2 on the iPad (photo map at LaGuardia, map button, a few minutes of
+        flying). iPads get the same phone budget (maxTouchPoints > 1, even with Safari's
+        desktop-style user agent); their bigger screens need more pictures for the same
+        sharpness, so the map may ease more there. If it holds up, give larger screens or
+        iPads a bigger pictureBudgetMB.
+  - [ ] Housekeeping: split src/game/flight.ts, a linter, shared helpers for the test scripts,
+        trim the site.
+  - [ ] Owner: try "Fly with friends" on two iPads (see "Multiplayer M1" below).
+  - [ ] Owner: verify "Fly with friends" across different networks (e.g. host on home Wi-Fi,
+        join from a phone on mobile data with Wi-Fi off). Nothing limits it to one network:
+        codes go through the Cloudflare relay, devices try a direct WebRTC link (Google STUN)
+        and fall back to the relay after 8 s. Relay-only was tested with two browsers; real
+        different networks not yet. Adjust if it fails (15 Dec 2026; replaces "play over the
+        internet, back burner").
+  - [ ] Test2 (three.js engine, .../Playnes/test2/): Phase 0 and Phase 1 done (see "Done"
+        below and docs/PLAN-test2-threejs.md). Next: Phase 2 ("the wow"): Google's 3D map,
+        clouds, town names, landmark pins, water, shadows, night lights, a lighter haze over
+        the photo map; then the home screen and hangar on the three.js engine.
+  - [ ] Owner: try the photo map test (16 Dec 2026): grown-up settings → Map source →
+        "Real photos, test (Tri-Cities and New York; no key)". Free public data only (see
+        "Photo map (test)" below). Decide whether to grow it (more areas, whole country).
+  - [ ] UI touch-up (owner, 16 Dec 2026): a pass over menus, the hangar, the flight screen
+        and settings for consistent spacing, sizes and wording. Owner to point out the worst
+        spots first.
+  - [ ] Town and city names in Free Flight on the cartoon and photo maps too (owner, 16 Dec
+        2026). Today the "Names" button is Google-only (`PlaceLabels` is only created when
+        `w.kind === "google"` in createWorld, src/world/world.ts); the cartoon map has some
+        names painted into its pictures.
+  - [ ] Photo map, next steps for realism if wanted (16 Dec 2026; see "Photo map (test)" →
+        "Better pictures"): sharper state/city photos (6-inch where published), the real roof
+        photo on each building instead of one colour, real roof shapes and trees from laser
+        scans (USGS 3DEP; NYC's own 3D building model).
+  - [ ] Sharing with more people with the Google 3D map built in, with a cap on Google's
+        charges: plan in docs/PLAN-sharing-and-google-costs.md (15 Dec 2026). Owner decides
+        option A (key in the site) or B (invite codes through the relay, recommended), the
+        daily ceiling, and the children's-terms question. Owner sets the Google daily quota and
+        budget alerts first.
+  - [ ] First-person avatars: creator, walking, doors/entry for each playne, seats, stable
+        in flight, later boarding a friend's playne. Same plan file. Step A1 (creator +
+        walking) and A2 (doors, entry, seats, walking in the cabin in flight; Cessna 172 and
+        Phenom 300E) and A3 (doors for the other 13 playnes) done 12 Dec 2026, see
+        "Avatars" below. Owner to try on the iPad.
+- **Done (moved off the checklist; details kept for reference, oldest first).**
+  - "Stand up" also in the Chinook (from 45 m up; the autopilot holds a hover) and while a
+        friend flies your playne (no autopilot; they keep flying and keep your instruments; if
+        they hand back while you're up, the autopilot flies until you sit). The Get out / Stand
+        up button now sits beside the look-around bubble on the left (14 Dec 2026).
+  - Recorded voice lines for all 424 airports (13 Dec 2026: ~6,260 new files, a folder
         per airport under public/audio/voice/, `voiceLines()` in src/data/lines.ts gives each
         line's airport; offline download takes only airports on the offline map; "St." is read
         "Saint"). Nobody has listened to most of them: report odd pronunciations, and fix them
         in `speakable()` (the audio id comes from the text, so a pronunciation fix needs the
         file deleted and regenerated).
-  - [ ] 3D buildings at more airports.
-  - [x] Playne interiors review (owner's list of 14 Dec 2026; done 14 Dec 2026):
+  - Playne interiors review (owner's list of 14 Dec 2026; done 14 Dec 2026):
         - Cabin heights now match the published ones: a lowered headliner (spec
           `cabin.headroom`, metres over the aisle; jet-kit draws a flat panel with light coves,
           and the walk ceiling follows) in the Latitude 1.83, Falcon 8X 1.88 and PC-12 1.47;
@@ -110,7 +175,7 @@ and the model section of `docs/SETUP.md`.
           (jet-kit fitBack; roomy cabins first move seats inboard, keeping a 0.6 m aisle):
           Phenom 100 backLen 0.56, HondaJet 0.46, PC-24 0.52, PC-12 aft row 0.51,
           Challenger 3500 0.61; Global 8000 moved inboard. `KIT_CABIN=1 FAST=1` prints them.
-  - [x] Second review of every playne interior (owner, 16 Dec 2026; done the same day). Every
+  - Second review of every playne interior (owner, 16 Dec 2026; done the same day). Every
         cabin and cockpit was pictured from inside (tools/preview-model.cjs with eye=...):
         - Falcon 8X: the white through the floor was the top of the wing (its thick, high root
           crossed the cabin). jet-kit now puts stations where the wing meets the hull and
@@ -124,8 +189,7 @@ and the model section of `docs/SETUP.md`.
           rises there) showed the hull; a narrower strip of carpet now reaches the wall.
         - Others (Challenger, G650ER, G700, Global, Latitude, PC-24, Praetor, Phenom 300,
           Cessna, Chinook) looked right. Walk areas (rigs.ts) didn't change.
-  - [ ] Owner: walk the Falcon 8X, HondaJet and PC-12 cabins on the iPad.
-  - [x] Test2 Phase 0 built (16 Dec; plan in docs/PLAN-test2-threejs.md, owner said "Proceed").
+  - Test2 Phase 0 built (16 Dec; plan in docs/PLAN-test2-threejs.md, owner said "Proceed").
         Live at .../Playnes/test2/ with a start screen: fly at Tri-Cities (cartoon map), fly at
         LaGuardia (Google 3D), or run the speed test (same route and phases as the Cesium one,
         no clouds). Depth method A/B/C picked on the start screen (default B).
@@ -148,13 +212,13 @@ and the model section of `docs/SETUP.md`.
           no shadows, no reflections, terrain built on the main thread (2 tiles per frame on
           touch devices).
         - Deploy: dist/test/atmosphere and dist/test/draco are deleted (Test2 only).
-  - [x] Owner ran both speed tests on the same iPhone (402x874 @3x, drawing 1748x754, detail 16),
+  - Owner ran both speed tests on the same iPhone (402x874 @3x, drawing 1748x754, detail 16),
         16 Dec 2026. Test2 (depth B): 60 fps in all 7 phases, 0 hitches, 118-192 tiles.
         Cesium (/test/, 7cdec75): 25-31 fps, lows 22-27, 0-3 hitches, 75-332 tiles. Test2 passes
         the 1.5x rule (about 2x). Caveat: Test2 drew fewer tiles in the fixed-detail phases, so
         Phase 1 must confirm the Google detail looks the same up close.
-  - [x] Owner: go-ahead for Phase 1 (16 Dec: "Proceed with Phase 1!").
-  - [x] Test2 Phase 1 built (16 Dec): Test2 now runs the real game, not the spike.
+  - Owner: go-ahead for Phase 1 (16 Dec: "Proceed with Phase 1!").
+  - Test2 Phase 1 built (16 Dec): Test2 now runs the real game, not the spike.
         - Engine layer: src/engine/types.ts (Engine, EngineModel/Node, points, glow line,
           labels, billboards, extrusions, flat shapes, cloud layer, camera). Game code keeps
           Cesium's *math* types only (Cartesian3, Matrix4, Color, Transforms; ~50 KB gzip in
@@ -202,21 +266,17 @@ and the model section of `docs/SETUP.md`.
           stick measures from where the finger lands (centre follows the finger up to half the
           throw), full turn at 0.3 x pad width, 6% dead zone, other fingers' pointerup ignored,
           lostpointercapture handled, pad 30 px from the edge. Shared code: /test/ gets it too.
-  - [ ] Owner: test Test2 on the iPad (photo map at LaGuardia, map button, a few minutes of
-        flying). iPads get the same phone budget (maxTouchPoints > 1, even with Safari's
-        desktop-style user agent); their bigger screens need more pictures for the same
-        sharpness, so the map may ease more there. If it holds up, give larger screens or
-        iPads a bigger pictureBudgetMB.
-          Hangar details show the stall speed (vstall, flaps down; the Chinook "hovers").
+  - Seated heads and hangar stall speeds (15 Dec 2026).
+        Hangar details show the stall speed (vstall, flaps down; the Chinook "hovers").
         - Seated heads (owner, 15 Dec): only the Cessna's seats had a headroom, so the Phenom
-          300E pilot's cap poked ~1 cm through the cockpit roof. Every kit and Phenom 300E seat
-          now records `headroom` (roofOver: crown 6 cm and hat brim 13 cm either side of the
-          head inside the lining, head 10 cm behind the hip), and seatFit uses the worn hat
-          (headTop) and shrinks down to 0.6 (was 0.72) so no head ever pokes out. Test: every
-          seat x every hat x every size stays under its headroom.
+        300E pilot's cap poked ~1 cm through the cockpit roof. Every kit and Phenom 300E seat
+        now records `headroom` (roofOver: crown 6 cm and hat brim 13 cm either side of the
+        head inside the lining, head 10 cm behind the hip), and seatFit uses the worn hat
+        (headTop) and shrinks down to 0.6 (was 0.72) so no head ever pokes out. Test: every
+        seat x every hat x every size stays under its headroom.
         - Tests: every walk-in cabin, cockpit to each seat with the head under the ceiling
-          all the way; stooping under the door frame on six airstairs.
-  - [x] (done 14 Dec 2026: all 6,638 lines regenerated with Google Cloud Text-to-Speech, Chirp 3 HD,
+        all the way; stooping under the door frame on six airstairs.
+  - (done 14 Dec 2026: all 6,638 lines regenerated with Google Cloud Text-to-Speech, Chirp 3 HD,
         co-pilot Aoede, tower Charon; 17 lines reworded for grammar; "Rotate!" now explains itself.)
         Voice lines sounded unnatural in their phrasing (owner, 14 Dec 2026). Today: Kokoro TTS,
         the *quantized* ONNX model (scripts/voice/generate.py; co-pilot af_heart 0.95x, tower
@@ -233,45 +293,8 @@ and the model section of `docs/SETUP.md`.
         texttospeech.googleapis.com saved as a network secret (header X-Goog-Api-Key) in the
         environment settings, from a computer (the mobile app wouldn't save it, and
         request_credential can't save an X-Goog-Api-Key secret). Then: samples first.
-  - [ ] Housekeeping: split src/game/flight.ts, a linter, shared helpers for the test scripts,
-        trim the site.
-  - [ ] Owner: try "Fly with friends" on two iPads (see "Multiplayer M1" below).
-  - [ ] Owner: verify "Fly with friends" across different networks (e.g. host on home Wi-Fi,
-        join from a phone on mobile data with Wi-Fi off). Nothing limits it to one network:
-        codes go through the Cloudflare relay, devices try a direct WebRTC link (Google STUN)
-        and fall back to the relay after 8 s. Relay-only was tested with two browsers; real
-        different networks not yet. Adjust if it fails (15 Dec 2026; replaces "play over the
-        internet, back burner").
-  - [ ] Future: explore three.js as the 3D engine instead of CesiumJS (with NASA's
-        3DTilesRendererJS for Google's tiles and ours). Could be smoother on iPads; a big
-        rewrite of everything that draws the world, planes and camera. See "Photo map (test)"
-        → "Discussion" below (16 Dec 2026).
-  - [ ] Owner: try the photo map test (16 Dec 2026): grown-up settings → Map source →
-        "Real photos, test (Tri-Cities and New York; no key)". Free public data only (see
-        "Photo map (test)" below). Decide whether to grow it (more areas, whole country).
-  - [ ] UI touch-up (owner, 16 Dec 2026): a pass over menus, the hangar, the flight screen
-        and settings for consistent spacing, sizes and wording. Owner to point out the worst
-        spots first.
-  - [ ] Town and city names in Free Flight on the cartoon and photo maps too (owner, 16 Dec
-        2026). Today the "Names" button is Google-only (`PlaceLabels` is only created when
-        `w.kind === "google"` in createWorld, src/world/world.ts); the cartoon map has some
-        names painted into its pictures.
-  - [ ] Photo map, next steps for realism if wanted (16 Dec 2026; see "Photo map (test)" →
-        "Better pictures"): sharper state/city photos (6-inch where published), the real roof
-        photo on each building instead of one colour, real roof shapes and trees from laser
-        scans (USGS 3DEP; NYC's own 3D building model).
-  - [ ] Sharing with more people with the Google 3D map built in, with a cap on Google's
-        charges: plan in docs/PLAN-sharing-and-google-costs.md (15 Dec 2026). Owner decides
-        option A (key in the site) or B (invite codes through the relay, recommended), the
-        daily ceiling, and the children's-terms question. Owner sets the Google daily quota and
-        budget alerts first.
-  - [x] Multiplayer M2 and M3: quick messages, watch a friend, engine sounds, riding along
+  - Multiplayer M2 and M3: quick messages, watch a friend, engine sounds, riding along
         in a friend's Cessna or Phenom (see below). Owner to try on iPads.
-  - [ ] First-person avatars: creator, walking, doors/entry for each playne, seats, stable
-        in flight, later boarding a friend's playne. Same plan file. Step A1 (creator +
-        walking) and A2 (doors, entry, seats, walking in the cabin in flight; Cessna 172 and
-        Phenom 300E) and A3 (doors for the other 13 playnes) done 12 Dec 2026, see
-        "Avatars" below. Owner to try on the iPad.
 - **Multiplayer M1 (12 Dec 2026): "Fly with friends".**
   - *Relay* (`worker/`, Cloudflare Worker `relay` + Durable Object `Room` per code, SQLite
     class, free plan): https://relay.playnes-relay.workers.dev. `/room/<CODE>?mode=host|join
