@@ -202,6 +202,11 @@ and the model section of `docs/SETUP.md`.
           stick measures from where the finger lands (centre follows the finger up to half the
           throw), full turn at 0.3 x pad width, 6% dead zone, other fingers' pointerup ignored,
           lostpointercapture handled, pad 30 px from the edge. Shared code: /test/ gets it too.
+  - [ ] Owner: test Test2 on the iPad (photo map at LaGuardia, map button, a few minutes of
+        flying). iPads get the same phone budget (maxTouchPoints > 1, even with Safari's
+        desktop-style user agent); their bigger screens need more pictures for the same
+        sharpness, so the map may ease more there. If it holds up, give larger screens or
+        iPads a bigger pictureBudgetMB.
           Hangar details show the stall speed (vstall, flaps down; the Chinook "hovers").
         - Seated heads (owner, 15 Dec): only the Cessna's seats had a headroom, so the Phenom
           300E pilot's cap poked ~1 cm through the cockpit roof. Every kit and Phenom 300E seat
