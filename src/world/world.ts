@@ -269,11 +269,11 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
   const q = qualityLevel(opts.quality);
   const cartoon = await loadCartoon();
   let w: Omit<World, "cartoon" | "updateScenery" | "obstacleTop" | "setClouds" | "placeNames">;
-  if (kind === "google") w = await createGoogleWorld(container, opts.googleKey ?? "", q);
-  else if (kind === "ion") w = await createIonWorld(container, opts.ionToken ?? "", q);
   // The photo map's tree canopy arrives after the world starts: place the trees again then.
   let treesArrived = (): void => undefined;
-  if (kind === "photo") w = await createPhotoWorld(container, q, cartoon, await PhotoPatches.load(undefined, () => treesArrived()));
+  if (kind === "google") w = await createGoogleWorld(container, opts.googleKey ?? "", q);
+  else if (kind === "ion") w = await createIonWorld(container, opts.ionToken ?? "", q);
+  else if (kind === "photo") w = await createPhotoWorld(container, q, cartoon, await PhotoPatches.load(undefined, () => treesArrived()));
   else w = await createBasicWorld(container, q, cartoon);
   const drawn = w.kind === "cartoon" || w.kind === "photo";
   const onPhoto = (lat: number, lon: number) => w.photoCovers?.(lat, lon) ?? false;
