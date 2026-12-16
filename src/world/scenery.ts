@@ -17,6 +17,19 @@ import { cloudPrefs } from "./clouds.ts";
 import { WaterMask } from "./watermask.ts";
 
 const COS35 = Math.cos((35 * Math.PI) / 180);
+
+interface Prop {
+  lat: number;
+  lon: number;
+  base: number;
+  width: number;
+  height: number;
+  image: string;
+  kind: string;
+  scale: number;
+  /** Darkest grey the picture is tinted with (up to 27 lighter, per tree). */
+  shade: number;
+}
 /** Grid spacing for trees and houses, meters. */
 const PROP_CELL = 46;
 
@@ -163,6 +176,8 @@ export class Scenery {
   /** 0..1 detail scale from the graphics setting. */
   /** Real buildings to keep clear of (airport terminals and hangars): (lat, lon, radius m) => taken? */
   blocked: (lat: number, lon: number, r: number) => boolean = () => false;
+  /** The photo map, where real tree canopy (from the aerial photos) decides where trees stand. */
+  photo: { covers(lat: number, lon: number): boolean; tree(lat: number, lon: number): boolean; ground(lat: number, lon: number): number } | null = null;
 
   /** Re-place trees and houses on the next update (e.g. once the real buildings are known). */
   refreshProps(): void {
@@ -284,56 +299,97 @@ export class Scenery {
     const my0 = p.lat * 111320;
     const baked = Object.keys(this.sprites).length > 0;
     const angles = PROP_SHEET.elevations;
-    let count = 0;
+    const near: { pr: Prop; d2: number; gx: number; gy: number }[] = [];
     for (let gx = Math.floor((mx0 - R) / cell); gx <= Math.floor((mx0 + R) / cell); gx++) {
       for (let gy = Math.floor((my0 - R) / cell); gy <= Math.floor((my0 + R) / cell); gy++) {
         if (((gx + 0.5) * cell - mx0) ** 2 + ((gy + 0.5) * cell - my0) ** 2 > (R + cell) ** 2) continue;
-        const pr = this.propAt(gx, gy);
-        if (!pr) continue;
-        const mx = pr.lon * 111320 * COS35;
-        const my = pr.lat * 111320;
-        const d2 = (mx - mx0) ** 2 + (my - my0) ** 2;
-        if (d2 > R * R) continue;
-        const sp = PROP_SPRITES[pr.kind];
-        if (baked && sp) {
-          // How steeply this one is looked down on from the playne picks its picture.
-          const elev = Math.atan2(alt - pr.base, Math.sqrt(d2)) * (180 / Math.PI);
-          let i = 0;
-          while (i < angles.length - 1 && elev > (angles[i] + angles[i + 1]) / 2) i++;
-          const f = sp.frames[i];
-          const size = f.size * pr.scale;
-          const v = 228 + Math.floor(hash(gx * 3301 + gy * 9001, 13) * 27);
-          const at = Cartesian3.fromDegrees(pr.lon, pr.lat, pr.base + (f.origin === "bottom" ? -0.3 : 0.2));
-          this.props.add({
-            position: at,
-            alignedAxis: Ellipsoid.WGS84.geodeticSurfaceNormal(at, new Cartesian3()), // upright in the world, as the clouds
-            image: this.sprites[pr.kind][i],
-            width: size,
-            height: size,
-            sizeInMeters: true,
-            verticalOrigin: f.origin === "bottom" ? VerticalOrigin.BOTTOM : VerticalOrigin.CENTER,
-            // A picture centred on the ground would be cut by the ground in front of it: bring
-            // it toward the eye by about the depth of its footprint.
-            eyeOffset: f.origin === "bottom" ? Cartesian3.ZERO : new Cartesian3(0, 0, -(sp.radius * pr.scale * Math.sin((angles[i] * Math.PI) / 180) * 1.2 + 0.5)),
-            color: Color.fromBytes(v, v, v, 255),
-          });
-        } else {
-          const at = Cartesian3.fromDegrees(pr.lon, pr.lat, pr.base - 1.2);
-          this.props.add({
-            position: at,
-            alignedAxis: Ellipsoid.WGS84.geodeticSurfaceNormal(at, new Cartesian3()),
-            image: pr.image,
-            width: pr.width,
-            height: pr.height,
-            sizeInMeters: true,
-            verticalOrigin: VerticalOrigin.BOTTOM,
-            color: Color.WHITE,
-          });
+        for (const pr of this.propsAt(gx, gy)) {
+          const mx = pr.lon * 111320 * COS35;
+          const my = pr.lat * 111320;
+          const d2 = (mx - mx0) ** 2 + (my - my0) ** 2;
+          if (d2 <= R * R) near.push({ pr, d2, gx, gy });
         }
-        count++;
-        if (count > 2500 + 2500 * this.detail) return;
       }
     }
+    // Too many (thick woods on the photo map): keep the nearest.
+    const limit = 2500 + 2500 * this.detail;
+    if (near.length > limit) {
+      near.sort((a, b) => a.d2 - b.d2);
+      near.length = limit;
+    }
+    for (const { pr, d2, gx, gy } of near) {
+      const sp = PROP_SPRITES[pr.kind];
+      if (baked && sp) {
+        // How steeply this one is looked down on from the playne picks its picture.
+        const elev = Math.atan2(alt - pr.base, Math.sqrt(d2)) * (180 / Math.PI);
+        let i = 0;
+        while (i < angles.length - 1 && elev > (angles[i] + angles[i + 1]) / 2) i++;
+        const f = sp.frames[i];
+        const size = f.size * pr.scale;
+        const v = pr.shade + Math.floor(hash(gx * 3301 + gy * 9001, 13) * 27);
+        const at = Cartesian3.fromDegrees(pr.lon, pr.lat, pr.base + (f.origin === "bottom" ? -0.3 : 0.2));
+        this.props.add({
+          position: at,
+          alignedAxis: Ellipsoid.WGS84.geodeticSurfaceNormal(at, new Cartesian3()), // upright in the world, as the clouds
+          image: this.sprites[pr.kind][i],
+          width: size,
+          height: size,
+          sizeInMeters: true,
+          verticalOrigin: f.origin === "bottom" ? VerticalOrigin.BOTTOM : VerticalOrigin.CENTER,
+          // A picture centred on the ground would be cut by the ground in front of it: bring
+          // it toward the eye by about the depth of its footprint.
+          eyeOffset: f.origin === "bottom" ? Cartesian3.ZERO : new Cartesian3(0, 0, -(sp.radius * pr.scale * Math.sin((angles[i] * Math.PI) / 180) * 1.2 + 0.5)),
+          color: Color.fromBytes(v, v, v, 255),
+        });
+      } else {
+        const at = Cartesian3.fromDegrees(pr.lon, pr.lat, pr.base - 1.2);
+        this.props.add({
+          position: at,
+          alignedAxis: Ellipsoid.WGS84.geodeticSurfaceNormal(at, new Cartesian3()),
+          image: pr.image,
+          width: pr.width,
+          height: pr.height,
+          sizeInMeters: true,
+          verticalOrigin: VerticalOrigin.BOTTOM,
+          color: Color.WHITE,
+        });
+      }
+    }
+  }
+
+  /**
+   * Everything standing in grid cell (gx, gy). On the photo map: up to four trees, one per
+   * quarter of the cell that the photos show as woods. Elsewhere: the cartoon tree or house.
+   */
+  private propsAt(gx: number, gy: number): Prop[] {
+    const ph = this.photo;
+    if (ph) {
+      const lon = ((gx + 0.5) * PROP_CELL) / (111320 * COS35);
+      const lat = ((gy + 0.5) * PROP_CELL) / 111320;
+      if (ph.covers(lat, lon)) {
+        const out: Prop[] = [];
+        if (!this.sprites.roundA) return out; // the baked tree pictures (not loaded yet)
+        for (let q = 0; q < 4; q++) {
+          const k = gx * 3301 + gy * 9001 + q * 77;
+          const tx = (gx + (q & 1) * 0.5 + 0.08 + hash(k, 1) * 0.34) * PROP_CELL;
+          const ty = (gy + (q >> 1) * 0.5 + 0.08 + hash(k, 2) * 0.34) * PROP_CELL;
+          const tlon = tx / (111320 * COS35);
+          const tlat = ty / 111320;
+          if (!ph.tree(tlat, tlon)) continue;
+          const base = ph.ground(tlat, tlon);
+          const pine = hash(k, 10) < (base > 700 ? 0.5 : 0.18);
+          const variant = hash(k, 11) < 0.5 ? 0 : 1;
+          const kind = (pine ? "pine" : "round") + (variant ? "B" : "A");
+          const size = 0.75 + hash(k, 9) * 0.55;
+          const height = (pine ? 18 : 15) * size;
+          // A little darker than the cartoon trees, to sit with the real photos.
+          out.push({ lat: tlat, lon: tlon, base, width: 11 * size, height, image: this.trees[(pine ? 2 : 0) + variant], kind, scale: height / PROP_SPRITES[kind].height, shade: 170 });
+        }
+        return out;
+      }
+    }
+    const pr = this.propAt(gx, gy);
+    return pr ? [pr] : [];
   }
 
   /**
@@ -345,7 +401,7 @@ export class Scenery {
     return !!this.water && this.water.isWater(lat, lon) !== false;
   }
 
-  private propAt(gx: number, gy: number): { lat: number; lon: number; base: number; width: number; height: number; image: string; kind: string; scale: number } | null {
+  private propAt(gx: number, gy: number): Prop | null {
     const data = this.data;
     if (!data) return null;
     const cell = PROP_CELL;
@@ -369,7 +425,7 @@ export class Scenery {
       const kind = tall < 14 ? ["houseA", "houseB", "houseC"][Math.floor(pick * 3)] : tall < 26 ? (pick < 0.5 ? "midA" : "midB") : pick < 0.5 ? "tallA" : "tallB";
       const real = PROP_SPRITES[kind].height;
       const scale = tall < 14 ? Math.min(1.45, Math.max(0.95, tall / real)) : tall / real;
-      return { lat, lon, base: h, width, height: real * scale, image: this.houses[Math.floor(pick * this.houses.length)], kind, scale };
+      return { lat, lon, base: h, width, height: real * scale, image: this.houses[Math.floor(pick * this.houses.length)], kind, scale, shade: 228 };
     }
     const f = valueNoise(mx, my, 1800, 7) * 0.7 + valueNoise(mx, my, 500, 8) * 0.3;
     const thresh = Math.min(0.66, Math.max(0.2, 0.66 - h / 3600));
@@ -381,7 +437,7 @@ export class Scenery {
     const variant = hash(k, 11) < 0.5 ? 0 : 1;
     const img = this.trees[(pine ? 2 : 0) + variant];
     const kind = (pine ? "pine" : "round") + (variant ? "B" : "A");
-    return { lat, lon, base: h, width: 11 * size, height: (pine ? 19 : 16) * size, image: img, kind, scale: ((pine ? 19 : 16) * size) / PROP_SPRITES[kind].height };
+    return { lat, lon, base: h, width: 11 * size, height: (pine ? 19 : 16) * size, image: img, kind, scale: ((pine ? 19 : 16) * size) / PROP_SPRITES[kind].height, shade: 228 };
   }
 
   /**
@@ -396,12 +452,12 @@ export class Scenery {
     let top: number | null = null;
     for (let gx = Math.floor((mx0 - reach) / PROP_CELL); gx <= Math.floor((mx0 + reach) / PROP_CELL); gx++) {
       for (let gy = Math.floor((my0 - reach) / PROP_CELL); gy <= Math.floor((my0 + reach) / PROP_CELL); gy++) {
-        const pr = this.propAt(gx, gy);
-        if (!pr) continue;
+        for (const pr of this.propsAt(gx, gy)) {
         const d = Math.hypot(pr.lon * 111320 * COS35 - mx0, pr.lat * 111320 - my0);
         if (d > radius + pr.width * 0.4) continue;
         const t = pr.base + pr.height * 0.92;
         if (top === null || t > top) top = t;
+        }
       }
     }
     return top;

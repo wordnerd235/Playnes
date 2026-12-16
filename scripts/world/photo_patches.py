@@ -209,6 +209,17 @@ def photo_tile(out, code, p, t, raw):
     return f.stat().st_size
 
 
+def despike(g):
+    """Bridge towers and piers left in the elevation data stick up out of the water as green
+    spikes. On low flat ground (around sea level) knock anything well above its surroundings
+    back down; hills and mountains are left alone."""
+    from scipy.ndimage import median_filter
+
+    med = median_filter(g, size=9)
+    spike = (med < 6) & (g > med + 6)
+    return np.where(spike, med, g)
+
+
 def terrain_grid(p):
     """Heights (m) on a regular lat/lon grid over the outer box, from Terrarium z14 tiles."""
     w, s, e, n = p["outer"]
@@ -242,7 +253,7 @@ def terrain_grid(p):
     fy = np.clip(PY - iy, 0, 1)
     g = (mos[iy, ix] * (1 - fx) + mos[iy, ix + 1] * fx) * (1 - fy) + (mos[iy + 1, ix] * (1 - fx) + mos[iy + 1, ix + 1] * fx) * fy
     g = np.maximum(g, -5)  # sea and rivers: Terrarium can dip below 0 offshore
-    return np.round(g).astype(np.int16), {"west": w, "north": n, "stepLon": step_lon, "stepLat": step_lat, "width": W, "height": H}
+    return np.round(despike(g)).astype(np.int16), {"west": w, "north": n, "stepLon": step_lon, "stepLat": step_lat, "width": W, "height": H}
 
 
 def main():

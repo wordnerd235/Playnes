@@ -9,11 +9,16 @@ patch, with HTTP range requests), and writes them as 3D Tiles:
   <out>/<CODE>/tall.bin.gz        buildings 15 m or taller, for the game's crash checks
 
 Each building is its real footprint pushed up to its height (from OpenStreetMap / Overture when
-known, otherwise a guess from its size), standing on the lowest ground under it. The roof takes
-its colour from the aerial photo; walls are a lighter, greyer version, with simple sun shading
-baked in (the game draws them unlit). Geometry is Draco-compressed.
+known, otherwise a guess from its size), standing on the lowest ground under it. Buildings that
+OpenStreetMap maps in parts (setbacks, towers, spires) are drawn part by part. Roofs follow the
+mapped shape (gabled, hipped, pyramid, dome), and small houses get a pitched roof when nothing is
+known; flat roofs take their colour from the aerial photo. Walls use repeating window textures
+(photo_shapes.py / photo_textures.py) picked by building type, tinted by the mapped facade colour
+or a likely one, with simple sun shading baked in (the game draws them unlit). Geometry is
+Draco-compressed.
 
 Usage: python scripts/world/photo_buildings.py <out> [CODE ...] [--release 2026-11-18.0]
+Run photo_textures.py too (the wall textures every tile points at).
 Needs: pyarrow, requests, shapely, DracoPy, mapbox_earcut, numpy, pillow.
 """
 
@@ -27,7 +32,6 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import DracoPy
-import mapbox_earcut as earcut
 import numpy as np
 import pyarrow.parquet as pq
 import shapely
@@ -37,15 +41,14 @@ from shapely import wkb
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import airport_buildings as ab  # noqa: E402  (Overture range reader)
 from photo_patches import PATCHES, Z_OUTER, tile_xy  # noqa: E402
+import photo_landmarks as landmarks  # noqa: E402
+import photo_shapes as shapes  # noqa: E402
 
 RELEASE = "2026-11-18.0"
 MIN_AREA = 25.0  # m²: skip sheds
 BIG_H, BIG_AREA = 25.0, 2500.0
 L1_M, L2_M = 4000.0, 1000.0
 TALL_M = 15.0
-SUN = np.array([-0.45, -0.55, 0.70])
-SUN = SUN / np.linalg.norm(SUN)
-WALL_TINT = np.array([186, 180, 170], np.float64)
 
 A_WGS = 6378137.0
 E2 = 6.69437999014e-3
@@ -120,13 +123,26 @@ def guess_height(area, row):
     return 13.0
 
 
-def read_buildings(box):
-    files = ab.list_files(RELEASE)
-    with ThreadPoolExecutor(16) as ex:
-        scans = list(ex.map(lambda kv: ab.scan_file(kv[0], kv[1], [box]), files))
+COLS = ["id", "geometry", "bbox", "height", "num_floors", "class", "subtype", "min_height", "is_underground", "has_parts",
+        "roof_shape", "roof_height", "facade_color", "facade_material", "roof_color", "building_id"]
+
+
+def scan_retry(kv, box):
+    """Which row groups of an Overture file cover the box, retrying a flaky connection."""
+    for attempt in range(5):
+        try:
+            return ab.scan_file(kv[0], kv[1], [box])
+        except Exception:  # noqa: BLE001
+            time.sleep(2 + attempt * 3)
+    return ab.scan_file(kv[0], kv[1], [box])
+
+
+def read_rows(box, kind="building"):
+    files = ab.list_files(RELEASE, kind)
+    with ThreadPoolExecutor(8) as ex:
+        scans = list(ex.map(lambda kv: scan_retry(kv, box), files))
     hits = [(k, s, w) for k, s, w in scans if w]
-    print(f"  {sum(len(w) for _, _, w in hits)} row groups in {len(hits)} files", flush=True)
-    cols = ["geometry", "bbox", "height", "num_floors", "class", "min_height"]
+    print(f"  {kind}: {sum(len(w) for _, _, w in hits)} row groups in {len(hits)} files", flush=True)
     out = []
 
     def read(hit):
@@ -135,11 +151,11 @@ def read_buildings(box):
         have = set(pf.schema_arrow.names)
         res = []
         for rg in rgs:
-            t = pf.read_row_group(rg, columns=[c for c in cols if c in have])
+            t = pf.read_row_group(rg, columns=[c for c in COLS if c in have])
             for row in t.to_pylist():
                 bb = row["bbox"]
                 cx, cy = (bb["xmin"] + bb["xmax"]) / 2, (bb["ymin"] + bb["ymax"]) / 2
-                if box[0] < cx < box[2] and box[1] < cy < box[3]:
+                if box[0] < cx < box[2] and box[1] < cy < box[3] and not row.get("is_underground"):
                     res.append(row)
         return res
 
@@ -149,68 +165,49 @@ def read_buildings(box):
     return out
 
 
-def building_mesh(poly, base, top, roof_rgb):
-    """Vertices (lon, lat, h), colours and triangles for one footprint (with courtyards)."""
-    rings = [np.asarray(poly.exterior.coords)[:-1]] + [np.asarray(r.coords)[:-1] for r in poly.interiors]
-    rings = [r for r in rings if len(r) >= 3]
-    if not rings:
-        return None
-    # Roof: earcut on local metres.
-    lat0 = rings[0][0][1]
-    k = math.cos(math.radians(lat0))
-    flat = np.concatenate(rings)
-    loc = np.stack([flat[:, 0] * k, flat[:, 1]], -1)
-    ends = np.cumsum([len(r) for r in rings]).astype(np.uint32)
-    tri = earcut.triangulate_float64(loc, ends).reshape(-1, 3)
-    if len(tri) == 0:
-        return None
-    # Earcut's winding follows the input; make roof triangles face up (counter-clockwise from above).
-    a, b, c = loc[tri[:, 0]], loc[tri[:, 1]], loc[tri[:, 2]]
-    cross = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])
-    tri[cross < 0] = tri[cross < 0][:, [0, 2, 1]]
-    verts = [np.column_stack([flat, np.full(len(flat), top)])]
-    cols = [np.tile(roof_rgb, (len(flat), 1))]
-    faces = [tri]
-    n = len(flat)
-    wall_base = roof_rgb * 0.6 + WALL_TINT * 0.4
-    for ri, r in enumerate(rings):
-        # Outer ring counter-clockwise, holes clockwise, so wall normals point outwards.
-        area2 = np.sum(r[:, 0] * np.roll(r[:, 1], -1) - np.roll(r[:, 0], -1) * r[:, 1])
-        if (ri == 0) != (area2 > 0):
-            r = r[::-1]
-        p0 = r
-        p1 = np.roll(r, -1, axis=0)
-        m = len(r)
-        quad = np.empty((m * 4, 3))
-        quad[0::4, :2], quad[0::4, 2] = p0, base
-        quad[1::4, :2], quad[1::4, 2] = p1, base
-        quad[2::4, :2], quad[2::4, 2] = p1, top
-        quad[3::4, :2], quad[3::4, 2] = p0, top
-        d = (p1 - p0) * np.array([k, 1])
-        nrm = np.stack([d[:, 1], -d[:, 0], np.zeros(m)], -1)
-        nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-9)
-        shade = 0.5 + 0.4 * np.clip(nrm @ SUN, 0, 1) / max(1e-9, math.hypot(SUN[0], SUN[1]))
-        shade = np.clip(shade, 0.5, 0.9)
-        wc = np.repeat(np.clip(wall_base[None, :] * shade[:, None], 0, 255), 4, axis=0)
-        idx = n + np.arange(m)[:, None] * 4
-        f = np.concatenate([idx + np.array([0, 1, 2]), idx + np.array([0, 2, 3])])
-        verts.append(quad)
-        cols.append(wc)
-        faces.append(f)
-        n += m * 4
-    return np.concatenate(verts), np.concatenate(cols).astype(np.uint8), np.concatenate(faces).astype(np.uint32)
-
-
-def write_glb(path, verts_lonlath, cols, faces, centre):
-    """Draco-compressed glTF in the tile's own east-north-up frame (glTF is y-up)."""
+def write_glb(path, pieces, centre):
+    """Draco-compressed glTF in the tile's own east-north-up frame (glTF is y-up). One primitive per
+    material: "roof" (vertex colours only) and each wall texture (vertex colours tint the texture,
+    which the map host serves from tex/)."""
     lon0, lat0, h0 = centre
     frame = enu_frame(lon0, lat0, h0)
-    p = ecef(verts_lonlath[:, 0], verts_lonlath[:, 1], verts_lonlath[:, 2]) - frame[:3, 3]
-    enu = p @ frame[:3, :3]  # columns e, n, u
-    pos = np.stack([enu[:, 0], enu[:, 2], -enu[:, 1]], -1).astype(np.float32)
-    draco = DracoPy.encode(pos, faces, quantization_bits=16, compression_level=7, colors=cols)
-    pad = (-len(draco)) % 4
-    binchunk = draco + b"\0" * pad
+    bufs, prims, accessors, views, materials, images, textures = [], [], [], [], [], [], []
+    off = 0
+    for mat, (v, cols, faces, uv) in sorted(pieces.items(), key=lambda kv: kv[0] != "roof"):
+        p = ecef(v[:, 0], v[:, 1], v[:, 2]) - frame[:3, 3]
+        enu = p @ frame[:3, :3]  # columns e, n, u
+        pos = np.stack([enu[:, 0], enu[:, 2], -enu[:, 1]], -1).astype(np.float32)
+        faces = faces.astype(np.uint32)
+        if uv is None:
+            draco = DracoPy.encode(pos, faces, quantization_bits=16, compression_level=7, colors=cols)
+            ids = {"POSITION": 1, "COLOR_0": 0}
+        else:
+            draco = DracoPy.encode(pos, faces, quantization_bits=16, compression_level=7, colors=cols,
+                                   tex_coord=uv.astype(np.float64), tex_coord_quantization_bits=12)
+            ids = {"POSITION": 2, "COLOR_0": 0, "TEXCOORD_0": 1}
+        a0 = len(accessors)
+        accessors.append({"componentType": 5125, "count": int(faces.size), "type": "SCALAR"})
+        accessors.append({"componentType": 5126, "count": len(pos), "type": "VEC3", "min": pos.min(0).tolist(), "max": pos.max(0).tolist()})
+        accessors.append({"componentType": 5121, "normalized": True, "count": len(pos), "type": "VEC3"})
+        attrs = {"POSITION": a0 + 1, "COLOR_0": a0 + 2}
+        if uv is not None:
+            accessors.append({"componentType": 5126, "count": len(pos), "type": "VEC2"})
+            attrs["TEXCOORD_0"] = a0 + 3
+        views.append({"buffer": 0, "byteOffset": off, "byteLength": len(draco)})
+        pad = (-len(draco)) % 4
+        bufs.append(draco + b"\0" * pad)
+        off += len(draco) + pad
+        pbr = {"baseColorFactor": [1, 1, 1, 1], "metallicFactor": 0, "roughnessFactor": 1}
+        if uv is not None:
+            images.append({"uri": f"../../tex/{mat}.jpg"})
+            textures.append({"source": len(images) - 1, "sampler": 0})
+            pbr["baseColorTexture"] = {"index": len(textures) - 1}
+        materials.append({"pbrMetallicRoughness": pbr, "extensions": {"KHR_materials_unlit": {}}})
+        prims.append({
+            "attributes": attrs, "indices": a0, "material": len(materials) - 1, "mode": 4,
+            "extensions": {"KHR_draco_mesh_compression": {"bufferView": len(views) - 1, "attributes": ids}},
+        })
+    binchunk = b"".join(bufs)
     gltf = {
         "asset": {"version": "2.0", "generator": "playnes photo_buildings"},
         "extensionsUsed": ["KHR_draco_mesh_compression", "KHR_materials_unlit"],
@@ -218,22 +215,17 @@ def write_glb(path, verts_lonlath, cols, faces, centre):
         "scene": 0,
         "scenes": [{"nodes": [0]}],
         "nodes": [{"mesh": 0}],
-        "meshes": [{"primitives": [{
-            "attributes": {"POSITION": 1, "COLOR_0": 2},
-            "indices": 0,
-            "material": 0,
-            "mode": 4,
-            "extensions": {"KHR_draco_mesh_compression": {"bufferView": 0, "attributes": {"POSITION": 1, "COLOR_0": 0}}},
-        }]}],
-        "materials": [{"pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 1], "metallicFactor": 0, "roughnessFactor": 1}, "extensions": {"KHR_materials_unlit": {}}}],
-        "accessors": [
-            {"componentType": 5125, "count": int(faces.size), "type": "SCALAR"},
-            {"componentType": 5126, "count": len(pos), "type": "VEC3", "min": pos.min(0).tolist(), "max": pos.max(0).tolist()},
-            {"componentType": 5121, "normalized": True, "count": len(pos), "type": "VEC3"},
-        ],
-        "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": len(draco)}],
+        "meshes": [{"primitives": prims}],
+        "materials": materials,
+        "accessors": accessors,
+        "bufferViews": views,
         "buffers": [{"byteLength": len(binchunk)}],
     }
+    if textures:
+        # Repeat both ways, mipmapped so windows blur smoothly with distance instead of shimmering.
+        gltf["samplers"] = [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}]
+        gltf["images"] = images
+        gltf["textures"] = textures
     js = json.dumps(gltf, separators=(",", ":")).encode()
     js += b" " * ((-len(js)) % 4)
     total = 12 + 8 + len(js) + 8 + len(binchunk)
@@ -261,64 +253,164 @@ def build(out, code):
     inset = info["fadeM"] * 0.5
     box = (w + inset / kx, s + inset / 111320, e - inset / kx, n - inset / 111320)
     t0 = time.time()
-    rows = read_buildings(box)
-    print(f"  {len(rows)} buildings read, {time.time() - t0:.0f} s", flush=True)
+    rows = read_rows(box)
+    parts = read_rows(box, "building_part")
+    print(f"  {len(rows)} buildings and {len(parts)} building parts read, {time.time() - t0:.0f} s", flush=True)
+    city = code == "NYC"
+    parts_of = {}
+    for pr in parts:
+        parts_of.setdefault(pr.get("building_id"), []).append(pr)
+    by_id = {r.get("id"): r for r in rows}
+    orphan = [pr for bid, prs in parts_of.items() if bid not in by_id for pr in prs]
 
-    cells = {}  # (level, i, j) -> list of meshes
-    tall = []
-    kept = 0
-    tol = 0.6 / 111320
+    # Footprints, to tell detached houses from rowhouses that share walls.
+    outlines = []
     for row in rows:
+        try:
+            outlines.append(wkb.loads(row["geometry"]))
+        except Exception:  # noqa: BLE001
+            outlines.append(None)
+    tree = shapely.STRtree([g if g is not None else shapely.Point(0, 0) for g in outlines])
+    touch = 0.6 / 111320
+
+    def attached(i, poly):
+        hits = tree.query(shapely.buffer(poly, touch), predicate="intersects")
+        return any(j != i for j in hits)
+
+    cells = {}  # (level, i, j) -> list of (lon0, lat0, pieces)
+    tall = []
+    kept = n_parts = n_pitched = 0
+    tol = 0.6 / 111320
+
+    def polys_of(row):
         try:
             g = wkb.loads(row["geometry"])
         except Exception:  # noqa: BLE001
+            return []
+        return list(g.geoms) if g.geom_type == "MultiPolygon" else [g] if g.geom_type == "Polygon" else []
+
+    def local(poly, lon0, lat0):
+        kxl = 111320 * math.cos(math.radians(lat0))
+        return shapely.transform(poly, lambda xy: np.column_stack([(xy[:, 0] - lon0) * kxl, (xy[:, 1] - lat0) * 111320]))
+
+    def solid_of(P, row, poly, ground, lon0, lat0, fallback_h, area_all, simple, joined=False):
+        """One building or part as walls and roof in local metres; returns its top (m above sea)."""
+        nonlocal n_pitched
+        h = ab.height_of(row) or fallback_h
+        minh = row.get("min_height") or 0
+        if minh >= h:
+            return None
+        lp = local(shapely.simplify(poly, tol, preserve_topology=True), lon0, lat0)
+        if lp.is_empty or lp.geom_type != "Polygon" or lp.area < 4:
+            return None
+        face, tint = shapes.style(row, h, area_all, city)
+        roof, rh = shapes.roof_plan(row, h, area_all, city, simple, joined)
+        c = poly.representative_point()
+        rgb = photo.colour(c.x, c.y)
+        if row.get("roof_color"):
+            rgb = np.array(shapes.parse_colour(row["roof_color"]) or rgb, np.float64)
+        if roof != "flat":
+            rgb = rgb * 0.85  # the photo sees sunlit roofs; slopes read better a little darker
+        z0 = ground + minh if minh else ground - 1.0
+        if not shapes.solid(P, lp, z0, ground, ground + h, roof, rh, face, tint, rgb):
+            return None
+        if roof in ("gabled", "hipped"):
+            n_pitched += 1
+        return ground + h
+
+    def place(lon0, lat0, P, h, area, tops):
+        nonlocal kept
+        pieces = P.done()
+        if not pieces:
+            return
+        x, y = (lon0 - w) * kx, (lat0 - s) * 111320
+        big = h >= BIG_H or area >= BIG_AREA
+        size = L1_M if big else L2_M
+        key = (1 if big else 2, int(x // size), int(y // size))
+        cells.setdefault(key, []).append((lon0, lat0, pieces))
+        kept += 1
+        for (cx, cy, r, top, hh) in tops:
+            if hh >= TALL_M:
+                tall.append((cx, cy, min(r, 200), top))
+
+    for ri, row in enumerate(rows + [{"_orphan": True, **pr} for pr in orphan]):
+        polys = polys_of(row)
+        if not polys:
             continue
-        polys = list(g.geoms) if g.geom_type == "MultiPolygon" else [g] if g.geom_type == "Polygon" else []
+        outline = shapely.union_all(polys) if len(polys) > 1 else polys[0]
+        area = outline.area * kx * 111320
+        if area < MIN_AREA and not row.get("_orphan"):
+            continue
+        c = outline.representative_point()
+        lon0, lat0 = c.x, c.y
+        ring = np.concatenate([np.asarray(p.exterior.coords) for p in polys])
+        ground = float(np.min(dem.at(ring[:, 0], ring[:, 1])))
+        P = shapes.Pieces()
+        tops = []
+        prs = [] if row.get("_orphan") else parts_of.get(row.get("id"), [])
+        hb = guess_height(area, row)
+        if prs:
+            hmax = 0
+            for pr in prs:
+                # Parts share the building's look unless they say otherwise.
+                mixed = {k: row.get(k) for k in ("class", "subtype", "facade_material", "facade_color", "roof_color")}
+                mixed.update({k: v for k, v in pr.items() if v is not None})
+                mixed["id"] = row.get("id")
+                for pp in polys_of(pr):
+                    top = solid_of(P, mixed, pp, ground, lon0, lat0, hb, area, False)
+                    if top is not None:
+                        pa = pp.area * kx * 111320
+                        tops.append((pp.representative_point().x, pp.representative_point().y, math.sqrt(pa / math.pi), top, top - ground))
+                        hmax = max(hmax, top - ground)
+                        n_parts += 1
+            place(lon0, lat0, P, hmax, area, tops)
+            continue
         for poly in polys:
-            c = poly.representative_point()
-            area = poly.area * kx * 111320
-            if area < MIN_AREA:
+            pa = poly.area * kx * 111320
+            if pa < MIN_AREA:
                 continue
-            poly = shapely.simplify(poly, tol, preserve_topology=True)
-            if poly.is_empty or poly.geom_type != "Polygon":
-                continue
-            h = guess_height(area, row)
-            ring = np.asarray(poly.exterior.coords)
-            base = float(np.min(dem.at(ring[:, 0], ring[:, 1])))
-            minh = row.get("min_height") or 0
-            if minh and minh >= h:
-                continue
-            top = base + h
-            mesh = building_mesh(poly, base + (minh or 0) - (0 if minh else 1.0), top, photo.colour(c.x, c.y))
-            if mesh is None:
-                continue
-            x, y = (c.x - w) * kx, (c.y - s) * 111320
-            big = h >= BIG_H or area >= BIG_AREA
-            size = L1_M if big else L2_M
-            key = (1 if big else 2, int(x // size), int(y // size))
-            cells.setdefault(key, []).append(mesh)
-            kept += 1
-            if h >= TALL_M:
-                r = math.sqrt(area / math.pi)
-                tall.append((c.x, c.y, min(r, 200), top))
-    print(f"  {kept} buildings kept in {len(cells)} squares", flush=True)
+            joined = pa < 400 and ri < len(rows) and attached(ri, poly)
+            top = solid_of(P, row, poly, ground, lon0, lat0, guess_height(pa, row), pa, True, joined)
+            if top is not None:
+                tops.append((poly.representative_point().x, poly.representative_point().y, math.sqrt(pa / math.pi), top, top - ground))
+        place(lon0, lat0, P, hb if not ab.height_of(row) else ab.height_of(row), area, tops)
+    for name, lon, lat, stand, builder in landmarks.LANDMARKS:
+        if not (w < lon < e and s < lat < n):
+            continue
+        ground = float(dem.at(lon, lat))
+        P = shapes.Pieces()
+        landmarks.add_to(P, builder, ground + stand)
+        place(lon, lat, P, stand + 46, 1000, [(lon, lat, 6.0, ground + stand + 46, stand + 46)])
+        print(f"  landmark: {name}", flush=True)
+    print(f"  {kept} buildings kept ({n_parts} parts, {n_pitched} pitched roofs) in {len(cells)} squares", flush=True)
 
     bdir = folder / "b"
     bdir.mkdir(parents=True, exist_ok=True)
     tiles = {}
     total = 0
-    for (lvl, i, j), meshes in sorted(cells.items()):
-        v = np.concatenate([m[0] for m in meshes])
-        c = np.concatenate([m[1] for m in meshes])
-        offs = np.cumsum([0] + [len(m[0]) for m in meshes[:-1]])
-        f = np.concatenate([m[2] + o for m, o in zip(meshes, offs)])
+    for (lvl, i, j), items in sorted(cells.items()):
+        merged = {}
+        for lon0, lat0, pieces in items:
+            kxl = 111320 * math.cos(math.radians(lat0))
+            for mat, (v, c, f, uv) in pieces.items():
+                g = np.column_stack([lon0 + v[:, 0] / kxl, lat0 + v[:, 1] / 111320, v[:, 2]])
+                m = merged.setdefault(mat, [[], [], [], [], 0])
+                m[0].append(g)
+                m[1].append(c)
+                m[2].append(f + m[4])
+                if uv is not None:
+                    m[3].append(uv)
+                m[4] += len(g)
+        pieces = {mat: (np.concatenate(m[0]), np.clip(np.concatenate(m[1]), 0, 255).astype(np.uint8), np.concatenate(m[2]),
+                        np.concatenate(m[3]) if m[3] else None) for mat, m in merged.items()}
+        v = np.concatenate([p[0] for p in pieces.values()])
         size = L1_M if lvl == 1 else L2_M
         cw = w + i * size / kx
         cs = s + j * size / 111320
         clon = float(v[:, 0].mean())
         clat = float(v[:, 1].mean())
         name = f"L{lvl}_{i}_{j}.glb"
-        frame = write_glb(bdir / name, v, c, f, (clon, clat, 0.0))
+        frame = write_glb(bdir / name, pieces, (clon, clat, 0.0))
         total += (bdir / name).stat().st_size
         tiles[(lvl, i, j)] = {
             "region": [math.radians(float(v[:, 0].min())), math.radians(float(v[:, 1].min())), math.radians(float(v[:, 0].max())), math.radians(float(v[:, 1].max())), float(v[:, 2].min()), float(v[:, 2].max())],
@@ -372,8 +464,9 @@ def build(out, code):
     arr = np.array(tall, np.float64).reshape(-1, 4)
     packed = np.column_stack([np.round(arr[:, 0] * 1e6), np.round(arr[:, 1] * 1e6), np.round(arr[:, 2]), np.round(arr[:, 3])]).astype("<i4")
     (folder / "tall.bin.gz").write_bytes(gzip.compress(packed.tobytes(), 9))
-    info["buildings"] = {"tileset": f"{code}/b/tileset.json", "tall": f"{code}/tall.bin.gz", "count": kept}
-    index["patches"][code] = info
+    index = json.loads((out / "patches.json").read_text())  # re-read: other scripts may have written
+    # "v" changes with every build, so players' browsers fetch the new tiles instead of cached ones.
+    index["patches"][code]["buildings"] = {"tileset": f"{code}/b/tileset.json", "tall": f"{code}/tall.bin.gz", "count": kept, "v": int(time.time())}
     (out / "patches.json").write_text(json.dumps(index, indent=1))
     print(f"  {len(tiles)} tiles, {total / 1e6:.1f} MB, {len(tall)} tall buildings, {time.time() - t0:.0f} s", flush=True)
 

@@ -105,6 +105,8 @@ export interface World {
   photoAreas?: { south: number; north: number; west: number; east: number }[];
   /** Photo map (test): top of a tall building (15 m and up) within `r` m of p, or null. */
   photoTallTop?(p: LatLon, r: number): number | null;
+  /** Tree canopy in the photo map's aerial photos here? */
+  photoTree?(lat: number, lon: number): boolean;
   /** Names of cities and towns floating over them (Google mode only; null elsewhere). */
   placeNames: { readonly visible: boolean; setVisible(on: boolean): void } | null;
   destroy(): void;
@@ -269,11 +271,18 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
   let w: Omit<World, "cartoon" | "updateScenery" | "obstacleTop" | "setClouds" | "placeNames">;
   if (kind === "google") w = await createGoogleWorld(container, opts.googleKey ?? "", q);
   else if (kind === "ion") w = await createIonWorld(container, opts.ionToken ?? "", q);
-  else if (kind === "photo") w = await createPhotoWorld(container, q, cartoon, await PhotoPatches.load());
+  // The photo map's tree canopy arrives after the world starts: place the trees again then.
+  let treesArrived = (): void => undefined;
+  if (kind === "photo") w = await createPhotoWorld(container, q, cartoon, await PhotoPatches.load(undefined, () => treesArrived()));
   else w = await createBasicWorld(container, q, cartoon);
   const drawn = w.kind === "cartoon" || w.kind === "photo";
   const onPhoto = (lat: number, lon: number) => w.photoCovers?.(lat, lon) ?? false;
   const scenery = new Scenery(w.widget.scene, drawn ? cartoon : null, q === "high" ? 1 : q === "medium" ? 0.75 : 0.4);
+  const photoTree = w.photoTree;
+  if (photoTree) {
+    scenery.photo = { covers: onPhoto, tree: photoTree, ground: (lat, lon) => w.groundHeight({ lat, lon }) ?? 0 };
+    treesArrived = () => scenery.refreshProps();
+  }
   // Real airport buildings for the offline world (Google's 3D world already has them; so do
   // the photo patches).
   const buildings = drawn && cartoon ? new AirportBuildings(w.widget.scene, cartoon) : null;
@@ -918,6 +927,7 @@ async function createPhotoWorld(
     photoCovers: (lat, lon) => photo.covers(lat, lon),
     photoAreas: boxes,
     photoTallTop: (p, r) => photo.tallTop(p, r),
+    photoTree: (lat, lon) => photo.treeAt(lat, lon),
     groundHeight(p) {
       return ground(p.lat, p.lon);
     },

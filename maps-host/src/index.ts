@@ -9,6 +9,7 @@ interface Env {
 
 const TYPES: Record<string, string> = {
   webp: "image/webp",
+  jpg: "image/jpeg",
   glb: "model/gltf-binary",
   json: "application/json",
   gz: "application/octet-stream",

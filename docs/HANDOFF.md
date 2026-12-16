@@ -766,11 +766,16 @@ cartoon map carries on; the photos fade into it over 700 m.
   (src/world/runwayPads.ts). Tall buildings (15 m+) count for crashes.
 - Several playable areas: `setPlayableArea(bounds, extraBoxes, extraAirports)`; `areaAt()`
   picks the area for edge warnings and the big map; charters only go to the same area.
-- Build: `python scripts/world/photo_patches.py <out> [TRI NYC]` (photos + terrain; ~1 tile/s
-  from the USGS server, about 1 hour per patch; resumable), then
-  `python scripts/world/photo_buildings.py <out>` (minutes). Patches are defined at the top
-  of photo_patches.py. Needs pyarrow, shapely, DracoPy, mapbox_earcut, pillow, numpy.
-  NAIP has no pictures over some open water (black): filled with water colour.
+- Build, in this order (patches are defined at the top of photo_patches.py):
+  1. `python scripts/world/photo_patches.py <out> [TRI NYC]`: photos + terrain (~1 tile/s from
+     the USGS server, about 1 hour per patch; resumable). NAIP has no pictures over some open
+     water (black): filled with water colour. Bridge towers left in the elevation data are
+     knocked down (`despike`).
+  2. `python scripts/world/photo_textures.py <out>`: the 5 wall textures (tex/*.jpg).
+  3. `python scripts/world/photo_buildings.py <out>`: buildings (TRI ~2 min, NYC ~10 min).
+  4. `python scripts/world/photo_trees.py <out>`: tree canopy from the photos (~2 min each).
+  5. `python scripts/world/photo_bridges.py <out>`: raised bridge decks (seconds).
+  Needs pyarrow, shapely, DracoPy, mapbox_earcut, pillow, numpy, scipy.
 - Host: Cloudflare Worker `maps` (https://maps.playnes-relay.workers.dev/, code in maps-host/)
   serving files out of Workers KV bundles (one bundle per photo column / building column;
   ~450 bundles, 550 MB). Upload: `CF_ACCOUNT=<id> python scripts/world/photo_upload.py <out>`
@@ -780,8 +785,28 @@ cartoon map carries on; the photos fade into it over 700 m.
 - Testing: `node tools/shot-photo.cjs <game-url> <out> name=lat,lon,altM,heading[,airport]`
   (WORLD=photo|google; PHOTOMAPS=<local folder server> to test before uploading). The game also
   takes `?photomaps=<url>`.
+- Lifelike buildings (16 Dec 2026, done; scripts/world/photo_shapes.py, photo_textures.py,
+  photo_landmarks.py):
+  - Real shapes: buildings OSM maps in parts (setbacks, towers, spires: Empire State, Chrysler,
+    the Statue of Liberty's pedestal, ~20,000 parts in NYC) are drawn part by part. Mapped roof
+    shapes (gabled, hipped, pyramid, dome) are built; detached small houses get a gabled or
+    hipped roof when nothing is mapped; rowhouses that share walls keep flat roofs.
+  - Walls: 5 made-up repeating textures (glass, office, brick, house siding, industrial), one
+    glTF primitive each, picked by type/height/material and tinted by the mapped facade colour
+    or a palette (`style()` in photo_shapes.py). Textures are served from tex/ and shared by all
+    tiles (Cesium caches them by URL). Roofs keep the photo colour. Buildings take ~2x the data
+    they did (NYC 149 MB, TRI 33 MB).
+  - Hand-built: the Statue of Liberty's copper figure on the mapped pedestal
+    (photo_landmarks.py). The Brooklyn Bridge's stone towers come from the map data.
+  - Bridges: every mapped bridge 150 m or longer becomes a raised deck (over water rising with
+    length up to 45 m; over land 7 m). Not counted for crashes, so you can fly under them (and,
+    unrealistically, through them).
+  - Trees: photo_trees.py marks 12 m squares of tree canopy from the photos (rough dark
+    texture for leaf-off woods, dark green for summer canopy; no trees on buildings). The game
+    stands its baked 3D tree pictures there near the playne (Scenery.propsAt, up to 4 per 46 m
+    cell, nearest first within the prop budget); they count for crashes like cartoon trees.
 - Next if it's a keeper: more patches (each ~200-260 MB of photos), lower-resolution photos for
-  the whole country, nicer building walls, and trees.
+  the whole country.
 
 Discussion with the owner (16 Dec 2026):
 - Storage: the finished map lives in the Cloudflare account (Workers KV, ~550 MB). The scripts
@@ -795,7 +820,8 @@ Discussion with the owner (16 Dec 2026):
   3DTilesRendererJS could draw it (and Google's tiles) and might run better on iPads, at the
   cost of a big rewrite. MapLibre is smooth but can't tilt to a level horizon. Stay with Cesium
   for now; three.js is a checklist item for later.
-- Making the buildings look real (answered, not done). No free source has real wall photos,
+- Making the buildings look real (answered, then done the same day: see "Lifelike buildings"
+  above). No free source has real wall photos,
   so fully photo-real buildings like Google's aren't possible from public data. Steps that
   would get close to Microsoft Flight Simulator's generic cities:
   1. Real shapes: use Overture/OSM "building parts" (stepped towers, setbacks, spires, with

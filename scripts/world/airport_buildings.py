@@ -82,8 +82,8 @@ class RangeFile(io.RawIOBase):
         return len(data)
 
 
-def list_files(release: str):
-    prefix = f"release/{release}/theme=buildings/type=building/"
+def list_files(release: str, kind: str = "building"):
+    prefix = f"release/{release}/theme=buildings/type={kind}/"
     out, token = [], None
     while True:
         params = {"list-type": "2", "prefix": prefix, "max-keys": "1000"}

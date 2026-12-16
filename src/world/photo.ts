@@ -1,6 +1,6 @@
 // Public-data map patches (test): real aerial photos (USDA NAIP), terrain (USGS 3DEP) and 3D
 // buildings (Overture / OpenStreetMap) for a few areas, built by scripts/world/photo_patches.py
-// and photo_buildings.py and served from our own map host. No Google, no keys, no per-flight
+// photo_buildings.py, photo_trees.py and photo_bridges.py, and served from our own map host. No Google, no keys, no per-flight
 // charges. Outside the patches the offline cartoon map carries on.
 
 import {
@@ -28,7 +28,12 @@ interface PatchInfo {
   /** Photo tile ranges: [zoom, x0, x1, y0, y1] (512-pixel Web Mercator tiles). */
   tiles: [number, number, number, number, number][];
   grid: { west: number; north: number; stepLon: number; stepLat: number; width: number; height: number };
-  buildings?: { tileset: string; tall: string; count: number };
+  /** `v` changes with every build: added to the address so browsers don't keep old tiles. */
+  buildings?: { tileset: string; tall: string; count: number; v?: number };
+  /** Raised bridge decks (scripts/world/photo_bridges.py). */
+  bridges?: { tileset: string; count: number; v?: number };
+  /** Tree canopy, one bit per square (see scripts/world/photo_trees.py). */
+  trees?: { file: string; west: number; north: number; stepLon: number; stepLat: number; width: number; height: number };
 }
 
 interface Tall {
@@ -46,6 +51,8 @@ class Patch {
   /** Metres per degree of longitude. */
   private kx: number;
   tall: Tall | null = null;
+  /** Tree canopy bits (packed, most significant bit first), once loaded. */
+  trees: Uint8Array | null = null;
 
   constructor(
     readonly code: string,
@@ -93,6 +100,18 @@ class Patch {
     if (w <= 0) return outside();
     const mine = this.pads.apply(lat, lon, this.terrain(lat, lon));
     return w >= 1 ? mine : outside() * (1 - w) + mine * w;
+  }
+
+  /** Is this spot under tree canopy in the photos? */
+  treeAt(lat: number, lon: number): boolean {
+    const t = this.info.trees;
+    const bits = this.trees;
+    if (!t || !bits) return false;
+    const x = Math.floor((lon - t.west) / t.stepLon);
+    const y = Math.floor((t.north - lat) / t.stepLat);
+    if (x < 0 || y < 0 || x >= t.width || y >= t.height) return false;
+    const i = y * t.width + x;
+    return ((bits[i >> 3] >> (7 - (i & 7))) & 1) === 1;
   }
 
   /** The 250 m square a point is in (buildings are filed by their centre). */
@@ -143,7 +162,7 @@ export class PhotoPatches {
     private base: string,
   ) {}
 
-  static async load(base = PHOTO_BASE): Promise<PhotoPatches> {
+  static async load(base = PHOTO_BASE, onTrees?: () => void): Promise<PhotoPatches> {
     const res = await fetch(`${base}patches.json`, { cache: "no-cache" });
     if (!res.ok) throw new Error(`map patches: ${res.status}`);
     const index = (await res.json()) as { attribution: string; patches: Record<string, PatchInfo> };
@@ -176,6 +195,14 @@ export class PhotoPatches {
             })
             .catch(() => undefined);
         }
+        if (info.trees) {
+          void gunzip(`${base}${info.trees.file}`)
+            .then((buf) => {
+              patch.trees = new Uint8Array(buf);
+              onTrees?.();
+            })
+            .catch(() => undefined);
+        }
         return patch;
       }),
     );
@@ -203,6 +230,14 @@ export class PhotoPatches {
       if (lat > s && lat < n && lon > w && lon < e) return p.height(lat, lon, outside);
     }
     return outside();
+  }
+
+  /** Tree canopy here in the photos (well inside a patch only)? */
+  treeAt(lat: number, lon: number): boolean {
+    for (const p of this.patches) {
+      if (p.weight(lat, lon) >= 1) return p.treeAt(lat, lon);
+    }
+    return false;
   }
 
   /** Does a rectangle (degrees) touch any patch? */
@@ -255,11 +290,14 @@ export class PhotoPatches {
   async buildings(): Promise<Cesium3DTileset[]> {
     const out: Cesium3DTileset[] = [];
     for (const p of this.patches) {
-      if (!p.info.buildings) continue;
-      try {
-        out.push(await Cesium3DTileset.fromUrl(`${this.base}${p.info.buildings.tileset}`, { maximumScreenSpaceError: 16 }));
-      } catch (err) {
-        console.warn("photo map buildings failed", err);
+      for (const set of [p.info.buildings, p.info.bridges]) {
+        if (!set) continue;
+        try {
+          const url = `${this.base}${set.tileset}${set.v ? `?v=${set.v}` : ""}`;
+          out.push(await Cesium3DTileset.fromUrl(url, { maximumScreenSpaceError: 16 }));
+        } catch (err) {
+          console.warn("photo map buildings failed", err);
+        }
       }
     }
     return out;
