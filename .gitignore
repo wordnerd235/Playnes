@@ -9,3 +9,5 @@ test-results/
 playwright-report/
 __pycache__/
 *.mp3.part
+dist-test/
+dist-test2/

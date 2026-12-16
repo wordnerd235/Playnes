@@ -4,3 +4,7 @@ declare const __BUILD__: string;
 declare const __ASSET_V__: Record<string, string>;
 /** True in the test copy (published at .../Playnes/test/), from vite.config.ts. */
 declare const __TEST__: boolean;
+/** True in Test2 (published at .../Playnes/test2/, the three.js engine). */
+declare const __TEST2__: boolean;
+/** Which 3D engine this build draws with: "cesium" (the game, the test copy) or "three" (Test2). */
+declare const __ENGINE__: "cesium" | "three";

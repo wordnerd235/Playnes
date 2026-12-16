@@ -1,0 +1,122 @@
+// Google Photorealistic 3D Tiles in the three.js engine (Test2), via 3d-tiles-renderer.
+// Tiles fade in instead of popping, hidden tiles give their graphics memory back quickly, and
+// the photos are shown unlit (the sun is baked into them) at a brightness that matches the
+// atmosphere's sunlight. Attribution (Google's logo and the data credits) is required.
+
+import { Material, MeshBasicMaterial, Raycaster, Vector3, type Mesh, type Object3D, type PerspectiveCamera, type WebGLRenderer } from "three";
+import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
+import { TilesRenderer } from "3d-tiles-renderer";
+import { llhFromEcef } from "../geo.ts";
+import { GLTFExtensionsPlugin, GoogleCloudAuthPlugin, TilesFadePlugin, UnloadTilesPlugin } from "3d-tiles-renderer/plugins";
+
+export class GoogleTiles {
+  readonly tiles: TilesRenderer;
+  private materials = new Set<MeshBasicMaterial>();
+  private bright = new Vector3(1, 1, 1);
+  private credits: HTMLElement;
+  private lastCredits = "";
+  private ray = new Raycaster();
+
+  constructor(key: string, cacheMB: number, overlayParent: HTMLElement) {
+    const tiles = new TilesRenderer();
+    tiles.registerPlugin(new GoogleCloudAuthPlugin({ apiToken: key, autoRefreshToken: true, useRecommendedSettings: true }));
+    const draco = new DRACOLoader().setDecoderPath("./draco/");
+    tiles.registerPlugin(new GLTFExtensionsPlugin({ dracoLoader: draco }));
+    tiles.registerPlugin(new TilesFadePlugin({ fadeDuration: 300 }));
+    tiles.registerPlugin(new UnloadTilesPlugin({ delay: 2000, bytesTarget: cacheMB * 0.6 * 1e6 }));
+    tiles.lruCache.minBytesSize = cacheMB * 0.75 * 1e6;
+    tiles.lruCache.maxBytesSize = cacheMB * 1e6;
+    // Spread tile work over frames (phones and iPads: 1 parse per frame).
+    const mobile = navigator.maxTouchPoints > 1;
+    tiles.parseQueue.maxJobs = mobile ? 1 : 3;
+    tiles.downloadQueue.maxJobsPerOrigin = mobile ? 6 : 10;
+    tiles.addEventListener("load-model", (e: { scene: Object3D }) => {
+      e.scene.traverse((o) => {
+        const m = (o as Mesh).material as Material | undefined;
+        if (!m) return;
+        const mb = m as MeshBasicMaterial;
+        if (mb.isMeshBasicMaterial) {
+          mb.color.setRGB(this.bright.x, this.bright.y, this.bright.z);
+          this.materials.add(mb);
+        }
+      });
+    });
+    tiles.addEventListener("dispose-model", (e: { scene: Object3D }) => {
+      e.scene.traverse((o) => {
+        const m = (o as Mesh).material as MeshBasicMaterial | undefined;
+        if (m) this.materials.delete(m);
+      });
+    });
+    this.tiles = tiles;
+    (this.ray as unknown as { firstHitOnly: boolean }).firstHitOnly = true;
+    // Google's logo (as text for now) and the data credits, bottom left.
+    this.credits = document.createElement("div");
+    this.credits.className = "t2-credits";
+    overlayParent.append(this.credits);
+  }
+
+  /** Brightness the unlit photos should have (from the sky's sunlight), applied to every tile. */
+  setBrightness(v: Vector3): void {
+    if (v.distanceTo(this.bright) < this.bright.length() * 0.01) return;
+    this.bright.copy(v);
+    for (const m of this.materials) m.color.setRGB(v.x, v.y, v.z);
+  }
+
+  update(camera: PerspectiveCamera, renderer: WebGLRenderer, cssW: number, cssH: number): void {
+    const t = this.tiles;
+    t.setCamera(camera);
+    // Detail in CSS pixels, like Cesium's, so changing the drawing resolution keeps the detail.
+    t.setResolution(camera, cssW, cssH);
+    t.update();
+    void renderer;
+  }
+
+  /** Refresh the credits line (once a second is plenty). */
+  updateCredits(): void {
+    const parts: string[] = [];
+    for (const a of this.tiles.getAttributions()) if (a.type === "string") parts.push(String(a.value));
+    const text = parts.join("; ");
+    if (text === this.lastCredits) return;
+    this.lastCredits = text;
+    this.credits.innerHTML = `<span class="t2-google">Google</span> <span class="t2-data"></span>`;
+    (this.credits.querySelector(".t2-data") as HTMLElement).textContent = text;
+  }
+
+  /** Ground height (ellipsoid metres) straight below an ECEF point, from the loaded tiles. */
+  groundBelow(at: Vector3, up: Vector3, maxDrop = 4000): number | null {
+    this.ray.set(_o.copy(at).addScaledVector(up, 500), _d.copy(up).negate());
+    this.ray.far = maxDrop + 500;
+    const hit = this.ray.intersectObject(this.tiles.group, true)[0];
+    if (!hit) return null;
+    return llhFromEcef(hit.point).height;
+  }
+
+  stats(): { drawn: number; mb: number; cacheMB: number; downloading: number; parsing: number } {
+    const t = this.tiles as unknown as {
+      visibleTiles: Set<unknown>;
+      lruCache: { cachedBytes: number; maxBytesSize: number };
+      stats: { downloading: number; parsing: number; queued: number };
+    };
+    return {
+      drawn: t.visibleTiles.size,
+      mb: Math.round(t.lruCache.cachedBytes / 1e6),
+      cacheMB: Math.round(t.lruCache.maxBytesSize / 1e6),
+      downloading: t.stats?.downloading ?? 0,
+      parsing: (t.stats?.parsing ?? 0) + (t.stats?.queued ?? 0),
+    };
+  }
+
+  /** True when nothing is downloading or waiting to be processed. */
+  settled(): boolean {
+    const s = this.stats();
+    return this.tiles.root !== null && s.downloading === 0 && s.parsing === 0;
+  }
+
+  dispose(): void {
+    this.tiles.dispose();
+    this.credits.remove();
+  }
+}
+
+const _o = new Vector3();
+const _d = new Vector3();

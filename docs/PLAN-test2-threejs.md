@@ -394,6 +394,9 @@ and let grown-up settings override it. Tiers can only step down automatically, n
 
 ### Phase 0: the measuring test (decision point)
 
+Status (16 Dec 2026): built and deployed; waiting for the owner's iPad numbers. Details and
+known gaps in docs/HANDOFF.md (Test2 Phase 0 entry).
+
 Goal: real iPad numbers for three.js against today's game, with as little work as possible.
 Nothing in the main game changes.
 

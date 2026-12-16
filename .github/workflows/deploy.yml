@@ -36,6 +36,14 @@ jobs:
           PLAYNES_TEST: "1"
           # Optional. If set, anyone who opens the site uses this key (see docs/SETUP.md).
           VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+      # Test2 (.../Playnes/test2/): the same code drawn with the three.js engine
+      # (docs/PLAN-test2-threejs.md). Own saved progress, no offline cache.
+      - name: Build Test2 (three.js engine)
+        run: npm run build -- --outDir dist-test2
+        env:
+          PLAYNES_TEST: "2"
+          PLAYNES_ENGINE: "three"
+          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
       - id: stable
         run: echo "ref=$(cat .stable-ref)" >> "$GITHUB_OUTPUT"
       - name: Check out the stable version
@@ -54,6 +62,12 @@ jobs:
         run: |
           mv stable/dist dist
           mv dist-test dist/test
+          # The sky tables and the Draco decoder are only for Test2.
+          rm -rf dist/test/atmosphere dist/test/draco
+          # GitHub Pages allows 1 GB in all: Test2 leaves out Cesium's files (it doesn't use
+          # Cesium) and the 130 MB of voice recordings (Phase 0 has no co-pilot).
+          rm -rf dist-test2/cesium dist-test2/audio
+          mv dist-test2 dist/test2
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

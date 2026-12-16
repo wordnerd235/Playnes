@@ -125,9 +125,33 @@ and the model section of `docs/SETUP.md`.
         - Others (Challenger, G650ER, G700, Global, Latitude, PC-24, Praetor, Phenom 300,
           Cessna, Chinook) looked right. Walk areas (rigs.ts) didn't change.
   - [ ] Owner: walk the Falcon 8X, HondaJet and PC-12 cabins on the iPad.
-  - [ ] Test2 (three.js engine at .../Playnes/test2/): final plan in docs/PLAN-test2-threejs.md
-        (owner said yes to: Phase 0 first, same branch with an engine layer, no Cesium ion).
-        Waiting for the owner's go-ahead; the owner will hand it to another model.
+  - [x] Test2 Phase 0 built (16 Dec; plan in docs/PLAN-test2-threejs.md, owner said "Proceed").
+        Live at .../Playnes/test2/ with a start screen: fly at Tri-Cities (cartoon map), fly at
+        LaGuardia (Google 3D), or run the speed test (same route and phases as the Cesium one,
+        no clouds). Depth method A/B/C picked on the start screen (default B).
+        - Build: `PLAYNES_TEST=2 PLAYNES_ENGINE=three` swaps the page's entry to
+          src/engine/three/main3.ts (vite.config.ts, transformIndexHtml order "pre"); the bundle
+          has no Cesium (1.3 MB). Storage prefix `playnes-test2.`.
+        - Code: src/engine/geo.ts (+ tests/engineGeo.test.ts: matches Cesium within 1 mm);
+          src/world/cartoonData.ts (Cesium-free CartoonDataCore; cartoon.ts extends it);
+          src/engine/three/{spike,terrain,sky,google,perf}.ts.
+        - Sky: @takram/three-atmosphere. Its on-device table generator never finished in the
+          cloud browser (software GPU), so the tables are downloaded from
+          public/atmosphere/*.bin.gz (11.3 MB, unzipped in the browser). `?sky=gen` generates
+          them on the device instead (time shown in the perf overlay).
+        - Google: 3d-tiles-renderer + GoogleCloudAuthPlugin, fade 0.3 s, UnloadTilesPlugin, Draco
+          from public/draco/. Photos drawn unlit at the sunlight's brightness. The Google logo is
+          text for now (Cesium's logo image comes from assets.ion.cesium.com, not reachable here).
+          Start height: only raycast hits within 25 m of (published elevation - 33 m) are trusted
+          (coarse tiles float ~130 m up at first).
+        - Known gaps (later phases): no runway markings or water on the cartoon ground, no clouds,
+          no shadows, no reflections, terrain built on the main thread (2 tiles per frame on
+          touch devices).
+        - Deploy: dist/test/atmosphere and dist/test/draco are deleted (Test2 only).
+  - [ ] Owner: in /test2/, run the speed test and fly a minute at Tri-Cities; in /test/ run the
+        speed test (grown-up settings) and fly a minute at Tri-Cities. Send the results cards and
+        overlay screenshots. Then decide: continue to Phase 1 or not (rule: 1.5x the frame rate,
+        or the same with clearly fewer hitches), and which depth method.
           Hangar details show the stall speed (vstall, flaps down; the Chinook "hovers").
         - Seated heads (owner, 15 Dec): only the Cessna's seats had a headroom, so the Phenom
           300E pilot's cap poked ~1 cm through the cockpit roof. Every kit and Phenom 300E seat

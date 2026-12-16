@@ -24,7 +24,25 @@ const date = new Date().toISOString().slice(0, 16).replace("T", " ");
 // The test copy (PLAYNES_TEST=1, published at .../Playnes/test/): its own saved progress
 // (see src/testCopy.ts) and a service worker that caches nothing, so every reload shows the
 // newest test version and the stable game's offline cache is never involved.
-const testCopy = process.env.PLAYNES_TEST === "1";
+const testCopy = process.env.PLAYNES_TEST === "1" || process.env.PLAYNES_TEST === "2";
+// Test2 (PLAYNES_TEST=2, published at .../Playnes/test2/): the three.js engine
+// (docs/PLAN-test2-threejs.md). PLAYNES_ENGINE=three swaps the entry point, so that build
+// carries no Cesium at all.
+const test2 = process.env.PLAYNES_TEST === "2";
+const engine = process.env.PLAYNES_ENGINE === "three" ? "three" : "cesium";
+function engineEntry(): Plugin {
+  return {
+    name: "playnes-engine-entry",
+    // "pre": before Vite reads the page's scripts, so the three.js entry is what gets built.
+    transformIndexHtml: {
+      order: "pre",
+      handler(html) {
+        if (engine !== "three") return html;
+        return html.replace('src="/src/main.ts"', 'src="/src/engine/three/main3.ts"');
+      },
+    },
+  };
+}
 function testServiceWorker(): Plugin {
   let outDir = "dist";
   return {
@@ -65,9 +83,11 @@ function fingerprintedCopies(): Plugin {
 
 export default defineConfig({
   base: "./",
-  plugins: [testServiceWorker(), fingerprintedCopies()],
+  plugins: [engineEntry(), testServiceWorker(), fingerprintedCopies()],
   define: {
     __TEST__: JSON.stringify(testCopy),
+    __TEST2__: JSON.stringify(test2),
+    __ENGINE__: JSON.stringify(engine),
     __BUILD__: JSON.stringify(`${sha} · ${date} UTC`),
     __ASSET_V__: JSON.stringify(ASSET_V),
   },

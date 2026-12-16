@@ -42,13 +42,15 @@ export interface PhaseResult {
 
 // Version 6: New York (the owner found Free Flight out of LaGuardia very slow). The loop passes
 // over LaGuardia and Midtown Manhattan.
-const AIRPORT = "LGA";
+export const SPEED_TEST_AIRPORT = "LGA";
+const AIRPORT = SPEED_TEST_AIRPORT;
 const CENTER = { lat: 40.765, lon: -73.93 };
 const RADIUS = 5000; // m
 const SPEED = 65; // m/s (about 125 kt)
 const ALT = 600; // m: about 2,000 ft above the city
 
-function poseAt(t: number): { lat: number; lon: number; alt: number; heading: number; speed: number } {
+/** Where the speed test's loop puts the playne t seconds after taking off (shared with Test2). */
+export function poseAt(t: number): { lat: number; lon: number; alt: number; heading: number; speed: number } {
   const ang = (SPEED * t) / RADIUS; // radians around the loop, clockwise from north
   const dn = Math.cos(ang) * RADIUS, de = Math.sin(ang) * RADIUS;
   const lat = CENTER.lat + dn / 111_320;

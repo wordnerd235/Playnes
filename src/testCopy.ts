@@ -6,7 +6,9 @@
 // This file must be the first import in main.ts (other modules read storage as they load).
 
 const REAL = "playnes.";
-const TEST = "playnes-test.";
+// Test2 (the three.js engine) keeps its own progress too: "playnes-test2.*".
+const TEST2 = typeof __TEST2__ !== "undefined" && __TEST2__;
+const TEST = TEST2 ? "playnes-test2." : "playnes-test.";
 
 if (typeof __TEST__ !== "undefined" && __TEST__ && typeof Storage !== "undefined") {
   try {
@@ -32,7 +34,7 @@ if (typeof __TEST__ !== "undefined" && __TEST__ && typeof Storage !== "undefined
   } catch {
     /* storage unavailable */
   }
-  document.title = "Playnes TEST";
+  document.title = TEST2 ? "Playnes TEST2" : "Playnes TEST";
 }
 
 export const isTestCopy = typeof __TEST__ !== "undefined" && __TEST__;
