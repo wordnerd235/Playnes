@@ -105,8 +105,8 @@ export interface World {
   photoAreas?: { south: number; north: number; west: number; east: number }[];
   /** Photo map (test): top of a tall building (15 m and up) within `r` m of p, or null. */
   photoTallTop?(p: LatLon, r: number): number | null;
-  /** Tree canopy in the photo map's aerial photos here? */
-  photoTree?(lat: number, lon: number): boolean;
+  /** Trees on the photo map here? null: no; else their height in metres (0: not known). */
+  photoTree?(lat: number, lon: number): number | null;
   /** Names of cities and towns floating over them (Google mode only; null elsewhere). */
   placeNames: { readonly visible: boolean; setVisible(on: boolean): void } | null;
   destroy(): void;

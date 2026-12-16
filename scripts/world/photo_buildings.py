@@ -28,6 +28,7 @@ import math
 import struct
 import sys
 import time
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -49,6 +50,9 @@ MIN_AREA = 25.0  # m²: skip sheds
 BIG_H, BIG_AREA = 25.0, 2500.0
 L1_M, L2_M = 4000.0, 1000.0
 TALL_M = 15.0
+ROOF_PHOTO_MAX_H = 40.0  # m: taller buildings lean in the photos, so their roofs keep one colour
+# Plain roof colours for houses whose photo shows tree tops instead of the roof.
+ROOF_GREYS = [(92, 92, 96), (118, 112, 106), (78, 80, 86), (128, 122, 116), (104, 86, 76)]
 
 A_WGS = 6378137.0
 E2 = 6.69437999014e-3
@@ -173,6 +177,7 @@ def write_glb(path, pieces, centre):
     frame = enu_frame(lon0, lat0, h0)
     bufs, prims, accessors, views, materials, images, textures = [], [], [], [], [], [], []
     off = 0
+    webp = False
     for mat, (v, cols, faces, uv) in sorted(pieces.items(), key=lambda kv: kv[0] != "roof"):
         p = ecef(v[:, 0], v[:, 1], v[:, 2]) - frame[:3, 3]
         enu = p @ frame[:3, :3]  # columns e, n, u
@@ -198,7 +203,13 @@ def write_glb(path, pieces, centre):
         bufs.append(draco + b"\0" * pad)
         off += len(draco) + pad
         pbr = {"baseColorFactor": [1, 1, 1, 1], "metallicFactor": 0, "roughnessFactor": 1}
-        if uv is not None:
+        if uv is not None and mat.startswith("photo/"):
+            # The patch's own aerial photo tile (<CODE>/img/z/x/y.webp, next to <CODE>/b/).
+            images.append({"uri": f"../img/{mat[6:]}.webp"})
+            textures.append({"extensions": {"EXT_texture_webp": {"source": len(images) - 1}}, "sampler": 1})
+            pbr["baseColorTexture"] = {"index": len(textures) - 1}
+            webp = True
+        elif uv is not None:
             images.append({"uri": f"../../tex/{mat}.jpg"})
             textures.append({"source": len(images) - 1, "sampler": 0})
             pbr["baseColorTexture"] = {"index": len(textures) - 1}
@@ -223,9 +234,14 @@ def write_glb(path, pieces, centre):
     }
     if textures:
         # Repeat both ways, mipmapped so windows blur smoothly with distance instead of shimmering.
-        gltf["samplers"] = [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}]
+        # Roof photos stop at their tile's edge (a roof just over it shows the edge pixels).
+        gltf["samplers"] = [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497},
+                            {"magFilter": 9729, "minFilter": 9987, "wrapS": 33071, "wrapT": 33071}]
         gltf["images"] = images
         gltf["textures"] = textures
+    if webp:
+        gltf["extensionsUsed"].append("EXT_texture_webp")
+        gltf["extensionsRequired"].append("EXT_texture_webp")
     js = json.dumps(gltf, separators=(",", ":")).encode()
     js += b" " * ((-len(js)) % 4)
     total = 12 + 8 + len(js) + 8 + len(binchunk)
@@ -293,7 +309,21 @@ def build(out, code):
         kxl = 111320 * math.cos(math.radians(lat0))
         return shapely.transform(poly, lambda xy: np.column_stack([(xy[:, 0] - lon0) * kxl, (xy[:, 1] - lat0) * 111320]))
 
-    def solid_of(P, row, poly, ground, lon0, lat0, fallback_h, area_all, simple, joined=False):
+    ranges = info["tiles"]
+
+    def photo_roof(lon, lat, h, big):
+        """The photo tile a roof shows, or "roof" (one colour) for towers: the photos see tall
+        buildings leaning (their roofs drawn off their footprints), so only low ones get photos."""
+        if h > ROOF_PHOTO_MAX_H:
+            return "roof"
+        for z in ((15,) if big else (16, 15)):
+            fx, fy = tile_xy(lon, lat, z)
+            x, y = int(fx), int(fy)
+            if any(rz == z and x0 <= x <= x1 and y0 <= y <= y1 for rz, x0, x1, y0, y1 in ranges):
+                return f"photo/{z}/{x}/{y}"
+        return "roof"
+
+    def solid_of(P, row, poly, ground, lon0, lat0, fallback_h, area_all, simple, joined=False, big=False):
         """One building or part as walls and roof in local metres; returns its top (m above sea)."""
         nonlocal n_pitched
         h = ab.height_of(row) or fallback_h
@@ -309,10 +339,16 @@ def build(out, code):
         rgb = photo.colour(c.x, c.y)
         if row.get("roof_color"):
             rgb = np.array(shapes.parse_colour(row["roof_color"]) or rgb, np.float64)
+        leafy = rgb[1] > rgb[0] + 4 and rgb[1] >= rgb[2]  # trees hang over the roof in the photo
+        if leafy and not row.get("roof_color"):
+            rgb = np.array(ROOF_GREYS[zlib.crc32(str(row.get("id", "")).encode()) % len(ROOF_GREYS)], np.float64)
+        rmat = "roof" if leafy else photo_roof(c.x, c.y, h, big)
+        if rmat != "roof":
+            rgb = np.array([255.0, 255.0, 255.0])  # the photo itself is the colour
         if roof != "flat":
             rgb = rgb * 0.85  # the photo sees sunlit roofs; slopes read better a little darker
         z0 = ground + minh if minh else ground - 1.0
-        if not shapes.solid(P, lp, z0, ground, ground + h, roof, rh, face, tint, rgb):
+        if not shapes.solid(P, lp, z0, ground, ground + h, roof, rh, face, tint, rgb, rmat):
             return None
         if roof in ("gabled", "hipped"):
             n_pitched += 1
@@ -357,7 +393,7 @@ def build(out, code):
                 mixed.update({k: v for k, v in pr.items() if v is not None})
                 mixed["id"] = row.get("id")
                 for pp in polys_of(pr):
-                    top = solid_of(P, mixed, pp, ground, lon0, lat0, hb, area, False)
+                    top = solid_of(P, mixed, pp, ground, lon0, lat0, hb, area, False, big=hb >= BIG_H or area >= BIG_AREA)
                     if top is not None:
                         pa = pp.area * kx * 111320
                         tops.append((pp.representative_point().x, pp.representative_point().y, math.sqrt(pa / math.pi), top, top - ground))
@@ -370,7 +406,8 @@ def build(out, code):
             if pa < MIN_AREA:
                 continue
             joined = pa < 400 and ri < len(rows) and attached(ri, poly)
-            top = solid_of(P, row, poly, ground, lon0, lat0, guess_height(pa, row), pa, True, joined)
+            hh = guess_height(pa, row)
+            top = solid_of(P, row, poly, ground, lon0, lat0, hh, pa, True, joined, big=hh >= BIG_H or area >= BIG_AREA)
             if top is not None:
                 tops.append((poly.representative_point().x, poly.representative_point().y, math.sqrt(pa / math.pi), top, top - ground))
         place(lon0, lat0, P, hb if not ab.height_of(row) else ab.height_of(row), area, tops)
@@ -394,6 +431,13 @@ def build(out, code):
             kxl = 111320 * math.cos(math.radians(lat0))
             for mat, (v, c, f, uv) in pieces.items():
                 g = np.column_stack([lon0 + v[:, 0] / kxl, lat0 + v[:, 1] / 111320, v[:, 2]])
+                if mat.startswith("photo/"):
+                    # Where in its photo tile each roof corner is (glTF: v = 0 at the top, north).
+                    z, tx, ty = (int(k) for k in mat.split("/")[1:])
+                    r = np.radians(g[:, 1])
+                    fx = (g[:, 0] + 180) / 360 * 2**z
+                    fy = (1 - np.log(np.tan(r) + 1 / np.cos(r)) / math.pi) / 2 * 2**z
+                    uv = np.column_stack([fx - tx, fy - ty])
                 m = merged.setdefault(mat, [[], [], [], [], 0])
                 m[0].append(g)
                 m[1].append(c)

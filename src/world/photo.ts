@@ -33,7 +33,7 @@ interface PatchInfo {
   /** Raised bridge decks (scripts/world/photo_bridges.py). */
   bridges?: { tileset: string; count: number; v?: number };
   /** Tree canopy, one bit per square (see scripts/world/photo_trees.py). */
-  trees?: { file: string; west: number; north: number; stepLon: number; stepLat: number; width: number; height: number };
+  trees?: { file: string; west: number; north: number; stepLon: number; stepLat: number; width: number; height: number; heights?: string };
 }
 
 interface Tall {
@@ -53,6 +53,8 @@ class Patch {
   tall: Tall | null = null;
   /** Tree canopy bits (packed, most significant bit first), once loaded. */
   trees: Uint8Array | null = null;
+  /** Tree height per square from laser scans (metres; 0 = not known), once loaded. */
+  treeHeights: Uint8Array | null = null;
 
   constructor(
     readonly code: string,
@@ -102,16 +104,17 @@ class Patch {
     return w >= 1 ? mine : outside() * (1 - w) + mine * w;
   }
 
-  /** Is this spot under tree canopy in the photos? */
-  treeAt(lat: number, lon: number): boolean {
+  /** Trees here? null: no; otherwise their height in metres (0: not known). */
+  treeAt(lat: number, lon: number): number | null {
     const t = this.info.trees;
     const bits = this.trees;
-    if (!t || !bits) return false;
+    if (!t || !bits) return null;
     const x = Math.floor((lon - t.west) / t.stepLon);
     const y = Math.floor((t.north - lat) / t.stepLat);
-    if (x < 0 || y < 0 || x >= t.width || y >= t.height) return false;
+    if (x < 0 || y < 0 || x >= t.width || y >= t.height) return null;
     const i = y * t.width + x;
-    return ((bits[i >> 3] >> (7 - (i & 7))) & 1) === 1;
+    if (((bits[i >> 3] >> (7 - (i & 7))) & 1) !== 1) return null;
+    return this.treeHeights ? this.treeHeights[i] : 0;
   }
 
   /** The 250 m square a point is in (buildings are filed by their centre). */
@@ -200,6 +203,14 @@ export class PhotoPatches {
             .then((buf) => {
               patch.trees = new Uint8Array(buf);
               onTrees?.();
+              if (info.trees?.heights) {
+                void gunzip(`${base}${info.trees.heights}`)
+                  .then((h) => {
+                    patch.treeHeights = new Uint8Array(h);
+                    onTrees?.();
+                  })
+                  .catch(() => undefined);
+              }
             })
             .catch(() => undefined);
         }
@@ -232,12 +243,12 @@ export class PhotoPatches {
     return outside();
   }
 
-  /** Tree canopy here in the photos (well inside a patch only)? */
-  treeAt(lat: number, lon: number): boolean {
+  /** Trees here (well inside a patch only)? null: no; else their height in metres (0: not known). */
+  treeAt(lat: number, lon: number): number | null {
     for (const p of this.patches) {
       if (p.weight(lat, lon) >= 1) return p.treeAt(lat, lon);
     }
-    return false;
+    return null;
   }
 
   /** Does a rectangle (degrees) touch any patch? */

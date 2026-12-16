@@ -420,8 +420,12 @@ export function buildJet(ac, kit, S) {
   add("body", part(flatAt(crossSection(Z_LIN1, LIN - 0.01, AISLE - 0.01), Z_LIN1), XMAT.fabric, cSide, INSIDE));
   {
     // Lavatory (or baggage) wall at the back of the cabin, with its door.
-    const zL = S.cabin.lavZ, dh = Math.min(1.27, TOP - LIN - LEDGE - 0.25);
+    // A full-height door, as in the real cabins: up to just under the ceiling (the lowered
+    // headliner where there is one), at most 1.85 m, and only as tall as the curved wall allows.
+    const zL = S.cabin.lavZ;
     const dw = Math.min(0.6, 2 * (Math.min(halfW(zL, LEDGE + 0.02), halfW(zL + 0.03, LEDGE + 0.02)) - LIN) - 0.12); // door width (narrow at a tapering wall)
+    let dh = Math.min(1.85, HEADY - 0.1 - LEDGE);
+    while (dh > 1.0 && Math.min(halfW(zL, LEDGE + dh), halfW(zL + 0.03, LEDGE + dh)) - LIN < dw / 2 + 0.06) dh -= 0.02;
     add("body", part(flatAt(crossSection(zL, LIN - 0.01, LEDGE), zL), XMAT.wood, (p) => (Math.abs(p.x) < dw / 2 && p.y < LEDGE + dh ? cWood : cSide), INSIDE));
     add("body", part(new THREE.BoxGeometry(dw, dh, 0.02).applyMatrix4(T(0, LEDGE + dh / 2, zL + 0.012)), XMAT.wood, cWood, INSIDE));
     for (const x of [dw / 2, -dw / 2]) add("body", part(new THREE.BoxGeometry(0.012, dh, 0.012).applyMatrix4(T(x, LEDGE + dh / 2, zL + 0.024)), MAT.metal, cMetal, INSIDE));
@@ -441,8 +445,23 @@ export function buildJet(ac, kit, S) {
     const up = V(-side * Math.sin(DIH), Math.cos(DIH), 0);
     const LE = (x) => V(side * x, wingY(x), leAt(x));
     const st = (x0, x1, cuts) => cuts.map(([x, cut]) => ({ t: (x - x0) / (x1 - x0), cut }));
-    add("body", part(surface({ rootLE: LE(0), tipLE: LE(XT), rootChord: chordAt(0), tipChord: chordAt(XT), thickness: WG.thickness ?? 0.12, camber: 0.02, up,
-      stations: st(0, XT, [[0, 1], [FLAP[0], 1], [FLAP[0], FCUT], [FLAP[1], FCUT], [FLAP[1], 1], [AIL[0], 1], [AIL[0], ACUT], [AIL[1], ACUT], [AIL[1], 1], [XT, 1]]) }), MAT.paint, cWing));
+    // Inside the fuselage the wing box passes under the cabin floor: a station where the wing
+    // meets the side, and everything inboard of it kept below the aisle (a thick, high wing
+    // root used to show up through the floor, as in the Falcon 8X).
+    // Stations close together where the wing meets the hull, from its width at the floor out to
+    // its width at the top of the wing root; every point of the wing inside the hull and above
+    // the floor is pushed down under it.
+    const zMid = WG.le0 - WG.rootChord / 2;
+    const xIn = halfW(zMid, AISLE) - 0.06, xOut = halfW(zMid, wingY(0) + (WG.thickness ?? 0.12) * WG.rootChord) + 0.03;
+    const inner = xIn > 0.1 && xOut < FLAP[0] - 0.1 ? Array.from({ length: 9 }, (_, i) => [xIn + ((xOut - xIn) * i) / 8, 1]) : [];
+    const wingGeo = surface({ rootLE: LE(0), tipLE: LE(XT), rootChord: chordAt(0), tipChord: chordAt(XT), thickness: WG.thickness ?? 0.12, camber: 0.02, up,
+      stations: st(0, XT, [[0, 1], ...inner, [FLAP[0], 1], [FLAP[0], FCUT], [FLAP[1], FCUT], [FLAP[1], 1], [AIL[0], 1], [AIL[0], ACUT], [AIL[1], ACUT], [AIL[1], 1], [XT, 1]]) });
+    {
+      const pos = wingGeo.attributes.position, cap = AISLE - 0.03;
+      for (let i = 0; i < pos.count; i++) if (inner.length && pos.getY(i) > cap && Math.abs(pos.getX(i)) < halfW(pos.getZ(i), pos.getY(i)) + 0.005) pos.setY(i, cap);
+      wingGeo.computeVertexNormals();
+    }
+    add("body", part(wingGeo, MAT.paint, cWing));
     const hinge = (x, cut) => V(side * x, wingY(x) - 0.012, leAt(x) - cut * chordAt(x));
     const mk = (range, cut, name) => {
       const [x0, x1] = side > 0 ? range : [range[1], range[0]];
@@ -616,6 +635,10 @@ export function buildJet(ac, kit, S) {
     }
     const fl = fairSec(z1 + 1e-4);
     rings.push(superRing(z1, Math.max(0.01, fl.hw), Math.max(fl.top, fl.bot + 0.02), fl.bot, FE));
+    // Its top is hidden inside the hull: keep it under the cabin floor (the HondaJet's deep
+    // dropped aisle used to show the fairing's white top along the aisle).
+    const cap = AISLE - 0.03;
+    for (const r of rings) for (const p of r) if (p.y > cap && p.z < S.cockpit.bulkheadZ && p.z > S.cabin.lavZ - 0.3 && Math.abs(p.x) < halfW(p.z, p.y) - 0.005) p.y = Math.max(cap, FUS(p.z)[2] + 0.005);
     add("body", part(smooth(loft(rings)), XMAT.skin, cWhite));
   }
   // Quality check: under the fuselage, every bit of the wing must be inside the body or the fairing.
@@ -1097,6 +1120,12 @@ export function buildJet(ac, kit, S) {
   // Floors: cockpit, the aisle, and raised side ledges (where the cabin has a dropped aisle).
   { const fy = LEDGE - (CK.floorDrop ?? 0.03) - 0.02; add("body", part(box(2 * (Math.min(halfW(PZ, fy - 0.02), halfW(CK.bulkheadZ - 0.05, fy - 0.02)) - 0.1), 0.04, PZ - CK.bulkheadZ, 0, fy, (PZ + CK.bulkheadZ) / 2), XMAT.fabric, cCarpet, INSIDE)); }
   add("body", part(box(2 * aisleHalf, 0.04, cabinLen, 0, AISLE - 0.02, cabinMid), XMAT.fabric, cCarpet, INSIDE));
+  // Where the belly rises before the lav wall (PC-12, Phenom 100) the floor still reaches the
+  // wall, narrower (the hull used to show through the gap).
+  if (floorEnd > S.cabin.lavZ + 0.02) {
+    const w = 2 * (Math.min(halfW(S.cabin.lavZ, AISLE - 0.04), halfW(floorEnd, AISLE - 0.04)) - LIN);
+    if (w > 0.2) add("body", part(box(Math.min(w, 2 * floorHalf), 0.04, floorEnd - S.cabin.lavZ + 0.02, 0, AISLE - 0.02, (floorEnd + S.cabin.lavZ) / 2), XMAT.fabric, cCarpet, INSIDE));
+  }
   if (AISLE < LEDGE - 0.01) for (const side of [1, -1]) {
     const w = floorHalf - aisleHalf;
     add("body", part(box(w, LEDGE - AISLE + 0.01, cabinLen, side * (aisleHalf + w / 2), (LEDGE + AISLE) / 2 - 0.005, cabinMid), XMAT.fabric, C("#4e4842"), INSIDE));

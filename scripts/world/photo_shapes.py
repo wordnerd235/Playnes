@@ -3,8 +3,8 @@ pyramid, dome), walls with window textures (photo_textures.py), and the colour a
 each building gets from what OpenStreetMap / Overture know about it, or a sensible guess.
 
 Everything here works in local metres around the building: x east, y north, z up (metres above
-sea level). Each building comes back as pieces keyed by material: "roof" (photo colour, no
-texture) and one per wall texture.
+sea level). Each building comes back as pieces keyed by material: its roof ("roof": one colour,
+or "photo/z/x/y": the aerial photo tile it lies in) and one per wall texture.
 """
 
 import math
@@ -187,7 +187,7 @@ def walls(P, ring, z0, z1, ground, face, tint, outer=True):
     P.add(face, q, cols, f, uv)
 
 
-def flat_roof(P, rings, z, rgb):
+def flat_roof(P, rings, z, rgb, rmat="roof"):
     flat = np.concatenate(rings)
     ends = np.cumsum([len(r) for r in rings]).astype(np.uint32)
     tri = earcut.triangulate_float64(flat, ends).reshape(-1, 3)
@@ -196,7 +196,7 @@ def flat_roof(P, rings, z, rgb):
     a, b, c = flat[tri[:, 0]], flat[tri[:, 1]], flat[tri[:, 2]]
     cross = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])
     tri[cross < 0] = tri[cross < 0][:, [0, 2, 1]]
-    P.add("roof", np.column_stack([flat, np.full(len(flat), z)]), np.tile(rgb, (len(flat), 1)), tri.astype(np.int64))
+    P.add(rmat, np.column_stack([flat, np.full(len(flat), z)]), np.tile(rgb, (len(flat), 1)), tri.astype(np.int64))
     return True
 
 
@@ -221,7 +221,7 @@ def tris(P, mat, pts, rgb_or_tint, ground=None, face=None):
     P.add(mat, v, cols, f, uv)
 
 
-def pitched(P, poly, kind, z0, ground, top, rh, face, tint, rgb):
+def pitched(P, poly, kind, z0, ground, top, rh, face, tint, rgb, rmat="roof"):
     """Gabled or hipped roof on the footprint's best-fit rectangle (walls on the rectangle too)."""
     rect = np.asarray(shapely.minimum_rotated_rectangle(poly).exterior.coords)[:4]
     rect = ccw(rect)
@@ -239,7 +239,7 @@ def pitched(P, poly, kind, z0, ground, top, rh, face, tint, rgb):
     M1, M2 = (A + D) / 2, (B + C) / 2
     if kind == "hipped":
         if L - W < 0.5:
-            return pyramid(P, rect, eave, top, rgb)
+            return pyramid(P, rect, eave, top, rgb, rmat)
         R1, R2 = M1 + u * W / 2, M2 - u * W / 2
     else:
         R1, R2 = M1, M2
@@ -248,25 +248,25 @@ def pitched(P, poly, kind, z0, ground, top, rh, face, tint, rgb):
     roof = [e(A), e(B), t(R2), e(A), t(R2), t(R1), e(C), e(D), t(R1), e(C), t(R1), t(R2)]
     if kind == "hipped":
         roof += [e(B), e(C), t(R2), e(D), e(A), t(R1)]
-        tris(P, "roof", roof, rgb)
+        tris(P, rmat, roof, rgb)
     else:
-        tris(P, "roof", roof, rgb)
+        tris(P, rmat, roof, rgb)
         tris(P, face, [e(B), e(C), t(R2), e(D), e(A), t(R1)], tint, ground, face)
     return True
 
 
-def pyramid(P, ring, eave, top, rgb):
+def pyramid(P, ring, eave, top, rgb, rmat="roof"):
     r = ccw(ring)
     c = r.mean(axis=0)
     pts = []
     for i in range(len(r)):
         a, b = r[i], r[(i + 1) % len(r)]
         pts += [[a[0], a[1], eave], [b[0], b[1], eave], [c[0], c[1], top]]
-    tris(P, "roof", pts, rgb)
+    tris(P, rmat, pts, rgb)
     return True
 
 
-def dome(P, ring, eave, rh, rgb, steps=5):
+def dome(P, ring, eave, rh, rgb, steps=5, rmat="roof"):
     r = ccw(ring)
     c = np.asarray(Polygon(r).centroid.coords[0])
     pts = []
@@ -284,12 +284,13 @@ def dome(P, ring, eave, rh, rgb, steps=5):
             else:
                 pts += [[a[0], a[1], zp], [b[0], b[1], zp], [c[0], c[1], z]]
         prev, zp = cur, z
-    tris(P, "roof", pts, rgb)
+    tris(P, rmat, pts, rgb)
     return True
 
 
-def solid(P, poly, z0, ground, top, roof, rh, face, tint, rgb):
-    """One footprint (local metres) from z0 to top with its roof. Returns False if unusable."""
+def solid(P, poly, z0, ground, top, roof, rh, face, tint, rgb, rmat="roof"):
+    """One footprint (local metres) from z0 to top with its roof (material `rmat`: "roof" for a
+    plain colour, or a photo tile, see photo_buildings.py). Returns False if unusable."""
     rings = [np.asarray(poly.exterior.coords)[:-1]] + [np.asarray(r.coords)[:-1] for r in poly.interiors]
     rings = [r for r in rings if len(r) >= 3]
     if not rings:
@@ -298,7 +299,7 @@ def solid(P, poly, z0, ground, top, roof, rh, face, tint, rgb):
     if roof in ("gabled", "hipped") and not poly.interiors and h > 3:
         rect = shapely.minimum_rotated_rectangle(poly)
         if rect.area > 0 and poly.area / rect.area >= 0.8:
-            return pitched(P, poly, roof, z0, ground, top, rh, face, tint, rgb)
+            return pitched(P, poly, roof, z0, ground, top, rh, face, tint, rgb, rmat)
         roof = "pyramidal" if poly.area / max(1e-9, poly.convex_hull.area) > 0.9 and len(rings[0]) <= 12 else "flat"
     if roof in ("pyramidal", "dome") and not poly.interiors and poly.area / max(1e-9, poly.convex_hull.area) > 0.85:
         size = math.sqrt(poly.area)
@@ -307,8 +308,8 @@ def solid(P, poly, z0, ground, top, roof, rh, face, tint, rgb):
         rh = min(rh, max(0.5, h * 0.8))
         eave = top - rh
         walls(P, rings[0], z0, eave, ground, face, tint)
-        return pyramid(P, rings[0], eave, top, rgb) if roof == "pyramidal" else dome(P, rings[0], eave, rh, rgb)
-    if not flat_roof(P, rings, top, rgb):
+        return pyramid(P, rings[0], eave, top, rgb, rmat) if roof == "pyramidal" else dome(P, rings[0], eave, rh, rgb, rmat=rmat)
+    if not flat_roof(P, rings, top, rgb, rmat):
         return False
     for i, r in enumerate(rings):
         walls(P, r, z0, top, ground, face, tint, outer=(i == 0))

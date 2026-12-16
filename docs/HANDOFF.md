@@ -108,6 +108,21 @@ and the model section of `docs/SETUP.md`.
           (jet-kit fitBack; roomy cabins first move seats inboard, keeping a 0.6 m aisle):
           Phenom 100 backLen 0.56, HondaJet 0.46, PC-24 0.52, PC-12 aft row 0.51,
           Challenger 3500 0.61; Global 8000 moved inboard. `KIT_CABIN=1 FAST=1` prints them.
+  - [x] Second review of every playne interior (owner, 16 Dec 2026; done the same day). Every
+        cabin and cockpit was pictured from inside (tools/preview-model.cjs with eye=...):
+        - Falcon 8X: the white through the floor was the top of the wing (its thick, high root
+          crossed the cabin). jet-kit now puts stations where the wing meets the hull and
+          pushes every point of the wing inside the hull down under the aisle; the outside is
+          unchanged. Same rule for the belly fairing's top (the HondaJet's deep aisle showed it
+          as a white strip down the middle).
+        - The lav/baggage door at the back was 1.27 m tall everywhere; it now runs to 10 cm
+          under the ceiling (the lowered headliner where there is one), up to 1.85 m, as tall as
+          the curved wall allows.
+        - PC-12 and Phenom 100: a gap between the end of the carpet and the back wall (the belly
+          rises there) showed the hull; a narrower strip of carpet now reaches the wall.
+        - Others (Challenger, G650ER, G700, Global, Latitude, PC-24, Praetor, Phenom 300,
+          Cessna, Chinook) looked right. Walk areas (rigs.ts) didn't change.
+  - [ ] Owner: walk the Falcon 8X, HondaJet and PC-12 cabins on the iPad.
           Hangar details show the stall speed (vstall, flaps down; the Chinook "hovers").
         - Seated heads (owner, 15 Dec): only the Cessna's seats had a headroom, so the Phenom
           300E pilot's cap poked ~1 cm through the cockpit roof. Every kit and Phenom 300E seat
@@ -787,6 +802,9 @@ cartoon map carries on; the photos fade into it over 700 m.
   3. `python scripts/world/photo_buildings.py <out>`: buildings (TRI ~2 min, NYC ~10 min).
   4. `python scripts/world/photo_trees.py <out>`: tree canopy from the photos (~2 min each).
   5. `python scripts/world/photo_bridges.py <out>`: raised bridge decks (seconds).
+  6. Optional, where USGS has a laser scan: `python scripts/world/photo_lidar.py <out> NYC
+     NY_NewYorkCity 6` replaces the photo tree squares with laser-scan trees and their real
+     heights (treeh.bin.gz). Needs laspy + lazrs; NYC took ~3 min.
   Needs pyarrow, shapely, DracoPy, mapbox_earcut, pillow, numpy, scipy.
 - Host: Cloudflare Worker `maps` (https://maps.playnes-relay.workers.dev/, code in maps-host/)
   serving files out of Workers KV bundles (one bundle per photo column / building column;
@@ -817,6 +835,20 @@ cartoon map carries on; the photos fade into it over 700 m.
     texture for leaf-off woods, dark green for summer canopy; no trees on buildings). The game
     stands its baked 3D tree pictures there near the playne (Scenery.propsAt, up to 4 per 46 m
     cell, nearest first within the prop budget); they count for crashes like cartoon trees.
+- Roof photos and laser-scan trees (16 Dec 2026):
+  - Roofs of buildings under 40 m show the aerial photo itself (the glb points at the photo
+    tile, ../img/z/x/y.webp, through EXT_texture_webp; UVs are Web Mercator tile positions, so
+    roofs line up with the ground photo). Taller buildings lean in the photos, so their roofs
+    keep one colour. Where the photo at a house shows tree tops (greenish), the roof gets a
+    plain grey or brown instead of a green picture.
+  - Trees in NYC come from the USGS 2017 laser scan (EPT NY_NewYorkCity, read to depth 6:
+    points that bounce several times, 2.5 m+ above the ground, outside buildings). Each 12 m
+    square stores its tree height (90th percentile, 3-40 m) and the game sizes its trees to it.
+    Where the scan has no data, the photo guess stays.
+- Cartoon home screen (16 Dec 2026, iPad option 1 below, done): with the Google or photo map
+  chosen, the menus, hangar and home screen show a light cartoon world in its own layer; the
+  chosen map only draws while flying (its render loop is paused otherwise). Grown-up settings
+  "Cartoon map behind the menus" turns it off. tools/smoke-homemap.cjs tests the switching.
 - Next if it's a keeper: more patches (each ~200-260 MB of photos), lower-resolution photos for
   the whole country.
 
@@ -883,8 +915,8 @@ Done already:
   copy of the 3D world after a very long trip; fewer ground-height checks when high.
 - Graphics quality "Low (older iPad)" in grown-up settings.
 
-Not done (best first; the owner wants to keep realism, so 1 and 2 are on hold):
-1. Cartoon (or photo-map) home screen and hangar instead of Google's 3D city. The home screen
+Not done (best first; the owner wants to keep realism, so 2 is on hold):
+1. DONE 16 Dec 2026 (see "Cartoon home screen" above). Cartoon (or photo-map) home screen and hangar instead of Google's 3D city. The home screen
    circling LaGuardia in Google 3D was choppy on its own; a lighter map there saves the iPad
    while it isn't flying and saves Google charges (each app open and reload counts; see
    docs/PLAN-sharing-and-google-costs.md). Cost: a less impressive home screen. Small job.

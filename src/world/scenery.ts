@@ -177,7 +177,7 @@ export class Scenery {
   /** Real buildings to keep clear of (airport terminals and hangars): (lat, lon, radius m) => taken? */
   blocked: (lat: number, lon: number, r: number) => boolean = () => false;
   /** The photo map, where real tree canopy (from the aerial photos) decides where trees stand. */
-  photo: { covers(lat: number, lon: number): boolean; tree(lat: number, lon: number): boolean; ground(lat: number, lon: number): number } | null = null;
+  photo: { covers(lat: number, lon: number): boolean; tree(lat: number, lon: number): number | null; ground(lat: number, lon: number): number } | null = null;
 
   /** Re-place trees and houses on the next update (e.g. once the real buildings are known). */
   refreshProps(): void {
@@ -375,12 +375,14 @@ export class Scenery {
           const ty = (gy + (q >> 1) * 0.5 + 0.08 + hash(k, 2) * 0.34) * PROP_CELL;
           const tlon = tx / (111320 * COS35);
           const tlat = ty / 111320;
-          if (!ph.tree(tlat, tlon)) continue;
+          const known = ph.tree(tlat, tlon);
+          if (known === null) continue;
           const base = ph.ground(tlat, tlon);
           const pine = hash(k, 10) < (base > 700 ? 0.5 : 0.18);
           const variant = hash(k, 11) < 0.5 ? 0 : 1;
           const kind = (pine ? "pine" : "round") + (variant ? "B" : "A");
-          const size = 0.75 + hash(k, 9) * 0.55;
+          // The laser-scanned height where there is one (a little variety within the square).
+          const size = known > 0 ? Math.min(2.4, Math.max(0.45, (known * (0.85 + hash(k, 9) * 0.25)) / (pine ? 18 : 15))) : 0.75 + hash(k, 9) * 0.55;
           const height = (pine ? 18 : 15) * size;
           // A little darker than the cartoon trees, to sit with the real photos.
           out.push({ lat: tlat, lon: tlon, base, width: 11 * size, height, image: this.trees[(pine ? 2 : 0) + variant], kind, scale: height / PROP_SPRITES[kind].height, shade: 170 });
