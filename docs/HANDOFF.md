@@ -67,6 +67,7 @@ and the model section of `docs/SETUP.md`.
         a screenshot of the performance overlay at a slow moment shows "height ... m×", "far",
         "near×", "tiles", "ground reads".
   - [ ] Satellite map mode for iPads near big cities: on hold (owner wants to keep realism).
+        All the speed-up options are listed in "iPad performance options" below.
   - [ ] Continental US step 2: the offline cartoon world for the whole country (terrain in
         ~1-degree chunks loaded as you fly; offline download of a home region only).
   - [x] Recorded voice lines for all 424 airports (13 Dec 2026: ~6,260 new files, a folder
@@ -149,6 +150,17 @@ and the model section of `docs/SETUP.md`.
   - [ ] Owner: try the photo map test (16 Dec 2026): grown-up settings → Map source →
         "Real photos, test (Tri-Cities and New York; no key)". Free public data only (see
         "Photo map (test)" below). Decide whether to grow it (more areas, whole country).
+  - [ ] UI touch-up (owner, 16 Dec 2026): a pass over menus, the hangar, the flight screen
+        and settings for consistent spacing, sizes and wording. Owner to point out the worst
+        spots first.
+  - [ ] Town and city names in Free Flight on the cartoon and photo maps too (owner, 16 Dec
+        2026). Today the "Names" button is Google-only (`PlaceLabels` is only created when
+        `w.kind === "google"` in createWorld, src/world/world.ts); the cartoon map has some
+        names painted into its pictures.
+  - [ ] Photo map, next steps for realism if wanted (16 Dec 2026; see "Photo map (test)" →
+        "Better pictures"): sharper state/city photos (6-inch where published), the real roof
+        photo on each building instead of one colour, real roof shapes and trees from laser
+        scans (USGS 3DEP; NYC's own 3D building model).
   - [ ] Sharing with more people with the Google 3D map built in, with a cap on Google's
         charges: plan in docs/PLAN-sharing-and-google-costs.md (15 Dec 2026). Owner decides
         option A (key in the site) or B (invite codes through the relay, recommended), the
@@ -808,6 +820,26 @@ cartoon map carries on; the photos fade into it over 700 m.
 - Next if it's a keeper: more patches (each ~200-260 MB of photos), lower-resolution photos for
   the whole country.
 
+Better pictures: what public data can and can't do (owner asked, 16 Dec 2026):
+- Google, Apple and Microsoft get real walls from oblique photos (planes photographing
+  buildings from an angle) turned into a textured 3D mesh. No free US-wide source of oblique
+  photos or textured meshes exists. Counties that buy obliques (EagleView/Pictometry) can't
+  share them. Nearmap and Vexcel sell textured 3D meshes and 3D Tiles to businesses and
+  governments (enterprise contracts, no public prices; not realistic for a family game).
+  Apple's 3D cities only appear inside Apple's own map views and can't be put into our 3D
+  world. So Google's tiles stay the only affordable photo-real option.
+- Things that would get the free map closer (still "game buildings" up close):
+  - Sharper photos: many states and cities publish 6-inch (15 cm) aerial photos free (New
+    York State's program covers NYC; Tennessee's needs checking). Sharper roofs and ground.
+  - Real roofs: put the aerial photo on each roof instead of one colour.
+  - Real roof shapes: NYC's own 3D building model (every building, real roofs) and laser scans
+    (USGS 3DEP covers most of the US; NYC's 2017 survey is very dense).
+  - Real trees: positions and heights from the same laser scans.
+- Tools people suggest (Cesium OSM Buildings, Blosm for Blender, OSM2World, Cityweft, NYC's
+  planning-department massing model) all start from the same OpenStreetMap footprints and
+  heights the photo map already uses, so they look like what it already does, without wall
+  photos.
+
 Discussion with the owner (16 Dec 2026):
 - Storage: the finished map lives in the Cloudflare account (Workers KV, ~550 MB). The scripts
   and notes are in the repo. The downloaded source photos (`_raw`, ~1.1 GB) only existed on the
@@ -834,6 +866,40 @@ Discussion with the owner (16 Dec 2026):
      Statue of Liberty, Brooklyn Bridge).
   4. Trees from the free USGS laser scans and land cover; it softens a city a lot.
   Still clearly "game" buildings up close, but much more lifelike from a plane.
+
+## iPad performance options (all of them, 16 Dec 2026)
+
+Why it's hard: the game runs in a web browser (CesiumJS on WebGL), and Google's photo-real 3D
+cities are one of the heaviest datasets there is. iPad flight simulators (Infinite Flight,
+X-Plane Mobile, Aerofly FS) are native apps with light scenery (satellite photos on terrain,
+simple buildings); none stream a scanned 3D city everywhere.
+
+Done already:
+- Tile and memory budgets per device; the detail governor (trades distant detail for frame
+  rate in busy areas); the tile limiter.
+- Detail by height (b6af96b): low down, far tiles get much less detail; high up over big
+  cities, everything eases.
+- Detail eases with speed (from ~230 kt); trimming of tile branches Cesium keeps; fresh
+  copy of the 3D world after a very long trip; fewer ground-height checks when high.
+- Graphics quality "Low (older iPad)" in grown-up settings.
+
+Not done (best first; the owner wants to keep realism, so 1 and 2 are on hold):
+1. Cartoon (or photo-map) home screen and hangar instead of Google's 3D city. The home screen
+   circling LaGuardia in Google 3D was choppy on its own; a lighter map there saves the iPad
+   while it isn't flying and saves Google charges (each app open and reload counts; see
+   docs/PLAN-sharing-and-google-costs.md). Cost: a less impressive home screen. Small job.
+2. Satellite map mode: satellite photos on real terrain (Google key or the photo map), flat or
+   simple buildings. Much lighter; could be picked automatically on iPads near big cities.
+3. Distance cut-off on iPads: stop drawing the 3D city past ~15-20 km and hide the edge in
+   haze. Quick, a big saving; low over Manhattan may still not be smooth.
+4. Lower drawing resolution when the frame rate drops in Google mode (the cartoon map already
+   switches between 1.5x and 1x on tablets, `resolutionScale` in createBasicWorld).
+5. The free photo map (public data) as the iPad's default map. Lighter than Google's mesh in
+   theory; needs measuring now that its buildings have textures (NYC has 1.16M buildings).
+6. three.js instead of CesiumJS (with NASA's 3DTilesRendererJS, which reads Google's tiles
+   and ours). Might be smoother; a big rewrite of everything that draws.
+7. A native iPad app (how the other simulators get their speed). A rewrite from scratch plus
+   the App Store and its yearly fee. Not recommended.
 
 ## Google-mode stability (background you need before touching `src/world/`)
 
