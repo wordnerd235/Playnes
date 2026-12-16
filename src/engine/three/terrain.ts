@@ -35,7 +35,7 @@ export interface TerrainSource {
    * A second picture layer drawn over the first where it has tiles (the photo map's aerial
    * photos, with see-through faded edges): its z/x/y tile address, or null where there is none.
    */
-  overlay?: { url(x: number, y: number, z: number): string | null; maxZoom: number };
+  overlay?: { url(x: number, y: number, z: number): string | null; maxZoom: number; tileSize?: number };
 }
 
 const GRID = 33; // vertices per side
@@ -104,6 +104,9 @@ class Tile {
   ovFrom: Tile | null = null;
   loadingOverlay = false;
   usedAt = 0;
+  drawnAt = 0;
+  /** No overlay picture anywhere above this tile (outside the photo areas). */
+  ovNone = false;
   constructor(
     readonly z: number,
     readonly x: number,
@@ -202,8 +205,11 @@ export class QuadTerrain {
       // Returns true when this tile (or its children) is drawn.
       t.usedAt = this.frame;
       const d = Math.max(1, cam.distanceTo(t.centre) - t.radius);
-      // Texel size on screen: a 256-pixel picture across the tile.
-      const sse = ((t.size / 256) * k) / d;
+      // Texel size on screen: a 256-pixel picture across the tile (the overlay's photos can be
+      // bigger, so a tile with its own photo is that much sharper and splits later).
+      const ov = this.src.overlay;
+      const px = ov && ov.tileSize && t.z <= ov.maxZoom && ov.url(t.x, t.y, t.z) !== null ? Math.max(256, ov.tileSize) : 256;
+      const sse = ((t.size / px) * k) / d;
       const split = sse > this.sseTarget && this.canSplit(t);
       if (split) {
         if (!t.children) t.children = [0, 1, 2, 3].map((i) => new Tile(t.z + 1, t.x * 2 + (i & 1), t.y * 2 + (i >> 1), t));
@@ -227,6 +233,12 @@ export class QuadTerrain {
         return false;
       }
       t.mesh.visible = true;
+      t.drawnAt = this.frame;
+      if (this.src.overlay && !t.ovNone) {
+        // Its photo was let go (see below): find it again.
+        if (t.ovTexture?.userData.gone) this.clearOverlay(t);
+        if (!t.ovTexture) this.overlayFor(t);
+      }
       drawn++;
       return true;
     };
@@ -241,10 +253,30 @@ export class QuadTerrain {
       for (const t of this.all) {
         if (this.frame - t.usedAt > 600 && t.parent) this.drop(t);
       }
+      // Let go of photos nothing on screen uses for 2 s (a coarse photo once its sharper
+      // children's have arrived): photos are big, and phones have little memory.
+      if (this.src.overlay) {
+        const used = new Set<Tile>();
+        for (const t of this.all) if (t.mesh?.visible && t.ovFrom) used.add(t.ovFrom);
+        for (const t of this.all) {
+          if (t.ovTexture && t.ovFrom === t && !used.has(t) && this.frame - t.drawnAt > 120) {
+            t.ovTexture.userData.gone = true;
+            t.ovTexture.dispose();
+            this.stats.textures--;
+            this.clearOverlay(t);
+          }
+        }
+      }
     }
     this.stats.drawn = drawn;
     this.stats.built = this.all.size;
     this.stats.buildMs = performance.now() - t0;
+  }
+
+  /** Let go of everything but the coarsest tiles (a sleeping world keeps little memory). */
+  trim(): void {
+    for (const r of this.roots) if (r.children) for (const c of r.children) this.drop(c);
+    for (const r of this.roots) r.children = null;
   }
 
   private drop(t: Tile): void {
@@ -346,6 +378,8 @@ export class QuadTerrain {
     g.setIndex(this.index);
     g.boundingSphere = null;
     g.computeBoundingSphere();
+    // The graphics chip keeps the shape; the copy here isn't needed after it's sent.
+    for (const attr of Object.values(g.attributes)) (attr as BufferAttribute).onUpload(freeArray);
     // The picture: this tile's own, or the nearest ancestor's (with UVs mapped into it).
     let from: Tile | null = t;
     while (from && !this.src.imageAvailable(from.x, from.y, from.z)) from = from.parent;
@@ -376,11 +410,24 @@ export class QuadTerrain {
     let from: Tile | null = t;
     while (from && from.z > ov.maxZoom) from = from.parent;
     while (from && ov.url(from.x, from.y, from.z) === null) from = from.parent;
-    if (!from) return;
+    if (!from) {
+      t.ovNone = true;
+      return;
+    }
     let anc: Tile | null = t;
-    while (anc && !(anc.ovTexture && anc.ovFrom === anc)) anc = anc.parent;
+    while (anc && !(anc.ovTexture && anc.ovFrom === anc && !anc.ovTexture.userData.gone)) anc = anc.parent;
     if (anc) this.useOverlay(t, anc);
     if (anc !== from) this.loadOverlay(t, from);
+  }
+
+  private clearOverlay(t: Tile): void {
+    t.ovTexture = null;
+    t.ovFrom = null;
+    const u = t.mesh ? ((t.mesh.material as MeshLambertMaterial).userData.ov as { ovMap: { value: Texture | null }; ovOn: { value: number } } | undefined) : undefined;
+    if (u) {
+      u.ovMap.value = null;
+      u.ovOn.value = 0;
+    }
   }
 
   private useOverlay(t: Tile, from: Tile): void {
@@ -407,11 +454,7 @@ export class QuadTerrain {
           bmp.close?.();
           return;
         }
-        const tex = new CanvasTexture(bmp as unknown as HTMLCanvasElement);
-        tex.flipY = false;
-        tex.colorSpace = SRGBColorSpace;
-        tex.minFilter = LinearMipmapLinearFilter;
-        tex.magFilter = LinearFilter;
+        const tex = uploadOnce(bmp);
         tex.anisotropy = this.maxAniso;
         from.ovTexture = tex;
         from.ovFrom = from;
@@ -468,13 +511,8 @@ export class QuadTerrain {
           bmp.close?.();
           return;
         }
-        const tex = new CanvasTexture(bmp as unknown as HTMLCanvasElement);
-        tex.flipY = false;
-        tex.colorSpace = SRGBColorSpace;
-        tex.minFilter = LinearMipmapLinearFilter;
-        tex.magFilter = LinearFilter;
+        const tex = uploadOnce(bmp);
         tex.anisotropy = this.maxAniso;
-        tex.generateMipmaps = true;
         from.texture = tex;
         from.texFrom = from;
         this.stats.textures++;
@@ -499,4 +537,26 @@ export class QuadTerrain {
       },
     );
   }
+}
+
+/**
+ * A map picture as a texture that is sent to the graphics chip once; the decoded picture in
+ * ordinary memory is freed right after (a phone would otherwise hold every picture twice).
+ */
+function uploadOnce(bmp: ImageBitmap): CanvasTexture {
+  const tex = new CanvasTexture(bmp as unknown as HTMLCanvasElement);
+  tex.flipY = false;
+  tex.colorSpace = SRGBColorSpace;
+  tex.minFilter = LinearMipmapLinearFilter;
+  tex.magFilter = LinearFilter;
+  tex.generateMipmaps = true;
+  tex.onUpdate = () => {
+    bmp.close?.();
+    tex.onUpdate = null;
+  };
+  return tex;
+}
+
+function freeArray(this: { array: ArrayLike<number> | null }): void {
+  this.array = null;
 }

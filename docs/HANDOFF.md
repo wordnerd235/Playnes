@@ -176,6 +176,18 @@ and the model section of `docs/SETUP.md`.
           15 playnes on ground/air/look-around/window (gear folds, props and rotors spin).
         - Not yet in Test2: Google 3D, clouds (stub), place names, landmark pins, water,
           shadows; haze looks heavy over the photo map (Phase 2 tuning).
+        - Phone memory (16 Dec; owner: photo map reloaded the page on the iPhone at Free
+          Flight start = Safari killing the page for memory). Measured with an iPhone-sized
+          page, detail governor held off (software GL otherwise coarsens the map), WebGL calls
+          counted (scratchpad mem/gpu-hook.js + phone.cjs), LaGuardia photo map:
+          before: Test2 ~400 MB graphics + 148 MB JS (+ every photo kept decoded again);
+          /test/ (Cesium) ~245 MB + 109 MB. After: Test2 ~234 MB + 77 MB. Fixes:
+          photo tiles are 512 px, so a tile with its own photo splits one level later
+          (overlay.tileSize); map pictures, terrain and building shapes free their copies in
+          ordinary memory once uploaded (uploadOnce, onUpload(freeArray)); sky tables in half
+          precision and the two big 3D ones freed after upload (the 2D ones are read on the CPU
+          by the sun/sky lights: freeing them turned the world dark blue); photos no drawn tile
+          uses for 120 frames are let go; a world asleep for 4 s trims its terrain to the roots.
           Hangar details show the stall speed (vstall, flaps down; the Chinook "hovers").
         - Seated heads (owner, 15 Dec): only the Cessna's seats had a headroom, so the Phenom
           300E pilot's cap poked ~1 cm through the cockpit roof. Every kit and Phenom 300E seat

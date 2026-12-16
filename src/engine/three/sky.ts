@@ -4,7 +4,7 @@
 // The lookup tables are downloaded (about 11 MB, gzipped, from our own site), or with ?sky=gen
 // computed on the device (no download; how long it takes there is shown in the perf overlay).
 
-import { HalfFloatType, LoadingManager, Vector3, type PerspectiveCamera, type Scene, type WebGLRenderer } from "three";
+import { HalfFloatType, LoadingManager, Vector3, type Data3DTexture, type PerspectiveCamera, type Scene, type Texture, type WebGLRenderer } from "three";
 import { AerialPerspectiveEffect, getSunDirectionECEF, PrecomputedTexturesGenerator, PrecomputedTexturesLoader, SkyLightProbe, SunDirectionalLight, type PrecomputedTextures } from "@takram/three-atmosphere";
 
 export class Sky {
@@ -96,10 +96,22 @@ async function loadTables(renderer: WebGLRenderer): Promise<PrecomputedTextures>
   );
   const manager = new LoadingManager();
   manager.setURLModifier((url) => blobs.get(url.split("/").pop() ?? "") ?? url);
-  const loader = new PrecomputedTexturesLoader({ format: "binary", combinedScattering: true, higherOrderScattering: true }, manager).setType(renderer);
+  // Half precision (the library's default; what the on-device generator makes too): half the
+  // graphics memory of full floats, and the sky looks the same.
+  const loader = new PrecomputedTexturesLoader({ format: "binary", combinedScattering: true, higherOrderScattering: true }, manager);
+  void renderer;
   const tx = await new Promise<PrecomputedTextures>((resolve, reject) => {
     loader.load("./atmosphere/", resolve, undefined, reject);
   });
   for (const u of blobs.values()) URL.revokeObjectURL(u);
+  // Once on the graphics chip, the big 3D tables' copies in ordinary memory are not needed (the
+  // sun and sky lights read the two small 2D tables here, so those stay).
+  for (const t of Object.values(tx) as (Texture | undefined)[]) {
+    if (!t || !(t as Data3DTexture).isData3DTexture) continue;
+    t.onUpdate = () => {
+      (t.image as { data: unknown }).data = null;
+      t.onUpdate = null;
+    };
+  }
   return tx;
 }

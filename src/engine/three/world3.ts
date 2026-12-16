@@ -80,7 +80,7 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
         imageUrl: (x, y, z) => `./world/tiles/${z}/${x}/${y}.webp`,
         roots,
         maxZoom: 15,
-        overlay: photo ? { url: (x, y, z) => photo.tileUrl(x, y, z), maxZoom: photo.maxZoom } : undefined,
+        overlay: photo ? { url: (x, y, z) => photo.tileUrl(x, y, z), maxZoom: photo.maxZoom, tileSize: 512 } : undefined,
       },
       Math.min(8, engine.renderer.capabilities.getMaxAnisotropy()),
     );
@@ -123,6 +123,13 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
       // brightness, like the Google map's.
       t.addEventListener("load-model", (e: { scene: Object3D }) => {
         e.scene.traverse((o) => {
+          // The graphics chip keeps the shape; the copy here isn't needed after it's sent.
+          const g = (o as Mesh).geometry;
+          if (g) {
+            g.computeBoundingSphere();
+            for (const a of Object.values(g.attributes)) if ("onUpload" in a) a.onUpload(freeArray);
+            g.index?.onUpload(freeArray);
+          }
           const m = (o as Mesh).material as MeshBasicMaterial | undefined;
           if (m?.isMeshBasicMaterial) {
             m.color.setRGB(engine.bright.x, engine.bright.y, engine.bright.z);
@@ -163,6 +170,20 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
       t.update();
     }
   });
+
+  // A world asleep behind the menus (or the flying map while the menus show the other one)
+  // lets go of its detailed map pictures and buildings after a few seconds.
+  let asleepSince = 0;
+  const sleepCheck = setInterval(() => {
+    if (engine.rendering) {
+      asleepSince = 0;
+      return;
+    }
+    asleepSince ||= performance.now();
+    if (performance.now() - asleepSince < 4000) return;
+    terrain?.trim();
+    for (const t of towers) t.lruCache.unloadUnusedContent?.();
+  }, 2000);
 
   await engine.start();
   await engine.warmUp();
@@ -229,9 +250,14 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
     destroy() {
       scenery.destroy();
       buildings?.destroy();
+      clearInterval(sleepCheck);
       for (const t of towers) t.dispose();
       engine.destroy();
     },
   };
   return world;
+}
+
+function freeArray(this: { array: ArrayLike<number> | null }): void {
+  this.array = null;
 }
