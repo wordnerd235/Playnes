@@ -188,6 +188,20 @@ and the model section of `docs/SETUP.md`.
           precision and the two big 3D ones freed after upload (the 2D ones are read on the CPU
           by the sun/sky lights: freeing them turned the world dark blue); photos no drawn tile
           uses for 120 frames are let go; a world asleep for 4 s trims its terrain to the roots.
+        - Owner (16 Dec, iPhone, Test2): photo map responsive, but the page reloaded on tapping
+          the minimap and after a few minutes around LaGuardia. No leak found (4 simulated
+          minutes steady ~300 MB); just too close to Safari's limit. Added a picture budget on
+          touch devices (terrain.pictureBudgetMB 110; the map eases its detail, memScale up to
+          6x, while over it), 1 Draco worker on phones, 3D-tiles cache 40 MB each on phones.
+          Now ~150-160 MB graphics over LaGuardia, map open included. Note: Playwright's
+          iPhone emulation reports maxTouchPoints 1, so the tools fake 5 to get phone settings.
+        - Joystick (owner: "jumpy"; F-16 in cockpit view wouldn't turn left until fiddling):
+          the pad sat 18 px from the left edge and full deflection needed 54 px of travel, so
+          pushing left reached the screen edge, where Safari's swipe-back cancels the touch and
+          the stick snapped to centre (best guess; left turns work in the emulator). Now: the
+          stick measures from where the finger lands (centre follows the finger up to half the
+          throw), full turn at 0.3 x pad width, 6% dead zone, other fingers' pointerup ignored,
+          lostpointercapture handled, pad 30 px from the edge. Shared code: /test/ gets it too.
           Hangar details show the stall speed (vstall, flaps down; the Chinook "hovers").
         - Seated heads (owner, 15 Dec): only the Cessna's seats had a headroom, so the Phenom
           300E pilot's cap poked ~1 cm through the cockpit roof. Every kit and Phenom 300E seat
