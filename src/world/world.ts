@@ -25,11 +25,14 @@ import {
   sampleTerrainMostDetailed,
   Terrain,
   TileMapServiceImageryProvider,
+  type Globe,
   type Scene,
   type TerrainProvider,
 } from "cesium";
+import { CesiumEngine } from "../engine/cesium/engine.ts";
 import type { LatLon } from "../sim/geo.ts";
-import type { Quality } from "../game/settings.ts";
+import { onGraphicsRecovered, qualityLevel, type BenchSettings, type World, type WorldKind, type WorldOptions } from "./types.ts";
+export { qualityLevel, setGraphicsRecoveredHandler, type BenchSettings, type World, type WorldKind, type WorldOptions } from "./types.ts";
 import { CartoonData } from "./cartoon.ts";
 import { PhotoPatches } from "./photo.ts";
 import { Scenery } from "./scenery.ts";
@@ -45,78 +48,9 @@ import { DetailGovernor, TileLimiter, shareTextureCounts, speedStep, steadyTileD
 import { TreeTrimmer, type PrunableTileset } from "./tilePruner.ts";
 import { degrade, FEATURE_NAMES, gfxOn, type GfxFeature } from "./safety.ts";
 
-/** "cartoon" = offline cartoon world; "basic" = bare globe if the offline data is missing;
- *  "photo" = the cartoon world plus public-data photo patches (test). */
-export type WorldKind = "google" | "ion" | "cartoon" | "basic" | "photo";
+/** What each Cesium map type builds; createWorld adds the rest. */
+type BaseWorld = Omit<World, "cartoon" | "updateScenery" | "obstacleTop" | "setClouds" | "placeNames" | "engine" | "drawnGround"> & { widget: CesiumWidget };
 
-/** One speed-test setting: map detail (allowed blur in pixels), drawing resolution, edge smoothing. */
-export interface BenchSettings {
-  sse: number;
-  res: number;
-  fxaa: boolean;
-  /** Force pre-loading the tiles beside the view on or off (default: the game's own rule). */
-  siblings?: boolean;
-  /** Tile memory budget for this test (default: the device's). */
-  cacheMB?: number;
-  /** Cesium's level-of-detail skipping (the old setting; default off). */
-  skipLod?: boolean;
-}
-
-export interface World {
-  kind: WorldKind;
-  widget: CesiumWidget;
-  /** Best-effort ellipsoid ground height under a point, from data already loaded. */
-  /** `precise`: don't reuse a reading from a few metres away (walking needs the exact spot). */
-  groundHeight(p: LatLon, precise?: boolean): number | undefined;
-  /**
-   * The ground exactly as drawn up close (Google's 3D world: its most detailed version; the quick
-   * groundHeight can read a coarser one, a metre off). For walking. Doesn't hide anything while
-   * it measures (the player's own models are in `exclude`).
-   */
-  groundHeightDetailed(p: LatLon): Promise<number | undefined>;
-  /** Precise ellipsoid heights (loads data as needed). Missing values are undefined. */
-  sampleHeights(points: LatLon[]): Promise<(number | undefined)[]>;
-  setGroundVisible(v: boolean): void;
-  /** True when the ground under the camera has finished loading. */
-  groundReady(): boolean;
-  /** Objects (plane, hoops) that ground sampling must ignore. */
-  exclude: object[];
-  /** Offline map data (also used by the minimap and big map in every world). */
-  cartoon: CartoonData | null;
-  /** Keep clouds/trees around this point. */
-  updateScenery(p: LatLon, alt: number, agl: number): void;
-  /** Top (ellipsoid height) of a tree, house or airport building within `radius` m of p, or null. */
-  obstacleTop(p: LatLon, radius: number): number | null;
-  /** The playne jumped somewhere new (respawn, line-up): let go of map tiles from the old spot. */
-  afterTeleport?(): void;
-  /** How fast the playne is going (m/s): streaming maps ease detail at jet speed. */
-  setMotion?(speed: number): void;
-  /** The grown-up "Clouds" setting: puffy clouds and the cruise cloud layer on or off. */
-  setClouds(on: boolean): void;
-  /** Numbers for the optional performance readout (grown-up setting). */
-  perfStats?(): string;
-  /** The speed test (Google mode): fix detail, resolution and smoothing (null = back to normal,
-   *  with the automatic detail governor). */
-  benchmark?(o: BenchSettings | null): void;
-  /** Photo map (test): is this point on a public-data photo patch (real ground photos, no
-   *  drawn runways)? Undefined in the other maps. */
-  photoCovers?(lat: number, lon: number): boolean;
-  /** Photo map (test): the patches' boxes (they're playable beside the offline map's area). */
-  photoAreas?: { south: number; north: number; west: number; east: number }[];
-  /** Photo map (test): top of a tall building (15 m and up) within `r` m of p, or null. */
-  photoTallTop?(p: LatLon, r: number): number | null;
-  /** Trees on the photo map here? null: no; else their height in metres (0: not known). */
-  photoTree?(lat: number, lon: number): number | null;
-  /** Names of cities and towns floating over them (Google mode only; null elsewhere). */
-  placeNames: { readonly visible: boolean; setVisible(on: boolean): void } | null;
-  destroy(): void;
-}
-
-/** Called with a short message whenever graphics recovery switches something off. */
-export let onGraphicsRecovered: (msg: string) => void = () => {};
-export function setGraphicsRecoveredHandler(fn: (msg: string) => void): void {
-  onGraphicsRecovered = fn;
-}
 
 /**
  * If rendering throws (a GPU/browser limit, or a bug), switch off the next most demanding
@@ -212,21 +146,6 @@ export function loadCartoon(): Promise<CartoonData | null> {
   return cartoonCache;
 }
 
-export interface WorldOptions {
-  googleKey?: string;
-  ionToken?: string;
-  quality: Quality;
-}
-
-function isTouchDevice(): boolean {
-  return navigator.maxTouchPoints > 1 || /iPad|iPhone/.test(navigator.userAgent);
-}
-
-export function qualityLevel(q: Quality): "high" | "medium" | "low" {
-  if (q === "high") return "high";
-  if (q === "low") return "low";
-  return isTouchDevice() ? "medium" : "high";
-}
 
 function baseWidget(container: HTMLElement, kind: WorldKind, q: "high" | "medium" | "low", extra: ConstructorParameters<typeof CesiumWidget>[1]): CesiumWidget {
   const widget = new CesiumWidget(container, {
@@ -268,7 +187,7 @@ function baseWidget(container: HTMLElement, kind: WorldKind, q: "high" | "medium
 export async function createWorld(container: HTMLElement, kind: WorldKind, opts: WorldOptions): Promise<World> {
   const q = qualityLevel(opts.quality);
   const cartoon = await loadCartoon();
-  let w: Omit<World, "cartoon" | "updateScenery" | "obstacleTop" | "setClouds" | "placeNames">;
+  let w: BaseWorld;
   // The photo map's tree canopy arrives after the world starts: place the trees again then.
   let treesArrived = (): void => undefined;
   if (kind === "google") w = await createGoogleWorld(container, opts.googleKey ?? "", q);
@@ -277,7 +196,8 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
   else w = await createBasicWorld(container, q, cartoon);
   const drawn = w.kind === "cartoon" || w.kind === "photo";
   const onPhoto = (lat: number, lon: number) => w.photoCovers?.(lat, lon) ?? false;
-  const scenery = new Scenery(w.widget.scene, drawn ? cartoon : null, q === "high" ? 1 : q === "medium" ? 0.75 : 0.4);
+  const engine = new CesiumEngine(w.widget, w.exclude);
+  const scenery = new Scenery(engine, drawn ? cartoon : null, q === "high" ? 1 : q === "medium" ? 0.75 : 0.4);
   const photoTree = w.photoTree;
   if (photoTree) {
     scenery.photo = { covers: onPhoto, tree: photoTree, ground: (lat, lon) => w.groundHeight({ lat, lon }) ?? 0 };
@@ -285,7 +205,7 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
   }
   // Real airport buildings for the offline world (Google's 3D world already has them; so do
   // the photo patches).
-  const buildings = drawn && cartoon ? new AirportBuildings(w.widget.scene, cartoon) : null;
+  const buildings = drawn && cartoon ? new AirportBuildings(engine, cartoon) : null;
   if (buildings) {
     buildings.skip = onPhoto;
     // Cartoon trees and houses never grow through the real terminals and hangars (or over the
@@ -312,8 +232,11 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
   installCommandGuard(w.widget);
   const setGround = w.setGroundVisible.bind(w);
   const destroy = w.destroy.bind(w);
+  const globe = w.widget.scene.globe as Globe | undefined;
   return {
     ...w,
+    engine,
+    drawnGround: globe ? (lat, lon) => (globe.show ? globe.getHeight(Cartographic.fromDegrees(lon, lat)) : undefined) : null,
     cartoon,
     setGroundVisible(v: boolean) {
       setGround(v);
@@ -348,7 +271,7 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
   };
 }
 
-async function createGoogleWorld(container: HTMLElement, key: string, q: "high" | "medium" | "low"): Promise<Omit<World, "cartoon" | "updateScenery" | "obstacleTop" | "setClouds" | "placeNames">> {
+async function createGoogleWorld(container: HTMLElement, key: string, q: "high" | "medium" | "low"): Promise<BaseWorld> {
   const widget = baseWidget(container, "google", q, { globe: false, baseLayer: false });
   const scene = widget.scene;
   // Every frame the camera moves, Cesium asks the 3D map for the ground height under the
@@ -744,7 +667,7 @@ async function createGoogleWorld(container: HTMLElement, key: string, q: "high" 
   };
 }
 
-async function createIonWorld(container: HTMLElement, token: string, q: "high" | "medium" | "low"): Promise<Omit<World, "cartoon" | "updateScenery" | "obstacleTop" | "setClouds" | "placeNames">> {
+async function createIonWorld(container: HTMLElement, token: string, q: "high" | "medium" | "low"): Promise<BaseWorld> {
   Ion.defaultAccessToken = token;
   const widget = baseWidget(container, "ion", q, {
     terrain: Terrain.fromWorldTerrain(),
@@ -802,7 +725,7 @@ async function createIonWorld(container: HTMLElement, token: string, q: "high" |
   };
 }
 
-async function createBasicWorld(container: HTMLElement, q: "high" | "medium" | "low", cartoon: CartoonData | null): Promise<Omit<World, "cartoon" | "updateScenery" | "obstacleTop" | "setClouds" | "placeNames">> {
+async function createBasicWorld(container: HTMLElement, q: "high" | "medium" | "low", cartoon: CartoonData | null): Promise<BaseWorld> {
   const provider = await TileMapServiceImageryProvider.fromUrl(buildModuleUrl("Assets/Textures/NaturalEarthII"), {
     credit: new Credit("Natural Earth II"),
   });
@@ -868,7 +791,7 @@ async function createPhotoWorld(
   q: "high" | "medium" | "low",
   cartoon: CartoonData | null,
   photo: PhotoPatches,
-): Promise<Omit<World, "cartoon" | "updateScenery" | "obstacleTop" | "setClouds" | "placeNames">> {
+): Promise<BaseWorld> {
   const provider = await TileMapServiceImageryProvider.fromUrl(buildModuleUrl("Assets/Textures/NaturalEarthII"), {
     credit: new Credit("Natural Earth II"),
   });

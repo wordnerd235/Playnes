@@ -3,7 +3,8 @@
 // the playne's height to ~1,000 ft above the runway at the start of final, then down a normal
 // 3 degree glide slope to the touchdown point. Only the part ahead of the playne is drawn.
 
-import { Cartesian3, Color, Material, PolylineCollection, type Scene, type Polyline } from "cesium";
+import { Cartesian3, Color } from "cesium";
+import type { Engine, GlowLine } from "../engine/types.ts";
 import { distance, type LatLon } from "../sim/geo.ts";
 
 const GLIDE = (3 * Math.PI) / 180;
@@ -12,12 +13,13 @@ const AIM = 300;
 const TCH = 15;
 
 export class SkyGuide {
-  private lines: PolylineCollection;
-  private line: Polyline | null = null;
+  private glow: GlowLine;
+  /** Showing now (the test tools read this). */
+  line = false;
   private pts: { p: LatLon; h: number }[] = [];
 
-  constructor(private scene: Scene) {
-    this.lines = scene.primitives.add(new PolylineCollection()) as PolylineCollection;
+  constructor(engine: Engine) {
+    this.glow = engine.glowLine(Color.fromCssColorString("#ff2fa0").withAlpha(0.55), 10);
   }
 
   /**
@@ -49,23 +51,17 @@ export class SkyGuide {
       this.clear();
       return;
     }
-    const positions = pts.map((q) => Cartesian3.fromDegrees(q.p.lon, q.p.lat, q.h));
-    if (!this.line) {
-      this.line = this.lines.add({
-        positions,
-        width: 10,
-        material: Material.fromType(Material.PolylineGlowType, { color: Color.fromCssColorString("#ff2fa0").withAlpha(0.55), glowPower: 0.22, taperPower: 1 }),
-      });
-    } else this.line.positions = positions;
+    this.glow.setPositions(pts.map((q) => Cartesian3.fromDegrees(q.p.lon, q.p.lat, q.h)));
+    this.line = true;
   }
 
   clear(): void {
-    this.lines.removeAll();
-    this.line = null;
+    this.glow.setPositions(null);
+    this.line = false;
     this.pts = [];
   }
 
   destroy(): void {
-    this.scene.primitives.remove(this.lines);
+    this.glow.destroy();
   }
 }

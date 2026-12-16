@@ -7,13 +7,14 @@
 // (kept upright in the world, so they tilt with the horizon when the playne banks)
 // sized in metres: one draw call for all of them, far cheaper than raymarched cumulus.
 
-import { BillboardCollection, Cartesian3, Color, Ellipsoid, NearFarScalar, VerticalOrigin, type Scene } from "cesium";
+import { Cartesian3 } from "cesium";
+import type { BillboardSet, Engine } from "../engine/types.ts";
 import { asset } from "../assets.ts";
 import { PROP_SHEET, PROP_SPRITES } from "../data/propSprites.ts";
 import { destination, distance, type LatLon } from "../sim/geo.ts";
-import { LAND, type CartoonData } from "./cartoon.ts";
+import { LAND, type CartoonDataCore as CartoonData } from "./cartoonData.ts";
 import { gfxOn } from "./safety.ts";
-import { cloudPrefs } from "./clouds.ts";
+import { cloudPrefs } from "./cloudPrefs.ts";
 import { WaterMask } from "./watermask.ts";
 
 const COS35 = Math.cos((35 * Math.PI) / 180);
@@ -158,8 +159,8 @@ const building = (wall: string, roof: string) =>
   });
 
 export class Scenery {
-  private clouds: BillboardCollection;
-  private props: BillboardCollection;
+  private clouds: BillboardSet;
+  private props: BillboardSet;
   private cloudCenter: LatLon | null = null;
   private propCenter: LatLon | null = null;
   private visible = true;
@@ -184,10 +185,10 @@ export class Scenery {
     this.propCenter = null;
   }
 
-  constructor(private scene: Scene, private data: CartoonData | null, private detail = 1) {
-    this.clouds = scene.primitives.add(new BillboardCollection({ scene })) as BillboardCollection;
+  constructor(engine: Engine, private data: CartoonData | null, private detail = 1) {
+    this.clouds = engine.billboards();
     this.cloudPics = [1, 2, 3, 4].map((k) => cloudSprite(k).toDataURL());
-    this.props = scene.primitives.add(new BillboardCollection({ scene })) as BillboardCollection;
+    this.props = engine.billboards();
     if (data) {
       this.water = new WaterMask(data);
       // A map tile arrived: place the trees around here again, now knowing where the water is.
@@ -261,7 +262,7 @@ export class Scenery {
     const mx = p.lon * 111320 * COS35;
     const my = p.lat * 111320;
     // Fade out when close, so flying through one is a soft white-out, not a flat card.
-    const near = new NearFarScalar(900, 0, 3800, 1);
+    const near: [number, number] = [900, 3800];
     for (let gx = Math.floor((mx - R) / cell); gx <= Math.floor((mx + R) / cell); gx++) {
       for (let gy = Math.floor((my - R) / cell); gy <= Math.floor((my + R) / cell); gy++) {
         const k = gx * 7919 + gy * 104729;
@@ -272,18 +273,15 @@ export class Scenery {
         const lat = cy / 111320;
         const base = (this.data ? this.data.height(lat, lon) : 300) + 1200 + hash(k, 4) * 900;
         const w = 1100 + hash(k, 5) ** 1.5 * 2600;
-        const at = Cartesian3.fromDegrees(lon, lat, base);
+        // Standing upright in the world, not on the screen: when the playne banks, the clouds
+        // tilt with the horizon instead of seeming to turn.
         this.clouds.add({
-          position: at,
-          // Stand upright in the world, not on the screen: when the playne banks, the clouds
-          // tilt with the horizon instead of seeming to turn.
-          alignedAxis: Ellipsoid.WGS84.geodeticSurfaceNormal(at, new Cartesian3()),
+          position: Cartesian3.fromDegrees(lon, lat, base),
           image: this.cloudPics[Math.floor(hash(k, 6) * this.cloudPics.length)],
           width: w,
           height: w * 0.5 * (0.8 + hash(k, 8) * 0.35),
-          sizeInMeters: true,
-          verticalOrigin: VerticalOrigin.BOTTOM,
-          translucencyByDistance: near,
+          bottom: true,
+          fade: near,
         });
       }
     }
@@ -327,31 +325,24 @@ export class Scenery {
         const f = sp.frames[i];
         const size = f.size * pr.scale;
         const v = pr.shade + Math.floor(hash(gx * 3301 + gy * 9001, 13) * 27);
-        const at = Cartesian3.fromDegrees(pr.lon, pr.lat, pr.base + (f.origin === "bottom" ? -0.3 : 0.2));
         this.props.add({
-          position: at,
-          alignedAxis: Ellipsoid.WGS84.geodeticSurfaceNormal(at, new Cartesian3()), // upright in the world, as the clouds
+          position: Cartesian3.fromDegrees(pr.lon, pr.lat, pr.base + (f.origin === "bottom" ? -0.3 : 0.2)),
           image: this.sprites[pr.kind][i],
           width: size,
           height: size,
-          sizeInMeters: true,
-          verticalOrigin: f.origin === "bottom" ? VerticalOrigin.BOTTOM : VerticalOrigin.CENTER,
+          bottom: f.origin === "bottom",
           // A picture centred on the ground would be cut by the ground in front of it: bring
           // it toward the eye by about the depth of its footprint.
-          eyeOffset: f.origin === "bottom" ? Cartesian3.ZERO : new Cartesian3(0, 0, -(sp.radius * pr.scale * Math.sin((angles[i] * Math.PI) / 180) * 1.2 + 0.5)),
-          color: Color.fromBytes(v, v, v, 255),
+          towardEye: f.origin === "bottom" ? 0 : sp.radius * pr.scale * Math.sin((angles[i] * Math.PI) / 180) * 1.2 + 0.5,
+          shade: v,
         });
       } else {
-        const at = Cartesian3.fromDegrees(pr.lon, pr.lat, pr.base - 1.2);
         this.props.add({
-          position: at,
-          alignedAxis: Ellipsoid.WGS84.geodeticSurfaceNormal(at, new Cartesian3()),
+          position: Cartesian3.fromDegrees(pr.lon, pr.lat, pr.base - 1.2),
           image: pr.image,
           width: pr.width,
           height: pr.height,
-          sizeInMeters: true,
-          verticalOrigin: VerticalOrigin.BOTTOM,
-          color: Color.WHITE,
+          bottom: true,
         });
       }
     }
@@ -466,8 +457,8 @@ export class Scenery {
   }
 
   destroy(): void {
-    this.scene.primitives.remove(this.clouds);
-    this.scene.primitives.remove(this.props);
+    this.clouds.destroy();
+    this.props.destroy();
   }
 }
 

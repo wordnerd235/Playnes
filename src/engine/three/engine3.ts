@@ -1,0 +1,1030 @@
+// The engine layer (../types.ts) on three.js: what Test2 draws with. One renderer and one frame
+// loop, under the takram atmosphere (sky, sun, haze), with the playne and anything else near the
+// camera drawn in a second pass with a close near plane (depth option B from Phase 0: the
+// world's depth buffer can't hold both 5 cm and 150 km on a phone GPU).
+//
+// Positions arrive as Cesium Cartesian3 (ECEF metres) and matrices as Cesium Matrix4 (model
+// frame X forward, Y left, Z up); see ../types.ts. Meshes keep their vertices small (relative
+// to a centre) and get their ECEF placement from object matrices, which three computes in
+// float64 on the CPU, so nothing jitters far from the Earth's centre.
+
+import {
+  AmbientLight,
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  DirectionalLight,
+  DoubleSide,
+  Float32BufferAttribute,
+  Group,
+  HalfFloatType,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
+  LightProbe,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  MeshLambertMaterial,
+  NoToneMapping,
+  Object3D,
+  PerspectiveCamera,
+  Points,
+  Scene,
+  ShaderMaterial,
+  ShapeUtils,
+  SRGBColorSpace,
+  Texture,
+  Vector2,
+  Vector3,
+  WebGLRenderer,
+  type Material,
+} from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { Line2 } from "three/examples/jsm/lines/Line2.js";
+import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
+import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
+import { EffectComposer, EffectPass, RenderPass, ToneMappingEffect, ToneMappingMode } from "postprocessing";
+import type { Cartesian3 as CCartesian3, Color as CColor, Matrix4 as CMatrix4 } from "cesium";
+import { Matrix4 as CMat4 } from "cesium";
+import type {
+  BillboardOptions,
+  BillboardSet,
+  CloudLayer,
+  Engine,
+  EngineCamera,
+  EngineLabel,
+  EngineModel,
+  EngineNode,
+  EnginePoint,
+  Extrusion,
+  ExtrusionSet,
+  FlatShapes,
+  GlowLine,
+  LabelOptions,
+  LabelSet,
+  ModelOptions,
+  PointSet,
+} from "../types.ts";
+import { ecefFromLLH, enuAxes, llhFromEcef } from "../geo.ts";
+import { Sky } from "./sky.ts";
+
+/** Objects nearer the camera than this (m) are drawn in the close pass. */
+const NEAR_PASS_M = 350;
+
+const _v = new Vector3();
+const _v2 = new Vector3();
+const _m = new Matrix4();
+const _e = new Vector3();
+const _n = new Vector3();
+const _u = new Vector3();
+
+/** glTF axes (x left, y up, z forward) to Cesium's model frame (x forward, y left, z up). */
+const GLTF_TO_MODEL = new Matrix4().set(0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1);
+
+function toThree(m: CMatrix4, out: Matrix4): Matrix4 {
+  const te = out.elements;
+  for (let i = 0; i < 16; i++) te[i] = (m as unknown as number[])[i];
+  return out;
+}
+
+function fromThree(m: Matrix4): CMatrix4 {
+  return CMat4.fromArray(m.elements);
+}
+
+function v3(c: CCartesian3, out = new Vector3()): Vector3 {
+  return out.set(c.x, c.y, c.z);
+}
+
+/** Everything the frame loop needs to know about one model. */
+interface Placed {
+  obj: Object3D;
+  radius: number;
+  minPx: number;
+  maxScale: number;
+  matrix: Matrix4;
+  near: boolean;
+}
+
+class ThreeModel implements EngineModel {
+  private _matrix: CMatrix4 = CMat4.clone(CMat4.IDENTITY);
+  private _color: CColor | undefined;
+  private mats: { m: Material; color: Color | null; opacity: number }[] = [];
+  private nodes = new Map<string, EngineNode | null>();
+
+  constructor(
+    private engine: ThreeEngine,
+    readonly placed: Placed,
+    color: CColor | undefined,
+    private colorMix: number | undefined,
+  ) {
+    placed.obj.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.isMesh) return;
+      const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      const cloned = list.map((m) => m.clone());
+      mesh.material = Array.isArray(mesh.material) ? cloned : cloned[0];
+      for (const m of cloned) {
+        const c = (m as { color?: Color }).color;
+        this.mats.push({ m, color: c ? c.clone() : null, opacity: m.opacity });
+      }
+    });
+    if (color) this.color = color;
+  }
+
+  get show(): boolean {
+    return this.placed.obj.visible;
+  }
+  set show(v: boolean) {
+    this.placed.obj.visible = v;
+  }
+  get modelMatrix(): CMatrix4 {
+    return this._matrix;
+  }
+  set modelMatrix(m: CMatrix4) {
+    this._matrix = m;
+    toThree(m, this.placed.matrix);
+  }
+  get color(): CColor | undefined {
+    return this._color;
+  }
+  set color(c: CColor | undefined) {
+    this._color = c;
+    for (const { m, color, opacity } of this.mats) {
+      const mc = (m as { color?: Color }).color;
+      if (mc && color) {
+        mc.copy(color);
+        if (c) {
+          _tint.setRGB(c.red, c.green, c.blue, SRGBColorSpace);
+          if (this.colorMix !== undefined) mc.lerp(_tint, this.colorMix);
+          else mc.multiply(_tint);
+        }
+      }
+      const a = opacity * (c ? c.alpha : 1);
+      m.opacity = a;
+      const wantTransparent = a < 0.999;
+      if (m.transparent !== wantTransparent) {
+        m.transparent = wantTransparent;
+        m.depthWrite = !wantTransparent;
+        m.needsUpdate = true;
+      }
+    }
+  }
+  onReady(cb: () => void): void {
+    cb();
+  }
+  getNode(name: string): EngineNode | undefined {
+    if (this.nodes.has(name)) return this.nodes.get(name) ?? undefined;
+    const o = this.placed.obj.getObjectByName(name);
+    let node: EngineNode | null = null;
+    if (o) {
+      o.updateMatrix();
+      const original = fromThree(o.matrix);
+      let current = CMat4.clone(original);
+      o.matrixAutoUpdate = false;
+      node = {
+        get matrix() {
+          return current;
+        },
+        set matrix(m: CMatrix4) {
+          current = m;
+          toThree(m, o.matrix);
+          o.matrixWorldNeedsUpdate = true;
+        },
+        originalMatrix: original,
+        get show() {
+          return o.visible;
+        },
+        set show(v: boolean) {
+          o.visible = v;
+        },
+      };
+    }
+    this.nodes.set(name, node);
+    return node ?? undefined;
+  }
+  destroy(): void {
+    this.engine.removeModel(this.placed);
+  }
+}
+const _tint = new Color();
+
+// ---------------------------------------------------------------- billboards
+
+const BILLBOARD_VERT = /* glsl */ `
+attribute vec3 iPos;
+attribute vec2 iSize;
+attribute float iShade;
+attribute float iLift;
+attribute float iBottom;
+uniform vec3 uUp;
+uniform vec2 uFade;
+varying vec2 vUv;
+varying float vShade;
+varying float vAlpha;
+void main() {
+  vec4 c = modelViewMatrix * vec4(iPos, 1.0);
+  vec3 toEye = normalize(-c.xyz);
+  vec3 up = normalize(uUp);
+  vec3 right = normalize(cross(up, toEye));
+  float y = iBottom > 0.5 ? position.y + 0.5 : position.y;
+  vec3 p = c.xyz + right * position.x * iSize.x + up * y * iSize.y;
+  p += toEye * iLift;
+  float d = length(c.xyz);
+  vAlpha = uFade.y > 0.0 ? clamp((d - uFade.x) / max(1.0, uFade.y - uFade.x), 0.0, 1.0) : 1.0;
+  vUv = uv;
+  vShade = iShade;
+  gl_Position = projectionMatrix * vec4(p, 1.0);
+}`;
+
+const BILLBOARD_FRAG = /* glsl */ `
+uniform sampler2D uMap;
+uniform vec3 uBright;
+uniform float uCut;
+varying vec2 vUv;
+varying float vShade;
+varying float vAlpha;
+void main() {
+  vec4 t = texture2D(uMap, vUv);
+  float a = t.a * vAlpha;
+  if (a < uCut) discard;
+  vec3 col = pow(t.rgb, vec3(2.2)) * vShade * uBright;
+  gl_FragColor = vec4(col, a);
+}`;
+
+interface BBGroup {
+  mesh: Mesh;
+  geo: InstancedBufferGeometry;
+  data: { pos: number[]; size: number[]; shade: number[]; lift: number[]; bottom: number[] };
+  dirty: boolean;
+  mat: ShaderMaterial;
+}
+
+class ThreeBillboards implements BillboardSet {
+  readonly group = new Group();
+  private groups = new Map<string, BBGroup>();
+  private origin: Vector3 | null = null;
+  private fade: [number, number] = [0, 0];
+
+  constructor(private engine: ThreeEngine) {
+    this.group.matrixAutoUpdate = false;
+    engine.scene.add(this.group);
+    engine.billboardSets.add(this);
+  }
+
+  get show(): boolean {
+    return this.group.visible;
+  }
+  set show(v: boolean) {
+    this.group.visible = v;
+  }
+
+  add(o: BillboardOptions): void {
+    if (!this.origin) {
+      this.origin = v3(o.position);
+      this.group.matrix.makeTranslation(this.origin.x, this.origin.y, this.origin.z);
+      this.group.matrixWorldNeedsUpdate = true;
+    }
+    if (o.fade) this.fade = o.fade;
+    let g = this.groups.get(o.image);
+    if (!g) {
+      g = this.makeGroup(o.image, !!o.fade);
+      this.groups.set(o.image, g);
+    }
+    const p = v3(o.position, _v).sub(this.origin);
+    g.data.pos.push(p.x, p.y, p.z);
+    g.data.size.push(o.width, o.height);
+    g.data.shade.push((o.shade ?? 255) / 255);
+    g.data.lift.push(o.towardEye ?? 0);
+    g.data.bottom.push(o.bottom ? 1 : 0);
+    g.dirty = true;
+  }
+
+  removeAll(): void {
+    for (const g of this.groups.values()) {
+      for (const k of Object.keys(g.data) as (keyof BBGroup["data"])[]) g.data[k].length = 0;
+      g.dirty = true;
+    }
+    this.origin = null;
+  }
+
+  private makeGroup(image: string, soft: boolean): BBGroup {
+    const img = new Image();
+    // (Decoded from sRGB in the shader.)
+    const tex = new Texture(img);
+    img.onload = () => {
+      tex.needsUpdate = true;
+    };
+    img.src = image;
+    const geo = new InstancedBufferGeometry();
+    geo.setAttribute("position", new Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
+    geo.setAttribute("uv", new Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+    geo.setIndex([0, 1, 2, 0, 2, 3]);
+    const mat = new ShaderMaterial({
+      vertexShader: BILLBOARD_VERT,
+      fragmentShader: BILLBOARD_FRAG,
+      uniforms: {
+        uMap: { value: tex },
+        uUp: { value: new Vector3(0, 0, 1) },
+        uFade: { value: new Vector2(0, 0) },
+        uBright: { value: this.engine.bright },
+        uCut: { value: soft ? 0.01 : 0.5 },
+      },
+      transparent: soft,
+      depthWrite: !soft,
+      side: DoubleSide,
+    });
+    const mesh = new Mesh(geo, mat);
+    mesh.frustumCulled = false;
+    this.group.add(mesh);
+    return { mesh, geo, mat, dirty: true, data: { pos: [], size: [], shade: [], lift: [], bottom: [] } };
+  }
+
+  /** Per frame: upload changed instances and turn the pictures upright here. */
+  frame(camera: PerspectiveCamera): void {
+    if (!this.group.visible || !this.origin) return;
+    // The local up at the centre, in view space.
+    _v.copy(this.origin).normalize().transformDirection(camera.matrixWorldInverse);
+    for (const g of this.groups.values()) {
+      if (g.dirty) {
+        g.dirty = false;
+        const n = g.data.shade.length;
+        g.geo.instanceCount = n;
+        g.geo.setAttribute("iPos", new InstancedBufferAttribute(new Float32Array(g.data.pos), 3));
+        g.geo.setAttribute("iSize", new InstancedBufferAttribute(new Float32Array(g.data.size), 2));
+        g.geo.setAttribute("iShade", new InstancedBufferAttribute(new Float32Array(g.data.shade), 1));
+        g.geo.setAttribute("iLift", new InstancedBufferAttribute(new Float32Array(g.data.lift), 1));
+        g.geo.setAttribute("iBottom", new InstancedBufferAttribute(new Float32Array(g.data.bottom), 1));
+        g.mesh.visible = n > 0;
+      }
+      (g.mat.uniforms.uUp.value as Vector3).copy(_v);
+      (g.mat.uniforms.uFade.value as Vector2).set(this.fade[0], this.fade[1]);
+    }
+  }
+
+  destroy(): void {
+    this.engine.scene.remove(this.group);
+    this.engine.billboardSets.delete(this);
+    for (const g of this.groups.values()) {
+      g.geo.dispose();
+      (g.mat.uniforms.uMap.value as Texture).dispose();
+      g.mat.dispose();
+    }
+  }
+}
+
+// ---------------------------------------------------------------- points (PAPI)
+
+const POINT_VERT = /* glsl */ `
+attribute vec3 color;
+attribute float size;
+varying vec3 vColor;
+void main() {
+  vColor = color;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  gl_PointSize = size;
+  gl_Position = projectionMatrix * mv;
+}`;
+const POINT_FRAG = /* glsl */ `
+varying vec3 vColor;
+uniform float uGain;
+void main() {
+  vec2 d = gl_PointCoord - 0.5;
+  float r = length(d) * 2.0;
+  if (r > 1.0) discard;
+  // A bright core with a dark ring (the Cesium version's outline).
+  vec3 c = r > 0.72 ? vec3(0.0) : vColor * uGain;
+  gl_FragColor = vec4(c, 1.0);
+}`;
+
+// ---------------------------------------------------------------- labels (HTML)
+
+class HtmlLabels implements LabelSet {
+  readonly items = new Set<HtmlLabel>();
+  constructor(private engine: ThreeEngine) {
+    engine.labelSets.add(this);
+  }
+  add(o: LabelOptions): EngineLabel {
+    const l = new HtmlLabel(this.engine.labelLayer, o);
+    this.items.add(l);
+    return l;
+  }
+  remove(l: EngineLabel): void {
+    const h = l as HtmlLabel;
+    h.el.remove();
+    this.items.delete(h);
+  }
+  destroy(): void {
+    for (const l of this.items) l.el.remove();
+    this.items.clear();
+    this.engine.labelSets.delete(this);
+  }
+}
+
+class HtmlLabel implements EngineLabel {
+  readonly el = document.createElement("div");
+  position: CCartesian3;
+  show = true;
+  private _text = "";
+  constructor(
+    layer: HTMLElement,
+    readonly o: LabelOptions,
+  ) {
+    this.position = o.position;
+    const e = this.el;
+    e.className = "t3-label";
+    e.style.font = o.font;
+    e.style.color = o.fill.toCssColorString();
+    e.style.setProperty("--outline", o.outline.toCssColorString());
+    e.style.setProperty("--ow", `${o.outlineWidth / 2}px`);
+    this.text = o.text;
+    layer.append(e);
+  }
+  get text(): string {
+    return this._text;
+  }
+  set text(t: string) {
+    if (t === this._text) return;
+    this._text = t;
+    this.el.textContent = t;
+  }
+}
+
+// ---------------------------------------------------------------- the engine
+
+export interface ThreeEngineOptions {
+  quality: "high" | "medium" | "low";
+  /** Ground height under a point (for the near plane and the haze's ground). */
+  ground: (lat: number, lon: number) => number;
+}
+
+export class ThreeEngine implements Engine {
+  readonly kind = "three" as const;
+  readonly camera: EngineCamera;
+  readonly canvas: HTMLCanvasElement;
+  readonly renderer: WebGLRenderer;
+  readonly scene = new Scene();
+  /** The close pass: the playne and whatever is near the camera. */
+  readonly nearScene = new Scene();
+  readonly cam = new PerspectiveCamera(60, 1, 1, 400_000);
+  readonly nearCam = new PerspectiveCamera(60, 1, 0.05, NEAR_PASS_M * 3);
+  readonly sky: Sky;
+  readonly composer: EffectComposer;
+  /** Radiance of a white, sunlit, flat surface here (tint for unlit pictures). */
+  readonly bright = new Vector3(1, 1, 1);
+  readonly labelLayer = document.createElement("div");
+  readonly billboardSets = new Set<ThreeBillboards>();
+  readonly labelSets = new Set<HtmlLabels>();
+  /** Objects whose matrices are recomputed for the minimum on-screen size. */
+  private placed = new Set<Placed>();
+  private pre = new Set<() => void>();
+  private beforeDraw = new Set<() => void>();
+  private post = new Set<() => void>();
+  private _rendering = true;
+  private hFov = (60 * Math.PI) / 180;
+  private nearWanted = 0.05;
+  private pixelRatio = 1;
+  private dprCap: number;
+  private bounce = new AmbientLight(0xffffff, 1);
+  private nearSun = new DirectionalLight();
+  private nearProbe = new LightProbe();
+  private nearBounce = new AmbientLight(0xffffff, 1);
+  private loader = new GLTFLoader();
+  private gltfCache = new Map<string, Promise<Object3D>>();
+  private date = new Date();
+  private raf = 0;
+  private last = performance.now();
+  private destroyed = false;
+  private ready = false;
+  /** Called with the frame time (ms) after each frame (the world's detail governor). */
+  onFrameTime: (ms: number) => void = () => {};
+
+  constructor(
+    private container: HTMLElement,
+    private opts: ThreeEngineOptions,
+  ) {
+    this.canvas = document.createElement("canvas");
+    this.canvas.className = "t3-canvas";
+    container.append(this.canvas);
+    this.labelLayer.className = "t3-labels";
+    container.append(this.labelLayer);
+    this.renderer = new WebGLRenderer({ canvas: this.canvas, antialias: false, stencil: false, powerPreference: "high-performance" });
+    this.dprCap = opts.quality === "high" ? Math.min(2, devicePixelRatio || 1) : 1;
+    this.pixelRatio = Math.min(this.dprCap, devicePixelRatio || 1);
+    this.renderer.setPixelRatio(this.pixelRatio);
+    this.renderer.toneMapping = NoToneMapping;
+    this.renderer.toneMappingExposure = 10;
+    this.renderer.info.autoReset = false;
+    this.sky = new Sky(this.renderer, this.cam, this.scene);
+    this.scene.add(this.bounce);
+    this.nearScene.add(this.nearSun, this.nearSun.target, this.nearProbe, this.nearBounce);
+    this.composer = new EffectComposer(this.renderer, { frameBufferType: HalfFloatType, multisampling: 0 });
+    this.composer.addPass(new RenderPass(this.scene, this.cam));
+    // Haze first (it reads the world's depth), then the close pass on top with fresh depth,
+    // then the tone mapping for both.
+    this.composer.addPass(new EffectPass(this.cam, this.sky.aerial));
+    const rp = new RenderPass(this.nearScene, this.nearCam);
+    rp.clearPass.color = false;
+    rp.clearPass.depth = true;
+    rp.ignoreBackground = true;
+    this.composer.addPass(rp);
+    this.composer.addPass(new EffectPass(this.cam, new ToneMappingEffect({ mode: ToneMappingMode.AGX })));
+    // Same sun as the Cesium game (midday-ish at the airports).
+    this.date.setUTCHours(17, 0, 0, 0);
+    this.cam.up.set(0, 0, 1);
+
+    const self = this;
+    this.camera = {
+      setView(eye, dir, up) {
+        v3(eye, self.cam.position);
+        v3(up, self.cam.up);
+        self.cam.lookAt(_v.set(eye.x + dir.x, eye.y + dir.y, eye.z + dir.z));
+      },
+      setViewHpr(eye, heading, pitch, roll) {
+        const c = self.cam;
+        v3(eye, c.position);
+        const g = llhFromEcef(c.position);
+        enuAxes(g.lat, g.lon, _e, _n, _u);
+        const ch = Math.cos(heading), sh = Math.sin(heading), cp = Math.cos(pitch), sp = Math.sin(pitch);
+        const dir = _v.set(0, 0, 0).addScaledVector(_e, sh * cp).addScaledVector(_n, ch * cp).addScaledVector(_u, sp);
+        const right = _v2.set(0, 0, 0).addScaledVector(_e, ch).addScaledVector(_n, -sh);
+        const up = new Vector3().crossVectors(right, dir).normalize();
+        if (roll) up.applyAxisAngle(dir, -roll);
+        c.up.copy(up);
+        c.lookAt(dir.add(c.position));
+      },
+      get fov() {
+        return self.hFov;
+      },
+      set fov(v: number) {
+        self.hFov = v;
+      },
+      get near() {
+        return self.nearWanted;
+      },
+      set near(v: number) {
+        self.nearWanted = v;
+      },
+      get position() {
+        const p = self.cam.position;
+        return { x: p.x, y: p.y, z: p.z } as CCartesian3;
+      },
+      toScreen(p) {
+        _v.set(p.x, p.y, p.z).applyMatrix4(self.cam.matrixWorldInverse);
+        if (_v.z >= 0) return undefined;
+        _v.applyMatrix4(self.cam.projectionMatrix);
+        const w = self.container.clientWidth || innerWidth;
+        const h = self.container.clientHeight || innerHeight;
+        return { x: ((_v.x + 1) / 2) * w, y: ((1 - _v.y) / 2) * h };
+      },
+    };
+    addEventListener("resize", this.resize);
+    this.resize();
+  }
+
+  /** Download the sky tables and start drawing. */
+  async start(): Promise<void> {
+    await this.sky.init(false);
+    this.ready = true;
+    this.last = performance.now();
+    this.raf = requestAnimationFrame(this.frame);
+  }
+
+  private resize = (): void => {
+    const w = this.container.clientWidth || innerWidth;
+    const h = this.container.clientHeight || innerHeight;
+    this.renderer.setPixelRatio(this.pixelRatio);
+    this.renderer.setSize(w, h, false);
+    this.composer.setSize(w, h, false);
+    this.cam.aspect = this.nearCam.aspect = w / h;
+  };
+
+  /** Drawing resolution, as a share of the screen's (the detail governor turns it down). */
+  setResolutionScale(k: number): void {
+    const pr = Math.max(0.6, Math.min(this.dprCap, devicePixelRatio || 1) * k);
+    if (Math.abs(pr - this.pixelRatio) < 0.05) return;
+    this.pixelRatio = pr;
+    this.resize();
+  }
+
+  get resolution(): number {
+    return this.pixelRatio;
+  }
+
+  private frame = (): void => {
+    if (this.destroyed) return;
+    this.raf = requestAnimationFrame(this.frame);
+    if (!this._rendering || !this.ready) return;
+    const now = performance.now();
+    const dtMs = now - this.last;
+    this.last = now;
+    for (const cb of this.pre) cb();
+    this.render();
+    for (const cb of this.post) cb();
+    this.onFrameTime(dtMs);
+  };
+
+  private render(): void {
+    const cam = this.cam;
+    // Field of view: the game gives it across the wider side (as Cesium does); three wants it
+    // top to bottom.
+    const aspect = cam.aspect || 1;
+    const vfov = aspect > 1 ? 2 * Math.atan(Math.tan(this.hFov / 2) / aspect) : this.hFov;
+    cam.fov = this.nearCam.fov = (vfov * 180) / Math.PI;
+    cam.updateMatrixWorld();
+    const g = llhFromEcef(cam.position, _llh);
+    const agl = Math.max(1, g.height - this.opts.ground(g.lat, g.lon));
+    cam.near = Math.min(NEAR_PASS_M * 0.5, Math.max(0.5, agl * 0.02));
+    cam.far = Math.max(60_000, Math.sqrt(2 * 6_371_000 * (agl + 500)) * 1.6);
+    cam.updateProjectionMatrix();
+    this.nearCam.position.copy(cam.position);
+    this.nearCam.quaternion.copy(cam.quaternion);
+    this.nearCam.near = this.nearWanted;
+    this.nearCam.updateProjectionMatrix();
+    this.nearCam.updateMatrixWorld();
+
+    // Sky and light at the camera.
+    this.sky.update(this.date, cam.position);
+    this.nearSun.color.copy(this.sky.sun.color);
+    this.nearSun.intensity = this.sky.sun.intensity;
+    this.nearSun.position.copy(this.sky.sun.position);
+    this.nearSun.target.position.copy(this.sky.sun.target.position);
+    this.nearSun.target.updateMatrixWorld();
+    this.nearProbe.sh.copy(this.sky.skyLight.sh);
+    this.nearProbe.intensity = this.sky.skyLight.intensity;
+    enuAxes(g.lat, g.lon, _e, _n, _u);
+    this.sky.groundRadiance(_u, this.bright);
+    // Light bounced up off the ground (cabin ceilings, the playne's underside): about 15%.
+    this.bounce.color.setRGB(this.bright.x, this.bright.y, this.bright.z).multiplyScalar(Math.PI * 0.15);
+    this.nearBounce.color.copy(this.bounce.color);
+
+    // Models: close pass or world pass, and the minimum on-screen size.
+    const screenH = this.container.clientHeight || innerHeight;
+    const pxPerRad = screenH / (2 * Math.tan(vfov / 2));
+    for (const p of this.placed) {
+      const o = p.obj;
+      _v.setFromMatrixPosition(p.matrix);
+      const d = _v.distanceTo(cam.position);
+      let k = 1;
+      if (p.minPx > 0 && d > 1) {
+        const px = ((2 * p.radius) / d) * pxPerRad;
+        if (px < p.minPx) k = Math.min(p.maxScale, p.minPx / Math.max(px, 1e-6));
+      }
+      o.matrix.copy(p.matrix);
+      if (k !== 1) o.matrix.multiply(_m.makeScale(k, k, k));
+      o.matrix.multiply(GLTF_TO_MODEL);
+      o.matrixWorldNeedsUpdate = true;
+      const near = d - p.radius * k < NEAR_PASS_M * (p.near ? 1.1 : 0.9);
+      if (near !== p.near) {
+        p.near = near;
+        (near ? this.nearScene : this.scene).add(o);
+      }
+    }
+    for (const b of this.billboardSets) b.frame(cam);
+    this.updateLabels(cam);
+    for (const cb of this.beforeDraw) cb();
+
+    this.renderer.info.reset();
+    this.composer.render();
+  }
+
+  private updateLabels(cam: PerspectiveCamera): void {
+    const w = this.container.clientWidth || innerWidth;
+    const h = this.container.clientHeight || innerHeight;
+    for (const set of this.labelSets) {
+      for (const l of set.items) {
+        const o = l.o;
+        _v.set(l.position.x, l.position.y, l.position.z);
+        const d = _v.distanceTo(cam.position);
+        _v.applyMatrix4(cam.matrixWorldInverse);
+        if (!l.show || d > o.maxDistance || _v.z >= 0) {
+          l.el.style.display = "none";
+          continue;
+        }
+        _v.applyMatrix4(cam.projectionMatrix);
+        const t = Math.min(1, Math.max(0, (d - 200) / (40000 - 200)));
+        const s = o.scaleNear + (o.scaleFar - o.scaleNear) * t;
+        l.el.style.display = "";
+        l.el.style.transform = `translate(${((_v.x + 1) / 2) * w}px, ${((1 - _v.y) / 2) * h - o.liftPx}px) translate(-50%, -100%) scale(${s.toFixed(3)})`;
+      }
+    }
+  }
+
+  // ------------------------------------------------------------ Engine
+
+  async loadModel(url: string, o: ModelOptions = {}): Promise<EngineModel> {
+    let obj: Object3D;
+    if (url.startsWith("blob:")) {
+      // Avatars come from one-off blob addresses: used once, not kept.
+      obj = (await this.loader.loadAsync(url)).scene;
+    } else {
+      let src = this.gltfCache.get(url);
+      if (!src) {
+        src = this.loader.loadAsync(url).then((g) => g.scene);
+        this.gltfCache.set(url, src);
+        src.catch(() => this.gltfCache.delete(url));
+      }
+      obj = cloneSkinned(await src);
+    }
+    obj.matrixAutoUpdate = false;
+    obj.traverse((c) => {
+      c.frustumCulled = false;
+    });
+    obj.updateMatrixWorld(true);
+    const radius = boundsRadius(obj);
+    const placed: Placed = { obj, radius, minPx: o.minimumPixelSize ?? 0, maxScale: o.maximumScale ?? 1, matrix: new Matrix4(), near: false };
+    this.scene.add(obj);
+    this.placed.add(placed);
+    return new ThreeModel(this, placed, o.color, o.colorMix);
+  }
+
+  removeModel(p: Placed): void {
+    p.obj.removeFromParent();
+    this.placed.delete(p);
+  }
+
+  points(): PointSet {
+    const scene = this.scene;
+    const items: EnginePoint[] = [];
+    const geo = new BufferGeometry();
+    const mat = new ShaderMaterial({ vertexShader: POINT_VERT, fragmentShader: POINT_FRAG, uniforms: { uGain: { value: 1 } } });
+    const pts = new Points(geo, mat);
+    pts.frustumCulled = false;
+    pts.matrixAutoUpdate = false;
+    scene.add(pts);
+    let origin: Vector3 | null = null;
+    const ratio = () => this.pixelRatio;
+    // Rebuilt every frame: a handful of lights whose colours change.
+    const bright = this.bright;
+    const off = this.onPreUpdate(() => {
+      // Lights glow: a few times brighter than the sunlit ground around them.
+      mat.uniforms.uGain.value = Math.max(0.3, (bright.x + bright.y + bright.z) / 3) * 4;
+      if (!pts.visible || !items.length) return;
+      if (!origin) {
+        origin = v3(items[0].position);
+        pts.matrix.makeTranslation(origin.x, origin.y, origin.z);
+        pts.matrixWorldNeedsUpdate = true;
+      }
+      const pos = new Float32Array(items.length * 3);
+      const col = new Float32Array(items.length * 3);
+      const size = new Float32Array(items.length);
+      items.forEach((it, i) => {
+        pos[i * 3] = it.position.x - origin!.x;
+        pos[i * 3 + 1] = it.position.y - origin!.y;
+        pos[i * 3 + 2] = it.position.z - origin!.z;
+        col[i * 3] = it.show ? it.color.red : 0;
+        col[i * 3 + 1] = it.show ? it.color.green : 0;
+        col[i * 3 + 2] = it.show ? it.color.blue : 0;
+        size[i] = it.show ? (it.pixelSize + 4) * ratio() : 0;
+      });
+      geo.setAttribute("position", new BufferAttribute(pos, 3));
+      geo.setAttribute("color", new BufferAttribute(col, 3));
+      geo.setAttribute("size", new BufferAttribute(size, 1));
+    });
+    return {
+      get show() {
+        return pts.visible;
+      },
+      set show(v: boolean) {
+        pts.visible = v;
+      },
+      add(o) {
+        const it: EnginePoint = { position: o.position, color: o.color, pixelSize: o.pixelSize, show: true };
+        items.push(it);
+        return it;
+      },
+      destroy() {
+        off();
+        scene.remove(pts);
+        geo.dispose();
+        mat.dispose();
+      },
+    };
+  }
+
+  glowLine(color: CColor, width: number): GlowLine {
+    const scene = this.scene;
+    const mat = new LineMaterial({ color: new Color().setRGB(color.red, color.green, color.blue, SRGBColorSpace), linewidth: width * 0.6, transparent: true, opacity: color.alpha, worldUnits: false, depthWrite: false });
+    let line: Line2 | null = null;
+    const bright = this.bright;
+    const off = this.onPreUpdate(() => {
+      // Glowing: brighter than the lit world around it.
+      mat.color.setRGB(color.red, color.green, color.blue, SRGBColorSpace).multiplyScalar(Math.max(0.5, (bright.x + bright.y + bright.z) / 3) * 1.5);
+      mat.resolution.set(this.canvas.width, this.canvas.height);
+    });
+    return {
+      setPositions(p) {
+        if (line) {
+          scene.remove(line);
+          line.geometry.dispose();
+          line = null;
+        }
+        if (!p || p.length < 2) return;
+        const o = v3(p[0]);
+        const flat: number[] = [];
+        for (const q of p) flat.push(q.x - o.x, q.y - o.y, q.z - o.z);
+        const geo = new LineGeometry();
+        geo.setPositions(flat);
+        line = new Line2(geo, mat);
+        line.position.copy(o);
+        line.frustumCulled = false;
+        scene.add(line);
+      },
+      destroy() {
+        off();
+        if (line) {
+          scene.remove(line);
+          line.geometry.dispose();
+        }
+        mat.dispose();
+      },
+    };
+  }
+
+  labels(): LabelSet {
+    return new HtmlLabels(this);
+  }
+
+  flatShapes(parts: { positions: CCartesian3[]; color: CColor }[], pull: number): FlatShapes {
+    if (!parts.length) return { ready: true, destroy() {} };
+    const o = v3(parts[0].positions[0]);
+    const pos: number[] = [];
+    const col: number[] = [];
+    const c = new Color();
+    for (const p of parts) {
+      c.setRGB(p.color.red, p.color.green, p.color.blue, SRGBColorSpace);
+      const ring = p.positions;
+      for (let i = 1; i + 1 < ring.length; i++) {
+        for (const q of [ring[0], ring[i], ring[i + 1]]) {
+          pos.push(q.x - o.x, q.y - o.y, q.z - o.z);
+          col.push(c.r, c.g, c.b);
+        }
+      }
+    }
+    const geo = new BufferGeometry();
+    geo.setAttribute("position", new Float32BufferAttribute(pos, 3));
+    geo.setAttribute("color", new Float32BufferAttribute(col, 3));
+    // Lit like the ground: tinted each frame by the light here.
+    const mat = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 * pull, polygonOffsetUnits: -8 * pull });
+    const mesh = new Mesh(geo, mat);
+    mesh.position.copy(o);
+    mesh.frustumCulled = false;
+    this.scene.add(mesh);
+    const bright = this.bright;
+    const off = this.onPreUpdate(() => {
+      mat.color.setRGB(bright.x, bright.y, bright.z).multiplyScalar(0.85);
+    });
+    return {
+      ready: true,
+      destroy: () => {
+        off();
+        this.scene.remove(mesh);
+        geo.dispose();
+        mat.dispose();
+      },
+    };
+  }
+
+  cloudLayer(): CloudLayer {
+    // The sea of cloud tops at cruise: Phase 2 (volumetric clouds).
+    return { opacity: 0, update() {}, destroy() {} };
+  }
+
+  billboards(): BillboardSet {
+    return new ThreeBillboards(this);
+  }
+
+  extrusions(items: Extrusion[]): ExtrusionSet {
+    if (!items.length) return { show: true, destroy() {} };
+    const first = items[0].ring[0];
+    const o = ecefFromLLH(first.lat, first.lon, items[0].base);
+    const pos: number[] = [];
+    const nrm: number[] = [];
+    const col: number[] = [];
+    const c = new Color();
+    const p = new Vector3();
+    enuAxes(first.lat, first.lon, _e, _n, _u);
+    const upN = _u.clone();
+    for (const b of items) {
+      c.setRGB(b.color.red, b.color.green, b.color.blue, SRGBColorSpace);
+      const ring = b.ring.slice();
+      if (ring.length > 3 && ring[0].lat === ring[ring.length - 1].lat && ring[0].lon === ring[ring.length - 1].lon) ring.pop();
+      // Footprint in metres (east, north) around its first point, for triangulating the roof.
+      const lat0 = ring[0].lat, lon0 = ring[0].lon;
+      const kx = 111320 * Math.cos((lat0 * Math.PI) / 180);
+      let flat = ring.map((q) => new Vector2((q.lon - lon0) * kx, (q.lat - lat0) * 111320));
+      if (ShapeUtils.isClockWise(flat)) {
+        flat = flat.reverse();
+        ring.reverse();
+      }
+      const lo = ring.map((q) => ecefFromLLH(q.lat, q.lon, b.base, new Vector3()).sub(o));
+      const hi = ring.map((q) => ecefFromLLH(q.lat, q.lon, b.top, new Vector3()).sub(o));
+      const push = (v: Vector3, n: Vector3) => {
+        pos.push(v.x, v.y, v.z);
+        nrm.push(n.x, n.y, n.z);
+        col.push(c.r, c.g, c.b);
+      };
+      // Walls (outward normals: the ring runs anticlockwise seen from above).
+      for (let i = 0; i < ring.length; i++) {
+        const j = (i + 1) % ring.length;
+        const edge = p.subVectors(lo[j], lo[i]);
+        const n = new Vector3().crossVectors(edge, upN).normalize();
+        push(lo[i], n);
+        push(lo[j], n);
+        push(hi[j], n);
+        push(lo[i], n);
+        push(hi[j], n);
+        push(hi[i], n);
+      }
+      // Roof.
+      for (const t of ShapeUtils.triangulateShape(flat, [])) for (const k of t) push(hi[k], upN);
+    }
+    const geo = new BufferGeometry();
+    geo.setAttribute("position", new Float32BufferAttribute(pos, 3));
+    geo.setAttribute("normal", new Float32BufferAttribute(nrm, 3));
+    geo.setAttribute("color", new Float32BufferAttribute(col, 3));
+    const mat = new MeshLambertMaterial({ vertexColors: true });
+    const mesh = new Mesh(geo, mat);
+    mesh.position.copy(o);
+    mesh.frustumCulled = false;
+    this.scene.add(mesh);
+    return {
+      get show() {
+        return mesh.visible;
+      },
+      set show(v: boolean) {
+        mesh.visible = v;
+      },
+      destroy: () => {
+        this.scene.remove(mesh);
+        geo.dispose();
+        mat.dispose();
+      },
+    };
+  }
+
+  onPreUpdate(cb: () => void): () => void {
+    this.pre.add(cb);
+    return () => this.pre.delete(cb);
+  }
+
+  /** Called every frame once the camera is placed, just before drawing (map tiles). */
+  onBeforeDraw(cb: () => void): () => void {
+    this.beforeDraw.add(cb);
+    return () => this.beforeDraw.delete(cb);
+  }
+
+  onPostRender(cb: () => void): () => void {
+    this.post.add(cb);
+    return () => this.post.delete(cb);
+  }
+
+  drawingSize(): { width: number; height: number } {
+    return { width: this.canvas.width, height: this.canvas.height };
+  }
+
+  get rendering(): boolean {
+    return this._rendering;
+  }
+  set rendering(v: boolean) {
+    this._rendering = v;
+    this.canvas.style.visibility = v ? "" : "hidden";
+    this.labelLayer.style.display = v ? "" : "none";
+    if (v) this.last = performance.now();
+  }
+
+  /** Compile every material now (Safari compiles shaders slowly; mid-flight that's a hitch). */
+  async warmUp(): Promise<void> {
+    this.cam.updateMatrixWorld();
+    await this.renderer.compileAsync(this.scene, this.cam);
+    await this.renderer.compileAsync(this.nearScene, this.nearCam);
+  }
+
+  destroy(): void {
+    this.destroyed = true;
+    cancelAnimationFrame(this.raf);
+    removeEventListener("resize", this.resize);
+    this.composer.dispose();
+    this.renderer.dispose();
+    this.sky.dispose();
+    this.canvas.remove();
+    this.labelLayer.remove();
+  }
+}
+
+const _llh = { lat: 0, lon: 0, height: 0 };
+
+function boundsRadius(o: Object3D): number {
+  let r = 1;
+  const p = new Vector3();
+  o.traverse((c) => {
+    const m = c as Mesh;
+    if (!m.isMesh || !m.geometry) return;
+    m.geometry.computeBoundingSphere();
+    const s = m.geometry.boundingSphere;
+    if (!s) return;
+    p.copy(s.center).applyMatrix4(m.matrixWorld);
+    r = Math.max(r, p.length() + s.radius);
+  });
+  return r;
+}

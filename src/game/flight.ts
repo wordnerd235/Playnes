@@ -3,27 +3,8 @@
 // prompts, hoops, camera, scoring and the 3D models.
 
 import { asset } from "../assets.ts";
-import {
-  Cartesian3,
-  Cartographic,
-  Color,
-  ColorBlendMode,
-  Matrix4,
-  Model,
-  Transforms,
-  Cartesian4,
-  Matrix3,
-  PointPrimitiveCollection,
-  ColorGeometryInstanceAttribute,
-  GeometryInstance,
-  PerInstanceColorAppearance,
-  PolygonGeometry,
-  PolygonHierarchy,
-  Primitive,
-  type Entity,
-  type ModelNode,
-  type PointPrimitive,
-} from "cesium";
+import { Cartesian3, Color, Matrix4, Transforms, Cartesian4, Matrix3 } from "cesium";
+import type { CloudLayer, EngineModel, EnginePoint, FlatShapes, PointSet } from "../engine/types.ts";
 import { AIRCRAFT, CHINOOK_PERF, isHelicopter, type AircraftDef } from "../data/aircraft.ts";
 import { stepHeli } from "../sim/heli.ts";
 import { nearestIndex, planRoute, type RoutePlan } from "../sim/route.ts";
@@ -55,7 +36,6 @@ import { Cockpit, PassengerWindow } from "../ui/cockpit.ts";
 import { HudGlass } from "../ui/hudGlass.ts";
 import { createState, densityRatio, indicated, perfFor, speedOfSound, step, type Commands, type FlightState, type Perf } from "../sim/physics.ts";
 import type { Hud, HudData, Prompt } from "../ui/hud.ts";
-import { CloudDeck } from "../world/clouds.ts";
 import { gfxOn } from "../world/safety.ts";
 import type { World } from "../world/world.ts";
 import { frameMatrix, PlaneView, type CameraMode } from "./planeView.ts";
@@ -89,31 +69,6 @@ const FREE_QUIET = new Set<Line>([
 /** Runway surfaces sit this far above the runway's slope (so wheels sit on the paint). */
 const RUNWAY_LIFT = 0.12;
 
-/**
- * Runway shader: Cesium's flat-colour one, with the runway drawn a touch nearer the camera
- * than it really is: ~4 cm at chase-camera distance, ~5 m at 4 km, ~18 m at 15 km. Far-off
- * terrain is drawn with coarse, simplified shapes that can cut through a flat runway (and
- * Cesium's depth mode ignores ordinary polygon offset); this keeps the runway on top without
- * ever covering the playne's wheels close up. Paint is nudged slightly more than asphalt.
- */
-function runwayVertexShader(pull: number): string {
-  return `
-in vec3 position3DHigh;
-in vec3 position3DLow;
-in vec4 color;
-in float batchId;
-out vec4 v_color;
-void main()
-{
-    vec4 p = czm_computePosition();
-    v_color = color;
-    vec4 eye = czm_modelViewRelativeToEye * p;
-    float d = length(eye.xyz);
-    eye.xyz -= eye.xyz / max(d, 0.001) * (d * ${(0.0012 * pull).toFixed(5)});
-    gl_Position = czm_projection * eye;
-}
-`;
-}
 const RUNWAY_ASPHALT = Color.fromCssColorString("#44484f");
 const RUNWAY_PAINT = Color.fromCssColorString("#f4f4f0");
 
@@ -190,7 +145,7 @@ interface Hoop {
   heading: number;
   pitch: number;
   radius: number;
-  model: Model | null;
+  model: EngineModel | null;
   state: "ahead" | "passed" | "missed";
 }
 
@@ -279,10 +234,10 @@ export class FlightSession {
   private lastCmd = { targetBank: 0, targetVs: 0 };
   private hoops: Hoop[] = [];
   private hoopIndex = 0;
-  private hoopModels: Model[] = [];
+  private hoopModels: EngineModel[] = [];
   private dep!: RunwayInUse;
   private arr: RunwayInUse | null = null;
-  private clouds: CloudDeck;
+  private clouds: CloudLayer;
   private timed: TimedPrompt | null = null;
   private said = new Set<string>();
   private unsub: () => void;
@@ -352,10 +307,9 @@ export class FlightSession {
   private origin: LatLon;
   private destinationLL: LatLon;
   private approachStarts = 0;
-  private papi: PointPrimitiveCollection | null = null;
-  private papiLights: { light: PointPrimitive; pos: LatLon; setting: number }[] = [];
-  private entities: Entity[] = [];
-  private runwayPrims: Primitive[] = [];
+  private papi: PointSet | null = null;
+  private papiLights: { light: EnginePoint; pos: LatLon; setting: number }[] = [];
+  private runwayPrims: FlatShapes[] = [];
   // Free Flight
   onLanded: (l: FreeLanding) => void = () => {};
   /** The "?" button: show the interface tour. */
@@ -465,7 +419,7 @@ export class FlightSession {
     this.d = deps;
     this.ac = deps.aircraft;
     this.p = perfFor(this.ac);
-    this.clouds = new CloudDeck(deps.world.widget.scene);
+    this.clouds = deps.world.engine.cloudLayer();
     this.view = new PlaneView(deps.world, deps.aircraft);
     this.cockpit = new Cockpit(deps.hud.root, deps.aircraft);
     this.hudGlass = new HudGlass(deps.hud.root);
@@ -546,13 +500,13 @@ export class FlightSession {
     const was = this.paused;
     this.paused = true;
     const t0 = performance.now();
-    const globe = this.d.world.widget.scene.globe as { show: boolean; getHeight(c: Cartographic): number | undefined } | undefined;
+    const drawn = this.d.world.drawnGround;
     await new Promise<void>((resolve) => {
       const check = () => {
         if (this.destroyed || performance.now() - t0 > maxMs) return resolve();
         const s = this.s;
         // Google's 3D world has no globe: wait for its tiles instead.
-        const gh = globe && globe.show ? globe.getHeight(Cartographic.fromDegrees(s.lon, s.lat)) : undefined;
+        const gh = drawn ? drawn(s.lat, s.lon) : undefined;
         const settled = gh === undefined ? this.d.world.groundReady() : s.onGround ? Math.abs(gh - this.groundHeightAt(s)) < 1.5 : s.alt > gh + 10;
         if (settled && performance.now() - t0 > 300) resolve();
         else setTimeout(check, 100);
@@ -585,8 +539,8 @@ export class FlightSession {
     if (!this.drawsRunwaysAt(r.end)) return;
     if (!gfxOn("groundPolys")) return;
     const w = r.airport.runway.widthFt * FT;
-    const asphaltParts: GeometryInstance[] = [];
-    const paintParts: GeometryInstance[] = [];
+    const asphaltParts: { positions: Cartesian3[]; color: Color }[] = [];
+    const paintParts: { positions: Cartesian3[]; color: Color }[] = [];
     const rect = (s0: number, s1: number, x0: number, x1: number, paint: boolean) => {
       const lo = Math.min(s0, s1);
       const hi = Math.max(s0, s1);
@@ -594,16 +548,10 @@ export class FlightSession {
         const b = Math.min(hi, a + 300);
         const lift = RUNWAY_LIFT + (paint ? 0.04 : 0);
         const pts = ([[a, x0], [b, x0], [b, x1], [a, x1]] as const).map(([sa, xa]) => ({ ...runwayPoint(r, sa, xa), h: runwayHeight(r, sa) + lift }));
-        (paint ? paintParts : asphaltParts).push(
-          new GeometryInstance({
-            geometry: new PolygonGeometry({
-              polygonHierarchy: new PolygonHierarchy(Cartesian3.fromDegreesArrayHeights(pts.flatMap((c) => [c.lon, c.lat, c.h]))),
-              perPositionHeight: true,
-              vertexFormat: PerInstanceColorAppearance.FLAT_VERTEX_FORMAT,
-            }),
-            attributes: { color: ColorGeometryInstanceAttribute.fromColor(paint ? RUNWAY_PAINT : RUNWAY_ASPHALT) },
-          }),
-        );
+        (paint ? paintParts : asphaltParts).push({
+          positions: Cartesian3.fromDegreesArrayHeights(pts.flatMap((c) => [c.lon, c.lat, c.h])),
+          color: paint ? RUNWAY_PAINT : RUNWAY_ASPHALT,
+        });
       }
     };
     rect(-40, r.length + 40, -w / 2, w / 2, false);
@@ -617,26 +565,12 @@ export class FlightSession {
       }
       for (const x of [-w / 4 - 3, w / 4 - 3]) rect(s0 + dir * 300, s0 + dir * 345, x, x + 6, true);
     }
-    const scene = this.d.world.widget.scene;
-    for (const [parts, pull] of [[asphaltParts, 1], [paintParts, 1.15]] as const) {
-      const prim = new Primitive({
-        geometryInstances: parts,
-        appearance: new PerInstanceColorAppearance({
-          flat: true,
-          translucent: false,
-          vertexShaderSource: runwayVertexShader(pull),
-        }),
-        shadows: 0,
-      });
-      scene.primitives.add(prim);
-      this.runwayPrims.push(prim);
-    }
+    for (const [parts, pull] of [[asphaltParts, 1], [paintParts, 1.15]] as const) this.runwayPrims.push(this.d.world.engine.flatShapes(parts, pull));
   }
 
   /** PAPI: four lights left of the runway. On a 3 degree glide path: two red, two white. */
   private addPapi(r: RunwayInUse): void {
-    const scene = this.d.world.widget.scene;
-    this.papi = scene.primitives.add(new PointPrimitiveCollection()) as PointPrimitiveCollection;
+    this.papi = this.d.world.engine.points();
     const half = (r.airport.runway.widthFt * FT) / 2;
     // Light nearest the runway has the highest setting.
     const settings = [3.5, 3.17, 2.83, 2.5];
@@ -817,23 +751,22 @@ export class FlightSession {
   }
 
   private async spawnHoopModels(): Promise<void> {
-    for (const m of this.hoopModels) {
-      this.d.world.widget.scene.primitives.remove(m);
-    }
+    for (const m of this.hoopModels) m.destroy();
     this.hoopModels = [];
     for (const h of this.hoops) {
-      const model = await Model.fromGltfAsync({ url: asset("models/ring.glb"), color: Color.fromCssColorString("#ffc21a"), colorBlendMode: ColorBlendMode.MIX, colorBlendAmount: 0.85 });
-      if (this.destroyed) return;
+      const model = await this.d.world.engine.loadModel(asset("models/ring.glb"), { color: Color.fromCssColorString("#ffc21a"), colorMix: 0.85, ignoreForGround: true });
+      if (this.destroyed) {
+        model.destroy();
+        return;
+      }
       model.modelMatrix = frameMatrix(h.pos, h.alt, h.heading, h.pitch, 0, h.radius);
-      this.d.world.widget.scene.primitives.add(model);
-      this.d.world.exclude.push(model);
       h.model = model;
       this.hoopModels.push(model);
     }
   }
 
   private clearHoops(): void {
-    for (const m of this.hoopModels) this.d.world.widget.scene.primitives.remove(m);
+    for (const m of this.hoopModels) m.destroy();
     this.hoopModels = [];
     this.hoops = [];
     this.hoopIndex = 0;
@@ -1171,7 +1104,7 @@ export class FlightSession {
       this.skyGuide?.clear();
       return;
     }
-    this.skyGuide ??= new SkyGuide(this.d.world.widget.scene);
+    this.skyGuide ??= new SkyGuide(this.d.world.engine);
     const r = this.allRunways.find((x) => x.airport.code === a.code);
     const thrH = !r ? s.alt : r.end.id === this.route.end!.id ? r.hEnd : r.hOther;
     // Start the line a little above the playne if it's sitting on the ground.
@@ -3624,7 +3557,7 @@ export class FlightSession {
     const upGeo = Cartesian3.normalize(eye, new Cartesian3());
     const right = Cartesian3.normalize(Cartesian3.cross(dir, upGeo, new Cartesian3()), new Cartesian3());
     const camUp = Cartesian3.cross(right, dir, new Cartesian3());
-    this.d.world.widget.scene.camera.setView({ destination: eye, orientation: { direction: dir, up: camUp } });
+    this.d.world.engine.camera.setView(eye, dir, camUp);
   }
 
   private nearestAirportTo(p: LatLon): Airport {
@@ -3663,9 +3596,8 @@ export class FlightSession {
     this.d.hud.onOpenMap = () => {};
     this.d.hud.onLook = () => {};
     this.d.hud.onLookReset = () => {};
-    if (this.papi) this.d.world.widget.scene.primitives.remove(this.papi);
-    for (const e of this.entities) this.d.world.widget.entities.remove(e);
-    for (const p of this.runwayPrims) this.d.world.widget.scene.primitives.remove(p);
+    this.papi?.destroy();
+    for (const p of this.runwayPrims) p.destroy();
     this.d.world.exclude.length = 0;
     this.clouds.destroy();
     this.skyGuide?.destroy();

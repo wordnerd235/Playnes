@@ -7,8 +7,8 @@ import { Cartesian2, Cartesian3, Cartesian4, Ellipsoid, PostProcessStage, Transf
 import type { LatLon } from "../sim/geo.ts";
 import { gfxOn } from "./safety.ts";
 
-/** The grown-up "Clouds" setting, shared by the puffy clouds and this cruise layer. */
-export const cloudPrefs = { on: true };
+import { cloudPrefs } from "./cloudPrefs.ts";
+export { cloudPrefs };
 
 const FRAG = /* glsl */ `
 uniform sampler2D colorTexture;

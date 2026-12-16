@@ -2,7 +2,8 @@
 // a name tag above each, their pilot walking about when they've got out, friends riding along
 // inside a playne (yours or another friend's), the sound of their engines, and what they say.
 
-import { Cartesian2, Cartesian3, Color, LabelCollection, LabelStyle, NearFarScalar, VerticalOrigin, DistanceDisplayCondition, Matrix4, type Label } from "cesium";
+import { Cartesian3, Color, Matrix4 } from "cesium";
+import type { EngineLabel, LabelSet } from "../engine/types.ts";
 import type { World } from "../world/world.ts";
 import { AIRCRAFT } from "../data/aircraft.ts";
 import { RIGS } from "../data/rigs.ts";
@@ -19,7 +20,7 @@ interface Shown {
   ac: string;
   view: PlaneView | null;
   loading: boolean;
-  label: Label;
+  label: EngineLabel;
   walker: AvatarActor | null;
   walkerLoading: boolean;
   phase: number;
@@ -39,12 +40,11 @@ export interface OwnPlayne {
 
 export class FriendsView {
   private shown = new Map<string, Shown>();
-  private labels: LabelCollection;
+  private labels: LabelSet;
   private destroyed = false;
 
   constructor(private world: World, private net: NetSession, private audio: Audio | null, private own: () => OwnPlayne) {
-    this.labels = new LabelCollection({ scene: world.widget.scene });
-    world.widget.scene.primitives.add(this.labels);
+    this.labels = world.engine.labels();
   }
 
   /** Where each friend is now (for the maps). Riding along: where that playne is. */
@@ -88,7 +88,7 @@ export class FriendsView {
     if (this.destroyed) return;
     // Friends who left: gone from the world.
     for (const [id, sh] of this.shown) if (!this.net.friends.has(id)) this.remove(id, sh);
-    const cam = this.world.widget.scene.camera.positionWC;
+    const cam = this.world.engine.camera.position;
     const now = performance.now();
     for (const f of this.net.friends.values()) {
       const s = this.net.stateOf(f);
@@ -116,15 +116,13 @@ export class FriendsView {
             position: Cartesian3.fromDegrees(s.lon, s.lat, s.alt + 4),
             text: f.name,
             font: "800 22px system-ui, sans-serif",
-            fillColor: Color.WHITE,
-            outlineColor: Color.fromCssColorString("#10233a"),
+            fill: Color.WHITE,
+            outline: Color.fromCssColorString("#10233a"),
             outlineWidth: 5,
-            style: LabelStyle.FILL_AND_OUTLINE,
-            verticalOrigin: VerticalOrigin.BOTTOM,
-            pixelOffset: new Cartesian2(0, -28),
-            scaleByDistance: new NearFarScalar(200, 1.1, 40000, 0.6),
-            distanceDisplayCondition: new DistanceDisplayCondition(0, 60000),
-            disableDepthTestDistance: Number.POSITIVE_INFINITY,
+            liftPx: 28,
+            scaleNear: 1.1,
+            scaleFar: 0.6,
+            maxDistance: 60000,
           }),
         };
         this.shown.set(f.id, sh);
@@ -275,6 +273,6 @@ export class FriendsView {
   destroy(): void {
     this.destroyed = true;
     for (const [id, sh] of this.shown) this.remove(id, sh);
-    this.world.widget.scene.primitives.remove(this.labels);
+    this.labels.destroy();
   }
 }

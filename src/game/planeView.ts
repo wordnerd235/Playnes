@@ -2,7 +2,8 @@
 // shadow, and the camera (chase / cockpit, with drag-to-look offsets).
 
 import { asset } from "../assets.ts";
-import { Cartesian3, Cartesian4, Cartographic, Color, Matrix3, Matrix4, Model, Transforms, type ModelNode, type PerspectiveFrustum } from "cesium";
+import { Cartesian3, Cartesian4, Cartographic, Color, Matrix3, Matrix4, Transforms } from "cesium";
+import type { EngineModel, EngineNode } from "../engine/types.ts";
 import { RIGS } from "../data/rigs.ts";
 import type { AircraftDef } from "../data/aircraft.ts";
 import { angleDiff, clamp, DEG, destination, type LatLon } from "../sim/geo.ts";
@@ -28,10 +29,10 @@ export interface SurfaceInputs {
 const FLAP_DEG = [0, 10, 20, 35];
 
 export class PlaneView {
-  model: Model | null = null;
-  private shadow: Model | null = null;
-  private vapor: Model | null = null;
-  private nodes: Record<string, ModelNode | null> = {};
+  model: EngineModel | null = null;
+  private shadow: EngineModel | null = null;
+  private vapor: EngineModel | null = null;
+  private nodes: Record<string, EngineNode | null> = {};
   private originals: Record<string, Matrix4> = {};
   private propT = new Cartesian3();
   private propAngle = 0;
@@ -67,32 +68,22 @@ export class PlaneView {
   constructor(private world: World, private ac: AircraftDef) {}
 
   async load(): Promise<void> {
-    const scene = this.world.widget.scene;
-    this.model = await Model.fromGltfAsync({ url: asset(`models/${this.ac.id}.glb`), minimumPixelSize: 48, maximumScale: 20000 });
-    scene.primitives.add(this.model);
-    this.world.exclude.push(this.model);
-    this.model.readyEvent.addEventListener(() => {
+    const engine = this.world.engine;
+    this.model = await engine.loadModel(asset(`models/${this.ac.id}.glb`), { minimumPixelSize: 48, maximumScale: 20000, ignoreForGround: true });
+    this.model.onReady(() => {
       for (const n of ["gear", "prop", "flapL", "flapR", "ailL", "ailR", "elevL", "elevR", "rudder", "beacon", "strobe", "rotorF", "rotorR", "gearL", "gearR", "gearN", "wheelL", "wheelR", "wheelN", "gearDoors", "brakeLU", "brakeLD", "brakeRU", "brakeRD", "spoilerL", "spoilerR", "slatL", "slatR", "burner", "pilot", "canopy", "needleIas", "needleAlt", "attBall", "attBall2", "propDisc", "door", "doorGlass", ...(RIGS[this.ac.id]?.cabin?.door.parts.map((p) => p.node) ?? [])]) {
-        try {
-          const node = this.model!.getNode(n) ?? null;
-          this.nodes[n] = node;
-          if (node) this.originals[n] = Matrix4.clone(node.originalMatrix);
-        } catch {
-          this.nodes[n] = null;
-        }
+        const node = this.model!.getNode(n) ?? null;
+        this.nodes[n] = node;
+        if (node) this.originals[n] = Matrix4.clone(node.originalMatrix);
       }
       if (this.originals.prop) Matrix4.getTranslation(this.originals.prop, this.propT);
       for (const r of ["rotorF", "rotorR"] as const) if (this.originals[r]) this.rotorT[r] = Matrix4.getTranslation(this.originals[r], new Cartesian3());
     });
-    this.shadow = await Model.fromGltfAsync({ url: asset("models/shadow.glb"), color: Color.WHITE.withAlpha(0.8) });
-    scene.primitives.add(this.shadow);
-    this.world.exclude.push(this.shadow);
+    this.shadow = await engine.loadModel(asset("models/shadow.glb"), { color: Color.WHITE.withAlpha(0.8), ignoreForGround: true });
     // Only playnes that can get close to the speed of sound need the vapor cone.
     if (this.ac.mmo >= 0.95) {
-      this.vapor = await Model.fromGltfAsync({ url: asset("models/vaporcone.glb"), color: Color.WHITE.withAlpha(0) });
+      this.vapor = await engine.loadModel(asset("models/vaporcone.glb"), { color: Color.WHITE.withAlpha(0), ignoreForGround: true });
       this.vapor.show = false;
-      scene.primitives.add(this.vapor);
-      this.world.exclude.push(this.vapor);
     }
   }
 
@@ -339,9 +330,9 @@ export class PlaneView {
   hudOnScreen(): { x: number; y: number; half: number; degHalf: number } | null {
     const rig = RIGS[this.ac.id];
     if (!rig?.hud || !rig.eye || !this.model) return null;
-    const scene = this.world.widget.scene;
-    // Model coordinates (x left, y up, z forward) -> Cesium's model frame (x forward, y left, z up).
-    const toScreen = (p: number[]) => scene.cartesianToCanvasCoordinates(Matrix4.multiplyByPoint(this.model!.modelMatrix, new Cartesian3(p[2], p[0], p[1]), new Cartesian3()));
+    const cam = this.world.engine.camera;
+    // Model coordinates (x left, y up, z forward) -> the model frame (x forward, y left, z up).
+    const toScreen = (p: number[]) => cam.toScreen(Matrix4.multiplyByPoint(this.model!.modelMatrix, new Cartesian3(p[2], p[0], p[1]), new Cartesian3()));
     const c = rig.hud.centre;
     const a = toScreen(c);
     const b = toScreen([c[0], c[1] + rig.hud.halfHeight, c[2]]);
@@ -440,7 +431,7 @@ export class PlaneView {
    * Returns the camera position (used for the cloud deck).
    */
   updateCamera(s: FlightState, dt: number, lookDown = false): LatLon & { height: number } {
-    const scene = this.world.widget.scene;
+    const cam = this.world.engine.camera;
     const L = this.ac.shape.length;
     const k = dt === 0 ? 1 : 1 - Math.exp(-dt * 2.5);
     this.camHeading += angleDiff(s.heading, this.camHeading) * k;
@@ -457,9 +448,7 @@ export class PlaneView {
     // A modelled cabin is seen with a person's wide view from the seats (the chase view and the
     // other playnes keep the usual 60 degrees).
     const seatFov = this.mode !== "chase" ? RIGS[this.ac.id]?.fov : undefined;
-    const fov = (seatFov ?? 60) * DEG;
-    const frustum = scene.camera.frustum as PerspectiveFrustum;
-    if (frustum.fov !== undefined && Math.abs(frustum.fov - fov) > 1e-6) frustum.fov = fov;
+    cam.fov = (seatFov ?? 60) * DEG;
 
     if (this.mode === "window") {
       // A passenger's seat: left side of the cabin, ahead of the wing, looking out and back.
@@ -482,7 +471,7 @@ export class PlaneView {
       const ec = Cartographic.fromCartesian(eye);
       const safe = this.aboveTerrain(ec.latitude / DEG, ec.longitude / DEG, ec.height);
       const dest = safe === ec.height ? eye : Cartesian3.fromRadians(ec.longitude, ec.latitude, safe);
-      scene.camera.setView({ destination: dest, orientation: { direction: f.fwd, up: f.up } });
+      cam.setView(dest, f.fwd, f.up);
       return { lat: ec.latitude / DEG, lon: ec.longitude / DEG, height: safe };
     }
 
@@ -503,7 +492,7 @@ export class PlaneView {
       const ec = Cartographic.fromCartesian(eye);
       const safe = this.aboveTerrain(ec.latitude / DEG, ec.longitude / DEG, ec.height);
       const dest = safe === ec.height ? eye : Cartesian3.fromRadians(ec.longitude, ec.latitude, safe);
-      scene.camera.setView({ destination: dest, orientation: { direction: f.fwd, up: f.up } });
+      cam.setView(dest, f.fwd, f.up);
       return { lat: ec.latitude / DEG, lon: ec.longitude / DEG, height: safe };
     }
 
@@ -525,7 +514,7 @@ export class PlaneView {
     const upGeo = Cartesian3.normalize(eye, new Cartesian3());
     const right = Cartesian3.normalize(Cartesian3.cross(dir, upGeo, new Cartesian3()), new Cartesian3());
     const up = Cartesian3.cross(right, dir, new Cartesian3());
-    scene.camera.setView({ destination: eye, orientation: { direction: dir, up } });
+    cam.setView(eye, dir, up);
     return { lat: ground.lat, lon: ground.lon, height: camAlt };
   }
 
@@ -537,9 +526,9 @@ export class PlaneView {
   private aboveTerrain(lat: number, lon: number, h: number): number {
     // Globe worlds: the height of the terrain actually drawn. Google's 3D world has no globe:
     // ask the world (measuring 3D tiles is costly, so only every few frames).
-    const globe = this.world.widget.scene.globe as { show: boolean; getHeight(c: Cartographic): number | undefined } | undefined;
+    const drawn = this.world.drawnGround;
     let g: number | undefined;
-    if (globe) g = globe.show ? globe.getHeight(Cartographic.fromDegrees(lon, lat)) : undefined;
+    if (drawn) g = drawn(lat, lon);
     else {
       // Only matters when the camera is near the ground: high up, check once a second.
       const clearance = this.tileGround === undefined ? 0 : h - this.tileGround;
@@ -560,12 +549,10 @@ export class PlaneView {
 
   /** Remove the playne from the world (`camera`: also put the camera's lens back to normal). */
   destroy(camera = true): void {
-    const scene = this.world.widget.scene;
-    const frustum = scene.camera.frustum as PerspectiveFrustum;
-    if (camera && frustum.fov !== undefined) frustum.fov = 60 * DEG;
-    if (this.model) scene.primitives.remove(this.model);
-    if (this.shadow) scene.primitives.remove(this.shadow);
-    if (this.vapor) scene.primitives.remove(this.vapor);
+    if (camera) this.world.engine.camera.fov = 60 * DEG;
+    this.model?.destroy();
+    this.shadow?.destroy();
+    this.vapor?.destroy();
     this.seatActor?.destroy();
     this.seatActor = null;
   }

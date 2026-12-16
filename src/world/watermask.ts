@@ -2,7 +2,7 @@
 // sharpest one available at each spot). The coarse land grid (~370 m cells) has lakes and the
 // ocean but no rivers, so trees and houses used to stand in rivers and along lake shores.
 
-import type { CartoonData } from "./cartoon.ts";
+import type { CartoonDataCore as CartoonData } from "./cartoonData.ts";
 
 /** Water colours painted by scripts/world/build_world.py (fill and shoreline). */
 const WATER: [number, number, number][] = [

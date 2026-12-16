@@ -170,8 +170,8 @@ class Game implements ScreenHost {
     if (!home || !this.world || !this.homeEl || !this.flyEl) return;
     this.flyEl.style.display = flying ? "" : "none";
     this.homeEl.style.display = flying ? "none" : "";
-    this.world.widget.useDefaultRenderLoop = flying;
-    home.widget.useDefaultRenderLoop = !flying;
+    this.world.engine.rendering = flying;
+    home.engine.rendering = !flying;
   }
 
   private async loadWorld(): Promise<void> {
@@ -192,6 +192,11 @@ class Game implements ScreenHost {
     this.homeEl = null;
     let kind = resolveWorld(this.settings);
     if (kind !== "basic" && !navigator.onLine) kind = "basic";
+    // Test2 (the three.js engine) doesn't draw Google's or Cesium ion's 3D maps yet.
+    if (__ENGINE__ === "three" && (kind === "google" || kind === "ion")) {
+      kind = "basic";
+      this.worldNote = "Test2 doesn't show Google's 3D map yet (it comes in the next step), so the cartoon map is showing.";
+    }
     try {
       this.world = await createWorld(this.flyEl, kind, { googleKey: googleKey(this.settings), ionToken: ionToken(this.settings), quality: this.settings.quality });
     } catch (err) {
@@ -210,7 +215,7 @@ class Game implements ScreenHost {
       try {
         this.homeWorld = await createWorld(this.homeEl, "basic", { quality: this.settings.quality });
         this.homeWorld.setClouds(this.settings.clouds !== false);
-        this.homeWorld.widget.scene.preUpdate.addEventListener(() => this.safeFrame());
+        this.homeWorld.engine.onPreUpdate(() => this.safeFrame());
         this.showFlyingWorld(false);
       } catch (err) {
         console.warn("Menu map failed; the flying map shows behind the menus", err);
@@ -240,10 +245,10 @@ class Game implements ScreenHost {
       this.freeSaveHidden = null;
     }
     this.world.setClouds(this.settings.clouds !== false);
-    this.world.widget.scene.preUpdate.addEventListener(() => this.safeFrame());
+    this.world.engine.onPreUpdate(() => this.safeFrame());
     // Processor time per frame (game + map work, up to handing the picture to the graphics
     // chip). Much less than the frame time means the graphics chip is the bottleneck.
-    this.world.widget.scene.postRender.addEventListener(() => {
+    this.world.engine.onPostRender(() => {
       if (this.settings.perfStats && this.cpuStart) this.perfCpu.push([performance.now() - this.cpuStart, this.gameMs]);
     });
   }
@@ -342,10 +347,7 @@ class Game implements ScreenHost {
     const eyeH = (flat ? 0 : ap.elevFt * 0.3048) + (flat ? 5000 : 900);
     mw.updateScenery(ap, ap.elevFt * 0.3048, 900);
     const eye = Cartesian3.fromDegrees(eyeLL.lon, eyeLL.lat, eyeH);
-    mw.widget.scene.camera.setView({
-      destination: eye,
-      orientation: { heading: CMath.toRadians(this.orbit + 180), pitch: CMath.toRadians(flat ? -35 : -18), roll: 0 },
-    });
+    mw.engine.camera.setViewHpr(eye, CMath.toRadians(this.orbit + 180), CMath.toRadians(flat ? -35 : -18), 0);
   }
 
   // ----- ScreenHost -----

@@ -88,16 +88,15 @@ export async function runSpeedTest(host: SpeedTestHost, progress: (msg: string) 
   let t = 0;
   let flying = false;
   if (!(await host.startFlight(AIRPORT))) return null;
-  const scene = w.widget.scene;
   // Frame times and processor time per frame.
   let frames: number[] = [];
   let cpu: number[] = [];
   let cpuStart = 0;
   let lastFrame = performance.now();
-  const offPre = scene.preUpdate.addEventListener(() => {
+  const offPre = w.engine.onPreUpdate(() => {
     cpuStart = performance.now();
   });
-  const offPost = scene.postRender.addEventListener(() => {
+  const offPost = w.engine.onPostRender(() => {
     const now = performance.now();
     frames.push(now - lastFrame);
     lastFrame = now;
@@ -170,7 +169,7 @@ export async function runSpeedTest(host: SpeedTestHost, progress: (msg: string) 
     host.onFrame(null);
     w.benchmark(null);
   }
-  const gl = (scene as unknown as { context: { drawingBufferWidth: number; drawingBufferHeight: number } }).context;
-  const info = `${deviceClass()} · screen ${screen.width}x${screen.height} @${window.devicePixelRatio || 1}x · drawing ${gl.drawingBufferWidth}x${gl.drawingBufferHeight} · detail ${base} · ${navigator.userAgent.match(/(iPad|iPhone|Mac OS X [\d_]+|Windows NT [\d.]+|Android [\d.]+|CrOS)/)?.[0] ?? ""}`;
+  const size = w.engine.drawingSize();
+  const info = `${deviceClass()} · screen ${screen.width}x${screen.height} @${window.devicePixelRatio || 1}x · drawing ${size.width}x${size.height} · detail ${base} · ${navigator.userAgent.match(/(iPad|iPhone|Mac OS X [\d_]+|Windows NT [\d.]+|Android [\d.]+|CrOS)/)?.[0] ?? ""}`;
   return { results, info };
 }

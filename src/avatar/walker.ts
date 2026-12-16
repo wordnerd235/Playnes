@@ -13,7 +13,7 @@
 // and the camera along, so walking about the cabin in flight is as steady as on the ground, at
 // any speed or bank. Walls are simply the edges of the walkable floor areas the model gives.
 
-import { Cartesian3, Cartographic, HeadingPitchRoll, Matrix4, Transforms, type PerspectiveFrustum } from "cesium";
+import { Cartesian3, Cartographic, Matrix4, Transforms } from "cesium";
 import type { World } from "../world/world.ts";
 import { clamp, DEG, type LatLon } from "../sim/geo.ts";
 import { frameMatrix } from "../game/planeView.ts";
@@ -763,18 +763,16 @@ export class Walker {
 
   /** Put the camera at the eyes (first person) or over the shoulder (third). */
   updateCamera(): void {
-    const scene = this.world.widget.scene;
-    const frustum = scene.camera.frustum as PerspectiveFrustum;
-    const fov = (this.view === "first" ? 72 : 62) * DEG;
-    if (frustum.fov !== undefined && Math.abs(frustum.fov - fov) > 1e-6) frustum.fov = fov;
-    if (frustum.near !== undefined && frustum.near > 0.05) frustum.near = 0.05;
+    const cam = this.world.engine.camera;
+    cam.fov = (this.view === "first" ? 72 : 62) * DEG;
+    if (cam.near > 0.05) cam.near = 0.05;
     if (this.actor) this.actor.headShown = this.view !== "first";
     if (this.inside) return this.cabinCamera();
     if (this.view === "first") {
       const hr = this.heading * DEG;
       const fwd = EYE_IN_HEAD[2] * this.scale;
       const eye = this.offset(Math.sin(hr) * fwd, Math.cos(hr) * fwd, this.h + this.eyeHeight + this.bob());
-      scene.camera.setView({ destination: eye, orientation: new HeadingPitchRoll(this.yaw * DEG, this.pitch * DEG, 0) });
+      cam.setViewHpr(eye, this.yaw * DEG, this.pitch * DEG, 0);
       return;
     }
     const back = 3.4 * this.scale + 0.6;
@@ -798,7 +796,7 @@ export class Walker {
     const upGeo = Cartesian3.normalize(eye, new Cartesian3());
     const right = Cartesian3.normalize(Cartesian3.cross(dir, upGeo, new Cartesian3()), new Cartesian3());
     const camUp = Cartesian3.cross(right, dir, new Cartesian3());
-    scene.camera.setView({ destination: eye, orientation: { direction: dir, up: camUp } });
+    cam.setView(eye, dir, camUp);
   }
 
   /**
@@ -823,7 +821,7 @@ export class Walker {
     const upGeo = Cartesian3.normalize(eye, new Cartesian3());
     const right = Cartesian3.normalize(Cartesian3.cross(dir, upGeo, new Cartesian3()), new Cartesian3());
     const up = Cartesian3.cross(right, dir, new Cartesian3());
-    this.world.widget.scene.camera.setView({ destination: eye, orientation: { direction: dir, up } });
+    this.world.engine.camera.setView(eye, dir, up);
   }
 
   /** Inside: the camera rides with the playne (its frame), at your eyes or just behind you. */
@@ -878,7 +876,7 @@ export class Walker {
     const pos = Matrix4.multiplyByPoint(frame, toModel(eye), new Cartesian3());
     const wdir = Cartesian3.normalize(Matrix4.multiplyByPointAsVector(frame, toModel(dir), new Cartesian3()), new Cartesian3());
     const wup = Cartesian3.normalize(Matrix4.multiplyByPointAsVector(frame, toModel(up), new Cartesian3()), new Cartesian3());
-    this.world.widget.scene.camera.setView({ destination: pos, orientation: { direction: wdir, up: wup } });
+    this.world.engine.camera.setView(pos, wdir, wup);
   }
 
   /**

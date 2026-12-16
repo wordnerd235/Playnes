@@ -1,18 +1,23 @@
-// Entry point of Test2 (the three.js engine copy). Phase 0: the measuring test only.
+// Entry point of Test2 (the three.js engine copy): the real game, drawn with three.js (the
+// build swaps in engine/three/world3.ts for the Cesium worlds). ?spike opens the Phase 0
+// measuring test instead (?spike&map=cartoon|google|speedtest).
 import "../../testCopy.ts";
 import "../../styles.css";
 import "./t2.css";
-import { startSpike } from "./spike.ts";
 
 const root = document.getElementById("app") ?? document.body;
-root.classList.add("t2-root");
 const badge = document.createElement("div");
 badge.className = "t2-badge";
 badge.textContent = "TEST2 · three.js";
 document.body.append(badge);
 
 const q = new URLSearchParams(location.search);
-if (!q.has("map")) {
+if (!q.has("spike") && !q.has("map")) {
+  void import("../../main.ts");
+} else root.classList.add("t2-root");
+if (!q.has("spike") && !q.has("map")) {
+  /* the game */
+} else if (!q.has("map")) {
   // A small start screen: one tap per test (the owner tests on an iPad).
   const depth = (localStorage.getItem("playnes.t2depth") ?? "B") as "A" | "B" | "C";
   const card = document.createElement("div");
@@ -39,11 +44,11 @@ if (!q.has("map")) {
     } catch {
       /* private mode */
     }
-    location.search = `?map=${b.dataset.map}&depth=${d}`;
+    location.search = `?spike&map=${b.dataset.map}&depth=${d}`;
   });
   root.append(card);
 } else {
-  startSpike(root).catch((e: unknown) => {
+  import("./spike.ts").then((m) => m.startSpike(root)).catch((e: unknown) => {
     console.error(e);
     const m = document.createElement("div");
     m.className = "t2-status";

@@ -1,8 +1,9 @@
-// Your avatar as a Cesium model: loaded once from its glTF (cached, see glbCache.ts), then
+// Your avatar as a model in the 3D world: loaded once from its glTF (cached, see glbCache.ts), then
 // posed (joint turns from pose.ts) and placed by a model matrix. Used for walking around and
 // for sitting in a seat (the pilot's seat while you fly).
 
-import { Cartesian3, Matrix3, Matrix4, Model, type ModelNode } from "cesium";
+import { Cartesian3, Matrix3, Matrix4 } from "cesium";
+import type { EngineModel, EngineNode } from "../engine/types.ts";
 import type { World } from "../world/world.ts";
 import type { AvatarLook } from "./look.ts";
 import { bodySize } from "./look.ts";
@@ -11,9 +12,9 @@ import { JOINT_NAMES, JOINTS, type JointName } from "./rig.ts";
 import type { Pose } from "./pose.ts";
 
 export class AvatarActor {
-  model: Model | null = null;
+  model: EngineModel | null = null;
   readonly scale: number;
-  private nodes: Partial<Record<JointName, ModelNode>> = {};
+  private nodes: Partial<Record<JointName, EngineNode>> = {};
   private originals: Partial<Record<JointName, Matrix4>> = {};
   private destroyed = false;
   private ready = false;
@@ -27,11 +28,11 @@ export class AvatarActor {
     const glb = await avatarGlbCached(this.look);
     if (this.destroyed) return;
     const url = URL.createObjectURL(new Blob([glb as BlobPart], { type: "model/gltf-binary" }));
-    let model: Model;
+    let model: EngineModel;
     try {
-      model = await Model.fromGltfAsync({ url });
+      model = await this.world.engine.loadModel(url, { ignoreForGround: true });
     } finally {
-      // (Cesium has fetched it by the time the model exists; the data lives on in the model.)
+      // (The engine has fetched it by the time the model exists; the data lives on in the model.)
       setTimeout(() => URL.revokeObjectURL(url), 30000);
     }
     if (this.destroyed) {
@@ -39,9 +40,7 @@ export class AvatarActor {
       return;
     }
     this.model = model;
-    this.world.widget.scene.primitives.add(model);
-    this.world.exclude.push(model);
-    model.readyEvent.addEventListener(() => {
+    model.onReady(() => {
       for (const j of JOINT_NAMES) {
         const n = model.getNode(j);
         if (!n) continue;
@@ -94,9 +93,7 @@ export class AvatarActor {
   destroy(): void {
     this.destroyed = true;
     if (!this.model) return;
-    const i = this.world.exclude.indexOf(this.model);
-    if (i >= 0) this.world.exclude.splice(i, 1);
-    this.world.widget.scene.primitives.remove(this.model);
+    this.model.destroy();
     this.model = null;
   }
 }

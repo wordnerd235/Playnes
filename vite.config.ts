@@ -33,6 +33,8 @@ const engine = process.env.PLAYNES_ENGINE === "three" ? "three" : "cesium";
 function engineEntry(): Plugin {
   return {
     name: "playnes-engine-entry",
+    // Before Vite's own resolver, so the module swap below sees every import.
+    enforce: "pre",
     // "pre": before Vite reads the page's scripts, so the three.js entry is what gets built.
     transformIndexHtml: {
       order: "pre",
@@ -40,6 +42,22 @@ function engineEntry(): Plugin {
         if (engine !== "three") return html;
         return html.replace('src="/src/main.ts"', 'src="/src/engine/three/main3.ts"');
       },
+    },
+    // The three.js copy runs the same game with its own worlds: the Cesium world module (and
+    // Cesium's own setup and styles) are swapped out, so none of Cesium's renderer is built in.
+    async resolveId(source, importer, options) {
+      if (engine !== "three" || !importer) return null;
+      if (source.endsWith("cesium/Build/Cesium/Widgets/widgets.css")) return "\0playnes-empty.css";
+      const r = await this.resolve(source, importer, { ...options, skipSelf: true });
+      if (!r) return null;
+      const id = r.id.replace(/\\/g, "/");
+      if (id.endsWith("/src/world/world.ts")) return this.resolve("/src/engine/three/world3.ts", importer, { ...options, skipSelf: true });
+      if (id.endsWith("/src/cesium-base.ts")) return "\0playnes-empty.js";
+      return null;
+    },
+    load(id) {
+      if (id === "\0playnes-empty.css" || id === "\0playnes-empty.js") return "";
+      return null;
     },
   };
 }

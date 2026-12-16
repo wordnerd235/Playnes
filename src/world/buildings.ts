@@ -3,19 +3,10 @@
 // scripts/world/airport_buildings.py). Each airport's buildings become one batched primitive,
 // built when the playne comes near and dropped again when it leaves.
 
-import {
-  Color,
-  ColorGeometryInstanceAttribute,
-  GeometryInstance,
-  PerInstanceColorAppearance,
-  PolygonGeometry,
-  PolygonHierarchy,
-  Primitive,
-  Cartesian3,
-  type Scene,
-} from "cesium";
+import { Color } from "cesium";
+import type { Engine, Extrusion, ExtrusionSet } from "../engine/types.ts";
 import { distance, type LatLon } from "../sim/geo.ts";
-import type { CartoonData } from "./cartoon.ts";
+import type { CartoonDataCore as CartoonData } from "./cartoonData.ts";
 import { gfxOn } from "./safety.ts";
 
 interface BuildingRec {
@@ -96,7 +87,7 @@ export function insideOrNear(ring: number[], x: number, y: number, r: number): b
 export class AirportBuildings {
   private data: Record<string, AirportRec> | null = null;
   private loading = false;
-  private built = new Map<string, Primitive>();
+  private built = new Map<string, ExtrusionSet>();
   /** Footprints of the built airports, for collisions (meters east/north of the airport). */
   private solids = new Map<string, { lat0: number; lon0: number; mlon: number; items: { ring: number[]; minX: number; minY: number; maxX: number; maxY: number; top: number }[] }>();
   private visible = true;
@@ -106,7 +97,7 @@ export class AirportBuildings {
   /** Called once the building data has loaded (the scenery re-places its trees and houses). */
   onLoaded: () => void = () => {};
 
-  constructor(private scene: Scene, private cartoon: CartoonData) {}
+  constructor(private engine: Engine, private cartoon: CartoonData) {}
 
   /** Is there a real building at (or within `r` m of) this spot? Works before the airport is built. */
   occupied(lat: number, lon: number, r: number): boolean {
@@ -159,7 +150,7 @@ export class AirportBuildings {
       const d = distance(p, ap) / 1000;
       if (d < BUILD_KM && !this.built.has(code)) this.build(code, ap);
       else if (d > DROP_KM && this.built.has(code)) {
-        this.scene.primitives.remove(this.built.get(code)!);
+        this.built.get(code)!.destroy();
         this.built.delete(code);
         this.solids.delete(code);
       }
@@ -200,7 +191,7 @@ export class AirportBuildings {
   }
 
   private build(code: string, ap: AirportRec): void {
-    const instances: GeometryInstance[] = [];
+    const items: Extrusion[] = [];
     const mlon = 111320 * Math.cos((ap.lat * Math.PI) / 180);
     const solid = { lat0: ap.lat, lon0: ap.lon, mlon, items: [] as { ring: number[]; minX: number; minY: number; maxX: number; maxY: number; top: number }[] };
     ap.b.forEach((b, i) => {
@@ -217,33 +208,21 @@ export class AirportBuildings {
       const xs = local.filter((_, k) => k % 2 === 0);
       const ys = local.filter((_, k) => k % 2 === 1);
       solid.items.push({ ring: local, minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys), top: top + 0.5 });
-      const hierarchy = new PolygonHierarchy(Cartesian3.fromDegreesArray(ring.flatMap((c) => [c.lon, c.lat])));
-      instances.push(
-        new GeometryInstance({
-          geometry: new PolygonGeometry({ polygonHierarchy: hierarchy, height: base, extrudedHeight: top, vertexFormat: PerInstanceColorAppearance.VERTEX_FORMAT }),
-          attributes: { color: ColorGeometryInstanceAttribute.fromColor(wallColor(b, i)) },
-        }),
+      items.push(
+        { ring, base, top, color: wallColor(b, i) },
         // A slightly darker roof cap.
-        new GeometryInstance({
-          geometry: new PolygonGeometry({ polygonHierarchy: hierarchy, height: top, extrudedHeight: top + 0.5, vertexFormat: PerInstanceColorAppearance.VERTEX_FORMAT }),
-          attributes: { color: ColorGeometryInstanceAttribute.fromColor(roofColor(b)) },
-        }),
+        { ring, base: top, top: top + 0.5, color: roofColor(b) },
       );
     });
-    if (!instances.length) return;
-    const prim = new Primitive({
-      geometryInstances: instances,
-      appearance: new PerInstanceColorAppearance({ translucent: false, closed: true }),
-      shadows: 0,
-    });
+    if (!items.length) return;
+    const prim = this.engine.extrusions(items);
     prim.show = this.visible;
-    this.scene.primitives.add(prim);
     this.built.set(code, prim);
     this.solids.set(code, solid);
   }
 
   clear(): void {
-    for (const p of this.built.values()) this.scene.primitives.remove(p);
+    for (const p of this.built.values()) p.destroy();
     this.built.clear();
     this.solids.clear();
   }
