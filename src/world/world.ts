@@ -15,9 +15,12 @@ import {
   createGooglePhotorealistic3DTileset,
   createOsmBuildingsAsync,
   Credit,
+  CustomHeightmapTerrainProvider,
+  GeographicTilingScheme,
   Ion,
   ImageryLayer,
   JulianDate,
+  Math as CMath,
   RequestScheduler,
   sampleTerrainMostDetailed,
   Terrain,
@@ -28,6 +31,7 @@ import {
 import type { LatLon } from "../sim/geo.ts";
 import type { Quality } from "../game/settings.ts";
 import { CartoonData } from "./cartoon.ts";
+import { PhotoPatches } from "./photo.ts";
 import { Scenery } from "./scenery.ts";
 import { AirportBuildings } from "./buildings.ts";
 import { LandmarkMarkers } from "./landmarks.ts";
@@ -41,8 +45,9 @@ import { DetailGovernor, TileLimiter, shareTextureCounts, speedStep, steadyTileD
 import { TreeTrimmer, type PrunableTileset } from "./tilePruner.ts";
 import { degrade, FEATURE_NAMES, gfxOn, type GfxFeature } from "./safety.ts";
 
-/** "cartoon" = offline cartoon world; "basic" = bare globe if the offline data is missing. */
-export type WorldKind = "google" | "ion" | "cartoon" | "basic";
+/** "cartoon" = offline cartoon world; "basic" = bare globe if the offline data is missing;
+ *  "photo" = the cartoon world plus public-data photo patches (test). */
+export type WorldKind = "google" | "ion" | "cartoon" | "basic" | "photo";
 
 /** One speed-test setting: map detail (allowed blur in pixels), drawing resolution, edge smoothing. */
 export interface BenchSettings {
@@ -93,6 +98,13 @@ export interface World {
   /** The speed test (Google mode): fix detail, resolution and smoothing (null = back to normal,
    *  with the automatic detail governor). */
   benchmark?(o: BenchSettings | null): void;
+  /** Photo map (test): is this point on a public-data photo patch (real ground photos, no
+   *  drawn runways)? Undefined in the other maps. */
+  photoCovers?(lat: number, lon: number): boolean;
+  /** Photo map (test): the patches' boxes (they're playable beside the offline map's area). */
+  photoAreas?: { south: number; north: number; west: number; east: number }[];
+  /** Photo map (test): top of a tall building (15 m and up) within `r` m of p, or null. */
+  photoTallTop?(p: LatLon, r: number): number | null;
   /** Names of cities and towns floating over them (Google mode only; null elsewhere). */
   placeNames: { readonly visible: boolean; setVisible(on: boolean): void } | null;
   destroy(): void;
@@ -257,13 +269,19 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
   let w: Omit<World, "cartoon" | "updateScenery" | "obstacleTop" | "setClouds" | "placeNames">;
   if (kind === "google") w = await createGoogleWorld(container, opts.googleKey ?? "", q);
   else if (kind === "ion") w = await createIonWorld(container, opts.ionToken ?? "", q);
+  else if (kind === "photo") w = await createPhotoWorld(container, q, cartoon, await PhotoPatches.load());
   else w = await createBasicWorld(container, q, cartoon);
-  const scenery = new Scenery(w.widget.scene, w.kind === "cartoon" ? cartoon : null, q === "high" ? 1 : q === "medium" ? 0.75 : 0.4);
-  // Real airport buildings for the offline world (Google's 3D world already has them).
-  const buildings = w.kind === "cartoon" && cartoon ? new AirportBuildings(w.widget.scene, cartoon) : null;
+  const drawn = w.kind === "cartoon" || w.kind === "photo";
+  const onPhoto = (lat: number, lon: number) => w.photoCovers?.(lat, lon) ?? false;
+  const scenery = new Scenery(w.widget.scene, drawn ? cartoon : null, q === "high" ? 1 : q === "medium" ? 0.75 : 0.4);
+  // Real airport buildings for the offline world (Google's 3D world already has them; so do
+  // the photo patches).
+  const buildings = drawn && cartoon ? new AirportBuildings(w.widget.scene, cartoon) : null;
   if (buildings) {
-    // Cartoon trees and houses never grow through the real terminals and hangars.
-    scenery.blocked = (lat, lon, r) => buildings.occupied(lat, lon, r);
+    buildings.skip = onPhoto;
+    // Cartoon trees and houses never grow through the real terminals and hangars (or over the
+    // real photos).
+    scenery.blocked = (lat, lon, r) => onPhoto(lat, lon) || buildings.occupied(lat, lon, r);
     buildings.onLoaded = () => scenery.refreshProps();
   }
   // Star pins over the landmarks (every map type), standing on the ground below them.
@@ -306,9 +324,10 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
       places?.update(p);
     },
     obstacleTop(p, radius) {
-      const a = scenery.obstacleTop(p, radius);
-      const b = buildings ? buildings.obstacleTop(p, radius) : null;
-      return a === null ? b : b === null ? a : Math.max(a, b);
+      const tops = [scenery.obstacleTop(p, radius), buildings ? buildings.obstacleTop(p, radius) : null, w.photoTallTop ? w.photoTallTop(p, radius) : null];
+      let best: number | null = null;
+      for (const t of tops) if (t !== null && (best === null || t > best)) best = t;
+      return best;
     },
     destroy() {
       scenery.destroy();
@@ -820,6 +839,97 @@ async function createBasicWorld(container: HTMLElement, q: "high" | "medium" | "
     },
     setGroundVisible(v) {
       scene.globe.show = v;
+    },
+    groundReady() {
+      return scene.globe.tilesLoaded;
+    },
+    destroy() {
+      widget.destroy();
+    },
+  };
+}
+
+/**
+ * The photo map (test): the offline cartoon world, with public-data patches on top (real aerial
+ * photos, terrain and 3D buildings; see photo.ts). The ground follows the patch terrain inside a
+ * patch and the offline map's terrain outside, blended across the patch's faded edge.
+ */
+async function createPhotoWorld(
+  container: HTMLElement,
+  q: "high" | "medium" | "low",
+  cartoon: CartoonData | null,
+  photo: PhotoPatches,
+): Promise<Omit<World, "cartoon" | "updateScenery" | "obstacleTop" | "setClouds" | "placeNames">> {
+  const provider = await TileMapServiceImageryProvider.fromUrl(buildModuleUrl("Assets/Textures/NaturalEarthII"), {
+    credit: new Credit("Natural Earth II"),
+  });
+  const ground = (lat: number, lon: number) => photo.height(lat, lon, () => (cartoon ? cartoon.height(lat, lon) : 0));
+  const tiling = new GeographicTilingScheme();
+  const size = 32;
+  const terrainProvider = new CustomHeightmapTerrainProvider({
+    width: size,
+    height: size,
+    tilingScheme: tiling,
+    callback: (x: number, y: number, level: number) => {
+      const r = tiling.tileXYToRectangle(x, y, level);
+      const out = new Float32Array(size * size);
+      const west = CMath.toDegrees(r.west);
+      const east = CMath.toDegrees(r.east);
+      const north = CMath.toDegrees(r.north);
+      const south = CMath.toDegrees(r.south);
+      const b = cartoon?.meta.bounds;
+      const inCartoon = b && !(east < b.west || west > b.east || north < b.south || south > b.north);
+      if (!inCartoon && !photo.touches(west, south, east, north)) return out;
+      for (let j = 0; j < size; j++) {
+        const lat = north + ((south - north) * j) / (size - 1);
+        for (let i = 0; i < size; i++) {
+          const lon = west + ((east - west) * i) / (size - 1);
+          out[j * size + i] = ground(lat, lon);
+        }
+      }
+      return out;
+    },
+  });
+  const widget = baseWidget(container, "photo", q, { baseLayer: new ImageryLayer(provider), terrainProvider });
+  const scene = widget.scene;
+  if (cartoon) scene.imageryLayers.addImageryProvider(cartoon.imageryProvider());
+  for (const p of photo.imageryProviders()) scene.imageryLayers.addImageryProvider(p);
+  scene.globe.depthTestAgainstTerrain = gfxOn("terrainDepth");
+  scene.globe.maximumScreenSpaceError = q === "high" ? 1.5 : 2.5;
+  const b = detailBudget(q);
+  scene.globe.tileCacheSize = b.globeTileCache;
+  scene.globe.preloadSiblings = true;
+  const globeSse = scene.globe.maximumScreenSpaceError;
+  const towers = await photo.buildings();
+  for (const t of towers) {
+    t.cacheBytes = Math.round(b.tilesCacheMB / 3) * 1024 * 1024;
+    t.maximumCacheOverflowBytes = Math.round(b.tilesOverflowMB / 3) * 1024 * 1024;
+    scene.primitives.add(t);
+  }
+  installGovernor(scene, (k) => {
+    scene.globe.maximumScreenSpaceError = globeSse * Math.min(k, 2);
+    for (const t of towers) setSseKeepingMemoryRelief(t, 16 * k);
+  });
+  const boxes = photo.boxes();
+  return {
+    kind: "photo",
+    widget,
+    exclude: [],
+    photoCovers: (lat, lon) => photo.covers(lat, lon),
+    photoAreas: boxes,
+    photoTallTop: (p, r) => photo.tallTop(p, r),
+    groundHeight(p) {
+      return ground(p.lat, p.lon);
+    },
+    async groundHeightDetailed(p) {
+      return ground(p.lat, p.lon);
+    },
+    async sampleHeights(points) {
+      return points.map((p) => ground(p.lat, p.lon));
+    },
+    setGroundVisible(v) {
+      scene.globe.show = v;
+      for (const t of towers) t.show = v;
     },
     groundReady() {
       return scene.globe.tilesLoaded;

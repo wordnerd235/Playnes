@@ -142,6 +142,9 @@ export class AirportBuildings {
     for (const p of this.built.values()) p.show = v;
   }
 
+  /** Airports to leave out (the photo map's patches have their own real buildings). */
+  skip: (lat: number, lon: number) => boolean = () => false;
+
   update(p: LatLon): void {
     if (!gfxOn("props")) {
       if (this.built.size) this.clear();
@@ -152,6 +155,7 @@ export class AirportBuildings {
       return;
     }
     for (const [code, ap] of Object.entries(this.data)) {
+      if (this.skip(ap.lat, ap.lon)) continue;
       const d = distance(p, ap) / 1000;
       if (d < BUILD_KM && !this.built.has(code)) this.build(code, ap);
       else if (d > DROP_KM && this.built.has(code)) {

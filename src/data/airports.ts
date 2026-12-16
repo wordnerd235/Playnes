@@ -256,12 +256,33 @@ export const AIRPORTS: Airport[] = [...CORE_AIRPORTS];
 /** Where the current map can be flown: null = everywhere, else a lat/lon box. */
 export let playableBounds: { south: number; north: number; west: number; east: number } | null = { south: 33, north: 37.5, west: -85.5, east: -78 };
 
-export function setPlayableArea(bounds: { south: number; north: number; west: number; east: number } | null): void {
+type Box = { south: number; north: number; west: number; east: number };
+/** Every playable area: the offline map's, plus (photo map, test) its separate photo patches. */
+export let playableAreas: Box[] = [];
+const insideBox = (b: Box, lat: number, lon: number, m: number) => lat > b.south + m && lat < b.north - m && lon > b.west + m && lon < b.east - m;
+
+/** `extra`: more areas (the photo map's patches), with their own airports given in `extraAirports`. */
+export function setPlayableArea(bounds: Box | null, extra: Box[] = [], extraAirports: string[] = []): void {
   playableBounds = bounds;
+  playableAreas = bounds ? [bounds, ...extra] : [];
   const m = 0.15; // keep clear of the map's edge
-  const inside = (a: Airport) => !bounds || (a.lat > bounds.south + m && a.lat < bounds.north - m && a.lon > bounds.west + m && a.lon < bounds.east - m);
+  const inside = (a: Airport) => !bounds || insideBox(bounds, a.lat, a.lon, m);
   AIRPORTS.length = 0;
-  AIRPORTS.push(...ALL_AIRPORTS.filter((a) => CORE_AIRPORTS.includes(a) || inside(a)));
+  AIRPORTS.push(...ALL_AIRPORTS.filter((a) => CORE_AIRPORTS.includes(a) || inside(a) || extraAirports.includes(a.code)));
+}
+
+/** The playable area around a point: the one it's in, else the nearest (several areas: photo map). */
+export function areaAt(lat: number, lon: number): Box | null {
+  if (playableAreas.length <= 1) return playableBounds;
+  const hit = playableAreas.find((b) => insideBox(b, lat, lon, 0));
+  if (hit) return hit;
+  const d = (b: Box) => Math.hypot(Math.max(b.south - lat, 0, lat - b.north), Math.max(b.west - lon, 0, lon - b.east) * Math.cos((lat * Math.PI) / 180));
+  return [...playableAreas].sort((a, b) => d(a) - d(b))[0];
+}
+
+/** Can you fly from a to b without leaving a playable area? */
+export function sameArea(a: { lat: number; lon: number }, b: { lat: number; lon: number }): boolean {
+  return playableAreas.length <= 1 || areaAt(a.lat, a.lon) === areaAt(b.lat, b.lon);
 }
 setPlayableArea(playableBounds);
 

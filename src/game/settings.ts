@@ -1,6 +1,6 @@
 // Parent-controlled settings, saved on this device.
 
-export type WorldChoice = "auto" | "google" | "ion" | "basic";
+export type WorldChoice = "auto" | "google" | "ion" | "basic" | "photo";
 export type Quality = "auto" | "high" | "low";
 
 export interface Settings {
@@ -103,7 +103,8 @@ export function ionToken(s: Settings): string {
 }
 
 /** Which world actually loads, given the settings and available keys. */
-export function resolveWorld(s: Settings): "google" | "ion" | "basic" {
+export function resolveWorld(s: Settings): "google" | "ion" | "basic" | "photo" {
+  if (s.world === "photo") return "photo";
   if (s.world === "google") return googleKey(s) ? "google" : "basic";
   if (s.world === "ion") return ionToken(s) ? "ion" : "basic";
   if (s.world === "basic") return "basic";

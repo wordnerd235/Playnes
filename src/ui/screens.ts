@@ -3,7 +3,7 @@
 
 import { asset } from "../assets.ts";
 import { AIRCRAFT, aircraftById, carriesPassengers, isHelicopter, type AircraftDef } from "../data/aircraft.ts";
-import { AIRPORTS, CORE_AIRPORTS, airportByCode, type Airport } from "../data/airports.ts";
+import { AIRPORTS, CORE_AIRPORTS, airportByCode, sameArea, type Airport } from "../data/airports.ts";
 import { LINES, PASSENGERS, tpl, type Line, type Passenger } from "../data/lines.ts";
 import type { FlightResult, FreeSnapshot, LessonId, Mission } from "../game/flight.ts";
 import { buy, canBuy, charterKey, charterPlaneId, charterRewards, exportCode, REWARDS, importCode, landedBefore, owns, waitingForOthers, type Progress, type Reward } from "../game/progress.ts";
@@ -429,7 +429,7 @@ export class Screens {
     const plane = aircraftById(charterPlaneId(p));
     if (plane.id !== p.selectedPlane) this.host.say(isHelicopter(aircraftById(p.selectedPlane)) ? LINES.heliFreeOnly : LINES.fighterFreeOnly);
     const here = airportByCode(p.currentAirport);
-    const inRange = AIRPORTS.filter((a) => a.code !== here.code && distance(here, a) / NM <= plane.rangeNm);
+    const inRange = AIRPORTS.filter((a) => a.code !== here.code && distance(here, a) / NM <= plane.rangeNm && sameArea(here, a));
     const fits = PASSENGERS.filter((x) => x.count <= plane.seats);
     const seed = p.flights * 7 + here.code.charCodeAt(0);
     // Three trips: the home-region airports first (two of them, taking turns from flight to
@@ -834,7 +834,7 @@ export class Screens {
       const e = h("select", { id }, opts.map(([v, t]) => h("option", { value: v, selected: v === value }, t)));
       return e;
     };
-    const world = sel("set-world", s.world, [["auto", "Automatic (Google if a key is set)"], ["google", "Google Photorealistic 3D"], ["ion", "Cesium ion"], ["basic", "Cartoon world (no key, works offline)"]]);
+    const world = sel("set-world", s.world, [["auto", "Automatic (Google if a key is set)"], ["google", "Google Photorealistic 3D"], ["ion", "Cesium ion"], ["basic", "Cartoon world (no key, works offline)"], ["photo", "Real photos, test (Tri-Cities and New York; no key)"]]);
     const gkey = h("input", { id: "set-gkey", type: "password", value: s.googleKey, placeholder: "Google Maps Platform API key", autocomplete: "off", spellcheck: false });
     const ion = h("input", { id: "set-ion", type: "password", value: s.ionToken, placeholder: "Cesium ion access token", autocomplete: "off", spellcheck: false });
     const quality = sel("set-quality", s.quality, [["auto", "Automatic"], ["high", "High (computer)"], ["low", "Low (older iPad)"]]);

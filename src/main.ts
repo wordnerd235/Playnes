@@ -6,7 +6,7 @@ import "./styles.css";
 
 import { Cartesian3, Math as CMath } from "cesium";
 import { aircraftById, isHelicopter } from "./data/aircraft.ts";
-import { AIRPORTS, airportByCode, isPlayable, playableBounds, setPlayableArea, type Airport } from "./data/airports.ts";
+import { AIRPORTS, ALL_AIRPORTS, airportByCode, isPlayable, playableBounds, setPlayableArea, type Airport } from "./data/airports.ts";
 import { LINES, type Line } from "./data/lines.ts";
 import { Audio } from "./audio/audio.ts";
 import { FlightSession, type FlightResult, type FreeLanding, type FreeSnapshot, type Mission } from "./game/flight.ts";
@@ -173,7 +173,12 @@ class Game implements ScreenHost {
     }
     this.worldKind = this.world.kind;
     // Google and Cesium ion cover the whole country; the offline maps only their own area.
-    setPlayableArea(kind === "google" || kind === "ion" ? null : (this.world.cartoon?.meta.bounds ?? { south: 33, north: 37.5, west: -85.5, east: -78 }));
+    const photo = this.world;
+    setPlayableArea(
+      kind === "google" || kind === "ion" ? null : (this.world.cartoon?.meta.bounds ?? { south: 33, north: 37.5, west: -85.5, east: -78 }),
+      photo.photoAreas ?? [],
+      photo.photoCovers ? ALL_AIRPORTS.filter((a) => photo.photoCovers!(a.lat, a.lon)).map((a) => a.code) : [],
+    );
     if (!isPlayable(this.progress.currentAirport)) {
       this.progress.currentAirport = "TRI";
       this.saveProgress();

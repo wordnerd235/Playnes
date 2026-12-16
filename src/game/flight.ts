@@ -28,7 +28,7 @@ import { AIRCRAFT, CHINOOK_PERF, isHelicopter, type AircraftDef } from "../data/
 import { stepHeli } from "../sim/heli.ts";
 import { nearestIndex, planRoute, type RoutePlan } from "../sim/route.ts";
 import { SkyGuide } from "./skyGuide.ts";
-import { AIRPORTS, airportByCode, LANDMARKS, playableBounds, type Airport, type Landmark } from "../data/airports.ts";
+import { AIRPORTS, airportByCode, areaAt, LANDMARKS, type Airport, type Landmark } from "../data/airports.ts";
 import { LINES, tpl, type Line, type Passenger } from "../data/lines.ts";
 import type { Audio } from "../audio/audio.ts";
 import type { Controls, ControlEvent } from "../input/controls.ts";
@@ -377,9 +377,18 @@ export class FlightSession {
   private runwayRefreshAt = 0;
   private runwayRefreshing = false;
 
+  /** Does this map draw its own runways here? (The offline maps do; the 3D maps and the photo
+   *  map's photo patches show the real ones.) */
+  private drawsRunwaysAt(p: LatLon): boolean {
+    const k = this.d.world.kind;
+    if (k === "photo") return !(this.d.world.photoCovers?.(p.lat, p.lon) ?? false);
+    return k === "cartoon" || k === "basic";
+  }
+
   /** A runway height (ellipsoid m) from the published elevation, before it's measured. */
   private fallbackHeight(ft: number): number {
-    return this.d.world.kind === "basic" ? 0 : ft * FT + (this.d.world.kind === "cartoon" ? 0 : GEOID_GUESS);
+    const k = this.d.world.kind;
+    return k === "basic" ? 0 : ft * FT + (k === "cartoon" || k === "photo" ? 0 : GEOID_GUESS);
   }
 
   /**
@@ -573,8 +582,7 @@ export class FlightSession {
    * shape is a tall invisible volume, and a cockpit camera inside it smears the whole sky.
    */
   private addRunwayVisuals(r: RunwayInUse): void {
-    const kind = this.d.world.kind;
-    if (kind !== "basic" && kind !== "cartoon") return;
+    if (!this.drawsRunwaysAt(r.end)) return;
     if (!gfxOn("groundPolys")) return;
     const w = r.airport.runway.widthFt * FT;
     const asphaltParts: GeometryInstance[] = [];
@@ -1502,7 +1510,7 @@ export class FlightSession {
   private edgeTurn(): number | null {
     const s = this.s;
     // The offline maps' own area, or (3D map) a generous box around the lower 48 states.
-    const B = playableBounds ?? { south: 21.5, north: 52.5, west: -128, east: -64 };
+    const B = areaAt(s.lat, s.lon) ?? { south: 21.5, north: 52.5, west: -128, east: -64 };
     const inside = (m: number) => s.lat > B.south + m && s.lat < B.north - m && s.lon > B.west + m && s.lon < B.east - m;
     if (!s.onGround && !inside(0.06) && !this.edgeActive) {
       this.edgeActive = true;
@@ -2153,8 +2161,7 @@ export class FlightSession {
         break;
       }
     }
-    const drawsRunways = this.d.world.kind === "cartoon" || this.d.world.kind === "basic";
-    if (runwayPlane !== null && drawsRunways) return runwayPlane;
+    if (runwayPlane !== null && this.drawsRunwaysAt(p)) return runwayPlane;
     // Re-read every few frames, or right away if the playne has jumped (resume, respawn, line-up):
     // a stale height from somewhere else could put the ground above the playne.
     const gc = this.groundCache;
@@ -2922,8 +2929,7 @@ export class FlightSession {
 
   /** The ground for walking: the drawn runway on the offline maps, the real ground elsewhere. */
   private walkGround(p: LatLon): number | undefined {
-    const drawsRunways = this.d.world.kind === "cartoon" || this.d.world.kind === "basic";
-    if (drawsRunways)
+    if (this.drawsRunwaysAt(p))
       for (const r of [this.dep, this.arr, ...this.allRunways]) {
         if (r && Math.abs(r.end.lat - p.lat) < 0.06 && Math.abs(r.end.lon - p.lon) < 0.1 && onRunwayArea(r, p))
           return runwayHeight(r, runwayCoords(r, p).s) + (this.runwayPrims.length ? RUNWAY_LIFT : 0);

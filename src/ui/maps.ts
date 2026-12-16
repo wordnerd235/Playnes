@@ -1,7 +1,7 @@
 // Free Flight maps: a heading-up minimap on the HUD and a full-screen map of the playable area.
 // Both draw the bundled cartoon map tiles, so they work offline and in every world mode.
 
-import { AIRPORTS, LANDMARKS, playableBounds, type Airport } from "../data/airports.ts";
+import { AIRPORTS, areaAt, LANDMARKS, playableAreas, playableBounds, type Airport } from "../data/airports.ts";
 
 /** The big map's own zoom for positions (tiles are drawn at whatever zoom suits the view). */
 const VIEW_Z = 8;
@@ -449,9 +449,17 @@ export class BigMap {
     // around the playne.
     if (!this.fitted) {
       this.fitted = true;
-      if (playableBounds) {
-        const nw = px(playableBounds.north, playableBounds.west, VIEW_Z), se = px(playableBounds.south, playableBounds.east, VIEW_Z);
-        this.view = { cx: (nw.x + se.x) / 2, cy: (nw.y + se.y) / 2, scale: this.fitScale(playableBounds) };
+      // Several areas (photo map): the one the playne is in, or all of them.
+      const pos = this.state?.pos;
+      const fit =
+        playableAreas.length > 1
+          ? pos
+            ? areaAt(pos.lat, pos.lon)
+            : { south: Math.min(...playableAreas.map((b) => b.south)), north: Math.max(...playableAreas.map((b) => b.north)), west: Math.min(...playableAreas.map((b) => b.west)), east: Math.max(...playableAreas.map((b) => b.east)) }
+          : playableBounds;
+      if (fit) {
+        const nw = px(fit.north, fit.west, VIEW_Z), se = px(fit.south, fit.east, VIEW_Z);
+        this.view = { cx: (nw.x + se.x) / 2, cy: (nw.y + se.y) / 2, scale: this.fitScale(fit) };
       } else {
         const p = this.state?.pos ?? { lat: 36, lon: -82 };
         const q = px(p.lat, p.lon, VIEW_Z);
@@ -488,9 +496,9 @@ export class BigMap {
       }
     }
     // Edge of the playable area (the offline maps).
-    if (playableBounds) {
-      const a = this.toScreen({ lat: playableBounds.north, lon: playableBounds.west });
-      const b = this.toScreen({ lat: playableBounds.south, lon: playableBounds.east });
+    for (const box of playableAreas.length ? playableAreas : playableBounds ? [playableBounds] : []) {
+      const a = this.toScreen({ lat: box.north, lon: box.west });
+      const b = this.toScreen({ lat: box.south, lon: box.east });
       c.strokeStyle = "rgba(255,255,255,.9)";
       c.setLineDash([10, 8]);
       c.lineWidth = 3;
