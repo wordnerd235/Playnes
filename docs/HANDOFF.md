@@ -148,10 +148,12 @@ and the model section of `docs/SETUP.md`.
           no shadows, no reflections, terrain built on the main thread (2 tiles per frame on
           touch devices).
         - Deploy: dist/test/atmosphere and dist/test/draco are deleted (Test2 only).
-  - [ ] Owner: in /test2/, run the speed test and fly a minute at Tri-Cities; in /test/ run the
-        speed test (grown-up settings) and fly a minute at Tri-Cities. Send the results cards and
-        overlay screenshots. Then decide: continue to Phase 1 or not (rule: 1.5x the frame rate,
-        or the same with clearly fewer hitches), and which depth method.
+  - [x] Owner ran both speed tests on the same iPhone (402x874 @3x, drawing 1748x754, detail 16),
+        16 Dec 2026. Test2 (depth B): 60 fps in all 7 phases, 0 hitches, 118-192 tiles.
+        Cesium (/test/, 7cdec75): 25-31 fps, lows 22-27, 0-3 hitches, 75-332 tiles. Test2 passes
+        the 1.5x rule (about 2x). Caveat: Test2 drew fewer tiles in the fixed-detail phases, so
+        Phase 1 must confirm the Google detail looks the same up close.
+  - [ ] Owner: go-ahead for Phase 1.
           Hangar details show the stall speed (vstall, flaps down; the Chinook "hovers").
         - Seated heads (owner, 15 Dec): only the Cessna's seats had a headroom, so the Phenom
           300E pilot's cap poked ~1 cm through the cockpit roof. Every kit and Phenom 300E seat
