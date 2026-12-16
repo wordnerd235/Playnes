@@ -142,6 +142,10 @@ and the model section of `docs/SETUP.md`.
         and fall back to the relay after 8 s. Relay-only was tested with two browsers; real
         different networks not yet. Adjust if it fails (15 Dec 2026; replaces "play over the
         internet, back burner").
+  - [ ] Future: explore three.js as the 3D engine instead of CesiumJS (with NASA's
+        3DTilesRendererJS for Google's tiles and ours). Could be smoother on iPads; a big
+        rewrite of everything that draws the world, planes and camera. See "Photo map (test)"
+        → "Discussion" below (16 Dec 2026).
   - [ ] Owner: try the photo map test (16 Dec 2026): grown-up settings → Map source →
         "Real photos, test (Tri-Cities and New York; no key)". Free public data only (see
         "Photo map (test)" below). Decide whether to grow it (more areas, whole country).
@@ -778,6 +782,32 @@ cartoon map carries on; the photos fade into it over 700 m.
   takes `?photomaps=<url>`.
 - Next if it's a keeper: more patches (each ~200-260 MB of photos), lower-resolution photos for
   the whole country, nicer building walls, and trees.
+
+Discussion with the owner (16 Dec 2026):
+- Storage: the finished map lives in the Cloudflare account (Workers KV, ~550 MB). The scripts
+  and notes are in the repo. The downloaded source photos (`_raw`, ~1.1 GB) only existed on the
+  temporary cloud machine: changing the map means downloading them again (1-2 h, free).
+- Quality: about 0.5 m per pixel around the runways, about 1 m in the city cores, about 2 m
+  elsewhere (NAIP itself is 0.6 m). WebP quality 76. Buildings are quantised to a few cm;
+  terrain is a 15 m grid. Full 0.5-1 m everywhere would make the map 3-4 times bigger.
+- Engine: the photo map is drawn by CesiumJS (free, open source; not Cesium ion), but the
+  data is standard (Web Mercator tiles, 3D Tiles / glTF, a height grid). three.js +
+  3DTilesRendererJS could draw it (and Google's tiles) and might run better on iPads, at the
+  cost of a big rewrite. MapLibre is smooth but can't tilt to a level horizon. Stay with Cesium
+  for now; three.js is a checklist item for later.
+- Making the buildings look real (answered, not done). No free source has real wall photos,
+  so fully photo-real buildings like Google's aren't possible from public data. Steps that
+  would get close to Microsoft Flight Simulator's generic cities:
+  1. Real shapes: use Overture/OSM "building parts" (stepped towers, setbacks, spires, with
+     min/max heights) and roof shapes (gabled, hipped, domes), plus NYC's free 3D building
+     model (real roof shapes for every building in the city).
+  2. Walls with windows: a small set of made-up wall textures (glass office tower, brick
+     rowhouse, warehouse, house siding, ...) picked by building type, height and age, tinted
+     with OSM colour and material tags where present. Shared textures, so little extra data.
+  3. Famous landmarks hand-built like the playnes (Empire State, Chrysler, One World Trade,
+     Statue of Liberty, Brooklyn Bridge).
+  4. Trees from the free USGS laser scans and land cover; it softens a city a lot.
+  Still clearly "game" buildings up close, but much more lifelike from a plane.
 
 ## Google-mode stability (background you need before touching `src/world/`)
 
