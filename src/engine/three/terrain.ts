@@ -31,6 +31,11 @@ export interface TerrainSource {
   roots: [number, number, number][];
   /** Deepest terrain level. */
   maxZoom: number;
+  /**
+   * A second picture layer drawn over the first where it has tiles (the photo map's aerial
+   * photos, with see-through faded edges): its z/x/y tile address, or null where there is none.
+   */
+  overlay?: { url(x: number, y: number, z: number): string | null; maxZoom: number };
 }
 
 const GRID = 33; // vertices per side
@@ -94,6 +99,10 @@ class Tile {
   /** Which tile the picture comes from (this one or an ancestor). */
   texFrom: Tile | null = null;
   loadingImage = false;
+  /** Overlay picture (this tile's or an ancestor's) and where it comes from. */
+  ovTexture: Texture | null = null;
+  ovFrom: Tile | null = null;
+  loadingOverlay = false;
   usedAt = 0;
   constructor(
     readonly z: number,
@@ -137,7 +146,31 @@ export class QuadTerrain {
   private pending = 0;
   private maxAniso = 4;
   material(tex: Texture | null): MeshLambertMaterial {
-    return new MeshLambertMaterial({ map: tex, color: tex ? 0xffffff : 0x6f8f55 });
+    const m = new MeshLambertMaterial({ map: tex, color: tex ? 0xffffff : 0x6f8f55 });
+    if (!this.src.overlay) return m;
+    // The overlay: sampled with the tile's own UVs (uv1) mapped into its picture's tile, and
+    // laid over the map picture by its own transparency.
+    const u = { ovMap: { value: null as Texture | null }, ovOn: { value: 0 }, ovXform: { value: new Vector3(0, 0, 1) } };
+    m.userData.ov = u;
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, u);
+      sh.vertexShader = sh.vertexShader
+        .replace("#include <common>", "#include <common>\nattribute vec2 uv1;\nuniform vec3 ovXform;\nvarying vec2 vOvUv;")
+        .replace("#include <uv_vertex>", "#include <uv_vertex>\nvOvUv = (ovXform.xy + uv1) / ovXform.z;");
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", "#include <common>\nuniform sampler2D ovMap;\nuniform float ovOn;\nvarying vec2 vOvUv;")
+        .replace("#include <map_fragment>", "#include <map_fragment>\nif (ovOn > 0.5) { vec4 ov = texture2D(ovMap, vOvUv); diffuseColor.rgb = mix(diffuseColor.rgb, ov.rgb, ov.a); }");
+    };
+    m.customProgramCacheKey = () => "terrain-overlay";
+    return m;
+  }
+
+  /** Can this tile split further (the overlay can be sharper than the base map)? */
+  private canSplit(t: Tile): boolean {
+    if (t.z < this.src.maxZoom) return true;
+    const ov = this.src.overlay;
+    if (!ov || t.z >= ov.maxZoom) return false;
+    return ov.url(t.x * 2, t.y * 2, t.z + 1) !== null || ov.url(t.x * 2 + 1, t.y * 2 + 1, t.z + 1) !== null;
   }
 
   constructor(
@@ -171,7 +204,7 @@ export class QuadTerrain {
       const d = Math.max(1, cam.distanceTo(t.centre) - t.radius);
       // Texel size on screen: a 256-pixel picture across the tile.
       const sse = ((t.size / 256) * k) / d;
-      const split = sse > this.sseTarget && t.z < this.src.maxZoom;
+      const split = sse > this.sseTarget && this.canSplit(t);
       if (split) {
         if (!t.children) t.children = [0, 1, 2, 3].map((i) => new Tile(t.z + 1, t.x * 2 + (i & 1), t.y * 2 + (i >> 1), t));
         // Children not ready yet: keep drawing this tile meanwhile (no holes).
@@ -228,6 +261,11 @@ export class QuadTerrain {
       this.stats.textures--;
     }
     t.texture = null;
+    if (t.ovTexture && t.ovFrom === t) {
+      t.ovTexture.dispose();
+      this.stats.textures--;
+    }
+    t.ovTexture = null;
     this.all.delete(t);
     if (t.parent?.children) t.parent.children = t.parent.children; // keep siblings
   }
@@ -242,6 +280,7 @@ export class QuadTerrain {
     const pos = new Float32Array(count * 3);
     const nor = new Float32Array(count * 3);
     const uv = new Float32Array(count * 2);
+    const uv1 = new Float32Array(count * 2);
     const hts = new Float32Array(G * G);
     const c = t.centre;
     // Heights first (also gives the normals).
@@ -279,8 +318,8 @@ export class QuadTerrain {
         nor[k * 3] = _v2.x;
         nor[k * 3 + 1] = _v2.y;
         nor[k * 3 + 2] = _v2.z;
-        uv[k * 2] = i / (G - 1);
-        uv[k * 2 + 1] = j / (G - 1);
+        uv[k * 2] = uv1[k * 2] = i / (G - 1);
+        uv[k * 2 + 1] = uv1[k * 2 + 1] = j / (G - 1);
       }
     }
     // Skirts: copies of the edge vertices, dropped by a few percent of the tile size.
@@ -296,13 +335,14 @@ export class QuadTerrain {
       nor[o * 3] = nor[k * 3];
       nor[o * 3 + 1] = nor[k * 3 + 1];
       nor[o * 3 + 2] = nor[k * 3 + 2];
-      uv[o * 2] = uv[k * 2];
-      uv[o * 2 + 1] = uv[k * 2 + 1];
+      uv[o * 2] = uv1[o * 2] = uv[k * 2];
+      uv[o * 2 + 1] = uv1[o * 2 + 1] = uv[k * 2 + 1];
     }
     const g = new BufferGeometry();
     g.setAttribute("position", new BufferAttribute(pos, 3));
     g.setAttribute("normal", new BufferAttribute(nor, 3));
     g.setAttribute("uv", new BufferAttribute(uv, 2));
+    if (this.src.overlay) g.setAttribute("uv1", new BufferAttribute(uv1, 2));
     g.setIndex(this.index);
     g.boundingSphere = null;
     g.computeBoundingSphere();
@@ -326,6 +366,72 @@ export class QuadTerrain {
       // A nearer ancestor has a picture that isn't loaded (it was dropped): load it for this one.
       this.loadImage(t, from);
     }
+    if (this.src.overlay) this.overlayFor(t);
+  }
+
+  /** The overlay picture for a new tile: a loaded ancestor's meanwhile, its own (or its nearest
+   *  ancestor's with one) loading. */
+  private overlayFor(t: Tile): void {
+    const ov = this.src.overlay!;
+    let from: Tile | null = t;
+    while (from && from.z > ov.maxZoom) from = from.parent;
+    while (from && ov.url(from.x, from.y, from.z) === null) from = from.parent;
+    if (!from) return;
+    let anc: Tile | null = t;
+    while (anc && !(anc.ovTexture && anc.ovFrom === anc)) anc = anc.parent;
+    if (anc) this.useOverlay(t, anc);
+    if (anc !== from) this.loadOverlay(t, from);
+  }
+
+  private useOverlay(t: Tile, from: Tile): void {
+    if (!t.mesh || !from.ovTexture) return;
+    const u = (t.mesh.material as MeshLambertMaterial).userData.ov as { ovMap: { value: Texture | null }; ovOn: { value: number }; ovXform: { value: Vector3 } };
+    const f = 2 ** (t.z - from.z);
+    u.ovMap.value = from.ovTexture;
+    u.ovOn.value = 1;
+    u.ovXform.value.set(t.x - from.x * f, t.y - from.y * f, f);
+    t.ovTexture = from.ovTexture;
+    t.ovFrom = from;
+  }
+
+  private loadOverlay(t: Tile, from: Tile): void {
+    if (from.loadingOverlay) return;
+    const url = this.src.overlay!.url(from.x, from.y, from.z);
+    if (!url) return;
+    from.loadingOverlay = true;
+    this.loader.load(
+      url,
+      (bmp) => {
+        from.loadingOverlay = false;
+        if (!t.mesh) {
+          bmp.close?.();
+          return;
+        }
+        const tex = new CanvasTexture(bmp as unknown as HTMLCanvasElement);
+        tex.flipY = false;
+        tex.colorSpace = SRGBColorSpace;
+        tex.minFilter = LinearMipmapLinearFilter;
+        tex.magFilter = LinearFilter;
+        tex.anisotropy = this.maxAniso;
+        from.ovTexture = tex;
+        from.ovFrom = from;
+        this.stats.textures++;
+        this.useOverlay(t, from);
+        // Tiles below still showing a coarser overlay get this sharper one.
+        const fix = (p: Tile) => {
+          if (!p.children) return;
+          for (const ch of p.children) {
+            if (ch.mesh && ch.ovFrom !== ch && (!ch.ovFrom || ch.ovFrom.z < from.z)) this.useOverlay(ch, from);
+            fix(ch);
+          }
+        };
+        fix(from);
+      },
+      undefined,
+      () => {
+        from.loadingOverlay = false;
+      },
+    );
   }
 
   private useTexture(t: Tile, from: Tile): void {

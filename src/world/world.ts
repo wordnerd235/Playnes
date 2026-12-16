@@ -34,7 +34,7 @@ import type { LatLon } from "../sim/geo.ts";
 import { onGraphicsRecovered, qualityLevel, type BenchSettings, type World, type WorldKind, type WorldOptions } from "./types.ts";
 export { qualityLevel, setGraphicsRecoveredHandler, type BenchSettings, type World, type WorldKind, type WorldOptions } from "./types.ts";
 import { CartoonData } from "./cartoon.ts";
-import { PhotoPatches } from "./photo.ts";
+import { PhotoPatches, photoBuildings, photoImageryProviders } from "./photo.ts";
 import { Scenery } from "./scenery.ts";
 import { AirportBuildings } from "./buildings.ts";
 import { LandmarkMarkers } from "./landmarks.ts";
@@ -825,14 +825,14 @@ async function createPhotoWorld(
   const widget = baseWidget(container, "photo", q, { baseLayer: new ImageryLayer(provider), terrainProvider });
   const scene = widget.scene;
   if (cartoon) scene.imageryLayers.addImageryProvider(cartoon.imageryProvider());
-  for (const p of photo.imageryProviders()) scene.imageryLayers.addImageryProvider(p);
+  for (const p of photoImageryProviders(photo)) scene.imageryLayers.addImageryProvider(p);
   scene.globe.depthTestAgainstTerrain = gfxOn("terrainDepth");
   scene.globe.maximumScreenSpaceError = q === "high" ? 1.5 : 2.5;
   const b = detailBudget(q);
   scene.globe.tileCacheSize = b.globeTileCache;
   scene.globe.preloadSiblings = true;
   const globeSse = scene.globe.maximumScreenSpaceError;
-  const towers = await photo.buildings();
+  const towers = await photoBuildings(photo);
   for (const t of towers) {
     t.cacheBytes = Math.round(b.tilesCacheMB / 3) * 1024 * 1024;
     t.maximumCacheOverflowBytes = Math.round(b.tilesOverflowMB / 3) * 1024 * 1024;

@@ -2,7 +2,8 @@
 // src/world/world.ts (see vite.config.ts), so the game itself is the same in both copies.
 //
 // Phase 1: the cartoon map (offline terrain and pictures, trees, houses, puffy clouds, airport
-// buildings). The photo map, Google's 3D map, place names and landmark pins follow.
+// buildings) and the photo map (aerial photos over it, real buildings, bridges and trees).
+// Google's 3D map, place names and landmark pins follow.
 
 import type { LatLon } from "../../sim/geo.ts";
 import { CartoonDataCore } from "../../world/cartoonData.ts";
@@ -11,6 +12,11 @@ import { Scenery } from "../../world/scenery.ts";
 import { AirportBuildings } from "../../world/buildings.ts";
 import { cloudPrefs } from "../../world/cloudPrefs.ts";
 import { qualityLevel, type World, type WorldKind, type WorldOptions } from "../../world/types.ts";
+import { PhotoPatches } from "../../world/photoData.ts";
+import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
+import { Vector3, type Mesh, type MeshBasicMaterial, type Object3D } from "three";
+import { TilesRenderer } from "3d-tiles-renderer";
+import { GLTFExtensionsPlugin, TilesFadePlugin } from "3d-tiles-renderer/plugins";
 import { QuadTerrain } from "./terrain.ts";
 import { ThreeEngine } from "./engine3.ts";
 import "./t3.css";
@@ -40,7 +46,10 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
   const q = qualityLevel(opts.quality);
   const touch = navigator.maxTouchPoints > 1;
   const cartoon = await loadCartoon();
-  const ground = (lat: number, lon: number): number => (cartoon ? cartoon.height(lat, lon) : 0);
+  let treesArrived = (): void => undefined;
+  const photo = kind === "photo" ? await PhotoPatches.load(undefined, () => treesArrived()).catch((e) => (console.warn("photo map unavailable", e), null)) : null;
+  const cartoonGround = (lat: number, lon: number): number => (cartoon ? cartoon.height(lat, lon) : 0);
+  const ground = photo ? (lat: number, lon: number) => photo.height(lat, lon, () => cartoonGround(lat, lon)) : cartoonGround;
   const engine = new ThreeEngine(container, { quality: q, ground });
 
   // ---- Terrain ----
@@ -50,15 +59,27 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
     const b = cartoon.meta.bounds;
     const z0 = 6;
     const roots: [number, number, number][] = [];
-    for (let x = tileX(b.west, z0); x <= tileX(b.east, z0); x++) for (let y = tileY(b.north, z0); y <= tileY(b.south, z0); y++) roots.push([z0, x, y]);
+    const seen = new Set<string>();
+    const addRoots = (bx: { west: number; east: number; south: number; north: number }) => {
+      for (let x = tileX(bx.west, z0); x <= tileX(bx.east, z0); x++)
+        for (let y = tileY(bx.north, z0); y <= tileY(bx.south, z0); y++) {
+          const k = `${x}/${y}`;
+          if (seen.has(k)) continue;
+          seen.add(k);
+          roots.push([z0, x, y]);
+        }
+    };
+    addRoots(b);
+    if (photo) for (const bx of photo.boxes()) addRoots(bx);
     const data = cartoon;
     terrain = new QuadTerrain(
       {
-        height: (lat, lon) => data.height(lat, lon),
+        height: ground,
         imageAvailable: (x, y, z) => data.tileAvailable(x, y, z),
         imageUrl: (x, y, z) => `./world/tiles/${z}/${x}/${y}.webp`,
         roots,
         maxZoom: 15,
+        overlay: photo ? { url: (x, y, z) => photo.tileUrl(x, y, z), maxZoom: photo.maxZoom } : undefined,
       },
       Math.min(8, engine.renderer.capabilities.getMaxAnisotropy()),
     );
@@ -70,9 +91,50 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
   // ---- Trees, houses, clouds and airport buildings (shared with the Cesium game) ----
   const scenery = new Scenery(engine, cartoon, q === "high" ? 1 : q === "medium" ? 0.75 : 0.4);
   const buildings = cartoon ? new AirportBuildings(engine, cartoon) : null;
+  const onPhoto = (lat: number, lon: number) => (photo ? photo.covers(lat, lon) : false);
+  if (photo) {
+    scenery.photo = { covers: onPhoto, tree: (lat, lon) => photo.treeAt(lat, lon), ground };
+    treesArrived = () => scenery.refreshProps();
+  }
   if (buildings) {
-    scenery.blocked = (lat, lon, r) => buildings.occupied(lat, lon, r);
+    // Cartoon houses and trees never grow through the airport buildings, nor over the photos
+    // (which have the real ones).
+    if (photo) buildings.skip = onPhoto;
+    scenery.blocked = (lat, lon, r) => onPhoto(lat, lon) || buildings.occupied(lat, lon, r);
     buildings.onLoaded = () => scenery.refreshProps();
+  }
+
+  // ---- The photo map's real buildings and bridges (3D Tiles) ----
+  const towers: TilesRenderer[] = [];
+  const unlit = new Set<MeshBasicMaterial>();
+  const litAt = new Vector3(-1, -1, -1);
+  if (photo) {
+    const draco = new DRACOLoader().setDecoderPath("./draco/");
+    for (const url of photo.tilesetUrls()) {
+      const t = new TilesRenderer(url);
+      t.registerPlugin(new GLTFExtensionsPlugin({ dracoLoader: draco }));
+      t.registerPlugin(new TilesFadePlugin({ fadeDuration: 300 }));
+      t.errorTarget = 16;
+      t.lruCache.maxBytesSize = (touch ? 60 : 150) * 1e6;
+      t.lruCache.minBytesSize = t.lruCache.maxBytesSize * 0.7;
+      t.parseQueue.maxJobs = touch ? 1 : 3;
+      // The buildings' photos are unlit (the sun is in them): shown at the sunlit ground's
+      // brightness, like the Google map's.
+      t.addEventListener("load-model", (e: { scene: Object3D }) => {
+        e.scene.traverse((o) => {
+          const m = (o as Mesh).material as MeshBasicMaterial | undefined;
+          if (m?.isMeshBasicMaterial) {
+            m.color.setRGB(engine.bright.x, engine.bright.y, engine.bright.z);
+            unlit.add(m);
+          }
+        });
+      });
+      t.addEventListener("dispose-model", (e: { scene: Object3D }) => {
+        e.scene.traverse((o) => unlit.delete((o as Mesh).material as MeshBasicMaterial));
+      });
+      engine.scene.add(t.group);
+      towers.push(t);
+    }
   }
 
   // ---- Detail governor: eases map detail, then resolution, while frames are slow ----
@@ -84,10 +146,21 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
     const sc = governor.frame(now, ms);
     if (sc === null) return;
     if (terrain) terrain.sseTarget = sseBase * sc;
+    for (const t of towers) t.errorTarget = 16 * Math.min(sc, 2);
     engine.setResolutionScale(sc > 1.6 ? 1.6 / sc : 1);
   };
   engine.onBeforeDraw(() => {
     if (terrain && terrain.group.visible) terrain.update(engine.cam, container.clientHeight || innerHeight);
+    if (unlit.size && litAt.distanceTo(engine.bright) > engine.bright.length() * 0.01) {
+      litAt.copy(engine.bright);
+      for (const m of unlit) m.color.setRGB(litAt.x, litAt.y, litAt.z);
+    }
+    for (const t of towers) {
+      if (!t.group.visible) continue;
+      t.setCamera(engine.cam);
+      t.setResolution(engine.cam, container.clientWidth || innerWidth, container.clientHeight || innerHeight);
+      t.update();
+    }
   });
 
   await engine.start();
@@ -95,7 +168,15 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
 
   let groundShown = true;
   const world: World = {
-    kind: cartoon ? "cartoon" : "basic",
+    kind: photo ? "photo" : cartoon ? "cartoon" : "basic",
+    ...(photo
+      ? {
+          photoCovers: onPhoto,
+          photoAreas: photo.boxes(),
+          photoTallTop: (p: LatLon, r: number) => photo.tallTop(p, r),
+          photoTree: (lat: number, lon: number) => photo.treeAt(lat, lon),
+        }
+      : {}),
     engine,
     drawnGround: (lat, lon) => (groundShown ? ground(lat, lon) : undefined),
     groundHeight: (p: LatLon) => ground(p.lat, p.lon),
@@ -106,6 +187,7 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
       if (terrain) terrain.group.visible = v;
       scenery.setVisible(v);
       buildings?.setVisible(v);
+      for (const t of towers) t.group.visible = v;
     },
     groundReady: () => !terrain || terrain.ready(),
     exclude: [],
@@ -115,9 +197,11 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
       buildings?.update(p);
     },
     obstacleTop(p, radius) {
-      const a = scenery.obstacleTop(p, radius);
-      const b = buildings ? buildings.obstacleTop(p, radius) : null;
-      return a === null ? b : b === null ? a : Math.max(a, b);
+      let best: number | null = null;
+      for (const t of [scenery.obstacleTop(p, radius), buildings ? buildings.obstacleTop(p, radius) : null, photo ? photo.tallTop(p, radius) : null]) {
+        if (t !== null && (best === null || t > best)) best = t;
+      }
+      return best;
     },
     setClouds(on: boolean) {
       cloudPrefs.on = on;
@@ -132,6 +216,7 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
     destroy() {
       scenery.destroy();
       buildings?.destroy();
+      for (const t of towers) t.dispose();
       engine.destroy();
     },
   };
