@@ -167,7 +167,16 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
     engine.setResolutionScale(sc > 1.6 ? 1.6 / sc : 1);
   };
   engine.onBeforeDraw(() => {
-    if (terrain && terrain.group.visible) terrain.update(engine.cam, container.clientHeight || innerHeight);
+    if (terrain && terrain.group.visible) {
+      terrain.update(engine.cam, container.clientHeight || innerHeight);
+      // Water: ripples on the medium and high looks; their position from the camera's, wrapped.
+      const w = terrain.water;
+      w.uRipple.value = engine.tier === "low" ? 0 : 1;
+      w.uTime.value = performance.now() / 1000;
+      const c = engine.cam.position;
+      const P = 1024;
+      w.uCamFrac.value.set(((c.x % P) + P) % P, ((c.y % P) + P) % P, ((c.z % P) + P) % P);
+    }
     if (unlit.size && litAt.distanceTo(engine.bright) > engine.bright.length() * 0.01) {
       litAt.copy(engine.bright);
       for (const m of unlit) m.color.setRGB(litAt.x, litAt.y, litAt.z);

@@ -215,6 +215,7 @@ class Game implements ScreenHost {
       try {
         this.homeWorld = await createWorld(this.homeEl, "basic", { quality: this.settings.quality });
         this.homeWorld.setClouds(this.settings.clouds !== false);
+        this.homeWorld.engine.timeOfDay = this.settings.timeOfDay ?? "midday";
         this.homeWorld.engine.onPreUpdate(() => this.safeFrame());
         this.showFlyingWorld(false);
       } catch (err) {
@@ -245,6 +246,7 @@ class Game implements ScreenHost {
       this.freeSaveHidden = null;
     }
     this.world.setClouds(this.settings.clouds !== false);
+    this.world.engine.timeOfDay = this.settings.timeOfDay ?? "midday";
     this.world.engine.onPreUpdate(() => this.safeFrame());
     // Processor time per frame (game + map work, up to handing the picture to the graphics
     // chip). Much less than the frame time means the graphics chip is the bottleneck.
@@ -370,6 +372,7 @@ class Game implements ScreenHost {
     this.applyControlSettings();
     this.world?.setClouds(this.settings.clouds !== false);
     this.homeWorld?.setClouds(this.settings.clouds !== false);
+    for (const w of [this.world, this.homeWorld]) if (w && "timeOfDay" in w.engine) w.engine.timeOfDay = this.settings.timeOfDay ?? "midday";
     if (this.settings.tilt) void Controls.requestMotionPermission();
     if (reloadWorld) {
       this.screens.loading("Changing the world map...");

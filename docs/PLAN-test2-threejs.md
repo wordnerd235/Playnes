@@ -455,11 +455,13 @@ devices and the other phone memory cuts (same place in the handoff).
 
 ### Phase 2: the wow
 
-1. Quality tiers (5.1) with automatic step-down.
-2. Sky reflections, the playne's shadow, AgX, SMAA and bloom (5.2, 5.3).
-3. Water (5.5), lights (5.6), time-of-day setting (5.2).
-4. Clouds (5.4), both kinds.
-5. Google mode in the full game (4.3), with place names on every map.
+1. Done (17 Dec 2026): quality tiers (5.1) with automatic step-down.
+2. Done: sky reflections, the playne's shadow, SMAA and bloom (5.2, 5.3). Tone mapping ended
+   up ACES at exposure 5.5 plus a little saturation (AgX looked washed out next to the game).
+3. Done: water (5.5), runway lights (5.6; the playne's own beacon and nav lights not yet),
+   time-of-day setting (5.2).
+4. Done: clouds (5.4), both kinds (see docs/HANDOFF.md, "Test2 Phase 2", for two traps).
+5. Done: Google mode in the full game (4.3), with place names on every map.
 6. Home screen and hangar on the three engine (the cartoon map, at 30 fps).
 7. Check: screenshot set (each map, each tier, midday and sunset, cockpit and chase) for the
    owner, and the speed test again on the iPad.

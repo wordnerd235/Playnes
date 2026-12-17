@@ -48,6 +48,8 @@ export interface Settings {
   placeNames: boolean;
   /** Free Flight: start outside, beside the playne, as your avatar (walk to the door, climb in). */
   walkStart: boolean;
+  /** Test2: the sun's time (midday as the main game, sunset, or now by the device clock). */
+  timeOfDay?: "midday" | "sunset" | "now";
 }
 
 const KEY = "playnes.settings.v1";

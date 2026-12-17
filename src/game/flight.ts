@@ -308,6 +308,8 @@ export class FlightSession {
   private destinationLL: LatLon;
   private approachStarts = 0;
   private papi: PointSet | null = null;
+  private runwayLights = new Map<string, PointSet>();
+  private lightsCheckedAt = -99;
   private papiLights: { light: EnginePoint; pos: LatLon; setting: number }[] = [];
   private runwayPrims: FlatShapes[] = [];
   // Free Flight
@@ -474,8 +476,12 @@ export class FlightSession {
     if (arrPick) this.arr = makeRunway(toAp, arrPick.end, arrPick.other, h(2, arrPick.end.elevFt), h(3, arrPick.other.elevFt));
     if (this.destroyed) return;
     this.addRunwayVisuals(this.dep);
+    this.addRunwayLights(this.dep);
     if (this.arr) {
-      if (this.arr.airport.code !== this.dep.airport.code) this.addRunwayVisuals(this.arr);
+      if (this.arr.airport.code !== this.dep.airport.code) {
+        this.addRunwayVisuals(this.arr);
+        this.addRunwayLights(this.arr);
+      }
       this.addPapi(this.arr);
     }
 
@@ -567,6 +573,62 @@ export class FlightSession {
       for (const x of [-w / 4 - 3, w / 4 - 3]) rect(s0 + dir * 300, s0 + dir * 345, x, x + 6, true);
     }
     for (const [parts, pull] of [[asphaltParts, 1], [paintParts, 1.15]] as const) this.runwayPrims.push(this.d.world.engine.flatShapes(parts, pull));
+  }
+
+  /**
+   * Runway lights for dusk and night (Test2, whose sun can be low): white edge lights every
+   * 60 m, green across each end, and an approach light line with a crossbar beyond each end.
+   * Hidden while the sun is up.
+   */
+  private addRunwayLights(r: RunwayInUse): void {
+    const e = this.d.world.engine;
+    if (!e.nightLights || this.runwayLights.has(r.airport.code)) return;
+    const set = e.points();
+    set.show = false;
+    this.runwayLights.set(r.airport.code, set);
+    const half = (r.airport.runway.widthFt * FT) / 2 + 1.5;
+    const L = r.length;
+    const at = (sAlong: number, x: number, h: number, color: Color, px: number) => {
+      const p = runwayPoint(r, sAlong, x);
+      set.add({ position: Cartesian3.fromDegrees(p.lon, p.lat, h + 0.6), pixelSize: px, color, outlineWidth: 0 });
+    };
+    const WARM = new Color(1.0, 0.92, 0.75, 1);
+    const GREEN = new Color(0.35, 1.0, 0.55, 1);
+    const n = Math.max(2, Math.round(L / 60));
+    for (let i = 0; i <= n; i++) {
+      const sa = (L * i) / n;
+      at(sa, -half, runwayHeight(r, sa), WARM, 5);
+      at(sa, half, runwayHeight(r, sa), WARM, 5);
+    }
+    for (const [s0, dir] of [[0, -1], [L, 1]] as const) {
+      const h = runwayHeight(r, s0);
+      for (let k = 0; k <= 8; k++) at(s0 + dir * 2, -half + (2 * half * k) / 8, h, GREEN, 5);
+      // Approach lights: a line out to 720 m, a crossbar at 300 m.
+      for (let d = 60; d <= 720; d += 30) at(s0 + dir * d, 0, h, WARM, 6);
+      for (let x = -15; x <= 15; x += 5) at(s0 + dir * 300, x, h, WARM, 6);
+    }
+  }
+
+  private updateRunwayLights(): void {
+    const e = this.d.world.engine;
+    if (!e.nightLights || !this.s) return;
+    const on = e.nightLights() > 0.02;
+    // Free Flight knows every runway: lights for the ones within 40 km, checked every 2 s.
+    if (on && this.allRunways.length && this.time - this.lightsCheckedAt > 2) {
+      this.lightsCheckedAt = this.time;
+      for (const r of this.allRunways) {
+        const d = distance(this.s, r.end);
+        if (d < 40_000) this.addRunwayLights(r);
+        else if (d > 60_000) {
+          const set = this.runwayLights.get(r.airport.code);
+          if (set) {
+            set.destroy();
+            this.runwayLights.delete(r.airport.code);
+          }
+        }
+      }
+    }
+    for (const set of this.runwayLights.values()) set.show = on;
   }
 
   /** PAPI: four lights left of the runway. On a 3 degree glide path: two red, two white. */
@@ -2083,6 +2145,7 @@ export class FlightSession {
     else if (this.phase === "cruise") this.updateCruise(dt);
     else if (this.phase !== "toCruise" && this.phase !== "toApproach" && this.phase !== "done") this.updatePhysics(dt);
     this.updatePapi();
+    this.updateRunwayLights();
   }
 
   private groundHeightAt(p: LatLon): number {
@@ -3602,6 +3665,8 @@ export class FlightSession {
     this.d.hud.onLook = () => {};
     this.d.hud.onLookReset = () => {};
     this.papi?.destroy();
+    for (const set of this.runwayLights.values()) set.destroy();
+    this.runwayLights.clear();
     for (const p of this.runwayPrims) p.destroy();
     this.d.world.exclude.length = 0;
     this.clouds.destroy();

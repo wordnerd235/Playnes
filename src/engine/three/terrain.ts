@@ -134,6 +134,85 @@ export interface TerrainStats {
   buildMs: number;
 }
 
+// ---- Water (see QuadTerrain.water) ----
+
+const WATER_PARS = /* glsl */ `
+uniform float uWaterOn;
+uniform float uRipple;
+uniform float uTime;
+uniform vec3 uCamFrac;
+#ifdef T_OVERLAY
+uniform sampler2D ovMap;
+uniform float ovOn;
+varying vec2 vOvUv;
+#endif
+// The cartoon map's two water colours (fill and shoreline, as in src/world/watermask.ts).
+float tWaterMask(vec3 lin) {
+  vec3 c = pow(max(lin, vec3(0.0)), vec3(1.0 / 2.2));
+  float d1 = dot(abs(c - vec3(72.0, 156.0, 222.0) / 255.0), vec3(1.0));
+  float d2 = dot(abs(c - vec3(150.0, 205.0, 240.0) / 255.0), vec3(1.0));
+  return 1.0 - smoothstep(0.14, 0.24, min(d1, d2));
+}
+// Small waves: a few sines on world axes, with whole numbers of waves per 1,024 m (so they
+// line up with uCamFrac's wrap). Returns the slope (world axes).
+vec3 tRippleSlope(vec3 p, float t) {
+  const float K = 6.2831853 / 1024.0;
+  vec3 k1 = vec3(37.0, -21.0, 12.0) * K;
+  vec3 k2 = vec3(-64.0, 29.0, 45.0) * K;
+  vec3 k3 = vec3(101.0, 77.0, -58.0) * K;
+  vec3 k4 = vec3(-150.0, 110.0, 95.0) * K;
+  vec3 g = k1 * cos(dot(k1, p) + t * 0.9) * 0.5;
+  g += k2 * cos(dot(k2, p) - t * 1.3) * 0.35;
+  g += k3 * cos(dot(k3, p) + t * 1.7) * 0.22;
+  g += k4 * cos(dot(k4, p) - t * 2.2) * 0.15;
+  return g;
+}
+`;
+
+const WATER_MASK = /* glsl */ `
+float tWater = tWaterMask(diffuseColor.rgb) * uWaterOn;
+#ifdef T_OVERLAY
+if (ovOn > 0.5) {
+  vec4 ov = texture2D(ovMap, vOvUv);
+  diffuseColor.rgb = mix(diffuseColor.rgb, ov.rgb, ov.a);
+  // Real photos already show the water: a lighter touch (and the cartoon shoreline may be off).
+  tWater *= 1.0 - 0.45 * ov.a;
+}
+#endif
+`;
+
+const WATER_SHADE = /* glsl */ `
+if (tWater > 0.01) {
+  vec3 V = normalize(vViewPosition);
+  vec3 N = normal;
+  float dist = length(vViewPosition);
+  if (uRipple > 0.5) {
+    vec3 rel = transformNormalByInverseViewMatrix(-vViewPosition, viewMatrix) * dist;
+    vec3 nW = transformNormalByInverseViewMatrix(N, viewMatrix);
+    vec3 g = tRippleSlope(uCamFrac + rel, uTime);
+    g -= dot(g, nW) * nW;
+    float s = 0.55 * (1.0 - smoothstep(250.0, 2500.0, dist));
+    nW = normalize(nW - g * s);
+    N = normalize((viewMatrix * vec4(nW, 0.0)).xyz);
+  }
+  vec3 R = reflect(-V, N);
+  float cosT = clamp(dot(N, V), 0.0, 1.0);
+  float F = 0.04 + 0.96 * pow(1.0 - cosT, 5.0);
+  vec3 sky = vec3(0.5, 0.65, 0.85) * 0.2;
+  #ifdef USE_LIGHT_PROBES
+  sky = getLightProbeIrradiance(lightProbe, R) / PI;
+  #endif
+  vec3 glint = vec3(0.0);
+  #if NUM_DIR_LIGHTS > 0
+  float rl = max(dot(R, directionalLights[0].direction), 0.0);
+  glint = directionalLights[0].color * (pow(rl, 700.0) * 2.5 + pow(rl, 60.0) * 0.06);
+  #endif
+  // Deeper colour than the cartoon paint, plus the sky by Fresnel, plus the sun's sparkle.
+  vec3 wcol = outgoingLight * 0.8 * (1.0 - F) + sky * F * 1.4 + glint;
+  outgoingLight = mix(outgoingLight, wcol, tWater);
+}
+`;
+
 export class QuadTerrain {
   readonly group = new Group();
   /** Allowed blur in screen pixels (lower = sharper, more tiles). */
@@ -157,23 +236,38 @@ export class QuadTerrain {
   private frame = 0;
   private pending = 0;
   private maxAniso = 4;
+  /**
+   * Water, shared by every tile: where the cartoon map paints water (also under the photo map),
+   * the ground reflects the sky, glints in the sun and (medium and high looks) ripples.
+   * `camFrac` is the camera's position modulo 1,024 m (computed in double precision), so the
+   * ripples stay steady far from the Earth's centre.
+   */
+  readonly water = {
+    uWaterOn: { value: 1 },
+    uRipple: { value: 0 },
+    uTime: { value: 0 },
+    uCamFrac: { value: new Vector3() },
+  };
+
   material(tex: Texture | null): MeshLambertMaterial {
     const m = new MeshLambertMaterial({ map: tex, color: tex ? 0xffffff : 0x6f8f55 });
-    if (!this.src.overlay) return m;
+    const overlay = !!this.src.overlay;
     // The overlay: sampled with the tile's own UVs (uv1) mapped into its picture's tile, and
     // laid over the map picture by its own transparency.
     const u = { ovMap: { value: null as Texture | null }, ovOn: { value: 0 }, ovXform: { value: new Vector3(0, 0, 1) } };
     m.userData.ov = u;
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, u);
+      Object.assign(sh.uniforms, u, this.water);
+      sh.defines = { ...(sh.defines ?? {}), T_WATER: 1, ...(overlay ? { T_OVERLAY: 1 } : {}) };
       sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\nattribute vec2 uv1;\nuniform vec3 ovXform;\nvarying vec2 vOvUv;")
-        .replace("#include <uv_vertex>", "#include <uv_vertex>\nvOvUv = (ovXform.xy + uv1) / ovXform.z;");
+        .replace("#include <common>", "#include <common>\n#ifdef T_OVERLAY\nattribute vec2 uv1;\nuniform vec3 ovXform;\nvarying vec2 vOvUv;\n#endif")
+        .replace("#include <uv_vertex>", "#include <uv_vertex>\n#ifdef T_OVERLAY\nvOvUv = (ovXform.xy + uv1) / ovXform.z;\n#endif");
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nuniform sampler2D ovMap;\nuniform float ovOn;\nvarying vec2 vOvUv;")
-        .replace("#include <map_fragment>", "#include <map_fragment>\nif (ovOn > 0.5) { vec4 ov = texture2D(ovMap, vOvUv); diffuseColor.rgb = mix(diffuseColor.rgb, ov.rgb, ov.a); }");
+        .replace("#include <common>", "#include <common>\n" + WATER_PARS)
+        .replace("#include <map_fragment>", "#include <map_fragment>\n" + WATER_MASK)
+        .replace("#include <envmap_fragment>", "#include <envmap_fragment>\n" + WATER_SHADE);
     };
-    m.customProgramCacheKey = () => "terrain-overlay";
+    m.customProgramCacheKey = () => (overlay ? "terrain-water-overlay" : "terrain-water");
     return m;
   }
 

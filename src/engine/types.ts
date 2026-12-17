@@ -45,6 +45,8 @@ export interface ModelOptions {
   ignoreForGround?: boolean;
 }
 
+export type TimeOfDay = "midday" | "sunset" | "now";
+
 export interface EnginePoint {
   position: Cartesian3;
   color: Color;
@@ -166,6 +168,10 @@ export interface EngineCamera {
 export interface Engine {
   readonly kind: "cesium" | "three";
   readonly camera: EngineCamera;
+  /** Test2: the sun's time ("midday" as the main game, "sunset", or "now" by the device clock). */
+  timeOfDay?: TimeOfDay;
+  /** Test2: how much the runway lights show, 0 (daylight) to 1 (night), from the sun's height. */
+  nightLights?(): number;
   loadModel(url: string, o?: ModelOptions): Promise<EngineModel>;
   points(): PointSet;
   glowLine(color: Color, width: number): GlowLine;

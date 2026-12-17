@@ -159,6 +159,55 @@ async function loadCloudTextures(): Promise<{ weather: Texture; shape: Data3DTex
   return { weather, shape, detail, turbulence, stbn };
 }
 
+/** GLSL: a value that isn't a finite number becomes 0 (written so fast-math can't drop it). */
+const SAFE_GLSL = `
+vec4 tSafe4(vec4 v) { return all(lessThan(abs(v), vec4(1e20))) ? v : vec4(0.0); }
+vec3 tSafe3(vec3 v) { return all(lessThan(abs(v), vec3(1e20))) ? v : vec3(0.0); }
+float tSafe1(float v) { return abs(v) < 1e20 ? v : 0.0; }
+`;
+
+/**
+ * On the photo map a few rays come back as "not a number" (seen in the container; the cause is
+ * somewhere in the library's ray march). The clouds keep a history for smoothing, so one bad
+ * pixel spread through it, and the glow pass spread it across the screen: a black picture.
+ * Clean the march's and the smoothing's outputs.
+ */
+function guardAgainstNaN(fx: CloudsEffect): void {
+  const patch = (m: { fragmentShader: string; needsUpdate: boolean }, edits: [string, string][]) => {
+    let f = m.fragmentShader;
+    const i = f.lastIndexOf("void main()");
+    if (i < 0) return;
+    f = f.slice(0, i) + SAFE_GLSL + f.slice(i);
+    for (const [a, b] of edits) {
+      if (!f.includes(a)) {
+        console.warn("clouds: shader patch didn't apply", a);
+        continue;
+      }
+      f = f.replace(a, b);
+    }
+    m.fragmentShader = f;
+    m.needsUpdate = true;
+  };
+  const cp = fx.cloudsPass as unknown as { currentMaterial: { fragmentShader: string; needsUpdate: boolean }; resolveMaterial: { fragmentShader: string; needsUpdate: boolean } };
+  patch(cp.currentMaterial, [
+    [
+      "outputColor = color;\n  outputDepthVelocity = depthVelocity;",
+      "outputColor = tSafe4(color);\n  outputDepthVelocity = tSafe3(depthVelocity);",
+    ],
+    ["outputShadowLength = shadowLength * METER_TO_LENGTH_UNIT;", "outputShadowLength = tSafe1(shadowLength * METER_TO_LENGTH_UNIT);"],
+  ]);
+  patch(cp.resolveMaterial, [
+    [
+      "temporalUpscale(coord, lowResCoord, currentFrame, outputColor, outputShadowLength);",
+      "temporalUpscale(coord, lowResCoord, currentFrame, outputColor, outputShadowLength);\n  outputColor = tSafe4(outputColor);\n  outputShadowLength = tSafe1(outputShadowLength);",
+    ],
+    [
+      "temporalAntialiasing(coord, outputColor, outputShadowLength);",
+      "temporalAntialiasing(coord, outputColor, outputShadowLength);\n  outputColor = tSafe4(outputColor);\n  outputShadowLength = tSafe1(outputShadowLength);",
+    ],
+  ]);
+}
+
 /**
  * Real 3D clouds: a post-process that ray-marches the cloud layers and hands its result to the
  * atmosphere pass (which composites it with the haze). Fair-weather cumulus like the painted
@@ -186,6 +235,7 @@ export class VolumetricClouds {
     layers[2].set({ altitude: 7500, height: 500, densityScale: 0.003, shapeAmount: 0.4, shapeDetailAmount: 0, coverageFilterWidth: 0.5 });
     layers[3].set({ altitude: 0, height: 0 });
     fx.skipRendering = true; // the atmosphere pass composites them (see apply)
+    guardAgainstNaN(fx);
     this.effect = fx;
   }
 

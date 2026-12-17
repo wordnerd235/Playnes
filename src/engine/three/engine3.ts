@@ -44,7 +44,8 @@ import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js
 import { Line2 } from "three/examples/jsm/lines/Line2.js";
 import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
-import { BloomEffect, EffectComposer, EffectPass, HueSaturationEffect, RenderPass, SMAAEffect, ToneMappingEffect, ToneMappingMode } from "postprocessing";
+import { BlendFunction, BloomEffect, Effect, EffectComposer, EffectPass, HueSaturationEffect, RenderPass, SMAAEffect, ToneMappingEffect, ToneMappingMode } from "postprocessing";
+import { Uniform } from "three";
 import type { Cartesian3 as CCartesian3, Color as CColor, Matrix4 as CMatrix4 } from "cesium";
 import { Matrix4 as CMat4 } from "cesium";
 import type {
@@ -57,6 +58,7 @@ import type {
   EngineModel,
   EngineNode,
   EnginePoint,
+  TimeOfDay,
   Extrusion,
   ExtrusionSet,
   FlatShapes,
@@ -70,6 +72,7 @@ import { ecefFromLLH, enuAxes, llhFromEcef } from "../geo.ts";
 import { Sky } from "./sky.ts";
 import { PlayneShadow, pickTier, rememberTierCap, SkyReflections, TierWatch, type Tier } from "./look.ts";
 import { CloudDeck3, VolumetricClouds } from "./clouds3.ts";
+import { getSunDirectionECEF } from "@takram/three-atmosphere";
 import { cloudPrefs } from "../../world/cloudPrefs.ts";
 import { gfxOn } from "../../world/safety.ts";
 
@@ -79,6 +82,7 @@ const NEAR_PASS_M = 350;
 const _v = new Vector3();
 const _v2 = new Vector3();
 const _m = new Matrix4();
+const _glow = new Vector3();
 const _e = new Vector3();
 const _n = new Vector3();
 const _u = new Vector3();
@@ -382,22 +386,28 @@ class ThreeBillboards implements BillboardSet {
 const POINT_VERT = /* glsl */ `
 attribute vec3 color;
 attribute float size;
+attribute float ring;
 varying vec3 vColor;
+varying float vRing;
 void main() {
   vColor = color;
+  vRing = ring;
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   gl_PointSize = size;
   gl_Position = projectionMatrix * mv;
 }`;
 const POINT_FRAG = /* glsl */ `
 varying vec3 vColor;
+varying float vRing;
 uniform float uGain;
 void main() {
   vec2 d = gl_PointCoord - 0.5;
   float r = length(d) * 2.0;
   if (r > 1.0) discard;
-  // A bright core with a dark ring (the Cesium version's outline).
-  vec3 c = r > 0.72 ? vec3(0.0) : vColor * uGain;
+  // A bright core with a dark ring (the Cesium version's outline), or (no outline) a soft
+  // round light.
+  if (vRing < 0.5 && r > 0.85) discard;
+  vec3 c = vRing > 0.5 && r > 0.72 ? vec3(0.0) : vColor * uGain;
   gl_FragColor = vec4(c, 1.0);
 }`;
 
@@ -526,6 +536,10 @@ export class ThreeEngine implements Engine {
   private loader = new GLTFLoader();
   private gltfCache = new Map<string, Promise<Object3D>>();
   private date = new Date();
+  /** Midday (the main game's sun), sunset where the camera is, or the device clock. */
+  timeOfDay: TimeOfDay = "midday";
+  private middayT = 0;
+  private sunsetAt: { t: number; lat: number; lon: number; at: number } | null = null;
   private raf = 0;
   private last = performance.now();
   private destroyed = false;
@@ -536,7 +550,9 @@ export class ThreeEngine implements Engine {
   private _tier: Tier;
   private reflections: SkyReflections;
   private shadow: PlayneShadow;
-  private bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1, luminanceSmoothing: 0.2, intensity: 0.55, radius: 0.6 });
+  private cap = new Effect("Cap", "uniform float uMax;\nvoid mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) { float m = max(max(inputColor.r, inputColor.g), inputColor.b); outputColor = vec4(inputColor.rgb * (m > uMax ? uMax / m : 1.0), inputColor.a); }", { blendFunction: BlendFunction.SET, uniforms: new Map([["uMax", new Uniform(4)]]) });
+  private capPass: EffectPass;
+  private bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1, luminanceSmoothing: 0.2, intensity: 0.3, radius: 0.5 });
   private bloomPass: EffectPass;
   private smaaPass: EffectPass;
   private tonePass: EffectPass;
@@ -590,6 +606,10 @@ export class ThreeEngine implements Engine {
     this.composer.addPass(rp);
     // Glow around the brightest things (sun glints, lights), then tone mapping, then edge
     // smoothing (SMAA) on the final picture. Medium and high tiers only.
+    // Sun glare off a wing can be 50 times brighter than white paint; capped first, so the glow
+    // stays a halo instead of swallowing the playne.
+    this.capPass = new EffectPass(this.cam, this.cap);
+    this.composer.addPass(this.capPass);
     this.bloomPass = new EffectPass(this.cam, this.bloom);
     this.composer.addPass(this.bloomPass);
     this.tonePass = new EffectPass(this.cam, this.tone, this.vivid);
@@ -605,6 +625,7 @@ export class ThreeEngine implements Engine {
     this.applyTier();
     // Same sun as the Cesium game (midday-ish at the airports).
     this.date.setUTCHours(17, 0, 0, 0);
+    this.middayT = this.date.getTime();
     this.cam.up.set(0, 0, 1);
 
     const self = this;
@@ -660,6 +681,36 @@ export class ThreeEngine implements Engine {
     return this._tier;
   }
 
+  /** The moment the sun is drawn for (see timeOfDay). */
+  private pickTime(lat: number, lon: number): void {
+    if (this.timeOfDay === "now") {
+      this.date.setTime(Date.now());
+      return;
+    }
+    if (this.timeOfDay === "midday") {
+      this.date.setTime(this.middayT);
+      return;
+    }
+    // Sunset: today's evening moment with the sun about 3 degrees up here. Worked out again
+    // after flying 50 km or every minute (it barely moves).
+    const now = performance.now();
+    const s = this.sunsetAt;
+    if (s && now - s.at < 60_000 && Math.abs(lat - s.lat) < 0.45 && Math.abs(lon - s.lon) < 0.6) {
+      this.date.setTime(s.t);
+      return;
+    }
+    this.date.setTime(sunsetTime(lat, lon, 3));
+    this.sunsetAt = { t: this.date.getTime(), lat, lon, at: now };
+  }
+
+  nightLights(): number {
+    const g = llhFromEcef(this.cam.position, _llh);
+    enuAxes(g.lat, g.lon, _e, _n, _u);
+    const elev = (Math.asin(Math.max(-1, Math.min(1, _u.dot(this.sky.sunDirection)))) * 180) / Math.PI;
+    // Off with the sun 6 degrees up, full at 2 degrees below the horizon.
+    return Math.max(0, Math.min(1, (6 - elev) / 8));
+  }
+
   private pickStartTier(q: ThreeEngineOptions["quality"]): Tier {
     // ?tier=low|medium|high (test tools and screenshots): that look, no automatic step down.
     const forced = new URLSearchParams(location.search).get("tier") as Tier | null;
@@ -690,7 +741,7 @@ export class ThreeEngine implements Engine {
     const t = this._tier;
     this.shadow.setTier(t);
     this.reflections.every = t === "high" ? 5 : t === "medium" ? 10 : 30;
-    this.bloomPass.enabled = t !== "low";
+    this.bloomPass.enabled = this.capPass.enabled = t !== "low";
     const smaa = t !== "low";
     this.smaaPass.enabled = this.smaaPass.renderToScreen = smaa;
     this.tonePass.renderToScreen = !smaa;
@@ -764,6 +815,7 @@ export class ThreeEngine implements Engine {
     this.nearCam.updateMatrixWorld();
 
     // Sky and light at the camera.
+    this.pickTime(g.lat, g.lon);
     this.sky.update(this.date, cam.position);
     this.nearSun.color.copy(this.sky.sun.color);
     this.nearSun.intensity = this.sky.sun.intensity;
@@ -824,9 +876,14 @@ export class ThreeEngine implements Engine {
       if (want !== this.volumetric.wanted) this.volumetric.on = want;
       this.volumetric.update(this.sky.sunDirection);
     }
-    // Glow only for things brighter than sunlit white.
-    const lum = 0.2126 * this.bright.x + 0.7152 * this.bright.y + 0.0722 * this.bright.z;
-    this.bloom.luminanceMaterial.threshold = Math.max(1e-4, lum * 1.4);
+    // Glow only for things several times brighter than white paint facing the sun (sun glints, lights). Not
+    // the ground's brightness: a low winter sun lights the ground weakly, and then the whole
+    // playne glowed when flying towards the sun.
+    this.sky.groundRadiance(this.sky.sunDirection, _glow);
+    const lum = 0.2126 * _glow.x + 0.7152 * _glow.y + 0.0722 * _glow.z;
+    // (Floors for dusk and night, when the sun gives almost nothing: the lights still glow.)
+    this.bloom.luminanceMaterial.threshold = Math.max(0.3, lum * 3);
+    (this.cap.uniforms.get("uMax") as Uniform<number>).value = Math.max(1.5, lum * 5);
     for (const b of this.billboardSets) b.frame(cam);
     this.updateLabels(cam);
     for (const cb of this.beforeDraw) cb();
@@ -919,6 +976,7 @@ export class ThreeEngine implements Engine {
   points(): PointSet {
     const scene = this.scene;
     const items: EnginePoint[] = [];
+    const rings: number[] = [];
     const geo = new BufferGeometry();
     const mat = new ShaderMaterial({ vertexShader: POINT_VERT, fragmentShader: POINT_FRAG, uniforms: { uGain: { value: 1 } } });
     const pts = new Points(geo, mat);
@@ -938,21 +996,31 @@ export class ThreeEngine implements Engine {
         pts.matrix.makeTranslation(origin.x, origin.y, origin.z);
         pts.matrixWorldNeedsUpdate = true;
       }
-      const pos = new Float32Array(items.length * 3);
-      const col = new Float32Array(items.length * 3);
-      const size = new Float32Array(items.length);
+      // Same buffers while the number of lights stays the same (only their values change).
+      let pa = geo.getAttribute("position") as BufferAttribute | undefined;
+      if (!pa || pa.count !== items.length) {
+        const n = items.length;
+        geo.setAttribute("position", new BufferAttribute(new Float32Array(n * 3), 3));
+        geo.setAttribute("color", new BufferAttribute(new Float32Array(n * 3), 3));
+        geo.setAttribute("size", new BufferAttribute(new Float32Array(n), 1));
+        geo.setAttribute("ring", new BufferAttribute(new Float32Array(n), 1));
+        pa = geo.getAttribute("position") as BufferAttribute;
+      }
+      const pos = pa.array as Float32Array;
+      const col = (geo.getAttribute("color") as BufferAttribute).array as Float32Array;
+      const size = (geo.getAttribute("size") as BufferAttribute).array as Float32Array;
+      const ring = (geo.getAttribute("ring") as BufferAttribute).array as Float32Array;
       items.forEach((it, i) => {
+        ring[i] = rings[i];
         pos[i * 3] = it.position.x - origin!.x;
         pos[i * 3 + 1] = it.position.y - origin!.y;
         pos[i * 3 + 2] = it.position.z - origin!.z;
         col[i * 3] = it.show ? it.color.red : 0;
         col[i * 3 + 1] = it.show ? it.color.green : 0;
         col[i * 3 + 2] = it.show ? it.color.blue : 0;
-        size[i] = it.show ? (it.pixelSize + 4) * ratio() : 0;
+        size[i] = it.show ? (it.pixelSize + (rings[i] ? 4 : 0)) * ratio() : 0;
       });
-      geo.setAttribute("position", new BufferAttribute(pos, 3));
-      geo.setAttribute("color", new BufferAttribute(col, 3));
-      geo.setAttribute("size", new BufferAttribute(size, 1));
+      for (const k of ["position", "color", "size", "ring"]) (geo.getAttribute(k) as BufferAttribute).needsUpdate = true;
     });
     return {
       get show() {
@@ -964,6 +1032,7 @@ export class ThreeEngine implements Engine {
       add(o) {
         const it: EnginePoint = { position: o.position, color: o.color, pixelSize: o.pixelSize, show: true };
         items.push(it);
+        rings.push(o.outlineWidth === 0 ? 0 : 1);
         return it;
       },
       destroy() {
@@ -1201,4 +1270,42 @@ function boundsRadius(o: Object3D): number {
     r = Math.max(r, p.length() + s.radius);
   });
   return r;
+}
+
+/**
+ * Today's evening time (UTC ms) when the sun stands `elevDeg` above the horizon at lat/lon.
+ * Steps through the day in 10-minute steps, then narrows it down.
+ */
+function sunsetTime(lat: number, lon: number, elevDeg: number): number {
+  const up = new Vector3();
+  enuAxes(lat, lon, new Vector3(), new Vector3(), up);
+  const dir = new Vector3();
+  const day = new Date();
+  // Local noon (by longitude), so "this evening" is the one after it.
+  const noon = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), 12) - (lon / 15) * 3600_000;
+  const elev = (t: number) => {
+    getSunDirectionECEF(new Date(t), dir);
+    return (Math.asin(Math.max(-1, Math.min(1, up.dot(dir)))) * 180) / Math.PI - elevDeg;
+  };
+  const step = 600_000;
+  let a = noon;
+  let ea = elev(a);
+  for (let t = noon + step; t <= noon + 14 * 3600_000; t += step) {
+    const e = elev(t);
+    if (ea > 0 && e <= 0) {
+      let lo = t - step;
+      let hi = t;
+      for (let i = 0; i < 12; i++) {
+        const mid = (lo + hi) / 2;
+        if (elev(mid) > 0) lo = mid;
+        else hi = mid;
+      }
+      return (lo + hi) / 2;
+    }
+    a = t;
+    ea = e;
+  }
+  // Polar day or night: keep midday.
+  void a;
+  return noon;
 }

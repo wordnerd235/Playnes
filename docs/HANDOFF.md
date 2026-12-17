@@ -4,9 +4,13 @@ Written at the end of the first stage of the "make the graphics excellent" work.
 first, then `docs/AUDIT.md` (what is and isn't realistic in the game, with a suggested order)
 and the model section of `docs/SETUP.md`.
 
-## Start here (state on 16 Dec 2026)
+## Start here (state on 17 Dec 2026)
 
-- **Today (16 Dec 2026), in short.**
+- **17 Dec 2026, in short.** Map-edge turnaround lets go sooner; recorded voices no longer
+  fall back to the device voice (Test2 and before the first tap). Test2 Phase 2: look tiers,
+  shadows, sky reflections, 3D clouds, cruise cloud deck, water, time of day, runway lights,
+  Google mode and place names (details in "Test2 Phase 2 (17 Dec 2026)").
+- **16 Dec 2026, in short.**
   - Google-map fix: the photo-trees change had broken createWorld's if/else chain, so Google
     worlds were overwritten by a cartoon one (globe on the home screen, broken flights, no
     speed-test button). Fixed (1136db5) and promoted to the main game at the owner's request.
@@ -105,10 +109,12 @@ and the model section of `docs/SETUP.md`.
         and fall back to the relay after 8 s. Relay-only was tested with two browsers; real
         different networks not yet. Adjust if it fails (15 Dec 2026; replaces "play over the
         internet, back burner").
-  - [ ] Test2 (three.js engine, .../Playnes/test2/): Phase 0 and Phase 1 done (see "Done"
-        below and docs/PLAN-test2-threejs.md). Next: Phase 2 ("the wow"): Google's 3D map,
-        clouds, town names, landmark pins, water, shadows, night lights, a lighter haze over
-        the photo map; then the home screen and hangar on the three.js engine.
+  - [ ] Test2 (three.js engine, .../Playnes/test2/): Phases 0, 1 and most of 2 done (see
+        "Test2 Phase 2 (17 Dec 2026)" below and docs/PLAN-test2-threejs.md). Left in Phase 2:
+        the home screen and hangar on the three.js engine, a lighter haze over the photo map,
+        the screenshot set, and the speed test again on the iPad.
+  - [ ] Owner: in Test2, try Time of day → Sunset (grown-up settings) and the 3D clouds on
+        the iPad; say whether the iPad stays smooth with them.
   - [ ] Owner: try the photo map test (16 Dec 2026): grown-up settings → Map source →
         "Real photos, test (Tri-Cities and New York; no key)". Free public data only (see
         "Photo map (test)" below). Decide whether to grow it (more areas, whole country).
@@ -883,6 +889,46 @@ section (and any single part over 3,000) and stops. The kit jets now range from 
   environment (added to requests by the network), the browser pointed at the network proxy,
   and the game's website given as the referrer for the whole browser context. All of that is
   already in `tools/diag-google.cjs`; copy from there.
+
+## Test2 Phase 2 (17 Dec 2026)
+
+What's in (all Test2 only; the main game and /test/ are unchanged except where noted):
+
+- **Look tiers** (src/engine/three/look.ts): low on phones, medium on touch tablets, high on
+  computers; `?tier=low|medium|high` forces one (and turns off the automatic step-down, which
+  drops a tier after 4 x 2 s windows averaging over 45 ms and remembers it in
+  `playnes.t2.tierCap`). Medium and high: playne shadow map, sky reflections, bloom, SMAA, 3D
+  clouds, water ripples. Low: a blob shadow, painted clouds, no bloom.
+- **3D clouds** (src/engine/three/clouds3.ts, @takram/three-clouds 0.7.6, textures in
+  public/clouds/, stripped from /test/ by deploy.yml): fair-weather cumulus at ~1,500-2,400 m
+  plus a thin veil at 7,500 m; replace the painted clouds while drawing (Scenery
+  `setPaintedClouds`). Two traps, both fixed:
+  - The clouds' own pass must keep `skipRendering = true`: the haze pass composites them
+    (`aerial.overlay/shadow/shadowLength`). With it false they were drawn twice.
+  - On the photo map the library's ray march returns NaN for some sky pixels; the clouds'
+    history spread them and bloom spread them over the screen (a black picture). The march
+    and resolve shaders are patched at load (`guardAgainstNaN`): non-finite outputs become 0.
+    Check with `readRenderTargetPixels` on `effect.cloudsPass.currentRenderTarget` (0 NaN).
+- **Cruise cloud deck** (CloudDeck3): a 2,000 km sheet at cloud-top height under the camera on
+  charter cruises (every tier), lit at 0.62 x ground white so it doesn't blow out.
+- **Water** (src/engine/three/terrain.ts, `QuadTerrain.water`): where the cartoon tile shows
+  its water colours (also under the photo map), the ground gets Fresnel sky reflection (from
+  the sky light probe), a sun glint and, on medium/high, ripples (sines with whole waves per
+  1,024 m; the camera's position modulo 1,024 m comes in from world3 so they stay steady).
+- **Glow**: threshold 3 x the brightness of white paint facing the sun (min 0.3), and a cap
+  pass before it at 5 x (min 1.5). Before, a low winter sun made the whole playne glow.
+- **Time of day** (setting `timeOfDay`: midday / sunset / now; shown only when
+  `__ENGINE__ === "three"`): engine3 `pickTime`; sunset = today's evening time with the sun 3
+  degrees up where the camera is (worked out again every minute or 50 km).
+- **Runway lights** (src/game/flight.ts `addRunwayLights`, shared code; only engines with
+  `nightLights()`, i.e. Test2): edge lights every 60 m, green across the ends, approach line
+  and crossbar; shown when the sun is under 6 degrees. Charters: departure and arrival;
+  Free Flight: runways within 40 km, built when dark.
+- **Google mode, place names and landmark stars** on every Test2 map (85cb2db).
+
+Test tools used (scratch, not in the repo): Playwright with swiftshader at `?tier=high`,
+`window.playnes.startMission({kind:"sandbox", airport})`, settings written to
+`playnes.settings.v1` before load (Test2 copies them on first run).
 
 ## Photo map (test, 16 Dec 2026)
 
