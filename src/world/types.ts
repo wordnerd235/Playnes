@@ -71,6 +71,8 @@ export interface World {
   setMotion?(speed: number): void;
   /** The grown-up "Clouds" setting: puffy clouds and the cruise cloud layer on or off. */
   setClouds(on: boolean): void;
+  /** Test2: map detail 1 (smoothest) to 5 (sharpest), 3 = normal. */
+  setMapDetail?(level: number): void;
   /** Numbers for the optional performance readout (grown-up setting). */
   perfStats?(): string;
   /** The speed test (Google mode): fix detail, resolution and smoothing (null = back to normal,

@@ -580,6 +580,7 @@ export class ThreeEngine implements Engine {
     container.append(this.labelLayer);
     this.renderer = new WebGLRenderer({ canvas: this.canvas, antialias: false, stencil: false, powerPreference: "high-performance" });
     this.dprCap = opts.quality === "high" ? Math.min(2, devicePixelRatio || 1) : 1;
+    this.baseDprCap = this.dprCap;
     this.pixelRatio = Math.min(this.dprCap, devicePixelRatio || 1);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.toneMapping = NoToneMapping;
@@ -781,12 +782,44 @@ export class ThreeEngine implements Engine {
     this.cam.aspect = this.nearCam.aspect = w / h;
   };
 
-  /** Drawing resolution, as a share of the screen's (the detail governor turns it down). */
+  /**
+   * Drawing resolution, as a share of the screen's (the detail governor turns it down). Each
+   * change resizes every picture buffer, which wipes the 3D clouds' memory of earlier frames
+   * (the sky pulsed on an iPad while the map loaded): changes come in steps of a tenth, and at
+   * most every 4 s.
+   */
   setResolutionScale(k: number): void {
-    const pr = Math.max(0.6, Math.min(this.dprCap, devicePixelRatio || 1) * k);
-    if (Math.abs(pr - this.pixelRatio) < 0.05) return;
+    const kq = Math.max(0.5, Math.min(1, Math.round(k * 10) / 10));
+    if (kq === this.resK) return;
+    const now = performance.now();
+    if (now - this.resAt < 4000) return;
+    this.resAt = now;
+    this.resK = kq;
+    this.applyPixelRatio();
+  }
+  private resK = 1;
+  private resAt = -1e9;
+  /** How many times the drawing resolution changed (shown with the performance numbers). */
+  resChanges = 0;
+  private baseDprCap = 1;
+
+  private applyPixelRatio(): void {
+    const pr = Math.max(0.6, Math.min(this.dprCap, devicePixelRatio || 1) * this.resK);
+    if (Math.abs(pr - this.pixelRatio) < 0.02) return;
     this.pixelRatio = pr;
+    this.resChanges++;
     this.askResize();
+  }
+
+  /**
+   * The owner's map detail setting (1 smoothest .. 5 sharpest, 3 normal): how many of the
+   * screen's own pixels are drawn. On an iPad (2 pixels per point) the normal setting draws 1.
+   */
+  setSharpness(level: number): void {
+    const dpr = devicePixelRatio || 1;
+    const base = this.baseDprCap;
+    this.dprCap = level <= 1 ? Math.min(base, 0.85) : level === 4 ? Math.max(base, Math.min(dpr, 1.25)) : level >= 5 ? Math.max(base, Math.min(dpr, 1.5)) : base;
+    this.applyPixelRatio();
   }
 
   get resolution(): number {

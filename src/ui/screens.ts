@@ -853,6 +853,10 @@ export class Screens {
     const wind = sel("set-wind", s.wind ?? "off", [["off", "Calm (no wind)"], ["light", "Light breeze (6 to 11 knots)"], ["strong", "Strong and gusty (14 to 22 knots)"]]);
     const clouds = check("set-clouds", s.clouds !== false);
     const timeOfDay = sel("set-time", s.timeOfDay ?? "midday", [["midday", "Midday (sunny, like the main game)"], ["sunset", "Sunset (golden light; runway lights come on)"], ["now", "Now (the real time where you fly: can be night)"]]);
+    const detailNames = ["Smoothest", "Smoother", "Normal", "Sharper", "Sharpest"];
+    const mapDetail = h("input", { id: "set-detail", type: "range", min: "1", max: "5", step: "1", value: String(s.mapDetail ?? 3) }) as HTMLInputElement;
+    const detailName = h("span.field-value", {}, detailNames[(s.mapDetail ?? 3) - 1]);
+    mapDetail.addEventListener("input", () => (detailName.textContent = detailNames[Number(mapDetail.value) - 1]));
     const homeCartoon = check("set-home-cartoon", s.homeCartoon !== false);
     const freeTips = check("set-freetips", s.freeTips === true);
     const perf = check("set-perf", s.perfStats === true);
@@ -884,6 +888,7 @@ export class Screens {
       s.wind = wind.value as Settings["wind"];
       s.clouds = clouds.checked;
       if (__ENGINE__ === "three") s.timeOfDay = (timeOfDay as HTMLSelectElement).value as "midday" | "sunset" | "now";
+      if (__ENGINE__ === "three") s.mapDetail = Number(mapDetail.value);
       s.freeTips = freeTips.checked;
       s.perfStats = perf.checked;
       s.volume = Number(volume.value);
@@ -921,6 +926,9 @@ export class Screens {
             field("Graphics quality", quality),
             h("label.check", {}, [clouds, "Clouds (puffy clouds and the cloud layer on long charters)"]),
             __ENGINE__ === "three" ? field("Time of day", timeOfDay, "Test2 only. Sunset and night change the light, and turn on the runway lights.") : null,
+            __ENGINE__ === "three"
+              ? field("Map detail", h("div.range-row", {}, [mapDetail, detailName]), "Test2 only. Sharper draws more of the screen's pixels and loads finer map pieces; it still eases off by itself if frames get slow. If the page reloads by itself, turn it down.")
+              : null,
             h("label.check", {}, [homeCartoon, "Cartoon map behind the menus (smoother on iPads; the chosen map still shows when flying)"]),
             h("label.check", {}, [perf, "Show performance numbers while flying (to help track down slowdowns: take a screenshot when it gets slow)"]),
             this.host.worldKind === "google"

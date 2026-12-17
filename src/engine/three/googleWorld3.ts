@@ -120,8 +120,10 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
   let speedK = 1;
   let benchSse: number | null = null;
   let measuring = 0;
+  // The owner's map detail setting: sharper loads finer map pieces (and keeps more in memory).
+  let userK = 1;
   const applyDetail = () => {
-    const t = benchSse ?? Math.min(72, b.tilesSse * govK * speedK);
+    const t = benchSse ?? Math.min(72, b.tilesSse * userK * govK * speedK);
     g.tiles.errorTarget = measuring > 0 ? Math.min(t, 4) : t;
   };
   const startedAt = performance.now();
@@ -290,6 +292,13 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
       speedK = k;
       applyDetail();
     },
+    setMapDetail(level: number) {
+      const l = Math.max(1, Math.min(5, Math.round(level)));
+      userK = [1.5, 1.2, 1, 0.75, 0.55][l - 1];
+      g.setCacheMB(b.tilesCacheMB * [1, 1, 1, 1.4, 1.8][l - 1]);
+      engine.setSharpness(l);
+      applyDetail();
+    },
     setClouds(on: boolean) {
       cloudPrefs.on = on;
       scenery.setClouds(on);
@@ -297,7 +306,7 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
     perfStats() {
       const st = g.stats();
       const info = engine.renderer.info;
-      return `three.js · Google ${st.drawn} tiles, ${st.mb}/${st.cacheMB} MB, loading ${st.downloading}+${st.parsing} · detail ${g.tiles.errorTarget.toFixed(1)} · ${info.render.calls} draws, ${Math.round(info.render.triangles / 1000)}k triangles · resolution ${engine.resolution.toFixed(2)}x · ground rays ${rays} · look ${engine.tier}`;
+      return `three.js · Google ${st.drawn} tiles, ${st.mb}/${st.cacheMB} MB, loading ${st.downloading}+${st.parsing} · detail ${g.tiles.errorTarget.toFixed(1)} · ${info.render.calls} draws, ${Math.round(info.render.triangles / 1000)}k triangles · resolution ${engine.resolution.toFixed(2)}x (changed ${engine.resChanges}) · ground rays ${rays} · look ${engine.tier}`;
     },
     benchmark(o) {
       benchSse = o ? o.sse : null;

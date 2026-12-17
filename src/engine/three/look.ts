@@ -178,6 +178,11 @@ export class PlayneShadow {
   private catcherMat = new ShadowMaterial({ opacity: 0.55, depthWrite: false });
   private blobMat: MeshBasicMaterial;
   private mode: "map" | "blob" | "off" = "off";
+  private at = { lat: 0, lon: 0 };
+  private readAt = -1e9;
+  private lastT = 0;
+  private groundTarget = NaN;
+  private groundNow = NaN;
 
   constructor(
     private renderer: WebGLRenderer,
@@ -237,9 +242,26 @@ export class PlayneShadow {
     // Where the shadow falls: along the sun's ray from the playne down to the ground.
     const along = Math.max(0, agl) / sunUp;
     _p.copy(focus).addScaledVector(sunDir, -along);
-    // The ground point under that, so the catcher sits on the ground.
+    // The ground point under that, so the catcher sits on the ground. Google's 3D map is lumpy
+    // (cars, trees, kerbs), and a single reading made the shadow hop up and down: read five
+    // spots across the shadow every quarter second, take the middle one, and glide to it.
     const gp = llhFromEcef(_p, _llh);
-    ecefFromLLH(gp.lat, gp.lon, this.ground(gp.lat, gp.lon) + 0.06, _p);
+    const now = performance.now();
+    const moved = Math.abs(gp.lat - this.at.lat) * 111320 + Math.abs(gp.lon - this.at.lon) * 85000;
+    if (now - this.readAt > 250 || moved > radius * 2) {
+      this.readAt = now;
+      const dLat = (radius * 0.7) / 111320;
+      const dLon = dLat / Math.max(0.2, Math.cos(gp.lat * (Math.PI / 180)));
+      const hs = [this.ground(gp.lat, gp.lon), this.ground(gp.lat + dLat, gp.lon), this.ground(gp.lat - dLat, gp.lon), this.ground(gp.lat, gp.lon + dLon), this.ground(gp.lat, gp.lon - dLon)].sort((x, y) => x - y);
+      this.groundTarget = hs[2];
+      // Jumped somewhere else (a new flight, a respawn): no gliding.
+      if (moved > 300 || !Number.isFinite(this.groundNow)) this.groundNow = this.groundTarget;
+      this.at = { lat: gp.lat, lon: gp.lon };
+    }
+    const dt = Math.min(0.1, (now - this.lastT) / 1000);
+    this.lastT = now;
+    this.groundNow += (this.groundTarget - this.groundNow) * (1 - Math.exp(-dt * 5));
+    ecefFromLLH(gp.lat, gp.lon, this.groundNow + 0.08, _p);
     _q.setFromUnitVectors(Z, _u);
     const mesh = this.mode === "map" ? this.catcher : this.blob;
     const size = this.mode === "map" ? radius * 3.2 : radius * 1.5;

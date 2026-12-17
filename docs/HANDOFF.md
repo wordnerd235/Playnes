@@ -944,6 +944,24 @@ What's in (all Test2 only; the main game and /test/ are unchanged except where n
     between a resize and its draw. Needs a check on the phone.
   - "High (computer)" quality on a phone forces the high look (3D clouds and more), which
     pushes Google's detail far down. Automatic is the right setting on phones.
+- **After the owner's iPad test (17 Dec, 55 fps walking in Manhattan):**
+  - *Map detail slider* (Grown-up settings, Test2 only; setting `mapDetail` 1..5, default 3;
+    `World.setMapDetail`). Google: tile detail x [1.5, 1.2, 1, 0.75, 0.55], memory allowance
+    x [1, 1, 1, 1.4, 1.8] (`GoogleTiles.setCacheMB`). All Test2 maps: pixels drawn
+    (`ThreeEngine.setSharpness`): 1 = at most 0.85 per screen point, 4 = up to 1.25, 5 = up to
+    1.5 (normal on phones and iPads is 1, so an iPad drew half its real pixels). The frame-rate
+    governor still eases detail and resolution on top.
+  - *Sky pulsing while the map loads*: every resolution change resizes the picture buffers,
+    which wipes the 3D clouds' frame-to-frame memory, and the governor changed it every
+    1.5 s. Now in steps of 0.1 and at most every 4 s; the count shows in the performance
+    numbers ("resolution 1.00x (changed N)").
+  - *Shadow hopping*: the shadow catcher read the ground once per frame at one spot (a car or a
+    kerb in Google's map). Now five spots every 0.25 s, the middle one, eased (look.ts
+    `PlayneShadow`).
+  - *F-16 camera glitches after takeoff* (phone): the chase camera lifted itself onto each
+    rooftop under it in one frame. Now it rises quickly and settles slowly, and never climbs
+    onto anything taller than the playne (planeView `camLift`). Not reproduced here on a
+    takeoff, so the cause is a best guess.
 
 Test tools used (scratch, not in the repo): Playwright with swiftshader at `?tier=high`,
 `window.playnes.startMission({kind:"sandbox", airport})`, settings written to

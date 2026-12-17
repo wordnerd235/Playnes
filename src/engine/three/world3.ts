@@ -263,10 +263,13 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
       cloudPrefs.on = on;
       scenery.setClouds(on);
     },
+    setMapDetail(level: number) {
+      engine.setSharpness(Math.max(1, Math.min(5, Math.round(level))));
+    },
     perfStats() {
       const t = terrain?.stats;
       const info = engine.renderer.info;
-      return `three.js · terrain ${t ? `${t.drawn} drawn, ${t.built} built, ${t.textures} pictures (${Math.round((terrain?.pictureBytes ?? 0) / 1e6)} MB${terrain && terrain.memScale > 1.01 ? `, eased ${terrain.memScale.toFixed(1)}x` : ""})` : "none"} · ${info.render.calls} draws, ${Math.round(info.render.triangles / 1000)}k triangles · resolution ${engine.resolution.toFixed(2)}x · detail ${governor.scale.toFixed(2)}`;
+      return `three.js · terrain ${t ? `${t.drawn} drawn, ${t.built} built, ${t.textures} pictures (${Math.round((terrain?.pictureBytes ?? 0) / 1e6)} MB${terrain && terrain.memScale > 1.01 ? `, eased ${terrain.memScale.toFixed(1)}x` : ""})` : "none"} · ${info.render.calls} draws, ${Math.round(info.render.triangles / 1000)}k triangles · resolution ${engine.resolution.toFixed(2)}x (changed ${engine.resChanges}) · detail ${governor.scale.toFixed(2)}`;
     },
     placeNames: places,
     destroy() {

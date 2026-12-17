@@ -16,6 +16,14 @@ export class GoogleTiles {
   private credits: HTMLElement;
   private lastCredits = "";
   private ray = new Raycaster();
+  private unload: UnloadTilesPlugin;
+
+  /** Change how much of the map may be kept in memory (MB). */
+  setCacheMB(mb: number): void {
+    this.tiles.lruCache.minBytesSize = mb * 0.75 * 1e6;
+    this.tiles.lruCache.maxBytesSize = mb * 1e6;
+    (this.unload as unknown as { bytesTarget: number }).bytesTarget = mb * 0.6 * 1e6;
+  }
 
   constructor(key: string, cacheMB: number, overlayParent: HTMLElement) {
     const tiles = new TilesRenderer();
@@ -23,7 +31,8 @@ export class GoogleTiles {
     const draco = new DRACOLoader().setDecoderPath("./draco/");
     tiles.registerPlugin(new GLTFExtensionsPlugin({ dracoLoader: draco }));
     tiles.registerPlugin(new TilesFadePlugin({ fadeDuration: 300 }));
-    tiles.registerPlugin(new UnloadTilesPlugin({ delay: 2000, bytesTarget: cacheMB * 0.6 * 1e6 }));
+    this.unload = new UnloadTilesPlugin({ delay: 2000, bytesTarget: cacheMB * 0.6 * 1e6 });
+    tiles.registerPlugin(this.unload);
     tiles.lruCache.minBytesSize = cacheMB * 0.75 * 1e6;
     tiles.lruCache.maxBytesSize = cacheMB * 1e6;
     // Spread tile work over frames (phones and iPads: 1 parse per frame).

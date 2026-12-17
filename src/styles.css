@@ -847,3 +847,17 @@ svg { display: block; }
 .share-btn b { font-size: 22px; }
 .share-btn.pulse { animation: share-pulse 1s ease-in-out infinite; }
 @keyframes share-pulse { 50% { transform: translateX(-50%) scale(1.08); background: #b067f0; } }
+
+/* A slider with its current value beside it (grown-up settings). */
+.range-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.range-row input[type="range"] {
+  flex: 1;
+}
+.field-value {
+  min-width: 6.5em;
+  font-weight: 700;
+}

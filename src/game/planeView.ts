@@ -503,7 +503,17 @@ export class PlaneView {
     const camHdg = this.camHeading + 180 + this.lookYaw;
     const horiz = dist * Math.cos(elev);
     const ground = destination(s, camHdg, horiz);
-    const camAlt = this.aboveTerrain(ground.lat, ground.lon, s.alt + L * 0.15 + dist * Math.sin(elev));
+    // Keep the camera above the ground, but smoothly: over a city the "ground" under the
+    // camera is often a rooftop, and lifting onto each one in a single frame made the view jump
+    // up and down after takeoff. Rise quickly, settle back slowly, and don't climb onto
+    // anything taller than the playne itself (a tower: the camera passes it instead of
+    // jumping on top and looking down).
+    const wantAlt = s.alt + L * 0.15 + dist * Math.sin(elev);
+    const floor = this.aboveTerrain(ground.lat, ground.lon, wantAlt);
+    const need = floor > wantAlt && floor < s.alt + 2 + L * 0.15 ? floor - wantAlt : 0;
+    if (dt === 0) this.camLift = need;
+    else this.camLift += (need - this.camLift) * (1 - Math.exp(-dt * (need > this.camLift ? 6 : 1.2)));
+    const camAlt = wantAlt + this.camLift;
     this.shake = Math.max(0, this.shake - dt * 0.4);
     const j = this.shake * 3;
     const eye = Cartesian3.fromDegrees(ground.lon + (Math.random() - 0.5) * j * 1e-5, ground.lat + (Math.random() - 0.5) * j * 1e-5, camAlt + (Math.random() - 0.5) * j);
@@ -544,6 +554,8 @@ export class PlaneView {
     return g !== undefined && Number.isFinite(g) ? Math.max(h, g + 1.2) : h;
   }
   private tileGround: number | undefined;
+  /** How far the chase camera is lifted above where it wants to be (eased). */
+  private camLift = 0;
   private tileGroundAge = 0;
   private tileGroundAt: { lat: number; lon: number } | null = null;
 
