@@ -119,12 +119,11 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
   let govK = 1;
   let speedK = 1;
   let benchSse: number | null = null;
-  let measuring = 0;
   // The owner's map detail setting: sharper loads finer map pieces (and keeps more in memory).
   let userK = 1;
   const applyDetail = () => {
     const t = benchSse ?? Math.min(72, b.tilesSse * userK * govK * speedK);
-    g.tiles.errorTarget = measuring > 0 ? Math.min(t, 4) : t;
+    g.tiles.errorTarget = t;
   };
   const startedAt = performance.now();
   engine.onFrameTime = (ms) => {
@@ -199,16 +198,16 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
       probes.push({ cam, p, guess });
       void k;
     }
-    // Fine tiles while measuring: with the detail eased (phones, slow frames) the coarse ones
-    // can be several metres off, and the playne started above or below the runway.
-    measuring++;
-    g.tiles.errorTarget = Math.min(g.tiles.errorTarget, 4);
+    // Fine tiles for the measurements: each little camera says it has a big screen (the map's
+    // detail setting is shared by every camera, and lowering it for measuring flooded the main
+    // view with fine pieces to load: on a phone nothing was drawn for many seconds).
+    const probeRes = Math.min(2048, Math.round(256 * Math.max(1, g.tiles.errorTarget / 2)));
     // At most 24 at once (each loads a few tiles).
     for (let at = 0; at < probes.length; at += 24) {
       const batch = probes.slice(at, at + 24);
       for (const pr of batch) {
         g.tiles.setCamera(pr.cam);
-        g.tiles.setResolution(pr.cam, 256, 256);
+        g.tiles.setResolution(pr.cam, probeRes, probeRes);
       }
       const t0 = performance.now();
       const done = new Set<number>();
@@ -245,7 +244,6 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
       });
       for (const pr of batch) g.tiles.deleteCamera(pr.cam);
     }
-    if (--measuring === 0) applyDetail();
     return out;
   };
 

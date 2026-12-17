@@ -962,6 +962,36 @@ What's in (all Test2 only; the main game and /test/ are unchanged except where n
     rooftop under it in one frame. Now it rises quickly and settles slowly, and never climbs
     onto anything taller than the playne (planeView `camLift`). Not reproduced here on a
     takeoff, so the cause is a best guess.
+- **Heights and voices (17 Dec, owner: "starting from different airports often puts me
+  underground", "crashes despite not visually colliding", "the device voice in the hangar and
+  on charters"):**
+  - *Cartoon and photo maps (Test2):* the game used the exact elevation, but the terrain is
+    drawn from pieces that are coarse far away (17 to 25 m off on Tri-Cities and Asheville hills),
+    so the playne hit hills that weren't drawn and sat under drawn ground. Now
+    `QuadTerrain.drawnHeight` (the drawn piece's own grid, split the way its triangles run) is
+    the world's `groundHeight` and `drawnGround`. Also fixed a terrain bug: the four smaller
+    pieces under a big one were queued by the distance to their middles and the unshown ones
+    were forgotten after 10 s, so a 60 km piece (zoom 9) stayed under the playne at Asheville
+    forever. Now they share their parent's place in the queue and are kept while wanted,
+    pieces under the camera are built first (up to 8 a frame), and pieces within 3 km of the
+    camera are at least zoom 14. Asheville: drawn = real ground within 1.2 m out to 8 km.
+    `world.debug.terrainZoom(lat, lon)` for test tools.
+  - *Google mode:* a runway that couldn't be measured used its published height plus an
+    eastern-US sea-level offset (-32 m), about 15 m low in the West (Denver: the playne 14 m
+    under the drawn runway), and the runway follow-the-ground correction ignored anything over
+    12 m. Now: the offset comes from the nearest measured airport within 400 km
+    (`learnGeoid`, also from the ground under the playne at the start), one measured end gives
+    the other, and the correction reaches 40 m (spikes are still thrown out by the middle of
+    five readings). Airports measured at the start: within 30 km (was 80; each loads map pieces).
+  - *Measuring flooded the map:* last session's measuring lowered the detail setting for every
+    camera, including the main view (hundreds of pieces queued; nothing drawn for seconds,
+    every time the playne neared unmeasured airports). Now only the little measuring cameras
+    ask for fine pieces (they claim a bigger screen, `probeRes`).
+  - *Device voice:* the service worker served the recordings list stale-while-revalidate, so
+    the first launch after lines were reworded used the old list, and every reworded line had
+    no recording. Now the list is network-first (sw.js) and fetched with no-store; a line
+    missing from it re-fetches the list once before speaking; a slow file gets 10 s (was 6).
+    The performance numbers show "device voice Nx, last: why: text" if it still happens.
 
 Test tools used (scratch, not in the repo): Playwright with swiftshader at `?tier=high`,
 `window.playnes.startMission({kind:"sandbox", airport})`, settings written to

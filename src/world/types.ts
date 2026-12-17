@@ -31,6 +31,8 @@ export interface WorldDebug {
   shown(): boolean;
   /** Has the visible map finished loading? */
   tilesLoaded(): boolean;
+  /** Zoom of the terrain piece drawn at lat/lon (Test2 cartoon and photo maps), for test tools. */
+  terrainZoom?(lat: number, lon: number): number;
 }
 
 export interface World {

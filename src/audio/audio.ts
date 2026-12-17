@@ -41,7 +41,9 @@ export class Audio {
   async init(): Promise<void> {
     for (const base of ["./audio/voice/", "../test/audio/voice/"]) {
       try {
-        const res = await fetch(`${base}manifest.json`);
+        // Always the newest list: a kept older one lacks the lines reworded since, and those
+        // fell back to the device's voice.
+        const res = await fetch(`${base}manifest.json`, { cache: "no-store" });
         if (!res.ok) continue;
         this.manifest = await res.json();
         this.voiceBase = base;
@@ -52,6 +54,23 @@ export class Audio {
     }
     /* no recordings: device speech will be used */
   }
+
+  /** Fetch the recordings list again (a line wasn't on it), at most once a minute. */
+  private refreshManifest(): Promise<void> {
+    const now = performance.now();
+    if (now - this.manifestAt < 60_000) return this.manifestLoading ?? Promise.resolve();
+    this.manifestAt = now;
+    this.manifestLoading = fetch(`${this.voiceBase}manifest.json?fresh=${Date.now()}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((m: Record<string, string> | null) => {
+        if (m && typeof m === "object") this.manifest = m;
+      })
+      .catch(() => {})
+      .finally(() => (this.manifestLoading = null));
+    return this.manifestLoading;
+  }
+  private manifestAt = -1e9;
+  private manifestLoading: Promise<void> | null = null;
 
   /** Call from a user tap. */
   unlock(): void {
@@ -161,6 +180,8 @@ export class Audio {
     const gen = this.voiceGen;
     // A voice file that never arrives (or never decodes) mustn't hold up the co-pilot.
     const key = lineKey(item.line);
+    // Not on the list: the list may be older than the game (fetch it again, once).
+    if (!this.manifest[key]) await Promise.race([this.refreshManifest(), new Promise((r) => setTimeout(r, 3000))]);
     let slow = false;
     const buf = await Promise.race([
       this.load(key),
@@ -168,7 +189,7 @@ export class Audio {
         setTimeout(() => {
           slow = true;
           r(null);
-        }, 6000),
+        }, 10_000),
       ),
     ]);
     if (!buf && gen === this.voiceGen) {

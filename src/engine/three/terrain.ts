@@ -107,6 +107,8 @@ class Tile {
   drawnAt = 0;
   /** No overlay picture anywhere above this tile (outside the photo areas). */
   ovNone = false;
+  /** The heights its mesh was built from (GRID x GRID, rows north to south). */
+  hts: Float32Array | null = null;
   constructor(
     readonly z: number,
     readonly x: number,
@@ -126,6 +128,35 @@ class Tile {
 
 const _v = new Vector3();
 const _v2 = new Vector3();
+
+/** Map-tile coordinates (fractional) of a point at zoom z. */
+function tileXY(lat: number, lon: number, z: number): [number, number] {
+  const n = 2 ** z;
+  const r = (lat * Math.PI) / 180;
+  return [((lon + 180) / 360) * n, ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n];
+}
+function tileHas(t: Tile, lat: number, lon: number): boolean {
+  const [x, y] = tileXY(lat, lon, t.z);
+  return x >= t.x && x < t.x + 1 && y >= t.y && y < t.y + 1;
+}
+/** Height on a tile's mesh: its grid is even in longitude and Mercator y, each cell cut into two
+ *  triangles along the diagonal from its north-east to its south-west corner. */
+function meshHeight(t: Tile, lat: number, lon: number): number {
+  const G = GRID;
+  const h = t.hts!;
+  const [x, y] = tileXY(lat, lon, t.z);
+  const fi = Math.min(G - 1 - 1e-9, Math.max(0, (x - t.x) * (G - 1)));
+  const fj = Math.min(G - 1 - 1e-9, Math.max(0, (y - t.y) * (G - 1)));
+  const i = Math.floor(fi);
+  const j = Math.floor(fj);
+  const u = fi - i;
+  const v = fj - j;
+  const h00 = h[j * G + i];
+  const h10 = h[j * G + i + 1];
+  const h01 = h[(j + 1) * G + i];
+  const h11 = h[(j + 1) * G + i + 1];
+  return u + v <= 1 ? h00 + u * (h10 - h00) + v * (h01 - h00) : h11 + (1 - u) * (h01 - h11) + (1 - v) * (h10 - h11);
+}
 
 export interface TerrainStats {
   drawn: number;
@@ -226,6 +257,8 @@ export class QuadTerrain {
   memScale = 1;
   /** Graphics memory the map pictures use now (bytes). */
   pictureBytes = 0;
+  /** Pieces within 3 km of the camera are split down to at least this zoom. */
+  nearZoom = 14;
   /** Most new tiles built per frame (spreads the work so frames stay even). */
   buildPerFrame = 2;
   stats: TerrainStats = { drawn: 0, built: 0, textures: 0, buildMs: 0 };
@@ -272,6 +305,40 @@ export class QuadTerrain {
   }
 
   /** Can this tile split further (the overlay can be sharper than the base map)? */
+  /**
+   * The height of the ground as drawn now at lat/lon (the mesh of the tile showing there, between
+   * its grid points the way its triangles run), or undefined where nothing is drawn. Far tiles are
+   * coarse: the drawn ground can be tens of metres from the real one on hills, and the playne
+   * must sit on, and hit, what's on screen.
+   */
+  drawnHeight(lat: number, lon: number): number | undefined {
+    for (const r of this.roots) {
+      let t: Tile | null = r;
+      if (!tileHas(t, lat, lon)) continue;
+      while (t) {
+        if (t.mesh?.visible && t.hts) return meshHeight(t, lat, lon);
+        if (!t.children) return undefined;
+        t = t.children.find((c) => tileHas(c, lat, lon)) ?? null;
+      }
+      return undefined;
+    }
+    return undefined;
+  }
+
+  /** Zoom of the piece drawn at lat/lon (for the test tools), or -1. */
+  drawnZoom(lat: number, lon: number): number {
+    for (const r of this.roots) {
+      let t: Tile | null = r;
+      if (!tileHas(t, lat, lon)) continue;
+      while (t) {
+        if (t.mesh?.visible && t.hts) return t.z;
+        if (!t.children) return -1;
+        t = t.children.find((c) => tileHas(c, lat, lon)) ?? null;
+      }
+    }
+    return -1;
+  }
+
   private canSplit(t: Tile): boolean {
     if (t.z < this.src.maxZoom) return true;
     const ov = this.src.overlay;
@@ -313,12 +380,19 @@ export class QuadTerrain {
       const ov = this.src.overlay;
       const px = ov && ov.tileSize && t.z <= ov.maxZoom && ov.url(t.x, t.y, t.z) !== null ? Math.max(256, ov.tileSize) : 256;
       const sse = ((t.size / px) * k) / d;
-      const split = sse > this.sseTarget * this.memScale && this.canSplit(t);
+      // Close to the camera, always fine pieces (zoom 14 and up, about 70 m between grid points):
+      // coarser ones bridge over valleys and runways, and at an airport the drawn ground covered
+      // part of the runway (the playne looked underground on its takeoff roll).
+      const split = (sse > this.sseTarget * this.memScale || (t.z < this.nearZoom && d < 3000)) && this.canSplit(t);
       if (split) {
         if (!t.children) t.children = [0, 1, 2, 3].map((i) => new Tile(t.z + 1, t.x * 2 + (i & 1), t.y * 2 + (i >> 1), t));
         // Children not ready yet: keep drawing this tile meanwhile (no holes).
         let allReady = true;
         for (const c of t.children) {
+          // Wanted: not to be forgotten while its brothers are still being built (they were
+          // dropped after 10 s, so the four were never ready together on a phone, and the
+          // coarse piece above stayed for good).
+          c.usedAt = this.frame;
           if (!c.mesh) {
             allReady = false;
             this.pending++;
@@ -348,8 +422,22 @@ export class QuadTerrain {
     for (const r of this.roots) visit(r);
     // Build the nearest missing tiles first (the ground under the playne before far hills).
     if (want.length) {
-      want.sort((a, b) => cam.distanceToSquared(a.centre) - cam.distanceToSquared(b.centre));
-      for (let i = 0; i < Math.min(this.buildPerFrame, want.length); i++) if (!want[i].mesh) this.build(want[i]);
+      // (By the distance to the piece's edge, not its middle: a big piece the camera is over
+      // has its middle far away, and was built last.)
+      // A piece only gives way to its four smaller ones once all four are built: they share
+      // their parent's place in the queue.
+      const gap = (t: Tile) => Math.max(0, Math.min(cam.distanceTo(t.centre) - t.radius, t.parent ? cam.distanceTo(t.parent.centre) - t.parent.radius : Infinity));
+      want.sort((a, b) => gap(a) - gap(b) || a.z - b.z);
+      // Pieces right under the camera don't wait their turn (up to 8 a frame): a coarse piece
+      // there shows the ground metres off, and the playne looked sunk into it.
+      let n = 0;
+      for (const t of want) {
+        if (n >= 8 || (n >= this.buildPerFrame && gap(t) > 0)) break;
+        if (!t.mesh) {
+          this.build(t);
+          n++;
+        }
+      }
     }
     // Forget tiles not used for a while (about 10 s at 60 fps).
     if (this.frame % 60 === 0) {
@@ -504,6 +592,7 @@ export class QuadTerrain {
     mesh.receiveShadow = false;
     this.group.add(mesh);
     t.mesh = mesh;
+    t.hts = hts;
     this.all.add(t);
     // Use a loaded ancestor picture until this tile's own arrives.
     let anc: Tile | null = t.parent;

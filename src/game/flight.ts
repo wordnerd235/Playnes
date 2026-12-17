@@ -342,10 +342,35 @@ export class FlightSession {
     return k === "cartoon" || k === "basic";
   }
 
-  /** A runway height (ellipsoid m) from the published elevation, before it's measured. */
-  private fallbackHeight(ft: number): number {
+  /**
+   * A runway height (ellipsoid m) from the published elevation, before it's measured. The
+   * streamed maps measure from the ellipsoid, which sits up to ~35 m off sea level depending on
+   * where you are: the offset is taken from the nearest airport that was measured (within
+   * 400 km), else an eastern-US guess (in the West that guess was ~15 m low, and the playne
+   * started underground at Denver).
+   */
+  private fallbackHeight(ft: number, at?: LatLon): number {
     const k = this.d.world.kind;
-    return k === "basic" ? 0 : ft * FT + (k === "cartoon" || k === "photo" ? 0 : GEOID_GUESS);
+    if (k === "basic") return 0;
+    if (k === "cartoon" || k === "photo") return ft * FT;
+    let off = GEOID_GUESS;
+    if (at) {
+      let best = 400_000;
+      for (const g of this.geoidSeen) {
+        const d = distance(at, g);
+        if (d < best) [best, off] = [d, g.off];
+      }
+    }
+    return ft * FT + off;
+  }
+  /** Measured runway end heights minus their published elevations (the local ellipsoid offset). */
+  private geoidSeen: (LatLon & { off: number })[] = [];
+  private learnGeoid(end: { lat: number; lon: number; elevFt: number }, h: number | undefined): void {
+    if (h === undefined || !Number.isFinite(h)) return;
+    const off = h - end.elevFt * FT;
+    // A wild reading (a parked airplane, a building) isn't an offset: the real one is -50..+10 m.
+    if (off < -50 || off > 10) return;
+    this.geoidSeen.push({ lat: end.lat, lon: end.lon, off });
   }
 
   /**
@@ -367,6 +392,7 @@ export class FlightSession {
         todo.forEach((old, i) => {
           const a = old.airport;
           const [h0, h1] = [hs[2 * i], hs[2 * i + 1]];
+          a.runway.ends.forEach((e, j) => this.learnGeoid(e, hs[2 * i + j]));
           if (h0 === undefined && h1 === undefined) {
             this.runwayMeasured.delete(a.code); // try again later
             return;
@@ -531,6 +557,9 @@ export class FlightSession {
       this.groundCache.valid = false;
       this.runwayOffset.r = null;
       this.s.alt = this.groundHeightAt(this.s);
+      // The ground here also tells how far this area's heights sit from sea level (for the
+      // runways around that couldn't be measured).
+      if (this.dep && this.groundCache.valid && distance(this.s, this.dep.end) < 600) this.learnGeoid(this.dep.end, this.groundCache.h);
     }
     this.paused = was;
   }
@@ -664,7 +693,7 @@ export class FlightSession {
       // the far lights sit on the drawn runway instead of floating in a hump above it.
       const read = (sp: { lat: number; lon: number; h: number }): number | null => {
         const g = w.groundHeight({ lat: sp.lat, lon: sp.lon });
-        return g !== undefined && Number.isFinite(g) && Math.abs(g + 0.6 - sp.h) < 15 ? g + 0.6 - sp.h : null;
+        return g !== undefined && Number.isFinite(g) && Math.abs(g + 0.6 - sp.h) < 40 ? g + 0.6 - sp.h : null;
       };
       const step = Math.max(1, Math.floor(l.spots.length / 12));
       const offs: number[] = [];
@@ -1049,19 +1078,25 @@ export class FlightSession {
   private async startSandbox(code: string, resume?: FreeSnapshot): Promise<void> {
     // Runway heights: measured in the live world for airports near the start (in Google's 3D
     // world each measurement loads the map there, so not for hundreds of airports across the
-    // country); the others start from their published elevation and are measured as the playne
+    // country; within 30 km: each one loads map pieces, and on a phone 80 km of airports held up
+    // the map at the start); the others start from their published elevation and are measured as the playne
     // comes near them (refreshNearbyRunways).
     const startAp = AIRPORTS.find((a) => a.code === code);
     const startPos: LatLon = resume ? { lat: resume.lat, lon: resume.lon } : startAp ?? AIRPORTS[0];
     const streaming = this.d.world.kind === "google" || this.d.world.kind === "ion";
-    const nearStart = AIRPORTS.filter((a) => !streaming || a.code === code || distance(startPos, a) < 80_000);
+    const nearStart = AIRPORTS.filter((a) => !streaming || a.code === code || distance(startPos, a) < 30_000);
     const hs = await this.d.world.sampleHeights(nearStart.flatMap((a) => a.runway.ends));
     if (this.destroyed) return;
     const measured = new Map(nearStart.map((a, i) => [a.code, [hs[2 * i], hs[2 * i + 1]] as const]));
     for (const a of nearStart) this.runwayMeasured.add(a.code);
+    nearStart.forEach((a, i) => a.runway.ends.forEach((e, j) => this.learnGeoid(e, hs[2 * i + j])));
     this.allRunways = AIRPORTS.map((a) => {
       const m = measured.get(a.code);
-      return makeRunway(a, a.runway.ends[0], a.runway.ends[1], m?.[0] ?? this.fallbackHeight(a.runway.ends[0].elevFt), m?.[1] ?? this.fallbackHeight(a.runway.ends[1].elevFt));
+      const [e0, e1] = a.runway.ends;
+      // One end measured: the other from it and the published difference between the two.
+      const h0 = m?.[0] ?? (m?.[1] !== undefined ? m[1] + (e0.elevFt - e1.elevFt) * FT : this.fallbackHeight(e0.elevFt, e0));
+      const h1 = m?.[1] ?? (m?.[0] !== undefined ? m[0] + (e1.elevFt - e0.elevFt) * FT : this.fallbackHeight(e1.elevFt, e1));
+      return makeRunway(a, e0, e1, h0, h1);
     });
     // The departure runway first (the loading screen waits for it), then all the others.
     const startRwy = this.allRunways.find((r) => r.airport.code === code);
@@ -2244,7 +2279,11 @@ export class FlightSession {
       // last five readings (which throws out the spikes), followed briskly, because along a
       // runway the scan can drift a metre or more away from the published slope.
       const ro = this.runwayOffset;
-      const raw = this.groundCache.valid && Math.abs(this.groundCache.h - runwayPlane) < 12 ? this.groundCache.h - runwayPlane : null;
+      // (Up to 40 m: a runway measured while the map was still coarse, or not measured at all and
+      // guessed from its published height, can be more than 12 m off what's drawn, and the
+      // playne then sat underground or floated. One-off spikes, like a parked airplane, are
+      // thrown out by the middle-of-five below.)
+      const raw = this.groundCache.valid && Math.abs(this.groundCache.h - runwayPlane) < 40 ? this.groundCache.h - runwayPlane : null;
       if (ro.r !== onRunway) {
         ro.r = onRunway;
         ro.off = ro.target = raw ?? 0;

@@ -29,6 +29,23 @@ self.addEventListener("fetch", (e) => {
     return;
   }
 
+  // Lists that name other files (the voice recordings list): network first, so a newer game
+  // never reads an older list (lines reworded since fell back to the device's voice).
+  if (url.pathname.endsWith("manifest.json")) {
+    e.respondWith(
+      fetch(req, { cache: "no-store" })
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put(url.pathname, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.open(CACHE).then((c) => c.match(url.pathname))),
+    );
+    return;
+  }
+
   // Stale-while-revalidate for everything else on our own origin.
   e.respondWith(
     caches.open(CACHE).then(async (cache) => {

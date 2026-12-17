@@ -229,9 +229,13 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
       },
       shown: () => engine.rendering && (container.closest(".world-layer") as HTMLElement | null)?.style.display !== "none",
       tilesLoaded: () => !terrain || terrain.ready(),
+      terrainZoom: (lat: number, lon: number) => (terrain ? terrain.drawnZoom(lat, lon) : -1),
     },
-    drawnGround: (lat, lon) => (groundShown ? ground(lat, lon) : undefined),
-    groundHeight: (p: LatLon) => ground(p.lat, p.lon),
+    // The ground as drawn (the terrain's mesh where it shows; distant pieces are coarse and can
+    // be tens of metres off the real ground on hills): the playne sits on, and only hits, what
+    // is on screen. The exact ground where nothing is drawn yet.
+    drawnGround: (lat, lon) => (groundShown ? (terrain ? terrain.drawnHeight(lat, lon) : ground(lat, lon)) : undefined),
+    groundHeight: (p: LatLon) => (terrain && groundShown ? terrain.drawnHeight(p.lat, p.lon) ?? ground(p.lat, p.lon) : ground(p.lat, p.lon)),
     groundHeightDetailed: async (p: LatLon) => ground(p.lat, p.lon),
     sampleHeights: async (points: LatLon[]) => points.map((p) => ground(p.lat, p.lon)),
     setGroundVisible(v: boolean) {
