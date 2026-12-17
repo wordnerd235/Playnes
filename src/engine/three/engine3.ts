@@ -69,6 +69,9 @@ import type {
 import { ecefFromLLH, enuAxes, llhFromEcef } from "../geo.ts";
 import { Sky } from "./sky.ts";
 import { PlayneShadow, pickTier, rememberTierCap, SkyReflections, TierWatch, type Tier } from "./look.ts";
+import { CloudDeck3, VolumetricClouds } from "./clouds3.ts";
+import { cloudPrefs } from "../../world/cloudPrefs.ts";
+import { gfxOn } from "../../world/safety.ts";
 
 /** Objects nearer the camera than this (m) are drawn in the close pass. */
 const NEAR_PASS_M = 350;
@@ -541,7 +544,8 @@ export class ThreeEngine implements Engine {
   readonly vivid = new HueSaturationEffect({ saturation: 0.2 });
   private tierWatch = new TierWatch(() => this.stepDown());
   private focus = new Vector3();
-  private tierForced: boolean;
+  private tierForced = false;
+  private volumetric: VolumetricClouds | null = null;
 
   constructor(
     private container: HTMLElement,
@@ -566,6 +570,16 @@ export class ThreeEngine implements Engine {
     this.nearScene.add(this.nearSun, this.nearSun.target, this.nearProbe, this.nearBounce);
     this.composer = new EffectComposer(this.renderer, { frameBufferType: HalfFloatType, multisampling: 0 });
     this.composer.addPass(new RenderPass(this.scene, this.cam));
+    // Real 3D clouds on tablets and computers (they need the world's depth, and the haze pass
+    // composites them). Phones keep the painted ones and never pay for the textures.
+    const startTier = this.pickStartTier(opts.quality);
+    if (startTier !== "low") {
+      this.volumetric = new VolumetricClouds(this.cam, this.sky.aerial, startTier === "high" ? "medium" : "low");
+      const cp = new EffectPass(this.cam, this.volumetric.effect);
+      cp.enabled = false;
+      this.volumetric.pass = cp;
+      this.composer.addPass(cp);
+    }
     // Haze first (it reads the world's depth), then the close pass on top with fresh depth,
     // then the tone mapping for both.
     this.composer.addPass(new EffectPass(this.cam, this.sky.aerial));
@@ -587,9 +601,7 @@ export class ThreeEngine implements Engine {
     this.reflections = new SkyReflections(this.renderer);
     this.shadow = new PlayneShadow(this.renderer, this.nearSun, this.nearScene, opts.ground);
     // ?tier=low|medium|high (test tools and screenshots): that look, no automatic step down.
-    const forced = new URLSearchParams(location.search).get("tier") as Tier | null;
-    this.tierForced = forced === "low" || forced === "medium" || forced === "high";
-    this._tier = this.tierForced ? forced! : pickTier(opts.quality);
+    this._tier = startTier;
     this.applyTier();
     // Same sun as the Cesium game (midday-ish at the airports).
     this.date.setUTCHours(17, 0, 0, 0);
@@ -648,6 +660,18 @@ export class ThreeEngine implements Engine {
     return this._tier;
   }
 
+  private pickStartTier(q: ThreeEngineOptions["quality"]): Tier {
+    // ?tier=low|medium|high (test tools and screenshots): that look, no automatic step down.
+    const forced = new URLSearchParams(location.search).get("tier") as Tier | null;
+    this.tierForced = forced === "low" || forced === "medium" || forced === "high";
+    return this.tierForced ? forced! : pickTier(q);
+  }
+
+  /** True while the real 3D clouds are drawing (the painted ones step aside). */
+  get volumetricClouds(): boolean {
+    return !!this.volumetric && this.volumetric.on;
+  }
+
   /** Grown-up settings or the slow-frames watch: change the look tier. */
   setTier(t: Tier): void {
     if (t === this._tier) return;
@@ -675,7 +699,11 @@ export class ThreeEngine implements Engine {
   /** Download the sky tables and start drawing. */
   async start(): Promise<void> {
     await this.sky.init(false);
-    if (this.sky.tables) this.reflections.setTables(this.sky.tables);
+    if (this.sky.tables) {
+      this.reflections.setTables(this.sky.tables);
+      // In the background: until the textures arrive, the painted clouds show.
+      this.volumetric?.load(this.sky.tables).catch((e) => console.warn("3D clouds didn't load", e));
+    }
     this.ready = true;
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.frame);
@@ -791,6 +819,11 @@ export class ThreeEngine implements Engine {
       this.nearScene.environment = this.reflections.texture;
     }
     this.nearProbe.intensity = this.nearScene.environment ? 0 : this.sky.skyLight.intensity;
+    if (this.volumetric) {
+      const want = cloudPrefs.on && this._tier !== "low" && gfxOn("cumulus");
+      if (want !== this.volumetric.wanted) this.volumetric.on = want;
+      this.volumetric.update(this.sky.sunDirection);
+    }
     // Glow only for things brighter than sunlit white.
     const lum = 0.2126 * this.bright.x + 0.7152 * this.bright.y + 0.0722 * this.bright.z;
     this.bloom.luminanceMaterial.threshold = Math.max(1e-4, lum * 1.4);
@@ -1026,8 +1059,8 @@ export class ThreeEngine implements Engine {
   }
 
   cloudLayer(): CloudLayer {
-    // The sea of cloud tops at cruise: Phase 2 (volumetric clouds).
-    return { opacity: 0, update() {}, destroy() {} };
+    // The sea of cloud tops at cruise (charter flights).
+    return new CloudDeck3(this.scene, this.bright, () => cloudPrefs.on && gfxOn("cloudDeck"));
   }
 
   billboards(): BillboardSet {
@@ -1144,6 +1177,7 @@ export class ThreeEngine implements Engine {
     this.destroyed = true;
     cancelAnimationFrame(this.raf);
     removeEventListener("resize", this.resize);
+    this.volumetric?.dispose();
     this.composer.dispose();
     this.renderer.dispose();
     this.sky.dispose();

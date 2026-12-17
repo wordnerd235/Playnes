@@ -238,6 +238,7 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
     exclude: [],
     cartoon,
     updateScenery(p, alt, agl) {
+      scenery.setPaintedClouds(!engine.volumetricClouds);
       scenery.update(p, alt, agl);
       buildings?.update(p);
       places.update(p);

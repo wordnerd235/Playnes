@@ -62,8 +62,8 @@ jobs:
         run: |
           mv stable/dist dist
           mv dist-test dist/test
-          # The sky tables and the Draco decoder are only for Test2.
-          rm -rf dist/test/atmosphere dist/test/draco
+          # The sky tables, cloud textures and the Draco decoder are only for Test2.
+          rm -rf dist/test/atmosphere dist/test/draco dist/test/clouds
           # GitHub Pages allows 1 GB in all: Test2 leaves out Cesium's files (it doesn't use
           # Cesium) and the 130 MB of voice recordings (Phase 0 has no co-pilot).
           rm -rf dist-test2/cesium dist-test2/audio

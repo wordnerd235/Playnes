@@ -257,6 +257,7 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
     exclude: [],
     cartoon,
     updateScenery(p, alt, agl) {
+      scenery.setPaintedClouds(!engine.volumetricClouds);
       scenery.update(p, alt, agl);
       places.update(p);
     },

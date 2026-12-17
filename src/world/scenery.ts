@@ -213,24 +213,39 @@ export class Scenery {
     this.props.show = false;
   }
 
+  /** Test2: real 3D clouds are drawing, so the painted ones step aside (and come back if not). */
+  setPaintedClouds(on: boolean): void {
+    if (on === this.painted) return;
+    this.painted = on;
+    this.clouds.show = this.visible && this.cloudsWanted();
+    if (on) this.cloudCenter = null;
+    else this.clouds.removeAll();
+  }
+
+  private painted = true;
+
+  private cloudsWanted(): boolean {
+    return this.painted && cloudPrefs.on && gfxOn("cumulus");
+  }
+
   /** The grown-up "Clouds" setting. */
   setClouds(on: boolean): void {
     cloudPrefs.on = on;
-    this.clouds.show = this.visible && on && gfxOn("cumulus");
+    this.clouds.show = this.visible && this.cloudsWanted();
     if (on) this.cloudCenter = null;
     else this.clouds.removeAll();
   }
 
   setVisible(v: boolean): void {
     this.visible = v;
-    this.clouds.show = v && cloudPrefs.on && gfxOn("cumulus");
+    this.clouds.show = v && this.cloudsWanted();
     this.props.show = v && gfxOn("props");
   }
 
   /** Call every frame with the plane (or camera) position. heightAgl decides tree detail. */
   update(p: LatLon, alt: number, heightAgl: number): void {
     if (!this.visible) return;
-    if (cloudPrefs.on && gfxOn("cumulus") && (!this.cloudCenter || distance(p, this.cloudCenter) > 7000)) this.buildClouds(p);
+    if (this.cloudsWanted() && (!this.cloudCenter || distance(p, this.cloudCenter) > 7000)) this.buildClouds(p);
     if (this.data && gfxOn("props")) {
       const near = heightAgl < 1500;
       this.props.show = near;

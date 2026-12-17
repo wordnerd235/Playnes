@@ -1,0 +1,244 @@
+// Test2's clouds.
+//
+// - CloudDeck3: the sea of cloud tops seen from cruise (charter flights hide the ground and fly
+//   above it), every tier. A big flat sheet (2,000 km across, so it reaches the horizon) at cloud-top height under the camera, with the same
+//   procedural pattern as the Cesium game's deck (src/world/clouds.ts), scrolling to show speed,
+//   lit like the ground and hazed by the atmosphere pass.
+// - VolumetricClouds: real 3D clouds (@takram/three-clouds) on tablets and computers, in place
+//   of the painted puffy clouds. Phones keep the painted ones (the governor and the look tiers
+//   step down to them if frames get slow).
+
+import { Data3DTexture, LinearFilter, LinearMipMapLinearFilter, Mesh, NoColorSpace, PlaneGeometry, Quaternion, RedFormat, RepeatWrapping, ShaderMaterial, TextureLoader, Vector2, Vector3, type PerspectiveCamera, type Scene, type Texture } from "three";
+import { CloudsEffect, CLOUD_SHAPE_DETAIL_TEXTURE_SIZE, CLOUD_SHAPE_TEXTURE_SIZE } from "@takram/three-clouds";
+import { DataTextureLoader, parseUint8Array, STBNLoader } from "@takram/three-geospatial";
+import type { AerialPerspectiveEffect, PrecomputedTextures } from "@takram/three-atmosphere";
+import type { CloudLayer } from "../types.ts";
+import { ecefFromLLH, enuAxes } from "../geo.ts";
+
+const DECK_VERT = /* glsl */ `
+varying vec2 vXY;
+void main() {
+  vXY = position.xy;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
+
+const DECK_FRAG = /* glsl */ `
+uniform float uOpacity;
+uniform vec2 uOffset;
+uniform vec3 uLight;
+uniform float uRadius;
+varying vec2 vXY;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float fbm(vec2 p) {
+  float v = 0.0;
+  float a = 0.5;
+  for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; }
+  return v;
+}
+void main() {
+  vec2 xy = vXY + uOffset;
+  float n = fbm(xy / 3200.0);
+  float n2 = fbm(xy / 700.0 + 7.3);
+  float puff = smoothstep(0.32, 0.78, n);
+  // Puffs lit on top, darker in the gaps between them.
+  float shade = 0.58 + 0.34 * puff + 0.16 * (n2 - 0.5);
+  // Soft edge far out, beyond the horizon.
+  float edge = 1.0 - smoothstep(uRadius * 0.85, uRadius, length(vXY));
+  gl_FragColor = vec4(uLight * shade * vec3(1.0, 1.0, 1.03), uOpacity * edge);
+}
+`;
+
+const _e = new Vector3();
+const _n = new Vector3();
+const _u = new Vector3();
+const _q = new Quaternion();
+const _x = new Vector3(1, 0, 0);
+
+/** The cruise cloud deck (see the file comment). */
+export class CloudDeck3 implements CloudLayer {
+  private mesh: Mesh;
+  private mat: ShaderMaterial;
+  private offset = new Vector2();
+  opacity = 0;
+
+  constructor(
+    private scene: Scene,
+    private light: Vector3,
+    private enabled: () => boolean,
+  ) {
+    // Out past the horizon from cruise height (about 340 km at 30,000 ft).
+    const R = 1_000_000;
+    this.mat = new ShaderMaterial({
+      vertexShader: DECK_VERT,
+      fragmentShader: DECK_FRAG,
+      uniforms: { uOpacity: { value: 0 }, uOffset: { value: this.offset }, uLight: { value: new Vector3(1, 1, 1) }, uRadius: { value: R } },
+      transparent: true,
+      depthWrite: true,
+    });
+    this.mesh = new Mesh(new PlaneGeometry(2 * R, 2 * R, 1, 1), this.mat);
+    this.mesh.matrixAutoUpdate = false;
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+    scene.add(this.mesh);
+  }
+
+  update(cameraPos: { lat: number; lon: number; height: number }, cloudTopHeight: number, scrollEast: number, scrollNorth: number): void {
+    const on = this.enabled() && this.opacity > 0.001 && cameraPos.height > cloudTopHeight;
+    this.mesh.visible = on;
+    if (!on) return;
+    enuAxes(cameraPos.lat, cameraPos.lon, _e, _n, _u);
+    // Plane x = east, y = north, normal = up; centred under the camera.
+    const m = this.mesh.matrix;
+    m.makeBasis(_e, _n, _u);
+    _q.setFromRotationMatrix(m);
+    m.compose(ecefFromLLH(cameraPos.lat, cameraPos.lon, cloudTopHeight), _q, _x.set(1, 1, 1));
+    this.mesh.matrixWorldNeedsUpdate = true;
+    this.offset.x += scrollEast;
+    this.offset.y += scrollNorth;
+    // Keep the offset small so float precision in the shader stays good.
+    const wrap = 3200 * 64;
+    if (Math.abs(this.offset.x) > wrap) this.offset.x %= wrap;
+    if (Math.abs(this.offset.y) > wrap) this.offset.y %= wrap;
+    this.mat.uniforms.uOpacity.value = this.opacity;
+    // Lit like very pale ground (white would blow out after tone mapping).
+    (this.mat.uniforms.uLight.value as Vector3).copy(this.light).multiplyScalar(0.62);
+  }
+
+  /** Hide it (the setting, or the deck isn't in use). */
+  hide(): void {
+    this.mesh.visible = false;
+  }
+
+  destroy(): void {
+    this.scene.remove(this.mesh);
+    this.mesh.geometry.dispose();
+    this.mat.dispose();
+  }
+}
+
+// ---------------------------------------------------------------- volumetric clouds
+
+/** Cloud textures from our own site (public/clouds/), loaded once. */
+async function loadCloudTextures(): Promise<{ weather: Texture; shape: Data3DTexture; detail: Data3DTexture; turbulence: Texture; stbn: Data3DTexture }> {
+  const tex = (url: string) =>
+    new TextureLoader().loadAsync(url).then((t) => {
+      t.minFilter = LinearMipMapLinearFilter;
+      t.magFilter = LinearFilter;
+      t.wrapS = t.wrapT = RepeatWrapping;
+      t.colorSpace = NoColorSpace;
+      t.needsUpdate = true;
+      return t;
+    });
+  const vol = (url: string, size: number) =>
+    new DataTextureLoader(Data3DTexture, parseUint8Array, {
+      width: size,
+      height: size,
+      depth: size,
+      format: RedFormat,
+      minFilter: LinearFilter,
+      magFilter: LinearFilter,
+      wrapS: RepeatWrapping,
+      wrapT: RepeatWrapping,
+      wrapR: RepeatWrapping,
+      colorSpace: NoColorSpace,
+    }).loadAsync(url) as Promise<Data3DTexture>;
+  const [weather, shape, detail, turbulence, stbn] = await Promise.all([
+    tex("./clouds/local_weather.png"),
+    vol("./clouds/shape.bin", CLOUD_SHAPE_TEXTURE_SIZE),
+    vol("./clouds/shape_detail.bin", CLOUD_SHAPE_DETAIL_TEXTURE_SIZE),
+    tex("./clouds/turbulence.png"),
+    new STBNLoader().loadAsync("./clouds/stbn.bin"),
+  ]);
+  return { weather, shape, detail, turbulence, stbn };
+}
+
+/**
+ * Real 3D clouds: a post-process that ray-marches the cloud layers and hands its result to the
+ * atmosphere pass (which composites it with the haze). Fair-weather cumulus like the painted
+ * ones: bases ~1,500 m, tops ~2,400 m, about a third of the sky.
+ */
+export class VolumetricClouds {
+  readonly effect: CloudsEffect;
+  ready = false;
+  /** What the setting and the tier ask for (shown once the textures are in). */
+  wanted = true;
+
+  constructor(
+    camera: PerspectiveCamera,
+    private aerial: AerialPerspectiveEffect,
+    preset: "low" | "medium" | "high",
+  ) {
+    const fx = new CloudsEffect(camera);
+    fx.qualityPreset = preset;
+    fx.temporalUpscale = true;
+    fx.coverage = 0.32;
+    // One layer of fair-weather cumulus, plus a thin high veil for depth.
+    const layers = fx.cloudLayers;
+    layers[0].set({ altitude: 1500, height: 900, densityScale: 0.2, shapeAmount: 1, shapeDetailAmount: 1, weatherExponent: 1, shapeAlteringBias: 0.35, coverageFilterWidth: 0.6 });
+    layers[1].set({ altitude: 0, height: 0 });
+    layers[2].set({ altitude: 7500, height: 500, densityScale: 0.003, shapeAmount: 0.4, shapeDetailAmount: 0, coverageFilterWidth: 0.5 });
+    layers[3].set({ altitude: 0, height: 0 });
+    fx.skipRendering = true; // the atmosphere pass composites them (see apply)
+    this.effect = fx;
+  }
+
+  async load(tables: PrecomputedTextures): Promise<void> {
+    const t = await loadCloudTextures();
+    const fx = this.effect;
+    fx.localWeatherTexture = t.weather;
+    fx.shapeTexture = t.shape;
+    fx.shapeDetailTexture = t.detail;
+    fx.turbulenceTexture = t.turbulence;
+    fx.stbnTexture = t.stbn;
+    fx.irradianceTexture = tables.irradianceTexture;
+    fx.scatteringTexture = tables.scatteringTexture;
+    fx.transmittanceTexture = tables.transmittanceTexture;
+    fx.singleMieScatteringTexture = tables.singleMieScatteringTexture ?? null;
+    fx.higherOrderScatteringTexture = tables.higherOrderScatteringTexture ?? null;
+    this.ready = true;
+    this.apply();
+  }
+
+  /** The "Clouds" setting, and the look tier (off on low). */
+  set on(v: boolean) {
+    this.wanted = v;
+    this.apply();
+  }
+  get on(): boolean {
+    return this.wanted && this.ready;
+  }
+
+  /** The pass that draws them (switched off with them, so a hidden layer costs nothing). */
+  pass: { enabled: boolean } | null = null;
+
+  private apply(): void {
+    const show = this.wanted && this.ready;
+    if (this.pass) this.pass.enabled = show;
+    // The atmosphere pass draws the clouds' result (and their shadows on the ground); the
+    // clouds' own pass only renders its buffers (skipRendering = don't draw them a second time).
+    this.aerial.overlay = show ? this.effect.atmosphereOverlay : null;
+    this.aerial.shadow = show ? this.effect.atmosphereShadow : null;
+    this.aerial.shadowLength = show ? this.effect.atmosphereShadowLength : null;
+  }
+
+  /** Every frame: the sun, and the buffers the atmosphere pass reads (they change on resize). */
+  update(sun: Vector3): void {
+    this.effect.sunDirection.copy(sun);
+    if (this.on) {
+      this.aerial.overlay = this.effect.atmosphereOverlay;
+      this.aerial.shadow = this.effect.atmosphereShadow;
+      this.aerial.shadowLength = this.effect.atmosphereShadowLength;
+    }
+  }
+
+  dispose(): void {
+    this.effect.dispose();
+  }
+}
