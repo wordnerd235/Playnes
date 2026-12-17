@@ -83,6 +83,10 @@ const _v = new Vector3();
 const _v2 = new Vector3();
 const _m = new Matrix4();
 const _glow = new Vector3();
+const _moon = new Vector3();
+/** Moonlit white ground (radiance): about 6% of midday, bluish. */
+const MOON = new Vector3(0.0085, 0.0105, 0.0165);
+const lum3 = (v: Vector3) => 0.2126 * v.x + 0.7152 * v.y + 0.0722 * v.z;
 const _e = new Vector3();
 const _n = new Vector3();
 const _u = new Vector3();
@@ -538,6 +542,8 @@ export class ThreeEngine implements Engine {
   private date = new Date();
   /** Midday (the main game's sun), sunset where the camera is, or the device clock. */
   timeOfDay: TimeOfDay = "midday";
+  private exposure = 5.5;
+  private exposureAt = 0;
   private middayT = 0;
   private sunsetAt: { t: number; lat: number; lon: number; at: number } | null = null;
   private raf = 0;
@@ -550,7 +556,7 @@ export class ThreeEngine implements Engine {
   private _tier: Tier;
   private reflections: SkyReflections;
   private shadow: PlayneShadow;
-  private cap = new Effect("Cap", "uniform float uMax;\nvoid mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) { float m = max(max(inputColor.r, inputColor.g), inputColor.b); outputColor = vec4(inputColor.rgb * (m > uMax ? uMax / m : 1.0), inputColor.a); }", { blendFunction: BlendFunction.SET, uniforms: new Map([["uMax", new Uniform(4)]]) });
+  private cap = new Effect("Cap", "uniform float uMax;\nvoid mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) { if (!all(lessThan(abs(inputColor.rgb), vec3(1e20)))) { outputColor = vec4(0.0, 0.0, 0.0, 1.0); return; } float m = max(max(inputColor.r, inputColor.g), inputColor.b); outputColor = vec4(inputColor.rgb * (m > uMax ? uMax / m : 1.0), inputColor.a); }", { blendFunction: BlendFunction.SET, uniforms: new Map([["uMax", new Uniform(4)]]) });
   private capPass: EffectPass;
   private bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1, luminanceSmoothing: 0.2, intensity: 0.3, radius: 0.5 });
   private bloomPass: EffectPass;
@@ -607,7 +613,8 @@ export class ThreeEngine implements Engine {
     // Glow around the brightest things (sun glints, lights), then tone mapping, then edge
     // smoothing (SMAA) on the final picture. Medium and high tiers only.
     // Sun glare off a wing can be 50 times brighter than white paint; capped first, so the glow
-    // stays a halo instead of swallowing the playne.
+    // stays a halo instead of swallowing the playne. It also blanks any pixel that isn't a
+    // finite number: the glow's blur spread a single one over the whole screen (black flashes).
     this.capPass = new EffectPass(this.cam, this.cap);
     this.composer.addPass(this.capPass);
     this.bloomPass = new EffectPass(this.cam, this.bloom);
@@ -673,7 +680,7 @@ export class ThreeEngine implements Engine {
         return { x: ((_v.x + 1) / 2) * w, y: ((1 - _v.y) / 2) * h };
       },
     };
-    addEventListener("resize", this.resize);
+    addEventListener("resize", this.askResize);
     this.resize();
   }
 
@@ -760,6 +767,11 @@ export class ThreeEngine implements Engine {
     this.raf = requestAnimationFrame(this.frame);
   }
 
+  private resizeWanted = false;
+  private askResize = (): void => {
+    this.resizeWanted = true;
+  };
+
   private resize = (): void => {
     const w = this.container.clientWidth || innerWidth;
     const h = this.container.clientHeight || innerHeight;
@@ -774,7 +786,7 @@ export class ThreeEngine implements Engine {
     const pr = Math.max(0.6, Math.min(this.dprCap, devicePixelRatio || 1) * k);
     if (Math.abs(pr - this.pixelRatio) < 0.05) return;
     this.pixelRatio = pr;
-    this.resize();
+    this.askResize();
   }
 
   get resolution(): number {
@@ -785,6 +797,12 @@ export class ThreeEngine implements Engine {
     if (this.destroyed) return;
     this.raf = requestAnimationFrame(this.frame);
     if (!this._rendering || !this.ready) return;
+    // Resizing wipes the canvas: done right before drawing, so a blank canvas never reaches the
+    // screen (phones flashed black when the speed governor changed the resolution).
+    if (this.resizeWanted) {
+      this.resizeWanted = false;
+      this.resize();
+    }
     const now = performance.now();
     const dtMs = now - this.last;
     this.last = now;
@@ -827,7 +845,24 @@ export class ThreeEngine implements Engine {
     this.sky.groundRadiance(_u, this.bright);
     // Light bounced up off the ground (cabin ceilings, the playne's underside): about 15%.
     this.bounce.color.setRGB(this.bright.x, this.bright.y, this.bright.z).multiplyScalar(Math.PI * 0.15);
+    // Night: a soft blue moonlight floor, so the ground and the playne never go fully black
+    // (Google's photos are lit by `bright` alone), and the eye adjusting to the dark (exposure
+    // up to 5 times higher as the light fades, eased over a couple of seconds).
+    const sunLum = lum3(this.bright);
+    _moon.set(Math.max(0, MOON.x - this.bright.x), Math.max(0, MOON.y - this.bright.y), Math.max(0, MOON.z - this.bright.z));
+    this.bright.add(_moon);
+    this.bounce.color.r += _moon.x * Math.PI;
+    this.bounce.color.g += _moon.y * Math.PI;
+    this.bounce.color.b += _moon.z * Math.PI;
     this.nearBounce.color.copy(this.bounce.color);
+    const wantExposure = 5.5 * Math.min(5, Math.max(1, Math.pow(0.05 / Math.max(1e-5, Math.max(sunLum, lum3(this.bright))), 0.8)));
+    const now = performance.now();
+    const dt = Math.min(0.5, (now - this.exposureAt) / 1000);
+    this.exposureAt = now;
+    // (The first frames, before the sky is ready, can give NaN: it would stick, all black.)
+    if (Number.isFinite(wantExposure)) this.exposure += (wantExposure - this.exposure) * Math.min(1, dt * 1.5);
+    if (!Number.isFinite(this.exposure)) this.exposure = 5.5;
+    this.renderer.toneMappingExposure = this.exposure;
 
     // Models: close pass or world pass, and the minimum on-screen size.
     const screenH = this.container.clientHeight || innerHeight;
@@ -1245,7 +1280,7 @@ export class ThreeEngine implements Engine {
   destroy(): void {
     this.destroyed = true;
     cancelAnimationFrame(this.raf);
-    removeEventListener("resize", this.resize);
+    removeEventListener("resize", this.askResize);
     this.volumetric?.dispose();
     this.composer.dispose();
     this.renderer.dispose();

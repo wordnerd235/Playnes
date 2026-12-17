@@ -925,6 +925,25 @@ What's in (all Test2 only; the main game and /test/ are unchanged except where n
   and crossbar; shown when the sun is under 6 degrees. Charters: departure and arrival;
   Free Flight: runways within 40 km, built when dark.
 - **Google mode, place names and landmark stars** on every Test2 map (85cb2db).
+- **Fixes after the owner's phone test (17 Dec, Google mode at LaGuardia):**
+  - *Night was all black.* Moonlight floor (engine3 `MOON`) added to the light on Google's
+    photos and the cloud deck, and auto exposure (5.5 up to 5x more in the dark, eased, with
+    NaN guards). Night now reads as a moonlit city with glowing runway lights.
+  - *Started above the runway / below sea level.* A phone eases the map's detail, so the ground
+    it draws can be several metres from the runway heights measured while loading.
+    `settleGround()` (behind the loading screen, max 9 s) now also waits until the drawn ground
+    under the playne can be read, then sets the playne right on it. googleWorld3
+    `sampleHeights` asks for fine pieces while measuring (`measuring`, detail <= 4), accepts a
+    reading once loading settles or it holds still 1.5 s, gives up after 15 s.
+  - *Runway lights floating in a hump.* `settleRunwayLights()` every 2 s (sets within 15 km):
+    reads the drawn ground at about a dozen lights, shifts the set by the middle offset; lights
+    within 1.2 km sit on the ground under each. What's left is the coarse drawn ground itself.
+  - *Whole-screen black flashes* (not reproduced here in 500+ frames): two guards. The cap
+    pass blanks any non-finite pixel before bloom can spread it, and canvas resizes now
+    wait until just before the next draw (`resizeWanted`), so a frame is never shown blank
+    between a resize and its draw. Needs a check on the phone.
+  - "High (computer)" quality on a phone forces the high look (3D clouds and more), which
+    pushes Google's detail far down. Automatic is the right setting on phones.
 
 Test tools used (scratch, not in the repo): Playwright with swiftshader at `?tier=high`,
 `window.playnes.startMission({kind:"sandbox", airport})`, settings written to

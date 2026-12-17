@@ -310,6 +310,7 @@ export class FlightSession {
   private papi: PointSet | null = null;
   private runwayLights = new Map<string, PointSet>();
   private lightsCheckedAt = -99;
+  private lightSpots = new Map<PointSet, { at: LatLon; spots: { pt: EnginePoint; lat: number; lon: number; h: number }[]; placedAt: number }>();
   private papiLights: { light: EnginePoint; pos: LatLon; setting: number }[] = [];
   private runwayPrims: FlatShapes[] = [];
   // Free Flight
@@ -502,7 +503,7 @@ export class FlightSession {
    * Hold (paused, camera in place) until the detailed ground under the playne has loaded:
    * the first terrain tiles are coarse and can sit metres above the runway, hiding the playne.
    */
-  async settleGround(maxMs = 6000): Promise<void> {
+  async settleGround(maxMs = 9000): Promise<void> {
     if (!this.s) return;
     const was = this.paused;
     this.paused = true;
@@ -514,13 +515,24 @@ export class FlightSession {
         const s = this.s;
         // Google's 3D world has no globe: wait for its tiles instead.
         const gh = drawn ? drawn(s.lat, s.lon) : undefined;
-        const settled = gh === undefined ? this.d.world.groundReady() : s.onGround ? Math.abs(gh - this.groundHeightAt(s)) < 1.5 : s.alt > gh + 10;
+        // Google's 3D world: also wait until the ground right under the playne can be read.
+        const under = drawn ? 0 : this.d.world.groundHeight(s);
+        const settled = gh === undefined ? this.d.world.groundReady() && under !== undefined : s.onGround ? Math.abs(gh - this.groundHeightAt(s)) < 1.5 : s.alt > gh + 10;
         if (settled && performance.now() - t0 > 300) resolve();
         else setTimeout(check, 100);
       };
       check();
     });
-    if (!this.destroyed) this.paused = was;
+    if (this.destroyed) return;
+    // Google's 3D world: sit right on the ground that's drawn now (the runway heights measured
+    // while loading can be a few metres off on a phone, which eases the map's detail). Without
+    // this the playne started above the runway, or sank below it.
+    if (!drawn && this.s.onGround) {
+      this.groundCache.valid = false;
+      this.runwayOffset.r = null;
+      this.s.alt = this.groundHeightAt(this.s);
+    }
+    this.paused = was;
   }
 
   /** Resolves once the runway shapes are built (they are made in the background), max 8 s. */
@@ -586,11 +598,14 @@ export class FlightSession {
     const set = e.points();
     set.show = false;
     this.runwayLights.set(r.airport.code, set);
+    const placed: { pt: EnginePoint; lat: number; lon: number; h: number }[] = [];
+    this.lightSpots.set(set, { at: r.end, spots: placed, placedAt: -99 });
     const half = (r.airport.runway.widthFt * FT) / 2 + 1.5;
     const L = r.length;
     const at = (sAlong: number, x: number, h: number, color: Color, px: number) => {
       const p = runwayPoint(r, sAlong, x);
-      set.add({ position: Cartesian3.fromDegrees(p.lon, p.lat, h + 0.6), pixelSize: px, color, outlineWidth: 0 });
+      const pt = set.add({ position: Cartesian3.fromDegrees(p.lon, p.lat, h + 0.6), pixelSize: px, color, outlineWidth: 0 });
+      placed.push({ pt, lat: p.lat, lon: p.lon, h: h + 0.6 });
     };
     const WARM = new Color(1.0, 0.92, 0.75, 1);
     const GREEN = new Color(0.35, 1.0, 0.55, 1);
@@ -623,12 +638,51 @@ export class FlightSession {
           const set = this.runwayLights.get(r.airport.code);
           if (set) {
             set.destroy();
+            this.lightSpots.delete(set);
             this.runwayLights.delete(r.airport.code);
           }
         }
       }
     }
     for (const set of this.runwayLights.values()) set.show = on;
+    if (on) this.settleRunwayLights();
+  }
+
+  /**
+   * Lights within 1.2 km of the playne sit on the ground as drawn under them (where the map is
+   * detailed: they never float above or sink into the runway you're on); farther ones follow
+   * the measured runway (distant streamed map pieces are coarse, and lights read from them rode
+   * up in an arch). Every 2 s.
+   */
+  private settleRunwayLights(): void {
+    const w = this.d.world;
+    for (const l of this.lightSpots.values()) {
+      if (this.time - l.placedAt < 2 || distance(this.s, l.at) > 15_000) continue;
+      l.placedAt = this.time;
+      // How far the drawn ground sits from the runway's measured line (a phone draws coarser
+      // ground, a few metres off): read about a dozen lights and take the middle reading, so
+      // the far lights sit on the drawn runway instead of floating in a hump above it.
+      const read = (sp: { lat: number; lon: number; h: number }): number | null => {
+        const g = w.groundHeight({ lat: sp.lat, lon: sp.lon });
+        return g !== undefined && Number.isFinite(g) && Math.abs(g + 0.6 - sp.h) < 15 ? g + 0.6 - sp.h : null;
+      };
+      const step = Math.max(1, Math.floor(l.spots.length / 12));
+      const offs: number[] = [];
+      for (let i = 0; i < l.spots.length; i += step) {
+        const o = read(l.spots[i]);
+        if (o !== null) offs.push(o);
+      }
+      offs.sort((a, b) => a - b);
+      const shift = offs.length >= 3 ? offs[offs.length >> 1] : 0;
+      for (const sp of l.spots) {
+        let h = sp.h + shift;
+        if (distance(this.s, sp) < 1200) {
+          const o = read(sp);
+          if (o !== null) h = sp.h + o;
+        }
+        sp.pt.position = Cartesian3.fromDegrees(sp.lon, sp.lat, h);
+      }
+    }
   }
 
   /** PAPI: four lights left of the runway. On a 3 degree glide path: two red, two white. */
@@ -3667,6 +3721,7 @@ export class FlightSession {
     this.papi?.destroy();
     for (const set of this.runwayLights.values()) set.destroy();
     this.runwayLights.clear();
+    this.lightSpots.clear();
     for (const p of this.runwayPrims) p.destroy();
     this.d.world.exclude.length = 0;
     this.clouds.destroy();

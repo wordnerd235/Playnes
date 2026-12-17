@@ -119,8 +119,10 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
   let govK = 1;
   let speedK = 1;
   let benchSse: number | null = null;
+  let measuring = 0;
   const applyDetail = () => {
-    g.tiles.errorTarget = benchSse ?? Math.min(72, b.tilesSse * govK * speedK);
+    const t = benchSse ?? Math.min(72, b.tilesSse * govK * speedK);
+    g.tiles.errorTarget = measuring > 0 ? Math.min(t, 4) : t;
   };
   const startedAt = performance.now();
   engine.onFrameTime = (ms) => {
@@ -195,6 +197,10 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
       probes.push({ cam, p, guess });
       void k;
     }
+    // Fine tiles while measuring: with the detail eased (phones, slow frames) the coarse ones
+    // can be several metres off, and the playne started above or below the runway.
+    measuring++;
+    g.tiles.errorTarget = Math.min(g.tiles.errorTarget, 4);
     // At most 24 at once (each loads a few tiles).
     for (let at = 0; at < probes.length; at += 24) {
       const batch = probes.slice(at, at + 24);
@@ -204,25 +210,40 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
       }
       const t0 = performance.now();
       const done = new Set<number>();
-      while (performance.now() - t0 < 12_000 && done.size < batch.length) {
+      // A reading counts once loading has settled, or once it has held still (within 0.3 m)
+      // for 1.5 s (coarse tiles give way to finer ones while loading).
+      const last = batch.map(() => ({ h: NaN, since: 0 }));
+      const take = (j: number, h: number) => {
+        done.add(j);
+        const pr = batch[j];
+        for (const i of want.get(`${pr.p.lat.toFixed(5)},${pr.p.lon.toFixed(5)}`) ?? []) out[i] = h;
+      };
+      while (performance.now() - t0 < 15_000 && done.size < batch.length) {
         await new Promise((r) => setTimeout(r, 120));
         // The game may be behind the menus (not drawing): ask the tiles to load anyway.
         if (!engine.rendering) g.tiles.update();
-        const settled = g.settled();
+        const settled = g.settled() && performance.now() - t0 > 1500;
+        const now = performance.now();
         batch.forEach((pr, j) => {
           if (done.has(j)) return;
           const h = rayGround(pr.p.lat, pr.p.lon);
-          // Early hits come from coarse tiles floating above the ground: only once loading has
-          // settled, or close to the published elevation.
-          if (h !== undefined && (settled || Math.abs(h - pr.guess) < 25)) {
-            done.add(j);
-            for (const i of want.get(`${pr.p.lat.toFixed(5)},${pr.p.lon.toFixed(5)}`) ?? []) out[i] = h;
+          if (h === undefined) return;
+          const l = last[j];
+          if (!(Math.abs(h - l.h) < 0.3)) {
+            l.h = h;
+            l.since = now;
           }
+          if (settled || now - l.since > 1500) take(j, h);
         });
-        if (settled && performance.now() - t0 > 1500) break;
+        if (settled) break;
       }
+      // Out of time: the latest reading, if any.
+      batch.forEach((_, j) => {
+        if (!done.has(j) && Number.isFinite(last[j].h)) take(j, last[j].h);
+      });
       for (const pr of batch) g.tiles.deleteCamera(pr.cam);
     }
+    if (--measuring === 0) applyDetail();
     return out;
   };
 
