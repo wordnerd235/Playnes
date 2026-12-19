@@ -9,6 +9,22 @@ and the model section of `docs/SETUP.md`.
 - **Working across chats.** This branch is shared by more than one chat. Only one works at a
   time: pull first, read this section, push every change, and add what you did and what's queued
   here before stopping.
+- **19 Dec 2026: playne lights for night, Test2 only (bb4c229), not yet seen on the iPad.**
+  The models already had the light spheres (navRed / navGreen at the wingtips, the `strobe`
+  and `beacon` nodes), but at a few centimetres they vanish beyond a few metres.
+  src/engine/three/playneLights.ts finds them when a model loads (by material and node name;
+  nav lights only the outermost pair, so the F-16's red and green cockpit buttons are skipped)
+  and adds a glowing dot as a child of each node: red left wingtip, green right, white
+  wingtip strobes, red beacon on top and under the belly (the F-16 has its fin-top strobe,
+  the Chinook its side lights and beacon). The strobe and beacon blink with PlaneView's
+  existing flashing; friends' playnes get them too. One shared material in engine3
+  (`playneLights`): on when `nightLights()` > 0.02 (sun under 6 degrees), gain
+  4.5 x night / exposure so they stay coloured as the exposure climbs in the dark. The dots
+  are pulled 0.25 m toward the camera so their own sphere doesn't hide them. Tests in
+  tests/playneLights.test.ts (every model: one red, one green at the tips, a beacon or
+  strobe). Not tried in a browser (none in that container). *Owner to check:* Sunset and
+  night, chase and cockpit view: colours, size, and whether the blinking looks right.
+  Deployed: see the next line.
 - **19 Dec 2026: the owner's five Test2 bugs (18 Dec report), fixed in Duet, not yet tried
   on the iPad.** Each is its own commit on this branch. Unit tests (149) and the Test2 build
   pass; nothing was tried in a browser (no Google key or browser in that container), so all five
@@ -129,8 +145,10 @@ and the model section of `docs/SETUP.md`.
         (17 Dec).
   - [ ] Owner: take off in the F-16 on the phone again and watch for the chase camera jumping
         (smoothed over rooftops 17 Dec, e80cc6c; never reproduced in the container).
-  - [ ] Playne lights for night: wingtip lights and a blinking beacon (17 Dec; runway lights
-        already done).
+  - [x] Playne lights for night: wingtip lights and a blinking beacon (17 Dec; runway lights
+        already done). Done 19 Dec (bb4c229), Test2 only.
+  - [ ] Owner: in Test2 at Sunset (Time of day, grown-up settings), look at the playne lights:
+        red left wingtip, green right, white strobes flashing, red beacon blinking.
   - [ ] Owner: on the iPhone in Test2, fly a few minutes around LaGuardia on the photo map,
         open the big map, and fly the F-16 in cockpit view (after the 16 Dec memory budget and
         joystick changes). Report any reload or stuck stick.
