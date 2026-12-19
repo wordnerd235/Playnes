@@ -24,11 +24,12 @@ and the model section of `docs/SETUP.md`.
   tests/playneLights.test.ts (every model: one red, one green at the tips, a beacon or
   strobe). Not tried in a browser (none in that container). *Owner to check:* Sunset and
   night, chase and cockpit view: colours, size, and whether the blinking looks right.
-  Deployed: see the next line.
+  Deployed 19 Dec: Test2 and /test/ live at 28b0b98 (run 50433938050); /test/ gains nothing
+  new (the change is in Test2's engine only). Main game still on `.stable-ref`.
 - **19 Dec 2026: the owner's five Test2 bugs (18 Dec report), fixed in Duet, not yet tried
   on the iPad.** Each is its own commit on this branch. Unit tests (149) and the Test2 build
   pass; nothing was tried in a browser (no Google key or browser in that container), so all five
-  wait for the owner's iPad. Deployed: Test2 and /test/ are live at 285a8d0 (19 Dec); the main
+  wait for the owner's iPad. Deployed at 285a8d0 (19 Dec), and in 28b0b98 since; the main
   game stays on `.stable-ref`.
   1. *Free Flight starting high* (8055ac8). settleGround() now calls seedRunwayOffset(): nine
      readings along and beside the centreline around the playne (precise ground reads), the
