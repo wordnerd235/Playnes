@@ -12,7 +12,8 @@ and the model section of `docs/SETUP.md`.
 - **19 Dec 2026: the owner's five Test2 bugs (18 Dec report), fixed in Duet, not yet tried
   on the iPad.** Each is its own commit on this branch. Unit tests (149) and the Test2 build
   pass; nothing was tried in a browser (no Google key or browser in that container), so all five
-  wait for the owner's iPad. Not deployed: the deploy workflow waits for the owner's word.
+  wait for the owner's iPad. Deployed: Test2 and /test/ are live at 285a8d0 (19 Dec); the main
+  game stays on `.stable-ref`.
   1. *Free Flight starting high* (8055ac8). settleGround() now calls seedRunwayOffset(): nine
      readings along and beside the centreline around the playne (precise ground reads), the
      middle offset from the runway line only if 3 agree within 1.5 m (agreedOffset in
@@ -111,8 +112,25 @@ and the model section of `docs/SETUP.md`.
   `claude plugin marketplace add cloudflare/skills && claude plugin install cloudflare@cloudflare`),
   and its MCP server needs a browser sign-in, so it does not work in the cloud (the token above
   is what we use). The optional `cf` CLI was skipped.
-- **Open items (owner-facing checklist; updated 16 Dec 2026).** Only open items live here;
-  finished ones move to "Done" right after, with their details.
+- **Open items (owner-facing checklist; updated 19 Dec 2026).** Only open items live here;
+  finished ones move to "Done" right after, with their details. This is the list the owner gets
+  at the end of every report (open items only, plain words, "You:" for the owner's own checks).
+  - [ ] Owner: on the iPad in Test2, check the five 19 Dec fixes: Free Flight starts on the
+        runway; Map detail at Sharper and Sharpest looks sharper and stays smooth (and never
+        reloads); the clouds no longer pulse; no cloud shadows flickering on the playne; the
+        playne's shadow stays put near the ground.
+  - [ ] Owner: start Free Flight at several airports, including western ones (Denver, Salt
+        Lake City), in Google mode and on the cartoon map: on the runway, not underground or
+        up in the air (17 Dec height fixes, 9dec783).
+  - [ ] Owner: fly low over hills on the cartoon map and in Google mode: no crashes into ground
+        that isn't drawn (17 Dec).
+  - [ ] Owner: listen in the hangar and on a charter: recorded voices only. If the device voice
+        comes back, a screenshot with performance numbers on shows "device voice Nx, last: ..."
+        (17 Dec).
+  - [ ] Owner: take off in the F-16 on the phone again and watch for the chase camera jumping
+        (smoothed over rooftops 17 Dec, e80cc6c; never reproduced in the container).
+  - [ ] Playne lights for night: wingtip lights and a blinking beacon (17 Dec; runway lights
+        already done).
   - [ ] Owner: on the iPhone in Test2, fly a few minutes around LaGuardia on the photo map,
         open the big map, and fly the F-16 in cockpit view (after the 16 Dec memory budget and
         joystick changes). Report any reload or stuck stick.
