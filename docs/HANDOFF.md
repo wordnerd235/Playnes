@@ -9,30 +9,36 @@ and the model section of `docs/SETUP.md`.
 - **Working across chats.** This branch is shared by more than one chat. Only one works at a
   time: pull first, read this section, push every change, and add what you did and what's queued
   here before stopping.
-- **Queued (owner's report, 18 Dec, Test2; not started).** In the owner's order, with leads:
-  1. *Free Flight sometimes starts high in the air.* New since 9dec783. Suspects:
-     `settleGround()` in src/game/flight.ts now snaps the playne to the first Google ground
-     reading, which can be a roof, a parked plane or a hangar; and `groundHeightAt()` now
-     accepts readings up to 40 m from the runway line (was 12). Check what the ray hits at the
-     spawn point (googleWorld3 `rayGround`), and prefer the runway line unless several readings
-     agree.
-  2. *Map detail slider barely sharpens.* Read the performance numbers at each setting on the
-     iPad: does "resolution" rise above 1.00x at Sharper and Sharpest (engine3
-     `setSharpness`/`applyPixelRatio`), or does the frame governor (googleWorld3
-     `engine.onFrameTime`, `DetailGovernor`) take it straight back? Medium and low quality cap
-     the pixels at 1 (`baseDprCap`).
-  3. *Clouds still pulse.* Fewer resolution changes (e80cc6c) didn't fix it. Look for what
-     else resets the 3D clouds' frame history (@takram/three-clouds, src/engine/three/clouds3.ts
-     `VolumetricClouds`): `pass.enabled` flipping (`want` each frame in engine3 render), tier
-     changes (TierWatch), resizes, exposure changes. Goal: steady clouds.
-  4. *Cloud shadows flicker on the playne ("like a rave").* The 3D clouds' shadow
-     (aerial `overlay`/`shadow`/`shadowLength` wiring in `VolumetricClouds.apply()`) darkens
-     everything under clouds, the playne too, and shimmers. Owner: clouds shouldn't cast
-     shadows like that, maybe not at all for now. Turn cloud shadows off.
-  5. *The playne's own shadow wanders near the ground.* The five-reading smoothing in
-     src/engine/three/look.ts `PlayneShadow` didn't fix it, so look at the shadow camera
-     (sun position/target follow the playne every frame, no texel snapping; tiny ortho box
-     `radius * 1.15`) and the catcher's placement, not just the ground height.
+- **19 Dec 2026: the owner's five Test2 bugs (18 Dec report), fixed in Duet, not yet tried
+  on the iPad.** Each is its own commit on this branch. Unit tests (149) and the Test2 build
+  pass; nothing was tried in a browser (no Google key or browser in that container), so all five
+  wait for the owner's iPad. Not deployed: the deploy workflow waits for the owner's word.
+  1. *Free Flight starting high* (8055ac8). settleGround() now calls seedRunwayOffset(): nine
+     readings along and beside the centreline around the playne (precise ground reads), the
+     middle offset from the runway line only if 3 agree within 1.5 m (agreedOffset in
+     src/game/groundOffset.ts, tested), else the measured runway line, with the middle-of-five
+     smoothing primed so one odd reading can't move it. learnGeoid uses that seeded height.
+     groundHeightAt's runway lookup moved to runwayUnder(). The 40 m window is unchanged.
+  2. *Map detail slider* (c42a6c9). DetailGovernor.setMax(): at Sharper the governor may ease
+     at most 1.6x (so no resolution cut), at Sharpest 1.25x (governorMaxFor), in Google and
+     cartoon/photo maps. engine3 setResolutionScale used to drop changes asked for within 4 s
+     of the last one (resolution could stay low indefinitely); it now keeps them and applies
+     them when the 4 s are up. Owner to check: "resolution" in the performance numbers at
+     Sharper / Sharpest, and whether frames stay acceptable there.
+  3. *Clouds pulsing* (16562b2), two likely causes, unconfirmed: engine3 resize() rebuilt every
+     buffer (wiping the clouds' frame history) on any page resize event even when the size was
+     the same: now skipped then. The clouds' shadow maps (which also light the clouds) followed
+     cam.far, which changes with height every frame: fixed reach `fx.shadow.maxFar = 60_000`
+     (cam.far is never below 60 km). If it still pulses, next suspects: the governor's
+     resolution changes (each still resets the history) and cam.near/far moving every frame.
+  4. *Cloud shadows on the playne* (481d4cc). Off: CLOUD_SHADOWS = false in clouds3.ts (the
+     shadow and shadow-length buffers aren't handed to the aerial pass) and lightShafts off.
+  5. *Playne's shadow wandering* (5600ff3).
+     PlayneShadow worked out where the shadow lands from a fresh raw ground reading each frame:
+     with a low sun each half-metre hop moved the spot, the catcher and the shadow camera's far
+     plane. Now from the steadied ground at the shadow; target changes under 0.3 m ignored;
+     glide 3/s (was 5).
+  - *Not done here:* deploying, and any test on a real device.
 
 - **17 Dec 2026, in short.** Map-edge turnaround lets go sooner; recorded voices no longer
   fall back to the device voice (Test2 and before the first tap). Test2 Phase 2: look tiers,
