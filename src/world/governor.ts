@@ -60,6 +60,22 @@ export class DetailGovernor {
     } else this.calm = 0;
     return this.scale !== before ? this.scale : null;
   }
+
+  /**
+   * Change the coarsest it may go (the owner's map detail setting: Sharper and Sharpest let it
+   * ease off less, so the setting always shows). Returns the new scale when that clamped it.
+   */
+  setMax(max: number): number | null {
+    this.o = { ...this.o, max };
+    if (this.scale <= max) return null;
+    this.scale = max;
+    return this.scale;
+  }
+}
+
+/** How far the detail governor may ease off at each map detail setting (1 smoothest .. 5 sharpest). */
+export function governorMaxFor(level: number): number {
+  return level >= 5 ? 1.25 : level === 4 ? 1.6 : 2.6;
 }
 
 /**

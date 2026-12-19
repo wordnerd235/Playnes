@@ -797,16 +797,20 @@ export class ThreeEngine implements Engine {
    * (the sky pulsed on an iPad while the map loaded): changes come in steps of a tenth, and at
    * most every 4 s.
    */
-  setResolutionScale(k: number): void {
+  setResolutionScale(k: number, now = false): void {
     const kq = Math.max(0.5, Math.min(1, Math.round(k * 10) / 10));
+    this.resWanted = kq;
     if (kq === this.resK) return;
-    const now = performance.now();
-    if (now - this.resAt < 4000) return;
-    this.resAt = now;
+    const t = performance.now();
+    // Too soon: kept, and applied once the 4 s are up (see frame). It used to be dropped, and
+    // the resolution could then stay low until the governor next changed its mind.
+    if (!now && t - this.resAt < 4000) return;
+    this.resAt = t;
     this.resK = kq;
     this.applyPixelRatio();
   }
   private resK = 1;
+  private resWanted = 1;
   private resAt = -1e9;
   /** How many times the drawing resolution changed (shown with the performance numbers). */
   resChanges = 0;
@@ -846,6 +850,7 @@ export class ThreeEngine implements Engine {
       this.resize();
     }
     const now = performance.now();
+    if (this.resWanted !== this.resK && now - this.resAt >= 4000) this.setResolutionScale(this.resWanted);
     const dtMs = now - this.last;
     this.last = now;
     for (const cb of this.pre) cb();

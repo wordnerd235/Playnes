@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DetailGovernor, speedStep, steadyTileDetail, TileLimiter } from "../src/world/governor.ts";
+import { DetailGovernor, governorMaxFor, speedStep, steadyTileDetail, TileLimiter } from "../src/world/governor.ts";
 
 /** Feed `seconds` of frames at a steady interval (with an optional pause every `pauseEvery` frames). */
 function run(g: DetailGovernor, t0: number, seconds: number, dt: number, pauseEvery = 0): number {
@@ -13,6 +13,19 @@ function run(g: DetailGovernor, t0: number, seconds: number, dt: number, pauseEv
 }
 
 describe("detail governor", () => {
+  it("lets the Sharper and Sharpest map settings show however slow the frames are", () => {
+    const g = new DetailGovernor();
+    run(g, 0, 20, 33);
+    expect(g.scale).toBeGreaterThan(1.6);
+    expect(g.setMax(governorMaxFor(5))).toBe(1.25);
+    const t = run(g, 30_000, 20, 50); // 20 fps: still no further than the cap
+    expect(g.scale).toBeLessThanOrEqual(1.25);
+    expect(governorMaxFor(4)).toBeLessThanOrEqual(1.6); // no resolution cut at Sharper
+    expect(g.setMax(governorMaxFor(3))).toBeNull(); // back to Normal: the old range again
+    run(g, t, 20, 50);
+    expect(g.scale).toBeGreaterThan(1.6);
+  });
+
   it("eases detail when frames drop and stays within its limits", () => {
     const g = new DetailGovernor();
     run(g, 0, 20, 33); // 30 fps

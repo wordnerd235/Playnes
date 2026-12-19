@@ -11,7 +11,7 @@ import { ALL_AIRPORTS } from "../../data/airports.ts";
 import type { LatLon } from "../../sim/geo.ts";
 import { cloudPrefs } from "../../world/cloudPrefs.ts";
 import { detailBudget } from "../../world/device.ts";
-import { DetailGovernor } from "../../world/governor.ts";
+import { DetailGovernor, governorMaxFor } from "../../world/governor.ts";
 import { LandmarkPins, PlaceNames } from "../../world/placeNames.ts";
 import { Scenery } from "../../world/scenery.ts";
 import type { CartoonDataCore } from "../../world/cartoonData.ts";
@@ -131,9 +131,12 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
     if (now - startedAt < 5000 || benchSse !== null) return;
     const sc = governor.frame(now, ms);
     if (sc === null) return;
+    applyGov(sc);
+  };
+  const applyGov = (sc: number, now = false) => {
     govK = sc;
     applyDetail();
-    engine.setResolutionScale(sc > 1.6 ? 1.6 / sc : 1);
+    engine.setResolutionScale(sc > 1.6 ? 1.6 / sc : 1, now);
   };
 
   let frameNo = 0;
@@ -295,7 +298,12 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
       userK = [1.5, 1.2, 1, 0.75, 0.55][l - 1];
       g.setCacheMB(b.tilesCacheMB * [1, 1, 1, 1.4, 1.8][l - 1]);
       engine.setSharpness(l);
-      applyDetail();
+      // Sharper and Sharpest: the frame-rate governor may only ease off a little, so the slow
+      // frames that finer detail brings don't take the setting straight back (owner, 18 Dec:
+      // the slider barely sharpened). A clamped scale applies at once.
+      const sc = governor.setMax(governorMaxFor(l));
+      if (sc !== null) applyGov(sc, true);
+      else applyDetail();
     },
     setClouds(on: boolean) {
       cloudPrefs.on = on;

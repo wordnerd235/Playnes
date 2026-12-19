@@ -7,7 +7,7 @@
 
 import type { LatLon } from "../../sim/geo.ts";
 import { CartoonDataCore } from "../../world/cartoonData.ts";
-import { DetailGovernor } from "../../world/governor.ts";
+import { DetailGovernor, governorMaxFor } from "../../world/governor.ts";
 import { Scenery } from "../../world/scenery.ts";
 import { AirportBuildings } from "../../world/buildings.ts";
 import { cloudPrefs } from "../../world/cloudPrefs.ts";
@@ -162,9 +162,12 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
     if (now - startedAt < 5000) return;
     const sc = governor.frame(now, ms);
     if (sc === null) return;
+    applyGov(sc);
+  };
+  const applyGov = (sc: number, now = false) => {
     if (terrain) terrain.sseTarget = sseBase * sc;
     for (const t of towers) t.errorTarget = 16 * Math.min(sc, 2);
-    engine.setResolutionScale(sc > 1.6 ? 1.6 / sc : 1);
+    engine.setResolutionScale(sc > 1.6 ? 1.6 / sc : 1, now);
   };
   engine.onBeforeDraw(() => {
     if (terrain && terrain.group.visible) {
@@ -268,7 +271,11 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
       scenery.setClouds(on);
     },
     setMapDetail(level: number) {
-      engine.setSharpness(Math.max(1, Math.min(5, Math.round(level))));
+      const l = Math.max(1, Math.min(5, Math.round(level)));
+      engine.setSharpness(l);
+      // Sharper and Sharpest: the governor may only ease off a little (see googleWorld3).
+      const sc = governor.setMax(governorMaxFor(l));
+      if (sc !== null) applyGov(sc, true);
     },
     perfStats() {
       const t = terrain?.stats;
