@@ -4,7 +4,35 @@ Written at the end of the first stage of the "make the graphics excellent" work.
 first, then `docs/AUDIT.md` (what is and isn't realistic in the game, with a suggested order)
 and the model section of `docs/SETUP.md`.
 
-## Start here (state on 17 Dec 2026)
+## Start here (state on 19 Dec 2026)
+
+- **Working across chats.** This branch is shared by more than one chat. Only one works at a
+  time: pull first, read this section, push every change, and add what you did and what's queued
+  here before stopping.
+- **Queued (owner's report, 18 Dec, Test2; not started).** In the owner's order, with leads:
+  1. *Free Flight sometimes starts high in the air.* New since 9dec783. Suspects:
+     `settleGround()` in src/game/flight.ts now snaps the playne to the first Google ground
+     reading, which can be a roof, a parked plane or a hangar; and `groundHeightAt()` now
+     accepts readings up to 40 m from the runway line (was 12). Check what the ray hits at the
+     spawn point (googleWorld3 `rayGround`), and prefer the runway line unless several readings
+     agree.
+  2. *Map detail slider barely sharpens.* Read the performance numbers at each setting on the
+     iPad: does "resolution" rise above 1.00x at Sharper and Sharpest (engine3
+     `setSharpness`/`applyPixelRatio`), or does the frame governor (googleWorld3
+     `engine.onFrameTime`, `DetailGovernor`) take it straight back? Medium and low quality cap
+     the pixels at 1 (`baseDprCap`).
+  3. *Clouds still pulse.* Fewer resolution changes (e80cc6c) didn't fix it. Look for what
+     else resets the 3D clouds' frame history (@takram/three-clouds, src/engine/three/clouds3.ts
+     `VolumetricClouds`): `pass.enabled` flipping (`want` each frame in engine3 render), tier
+     changes (TierWatch), resizes, exposure changes. Goal: steady clouds.
+  4. *Cloud shadows flicker on the playne ("like a rave").* The 3D clouds' shadow
+     (aerial `overlay`/`shadow`/`shadowLength` wiring in `VolumetricClouds.apply()`) darkens
+     everything under clouds, the playne too, and shimmers. Owner: clouds shouldn't cast
+     shadows like that, maybe not at all for now. Turn cloud shadows off.
+  5. *The playne's own shadow wanders near the ground.* The five-reading smoothing in
+     src/engine/three/look.ts `PlayneShadow` didn't fix it, so look at the shadow camera
+     (sun position/target follow the playne every frame, no texel snapping; tiny ortho box
+     `radius * 1.15`) and the catcher's placement, not just the ground height.
 
 - **17 Dec 2026, in short.** Map-edge turnaround lets go sooner; recorded voices no longer
   fall back to the device voice (Test2 and before the first tap). Test2 Phase 2: look tiers,
