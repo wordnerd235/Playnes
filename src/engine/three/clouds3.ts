@@ -208,6 +208,9 @@ function guardAgainstNaN(fx: CloudsEffect): void {
   ]);
 }
 
+/** Clouds casting shadows on the ground and the playne (off: see the constructor). */
+const CLOUD_SHADOWS = false;
+
 /**
  * Real 3D clouds: a post-process that ray-marches the cloud layers and hands its result to the
  * atmosphere pass (which composites it with the haze). Fair-weather cumulus like the painted
@@ -235,6 +238,10 @@ export class VolumetricClouds {
     layers[2].set({ altitude: 7500, height: 500, densityScale: 0.003, shapeAmount: 0.4, shapeDetailAmount: 0, coverageFilterWidth: 0.5 });
     layers[3].set({ altitude: 0, height: 0 });
     fx.skipRendering = true; // the atmosphere pass composites them (see apply)
+    // No cloud shadows for now (owner, 18 Dec: they darkened the playne and everything under a
+    // cloud, and shimmered "like a rave"), and so no light shafts either (they're made from the
+    // same shadow). The clouds themselves are unchanged.
+    fx.lightShafts = false;
     guardAgainstNaN(fx);
     this.effect = fx;
   }
@@ -271,11 +278,12 @@ export class VolumetricClouds {
   private apply(): void {
     const show = this.wanted && this.ready;
     if (this.pass) this.pass.enabled = show;
-    // The atmosphere pass draws the clouds' result (and their shadows on the ground); the
-    // clouds' own pass only renders its buffers (skipRendering = don't draw them a second time).
+    // The atmosphere pass draws the clouds' result; the clouds' own pass only renders its
+    // buffers (skipRendering = don't draw them a second time). Their shadows are not handed over
+    // (CLOUD_SHADOWS): without them nothing under a cloud darkens or flickers.
     this.aerial.overlay = show ? this.effect.atmosphereOverlay : null;
-    this.aerial.shadow = show ? this.effect.atmosphereShadow : null;
-    this.aerial.shadowLength = show ? this.effect.atmosphereShadowLength : null;
+    this.aerial.shadow = show && CLOUD_SHADOWS ? this.effect.atmosphereShadow : null;
+    this.aerial.shadowLength = show && CLOUD_SHADOWS ? this.effect.atmosphereShadowLength : null;
   }
 
   /** Every frame: the sun, and the buffers the atmosphere pass reads (they change on resize). */
@@ -283,8 +291,10 @@ export class VolumetricClouds {
     this.effect.sunDirection.copy(sun);
     if (this.on) {
       this.aerial.overlay = this.effect.atmosphereOverlay;
-      this.aerial.shadow = this.effect.atmosphereShadow;
-      this.aerial.shadowLength = this.effect.atmosphereShadowLength;
+      if (CLOUD_SHADOWS) {
+        this.aerial.shadow = this.effect.atmosphereShadow;
+        this.aerial.shadowLength = this.effect.atmosphereShadowLength;
+      }
     }
   }
 
