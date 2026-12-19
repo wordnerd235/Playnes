@@ -242,6 +242,12 @@ export class VolumetricClouds {
     // cloud, and shimmered "like a rave"), and so no light shafts either (they're made from the
     // same shadow). The clouds themselves are unchanged.
     fx.lightShafts = false;
+    // The clouds light themselves partly from their shadow maps, which cover the view out to
+    // the camera's far plane. The game moves that plane with the height every frame (60 km on
+    // the ground, ~250 km at the cloud deck), so the maps' slices kept shifting and the clouds'
+    // brightness with them. A fixed reach keeps the slices still (the camera's far plane never
+    // comes nearer than 60 km).
+    fx.shadow.maxFar = 60_000;
     guardAgainstNaN(fx);
     this.effect = fx;
   }

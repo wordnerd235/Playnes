@@ -773,9 +773,18 @@ export class ThreeEngine implements Engine {
     this.resizeWanted = true;
   };
 
+  private sized = { w: -1, h: -1, pr: -1 };
   private resize = (): void => {
     const w = this.container.clientWidth || innerWidth;
     const h = this.container.clientHeight || innerHeight;
+    // Nothing changed (the page's resize event also fires for Safari's bars and the like):
+    // keep the picture buffers, because resizing them wipes the 3D clouds' memory of earlier
+    // frames and they visibly build up again (a pulse).
+    const sz = this.sized;
+    if (sz.w === w && sz.h === h && sz.pr === this.pixelRatio) return;
+    sz.w = w;
+    sz.h = h;
+    sz.pr = this.pixelRatio;
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(w, h, false);
     this.composer.setSize(w, h, false);
