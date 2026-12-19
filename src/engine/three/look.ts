@@ -230,7 +230,12 @@ export class PlayneShadow {
     this.catcher.visible = this.blob.visible = false;
     if (!focus || this.mode === "off") return;
     const g = llhFromEcef(focus, _llh);
-    const gh = this.ground(g.lat, g.lon);
+    // Height above the ground from the steadied ground height below (once there is one), not a
+    // fresh reading each frame: with the sun low, every half metre a lumpy reading hopped moved
+    // the shadow's spot (and the catcher with it) a metre or more along the ground, so the
+    // shadow wandered while the playne sat still.
+    const near = Number.isFinite(this.groundNow) && Math.abs(g.lat - this.at.lat) * 111320 + Math.abs(g.lon - this.at.lon) * 85000 < 400;
+    const gh = near ? this.groundNow : this.ground(g.lat, g.lon);
     const agl = g.height - gh;
     enuAxes(g.lat, g.lon, _e, _n, _u);
     const sunUp = sunDir.dot(_u);
@@ -253,14 +258,17 @@ export class PlayneShadow {
       const dLat = (radius * 0.7) / 111320;
       const dLon = dLat / Math.max(0.2, Math.cos(gp.lat * (Math.PI / 180)));
       const hs = [this.ground(gp.lat, gp.lon), this.ground(gp.lat + dLat, gp.lon), this.ground(gp.lat - dLat, gp.lon), this.ground(gp.lat, gp.lon + dLon), this.ground(gp.lat, gp.lon - dLon)].sort((x, y) => x - y);
-      this.groundTarget = hs[2];
       // Jumped somewhere else (a new flight, a respawn): no gliding.
-      if (moved > 300 || !Number.isFinite(this.groundNow)) this.groundNow = this.groundTarget;
+      const jumped = moved > 300 || !Number.isFinite(this.groundNow);
+      // Small changes (the map's lumps, scanning noise) are ignored: the shadow stays put
+      // until the ground really is higher or lower.
+      if (jumped || !Number.isFinite(this.groundTarget) || Math.abs(hs[2] - this.groundTarget) > 0.3) this.groundTarget = hs[2];
+      if (jumped) this.groundNow = this.groundTarget;
       this.at = { lat: gp.lat, lon: gp.lon };
     }
     const dt = Math.min(0.1, (now - this.lastT) / 1000);
     this.lastT = now;
-    this.groundNow += (this.groundTarget - this.groundNow) * (1 - Math.exp(-dt * 5));
+    this.groundNow += (this.groundTarget - this.groundNow) * (1 - Math.exp(-dt * 3));
     ecefFromLLH(gp.lat, gp.lon, this.groundNow + 0.08, _p);
     _q.setFromUnitVectors(Z, _u);
     const mesh = this.mode === "map" ? this.catcher : this.blob;
