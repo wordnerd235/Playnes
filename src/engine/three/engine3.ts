@@ -72,6 +72,7 @@ import { ecefFromLLH, enuAxes, llhFromEcef } from "../geo.ts";
 import { Sky } from "./sky.ts";
 import { PlayneShadow, pickTier, rememberTierCap, SkyReflections, TierWatch, type Tier } from "./look.ts";
 import { CloudDeck3, VolumetricClouds } from "./clouds3.ts";
+import { addPlayneLights, playneLightMaterial } from "./playneLights.ts";
 import { getSunDirectionECEF } from "@takram/three-atmosphere";
 import { cloudPrefs } from "../../world/cloudPrefs.ts";
 import { gfxOn } from "../../world/safety.ts";
@@ -538,6 +539,8 @@ export class ThreeEngine implements Engine {
   private nearProbe = new LightProbe();
   private nearBounce = new AmbientLight(0xffffff, 1);
   private loader = new GLTFLoader();
+  /** Every playne's wingtip lights, strobes and beacon draw with this (off in daylight). */
+  private playneLights = playneLightMaterial();
   private gltfCache = new Map<string, Promise<Object3D>>();
   private date = new Date();
   /** Midday (the main game's sun), sunset where the camera is, or the device clock. */
@@ -910,6 +913,12 @@ export class ThreeEngine implements Engine {
     if (Number.isFinite(wantExposure)) this.exposure += (wantExposure - this.exposure) * Math.min(1, dt * 1.5);
     if (!Number.isFinite(this.exposure)) this.exposure = 5.5;
     this.renderer.toneMappingExposure = this.exposure;
+    // Playne lights: on from dusk, and about as bright on screen whatever the exposure (the
+    // exposure climbs about 5 times as it gets dark; without this they'd wash out to white).
+    const night = this.nightLights();
+    this.playneLights.visible = night > 0.02;
+    this.playneLights.uniforms.uGain.value = (night * 4.5) / this.exposure;
+    this.playneLights.uniforms.uRatio.value = this.pixelRatio;
 
     // Models: close pass or world pass, and the minimum on-screen size.
     const screenH = this.container.clientHeight || innerHeight;
@@ -1044,6 +1053,8 @@ export class ThreeEngine implements Engine {
     });
     obj.updateMatrixWorld(true);
     const radius = boundsRadius(obj);
+    // Playnes: glowing dots on their navigation lights, strobes and beacon for dusk and night.
+    if (!url.startsWith("blob:")) addPlayneLights(obj, this.playneLights);
     const placed: Placed = { obj, radius, minPx: o.minimumPixelSize ?? 0, maxScale: o.maximumScale ?? 1, matrix: new Matrix4(), near: false };
     this.scene.add(obj);
     this.placed.add(placed);
