@@ -32,6 +32,7 @@ import {
   type LatLon,
 } from "../sim/geo.ts";
 import { hoopGuidance, sTurnCourse } from "../sim/course.ts";
+import { agreedOffset } from "./groundOffset.ts";
 import { Cockpit, PassengerWindow } from "../ui/cockpit.ts";
 import { HudGlass } from "../ui/hudGlass.ts";
 import { createState, densityRatio, indicated, perfFor, speedOfSound, step, type Commands, type FlightState, type Perf } from "../sim/physics.ts";
@@ -556,12 +557,60 @@ export class FlightSession {
     if (!drawn && this.s.onGround) {
       this.groundCache.valid = false;
       this.runwayOffset.r = null;
+      // Several readings along the runway, not just the one under the wheels: that one can hit a
+      // parked airplane, a hangar roof or a patch of coarse map, and the playne then started
+      // high in the air (owner's report, 18 Dec).
+      const seen = this.seedRunwayOffset(this.s);
       this.s.alt = this.groundHeightAt(this.s);
       // The ground here also tells how far this area's heights sit from sea level (for the
       // runways around that couldn't be measured).
-      if (this.dep && this.groundCache.valid && distance(this.s, this.dep.end) < 600) this.learnGeoid(this.dep.end, this.groundCache.h);
+      if (this.dep && seen !== null && distance(this.s, this.dep.end) < 600) this.learnGeoid(this.dep.end, seen);
     }
     this.paused = was;
+  }
+
+  /**
+   * Google / Cesium ion, parked on a runway: how far the drawn runway sits from its measured
+   * line, from readings every 10 m along the centreline around the playne (and either side of
+   * it). Things standing on the runway only ever read higher than it, so the answer is the
+   * middle reading, and only if at least three readings agree with it; otherwise the measured
+   * line is kept until the readings that follow agree. Returns the ground height it settled on
+   * (null when the readings didn't agree), and primes the runway smoothing in groundHeightAt.
+   */
+  private seedRunwayOffset(p: LatLon): number | null {
+    const under = this.runwayUnder(p);
+    if (!under || this.drawsRunwaysAt(p)) return null;
+    const { r, plane } = under;
+    const lift = plane - runwayHeight(r, runwayCoords(r, p).s);
+    const s0 = runwayCoords(r, p).s;
+    const offs: number[] = [];
+    const spots: [number, number][] = [[0, -8], [0, 8]];
+    for (let k = -3; k <= 3; k++) spots.push([k * 10, 0]);
+    for (const [ds, x] of spots) {
+      const s = clamp(s0 + ds, 0, r.length);
+      const q = runwayPoint(r, s, x);
+      const h = this.d.world.groundHeight(q, true);
+      const line = runwayHeight(r, s) + lift;
+      if (h !== undefined && Number.isFinite(h) && Math.abs(h - line) < 40) offs.push(h - line);
+    }
+    const pick = agreedOffset(offs);
+    const ro = this.runwayOffset;
+    ro.r = r;
+    ro.frame = -1;
+    ro.off = ro.target = pick.off;
+    ro.recent = pick.recent;
+    return pick.agreed ? runwayHeight(r, s0) + lift + pick.off : null;
+  }
+
+  /** The runway under a point (any known runway), with its line's height there. */
+  private runwayUnder(p: LatLon): { r: RunwayInUse; plane: number } | null {
+    for (const r of [this.dep, this.arr, ...this.allRunways]) {
+      // (Quick skip of runways far away: there can be hundreds.)
+      if (r && Math.abs(r.end.lat - p.lat) < 0.06 && Math.abs(r.end.lon - p.lon) < 0.1 && onRunwayArea(r, p)) {
+        return { r, plane: runwayHeight(r, runwayCoords(r, p).s) + (this.runwayPrims.length ? RUNWAY_LIFT : 0) };
+      }
+    }
+    return null;
   }
 
   /** Resolves once the runway shapes are built (they are made in the background), max 8 s. */
@@ -2241,16 +2290,9 @@ export class FlightSession {
     // On a runway: the offline worlds draw their own flat runway, so use its exact height.
     // Google / Cesium ion show the real runway in their own data: sit on what's really there
     // (measured below), unless that measurement is way off (e.g. it hit a parked airplane).
-    let runwayPlane: number | null = null;
-    let onRunway: RunwayInUse | null = null;
-    for (const r of [this.dep, this.arr, ...this.allRunways]) {
-      // (Quick skip of runways far away: there can be hundreds.)
-      if (r && Math.abs(r.end.lat - p.lat) < 0.06 && Math.abs(r.end.lon - p.lon) < 0.1 && onRunwayArea(r, p)) {
-        runwayPlane = runwayHeight(r, runwayCoords(r, p).s) + (this.runwayPrims.length ? RUNWAY_LIFT : 0);
-        onRunway = r;
-        break;
-      }
-    }
+    const under = this.runwayUnder(p);
+    const runwayPlane: number | null = under ? under.plane : null;
+    const onRunway: RunwayInUse | null = under ? under.r : null;
     if (runwayPlane !== null && this.drawsRunwaysAt(p)) return runwayPlane;
     // Re-read every few frames, or right away if the playne has jumped (resume, respawn, line-up):
     // a stale height from somewhere else could put the ground above the playne.
