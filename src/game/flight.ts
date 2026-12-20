@@ -419,6 +419,12 @@ export class FlightSession {
   private lessonIas = 0;
   /** Free Flight: airport the current trip took off from. */
   private freeFrom: Airport | null = null;
+  /**
+   * Google / Cesium ion, just lined up: look again at the ground around the playne a few times
+   * in the first seconds (the map is still sharpening; the speed test started the F-16 high in
+   * the air, owner 20 Dec), and move it down (or up) onto readings that agree.
+   */
+  private startCheck: { next: number; until: number } | null = null;
   /** Landed safely at an airport and still rolling: waiting for the full stop. */
   private arrival: { airport: Airport; runway: RunwayInUse } | null = null;
   /** Rolling out after a safe emergency landing (true = earned a reward). */
@@ -577,7 +583,7 @@ export class FlightSession {
    * line is kept until the readings that follow agree. Returns the ground height it settled on
    * (null when the readings didn't agree), and primes the runway smoothing in groundHeightAt.
    */
-  private seedRunwayOffset(p: LatLon): number | null {
+  private seedRunwayOffset(p: LatLon, onlyIfAgreed = false): number | null {
     const under = this.runwayUnder(p);
     if (!under || this.drawsRunwaysAt(p)) return null;
     const { r, plane } = under;
@@ -591,15 +597,33 @@ export class FlightSession {
       const q = runwayPoint(r, s, x);
       const h = this.d.world.groundHeight(q, true);
       const line = runwayHeight(r, s) + lift;
-      if (h !== undefined && Number.isFinite(h) && Math.abs(h - line) < 40) offs.push(h - line);
+      // (Up to 150 m: a runway line measured from coarse map pieces, or guessed from its
+      // published height, can be further off than the 40 m the moment-to-moment readings allow;
+      // three readings agreeing within 1.5 m along and across the runway are the ground.)
+      if (h !== undefined && Number.isFinite(h) && Math.abs(h - line) < 150) offs.push(h - line);
     }
     const pick = agreedOffset(offs);
+    if (onlyIfAgreed && !pick.agreed) return null;
     const ro = this.runwayOffset;
     ro.r = r;
     ro.frame = -1;
     ro.off = ro.target = pick.off;
     ro.recent = pick.recent;
     return pick.agreed ? runwayHeight(r, s0) + lift + pick.off : null;
+  }
+
+  /** See startCheck: while parked after lining up, every 3 s for the first 16 s. */
+  private checkStartGround(): void {
+    const sc = this.startCheck;
+    if (!sc || this.time < sc.next) return;
+    const s = this.s;
+    if (this.time > sc.until || !s.onGround || s.speed > 2) {
+      this.startCheck = null;
+      return;
+    }
+    sc.next = this.time + 3;
+    const h = this.seedRunwayOffset(s, true);
+    if (h !== null && Math.abs(h - s.alt) > 0.5) s.alt = this.groundHeightAt(s);
   }
 
   /** The runway under a point (any known runway), with its line's height there. */
@@ -1263,6 +1287,7 @@ export class FlightSession {
     this.landedAt = ap.code;
     this.airborneTime = 0;
     this.autopilot = null;
+    this.startCheck = { next: this.time + 2, until: this.time + 16 };
     this.setPhase("free");
     this.hudPrompt(null);
   }
@@ -1362,6 +1387,7 @@ export class FlightSession {
 
   private updateFree(dt: number): void {
     this.refreshNearbyRunways();
+    this.checkStartGround();
     this.followRoute(dt);
     if (this.heli) {
       this.updateHeli(dt);
@@ -2325,7 +2351,10 @@ export class FlightSession {
       // guessed from its published height, can be more than 12 m off what's drawn, and the
       // playne then sat underground or floated. One-off spikes, like a parked airplane, are
       // thrown out by the middle-of-five below.)
-      const raw = this.groundCache.valid && Math.abs(this.groundCache.h - runwayPlane) < 40 ? this.groundCache.h - runwayPlane : null;
+      // (Measured from where the runway is now taken to be, so a big offset found at the start
+      // keeps following the readings along the runway.)
+      const ref = ro.r === onRunway ? runwayPlane + ro.off : runwayPlane;
+      const raw = this.groundCache.valid && Math.abs(this.groundCache.h - ref) < 40 ? this.groundCache.h - runwayPlane : null;
       if (ro.r !== onRunway) {
         ro.r = onRunway;
         ro.off = ro.target = raw ?? 0;

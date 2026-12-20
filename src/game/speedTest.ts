@@ -131,7 +131,8 @@ export async function runSpeedTest(host: SpeedTestHost, progress: (msg: string) 
         w.benchmark(normal);
         const t1 = performance.now();
         const used = () => {
-          const m = w.perfStats?.().match(/tiles (\d+)\/(\d+)/);
+          // ("tiles 120/256 MB" in the Cesium game, "tiles, 120/256 MB" in Test2.)
+          const m = w.perfStats?.().match(/tiles,? (\d+)\/(\d+)/);
           return m ? Number(m[1]) / Number(m[2]) : 0;
         };
         while (used() < 0.95 && performance.now() - t1 < 180_000) {
@@ -159,8 +160,8 @@ export async function runSpeedTest(host: SpeedTestHost, progress: (msg: string) 
         hitches: f.filter((x) => x > 50).length,
         frameMs: avg,
         cpuMs: c.length ? c[Math.floor(c.length / 2)] : 0,
-        tiles: Number(stats.match(/drawn (\d+) tiles/)?.[1] ?? 0),
-        tileMB: Number(stats.match(/tiles (\d+)\//)?.[1] ?? 0),
+        tiles: Number(stats.match(/(?:drawn|Google) (\d+) tiles/)?.[1] ?? 0),
+        tileMB: Number(stats.match(/tiles,? (\d+)\//)?.[1] ?? 0),
       });
     }
   } finally {

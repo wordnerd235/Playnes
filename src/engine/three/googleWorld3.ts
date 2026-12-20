@@ -315,7 +315,10 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
       return `three.js · Google ${st.drawn} tiles, ${st.mb}/${st.cacheMB} MB, loading ${st.downloading}+${st.parsing} · detail ${g.tiles.errorTarget.toFixed(1)} · ${info.render.calls} draws, ${Math.round(info.render.triangles / 1000)}k triangles · resolution ${engine.resolution.toFixed(2)}x (changed ${engine.resChanges}) · ground rays ${rays} · look ${engine.tier}`;
     },
     benchmark(o) {
-      benchSse = o ? o.sse : null;
+      // sse 0 is the speed test's "automatic": the game's own detail (base x governor x speed).
+      // It used to be taken literally, a detail target of 0 (load the finest pieces everywhere),
+      // and the frame rate fell through the floor on the iPad (owner, 20 Dec).
+      benchSse = o && o.sse > 0 ? o.sse : null;
       if (o) engine.setResolutionScale(o.res);
       applyDetail();
     },
