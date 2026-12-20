@@ -39,7 +39,9 @@ and the model section of `docs/SETUP.md`.
      the camera jumps over 5 km or the flying map comes back from behind the menus. If the
      sky still goes black, next suspects: the aerial pass itself at high ground (Boulder is
      1,650 m, inside the cloud layer at 1,500-2,400 m), and the exposure.
-  Deploy: see the checklist; Test2 run and commit in the "Deployed" line below.
+  Deployed 20 Dec: Test2 and /test/ live at 18e4665 (run 50632589137: tests, type check and
+  build passed). Main game still on `.stable-ref`. Not tried in a browser here (none in the
+  container); all three wait for the owner's iPad.
 - **19 Dec 2026: playne lights for night, Test2 only (bb4c229), not yet seen on the iPad.**
   The models already had the light spheres (navRed / navGreen at the wingtips, the `strobe`
   and `beacon` nodes), but at a few centimetres they vanish beyond a few metres.
