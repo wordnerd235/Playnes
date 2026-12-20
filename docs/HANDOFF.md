@@ -45,6 +45,8 @@ and the model section of `docs/SETUP.md`.
   coarse map, which can be metres to tens of metres off. Now the start waits up to 20 s in
   Google / ion, and the parked ground recheck (checkStartGround, every 3 s) runs 30 s instead of
   16 s, for every playne (the Chinook uses the same start). Not reproduced here.
+  Deployed 20 Dec: Test2 and /test/ live at 972e888 (run 50671613136: tests, type check and
+  builds passed). Main game still on `.stable-ref`.
 - **20 Dec 2026 (night): performance numbers off the screen, and the first "map emptied"
   reading (2647d54), not yet seen on the iPad.** The owner's screenshot (Test2, F-16 at 773 kt and
   800 ft near Allentown, Sharper, look medium) showed the performance line running off the
