@@ -1042,6 +1042,12 @@ export class ThreeEngine implements Engine {
     // (Floors for dusk and night, when the sun gives almost nothing: the lights still glow.)
     this.bloom.luminanceMaterial.threshold = Math.max(0.3, lum * 3);
     (this.cap.uniforms.get("uMax") as Uniform<number>).value = Math.max(1.5, lum * 5);
+    // The sun's disc in the sky, dimmed as the sun gets low: from 6 degrees up (no limit) to
+    // under 3.6 degrees (Sunset sits at 3), where it's held to about one and a half times a
+    // sunlit white wall, a soft disc with no glare (owner, 20 Dec: "the moon seems bright to
+    // look at"; the game draws no moon, and at Sunset the low sun is the bright disc). Only the
+    // disc: the sunlight on the map and the playne is unchanged.
+    this.sky.setSunDiscMax(Math.max(1e-4, lum * 1.5) * Math.pow(1e6, Math.max(0, 1 - night / 0.3)));
     for (const b of this.billboardSets) b.frame(cam);
     this.updateLabels(cam);
     for (const cb of this.beforeDraw) cb();

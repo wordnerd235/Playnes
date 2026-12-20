@@ -4,7 +4,7 @@
 // The lookup tables are downloaded (about 11 MB, gzipped, from our own site), or with ?sky=gen
 // computed on the device (no download; how long it takes there is shown in the perf overlay).
 
-import { HalfFloatType, LoadingManager, Vector3, type Data3DTexture, type PerspectiveCamera, type Scene, type Texture, type WebGLRenderer } from "three";
+import { HalfFloatType, LoadingManager, Uniform, Vector3, type Data3DTexture, type PerspectiveCamera, type Scene, type Texture, type WebGLRenderer } from "three";
 import { AerialPerspectiveEffect, getSunDirectionECEF, PrecomputedTexturesGenerator, PrecomputedTexturesLoader, SkyLightProbe, SunDirectionalLight, type PrecomputedTextures } from "@takram/three-atmosphere";
 
 export class Sky {
@@ -18,6 +18,17 @@ export class Sky {
   /** The lookup tables, once loaded (the sky reflections use them too). */
   tables: PrecomputedTextures | null = null;
   private gen: PrecomputedTexturesGenerator | null = null;
+  /** The brightest the sun's disc may be drawn in the sky (see setSunDiscMax). */
+  private discMax = new Uniform(1e9);
+
+  /**
+   * Limit the sun's disc in the sky to this radiance. Only the disc you look at: the sunlight on
+   * the map and the playne is unchanged. The engine dims it as the sun gets low (owner, 20 Dec:
+   * at Sunset the low sun, taken for the moon, was glaring to look at).
+   */
+  setSunDiscMax(v: number): void {
+    this.discMax.value = Number.isFinite(v) && v > 0 ? v : 1e9;
+  }
 
   constructor(
     private renderer: WebGLRenderer,
@@ -25,6 +36,7 @@ export class Sky {
     scene: Scene,
   ) {
     this.aerial = new AerialPerspectiveEffect(camera, { sky: true, sun: true, moon: true, ground: true, correctAltitude: true });
+    dimmableSunDisc(this.aerial, this.discMax);
     scene.add(this.sun, this.sun.target, this.skyLight);
   }
 
@@ -81,6 +93,31 @@ export class Sky {
 }
 
 const _irr = new Vector3();
+
+/**
+ * The atmosphere pass draws the sun's disc at the sun's full radiance (about a hundred
+ * thousand times a sunlit wall), so it always blows out to a white blob with a glow. This adds
+ * a limit to that one term of the library's shader (a uniform, `playneSunDiscMax`). Patched
+ * before the pass is built; if the library's text changes, it warns and the disc stays as is.
+ */
+function dimmableSunDisc(fx: AerialPerspectiveEffect, max: Uniform<number>): void {
+  const e = fx as unknown as { getFragmentShader(): string; setFragmentShader(s: string): void; uniforms: Map<string, Uniform> };
+  const term = "radiance += transmittance * GetSolarRadiance() * antialias;";
+  const head = "vec3 getLunarRadiance(";
+  let f = e.getFragmentShader();
+  if (!f.includes(term) || !f.includes(head)) {
+    console.warn("sky: sun disc patch didn't apply");
+    return;
+  }
+  f = f.replace(head, `uniform float playneSunDiscMax;\n${head}`);
+  // Scaled as a whole, so a low orange sun stays orange (a limit per colour would turn it white).
+  f = f.replace(
+    term,
+    "{ vec3 sunDisc = transmittance * GetSolarRadiance(); float sunPeak = max(max(sunDisc.r, sunDisc.g), sunDisc.b); radiance += sunDisc * (sunPeak > playneSunDiscMax ? playneSunDiscMax / sunPeak : 1.0) * antialias; }",
+  );
+  e.setFragmentShader(f);
+  e.uniforms.set("playneSunDiscMax", max);
+}
 
 /** The atmosphere's lookup tables from ./atmosphere/*.bin.gz (unzipped in the browser). */
 async function loadTables(renderer: WebGLRenderer): Promise<PrecomputedTextures> {
