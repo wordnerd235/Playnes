@@ -9,6 +9,54 @@ and the model section of `docs/SETUP.md`.
 - **Working across chats.** This branch is shared by more than one chat. Only one works at a
   time: pull first, read this section, push every change, and add what you did and what's queued
   here before stopping.
+- **20 Dec 2026 (evening): the owner's flights on 2f35f5c and five new asks, done in Duet
+  (29f53d8), not yet tried on the iPad.**
+  *Owner's results:* first night flight good: wingtip red and green right (checked on a few
+  playnes, not all), runway lights good, the moon's light on the map good. The moon itself
+  looks bright to look at: left as it is, an open item for the owner to decide (not changed).
+  Speed test on 2f35f5c (iPad, Sharper, drawing 1475x953): LGA runway 40 fps fixed / 41
+  automatic, 52 with no 3D clouds, 46 at fewer pixels (x0.8); over New York 36 / 37; FULL 34
+  fixed (5 hitches), 30 automatic (33 hitches), 36 at less detail everywhere; processor
+  5-6 ms throughout, so the graphics chip is the limit. Tile counts barely matter (FULL 282
+  pieces 29 ms a frame, 177 pieces 28 ms); the 3D clouds cost about 6 ms.
+  1. *Voice kept talking after leaving a screen* (hangar description). Screens.show() calls
+     host.leftScreen() -> Audio.leftScreen(): stops the voice unless a line was asked for in
+     the same moment (Audio.say marks a flag cleared on the next microtask), because many
+     screens say their line just before they appear (hangar, school, charters, welcome).
+     Closing a playne's card (Close, OK, tap outside, Escape) stops its description too.
+  2. *Frame rate* (owner: "still isn't great"). On touch devices: the Google map's frame
+     governor counts a frame as slow over 40 ms (it was 24: 40 fps counted as struggling, so
+     it eased detail all the time, and every ease swaps map pieces: 33 hitches in "FULL:
+     automatic" against 5 at fixed detail) and never goes sharper than the setting by itself
+     (min 1); jet-speed detail moves in three steps (1, 1.3, 1.6, speedDetailStep in
+     governor.ts, tested) instead of on every 5% of speed; the 3D clouds draw at 0.75 of the
+     screen's points (CLOUD_POINT_SCALE in engine3; they're soft and rebuilt over frames);
+     the light SMAA preset; sky reflections rebuilt every 20 s or 8 km on the medium look (was
+     10 s or 3 km; each rebuild is a burst of work). The map's own detail and resolution are
+     unchanged. Expect a few fps and far fewer hitches, not 60 fps: most of the frame is the
+     haze, glow and edge passes over the whole screen at Sharper's pixel count.
+  3. *Google tiles all going black and slowly reloading, mid-flight.* Not seen here (no
+     browser). Most likely cause found in the code: every 3 s Free Flight measured all the
+     unmeasured runways within 60 km at once (refreshNearbyRunways), each end with a small
+     camera that loads the finest map pieces (up to 2,048 px of detail), 24 at a time. Near
+     New York that's a dozen airports: the map memory, already full at Sharper (358 of 358 MB
+     in the speed test), and the one-piece-a-frame loading line filled with those, so the view
+     lost pieces and refilled slowly. Now the nearest airport only, one at a time, and at most
+     2 cameras at once while flying (24 still at flight start, behind the loading screen). Also:
+     the map's brightness ignores a bad number (it would have painted every piece black), and
+     the performance numbers gain "map emptied Nx (last: ...)" (pieces on screen dropping
+     under a fifth without a camera jump: memory, loading, refused pieces, measuring cameras,
+     detail) and "GL lost Nx" (iPad Safari taking the graphics memory away). If it happens
+     again, a screenshot with performance numbers on says which it was.
+  4. *Time of day* moved from grown-up settings to the Free Flight screen (Test2 only): Day,
+     Sunset and Now buttons beside "Start outside your playne". Still the one saved setting
+     (settings.timeOfDay), so charters and lessons fly in the light picked there; it applies
+     at once, the menus' map too.
+  5. *Hangar paging.* With a playne's card open: round arrows beside the card (wrapping
+     round, the hangar's order), a sideways swipe on the card (not on the spinning 3D playne),
+     or the arrow keys. Each page says that playne's description.
+  Not tried in a browser (none here, no packages installed: the deploy's tests, type check and
+  build are the checks).
 - **20 Dec 2026 (afternoon): the owner's four Test2 reports (iPad, version 6284030), fixed in
   Duet (3c2ec9d), not yet tried on the iPad.**
   1. *Always "At Boulder"* (home screen title, the menus' map, Free Flight's "Near you").
@@ -213,13 +261,23 @@ and the model section of `docs/SETUP.md`.
   `claude plugin marketplace add cloudflare/skills && claude plugin install cloudflare@cloudflare`),
   and its MCP server needs a browser sign-in, so it does not work in the cloud (the token above
   is what we use). The optional `cf` CLI was skipped.
-- **Open items (owner-facing checklist; updated 20 Dec 2026, afternoon).** Only open items live here;
+- **Open items (owner-facing checklist; updated 20 Dec 2026, evening).** Only open items live here;
   finished ones move to "Done" right after, with their details. This is the list the owner gets
   at the end of every report (open items only, plain words, "You:" for the owner's own checks).
-  - [ ] Owner: first night flight in Test2 (grown-up settings, Time of day: Sunset, or Now
-        after dark). Built and on Test2 (lights 19 Dec, bb4c229), waiting for that flight:
-        playne lights (red left wingtip, green right, white strobes flashing, red
-        beacon blinking), runway lights, and that the sky and ground look right, not black.
+  - [ ] Owner: decide about the moon: it looks bright to look at in the night sky (its light
+        on the map is good). Left as it is until the owner says (20 Dec, first night flight).
+  - [ ] Owner: in Test2, leave a screen while the co-pilot is talking (the hangar in the
+        middle of a playne's description, back to home): the voice stops. Closing a
+        playne's card stops its description too (20 Dec, 29f53d8).
+  - [ ] Owner: in the hangar, open a playne and page to its neighbours: the round arrows
+        beside the card, a sideways swipe on the card, and the arrow keys on a keyboard
+        (20 Dec, 29f53d8).
+  - [ ] Owner: Time of day is now on the Free Flight screen (Day, Sunset, Now), not in
+        grown-up settings: pick one and fly (20 Dec, 29f53d8).
+  - [ ] Owner: fly Free Flight around New York for a while (and anywhere the map went
+        black before): the map no longer goes black and reloads. If it still does, a
+        screenshot with performance numbers on shows "map emptied" or "GL lost" with what the
+        map was doing (20 Dec, 29f53d8).
   - [ ] Owner: in Test2 on the ground at LGA, the F-16 has no blotchy camouflage shadows
         (20 Dec fix).
   - [ ] Owner: run the speed test again from the menu: the playne starts on the runway, the
@@ -233,11 +291,15 @@ and the model section of `docs/SETUP.md`.
   - [ ] Owner: the menus show a still view of the airport instead of the slow spin (new
         grown-up setting "Still picture behind the menus", on by default; off brings the
         spin back) (20 Dec, 3c2ec9d).
-  - [ ] Owner: a daytime flight at LGA in Test2 (Time of day: Midday): the sky is as bright
+  - [ ] Owner: a daytime flight at LGA in Test2 (Time of day: Midday, now the Day button on
+        the Free Flight screen): the sky is as bright
         as it used to be, not darker (20 Dec: the 3D clouds' own haze is off, 3c2ec9d).
   - [ ] Owner: at Sharper, the LGA flight is smoother than before, with the map just as sharp;
         run the speed test once more and send the results: the two new runway rows ("no 3D
-        clouds", "fewer pixels (x0.8)") show where the frames go (20 Dec, 3c2ec9d).
+        clouds", "fewer pixels (x0.8)") show where the frames go (20 Dec, 3c2ec9d). Results
+        for 2f35f5c came 20 Dec (LGA ~40 fps, "FULL: automatic" 30 fps with 33 hitches);
+        the frame-rate changes in 29f53d8 followed. Run it again on the new version: expect
+        a few fps more and far fewer hitches in the "automatic" rows.
   - [ ] Owner: on the iPad in Test2, check the five 19 Dec fixes (built and on Test2 since
         285a8d0, waiting for the owner's flight): Free Flight starts on the
         runway; Map detail at Sharper and Sharpest looks sharper and stays smooth (and never
@@ -287,7 +349,8 @@ and the model section of `docs/SETUP.md`.
         "Test2 Phase 2 (17 Dec 2026)" below and docs/PLAN-test2-threejs.md). Left in Phase 2:
         the home screen and hangar on the three.js engine, a lighter haze over the photo map,
         the screenshot set, and the speed test again on the iPad.
-  - [ ] Owner: in Test2, try Time of day → Sunset (grown-up settings) and the 3D clouds on
+  - [ ] Owner: in Test2, try Time of day → Sunset (now on the Free Flight screen, 20 Dec;
+        it was in grown-up settings) and the 3D clouds on
         the iPad; say whether the iPad stays smooth with them.
   - [ ] Owner: try the photo map test (16 Dec 2026): grown-up settings → Map source →
         "Real photos, test (Tri-Cities and New York; no key)". Free public data only (see
@@ -478,6 +541,10 @@ and the model section of `docs/SETUP.md`.
         request_credential can't save an X-Goog-Api-Key secret). Then: samples first.
   - Multiplayer M2 and M3: quick messages, watch a friend, engine sounds, riding along
         in a friend's Cessna or Phenom (see below). Owner to try on iPads.
+  - First night flight in Test2 (owner confirmed 20 Dec 2026, on 2f35f5c): playne lights
+        (19 Dec, bb4c229: red left wingtip and green right, checked on a few playnes),
+        runway lights, and the moon's light on the map all good. The moon itself looks
+        bright to look at: an open item for the owner to decide.
 - **Multiplayer M1 (12 Dec 2026): "Fly with friends".**
   - *Relay* (`worker/`, Cloudflare Worker `relay` + Durable Object `Room` per code, SQLite
     class, free plan): https://relay.playnes-relay.workers.dev. `/room/<CODE>?mode=host|join
