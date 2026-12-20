@@ -2361,7 +2361,12 @@ export class FlightSession {
       // (Measured from where the runway is now taken to be, so a big offset found at the start
       // keeps following the readings along the runway.)
       const ref = ro.r === onRunway ? runwayPlane + ro.off : runwayPlane;
-      const raw = this.groundCache.valid && Math.abs(this.groundCache.h - ref) < 40 ? this.groundCache.h - runwayPlane : null;
+      let raw = this.groundCache.valid && Math.abs(this.groundCache.h - ref) < 40 ? this.groundCache.h - runwayPlane : null;
+      // In the air over a runway, a reading well above the runway as known isn't taken: it comes
+      // from coarse map pieces (looking away from the ground), and following it raised the
+      // runway into a playne flying low past it, a "landing" (owner, 20 Dec). Readings on the
+      // ground, and ones that lower it, are taken as before.
+      if (raw !== null && this.s && !this.s.onGround && ro.r === onRunway && raw > ro.target + 6) raw = null;
       if (ro.r !== onRunway) {
         ro.r = onRunway;
         ro.off = ro.target = raw ?? 0;

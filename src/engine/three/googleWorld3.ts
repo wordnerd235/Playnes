@@ -287,6 +287,32 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
     return out;
   };
 
+  // ---- The ground under the playne, always loaded in detail ----
+  // The ground the playne flies over is read from the map pieces on screen. Those follow the
+  // camera: looking up (free look) or away, the pieces under the playne left the view, and the
+  // ones that stayed were coarse (their surface can sit tens of metres off the real one). Flying
+  // low past an airport, the ground then read above the playne: it was put down on it, "Butter!"
+  // (owner, 20 Dec). A small second camera looks straight down from 300 m above the ground under
+  // the playne, so the pieces there stay loaded and fine whatever the main camera looks at.
+  const groundCam = new PerspectiveCamera(40, 1, 5, 4000);
+  const gcE = new Vector3(), gcN = new Vector3(), gcU = new Vector3(), gcAt = new Vector3();
+  let groundCamOn = false;
+  const followGround = (lat: number, lon: number) => {
+    const h = groundOrGuess(lat, lon);
+    enuAxes(lat, lon, gcE, gcN, gcU);
+    ecefFromLLH(lat, lon, h + 300, groundCam.position);
+    groundCam.up.copy(gcN);
+    groundCam.lookAt(ecefFromLLH(lat, lon, h, gcAt));
+    groundCam.updateMatrixWorld();
+    groundCam.updateProjectionMatrix();
+    if (!groundCamOn) {
+      g.tiles.setCamera(groundCam);
+      // About a third of a metre per pixel over the 220 m it sees: the fine pieces.
+      g.tiles.setResolution(groundCam, 768, 768);
+      groundCamOn = true;
+    }
+  };
+
   let groundShown = true;
   const world: World = {
     kind: "google",
@@ -318,6 +344,7 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
     exclude: [],
     cartoon,
     updateScenery(p, alt, agl) {
+      if (groundShown) followGround(p.lat, p.lon);
       scenery.setPaintedClouds(!engine.volumetricClouds);
       scenery.update(p, alt, agl);
       places.update(p);
