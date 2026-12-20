@@ -6,15 +6,13 @@
 //   used as the close pass's environment, so paint shines, glass and metal reflect the sky.
 //   It replaces the close pass's sky-light probe (the same light, now with direction).
 // - Shadow: the sun's shadow map fitted around the player's playne (it shadows itself), and a
-//   shadow catcher on the ground under it. Low tier: a soft blob on the ground instead.
+//   shadow catcher on the ground under it. Low tier: the same, with a smaller map.
 
 import {
-  CanvasTexture,
   Color,
   CubeCamera,
   HalfFloatType,
   Mesh,
-  MeshBasicMaterial,
   PCFShadowMap,
   PCFSoftShadowMap,
   PlaneGeometry,
@@ -41,39 +39,40 @@ export function isPhone(): boolean {
   return navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) < 600;
 }
 
-/** Starting tier: the settings' choice, capped for phones and by an earlier automatic step down. */
+/** Starting tier: the settings' choice, capped for phones. */
 export function pickTier(quality: Tier): Tier {
-  let t: Tier = quality === "medium" && isPhone() ? "low" : quality;
+  // A step down is no longer remembered between visits (20 Dec 2026: a slow start while the map
+  // loaded left the owner's iPad on the low look for good: a round blob for a shadow and no 3D
+  // clouds). Forget any remembered one.
   try {
-    const cap = localStorage.getItem(TIER_KEY) as Tier | null;
-    if (cap && TIERS.indexOf(cap) >= 0 && TIERS.indexOf(cap) < TIERS.indexOf(t)) t = cap;
+    localStorage.removeItem(TIER_KEY);
   } catch {
     /* no storage */
   }
-  return t;
-}
-
-/** Remember a step down for this device (until the site's storage is cleared). */
-export function rememberTierCap(t: Tier): void {
-  try {
-    localStorage.setItem(TIER_KEY, t);
-  } catch {
-    /* no storage */
-  }
+  return quality === "medium" && isPhone() ? "low" : quality;
 }
 
 /**
  * Watches frame times and asks for one step down when the game stays slow: average frames
- * over 45 ms (under ~22 fps) for 4 windows of 2 s in a row, while flying (not loading).
+ * over 45 ms (under ~22 fps) for 6 windows of 2 s in a row. Not while a place is loading: after
+ * the camera jumps somewhere new (a new flight, a respawn) or comes back from the menus, frames
+ * are slow for a while as the map arrives, and that says nothing about the look.
  */
 export class TierWatch {
   private sum = 0;
   private n = 0;
   private t = 0;
   private slow = 0;
+  private holdUntil = 0;
   constructor(private onSlow: () => void) {}
+  /** Ignore the next `ms` (loading). */
+  hold(ms = 20000): void {
+    this.holdUntil = Math.max(this.holdUntil, performance.now() + ms);
+    this.sum = this.n = this.t = this.slow = 0;
+  }
   frame(ms: number): void {
     if (ms > 500) return; // a pause or a hidden tab, not a slow frame
+    if (performance.now() < this.holdUntil) return;
     this.sum += ms;
     this.n++;
     this.t += ms;
@@ -81,7 +80,7 @@ export class TierWatch {
     const avg = this.sum / this.n;
     this.sum = this.n = this.t = 0;
     this.slow = avg > 45 ? this.slow + 1 : 0;
-    if (this.slow >= 4) {
+    if (this.slow >= 6) {
       this.slow = 0;
       this.onSlow();
     }
@@ -155,29 +154,18 @@ const _p = new Vector3();
 const _q = new Quaternion();
 const Z = new Vector3(0, 0, 1);
 
-function blobTexture(): CanvasTexture {
-  const c = document.createElement("canvas");
-  c.width = c.height = 64;
-  const g = c.getContext("2d")!;
-  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  grad.addColorStop(0, "rgba(255,255,255,1)");
-  grad.addColorStop(0.55, "rgba(255,255,255,0.75)");
-  grad.addColorStop(1, "rgba(255,255,255,0)");
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 64, 64);
-  return new CanvasTexture(c);
-}
-
 /**
  * The player's playne's shadow: the sun's shadow map around it (medium and high), caught on
- * the ground by a flat catcher under it; low tier, a soft blob there instead.
+ * the ground by a flat catcher under it. Every tier: the playne's real outline. Low tier uses a
+ * smaller map and leaves out the playne's shadow on itself, so phones only pay for one small
+ * depth drawing of the playne and the catcher.
  */
 export class PlayneShadow {
   private catcher: Mesh;
-  private blob: Mesh;
   private catcherMat = new ShadowMaterial({ opacity: 0.55, depthWrite: false });
-  private blobMat: MeshBasicMaterial;
-  private mode: "map" | "blob" | "off" = "off";
+  private mode: "map" | "off" = "off";
+  /** Whether the playne shows its own shadow on itself (medium and high). */
+  selfShadow = true;
   private at = { lat: 0, lon: 0 };
   private readAt = -1e9;
   private lastT = 0;
@@ -195,28 +183,24 @@ export class PlayneShadow {
     this.catcher.matrixAutoUpdate = false;
     this.catcher.frustumCulled = false;
     this.catcher.renderOrder = -1;
-    this.blobMat = new MeshBasicMaterial({ color: 0x000000, alphaMap: blobTexture(), transparent: true, opacity: 0.35, depthWrite: false });
-    this.blob = new Mesh(new PlaneGeometry(1, 1), this.blobMat);
-    this.blob.matrixAutoUpdate = false;
-    this.blob.frustumCulled = false;
-    this.blob.renderOrder = -1;
-    scene.add(this.catcher, this.blob);
-    this.catcher.visible = this.blob.visible = false;
+    scene.add(this.catcher);
+    this.catcher.visible = false;
   }
 
   setTier(t: Tier): void {
-    this.mode = t === "low" ? "blob" : "map";
+    this.mode = "map";
+    this.selfShadow = t !== "low";
     const r = this.renderer;
-    r.shadowMap.enabled = this.mode === "map";
+    r.shadowMap.enabled = true;
     r.shadowMap.type = t === "high" ? PCFSoftShadowMap : PCFShadowMap;
     const s = this.sun.shadow;
-    const size = t === "high" ? 2048 : 1024;
+    const size = t === "high" ? 2048 : t === "medium" ? 1024 : 512;
     if (s.mapSize.x !== size) {
       s.mapSize.set(size, size);
       s.map?.dispose();
       s.map = null;
     }
-    this.sun.castShadow = this.mode === "map";
+    this.sun.castShadow = true;
     s.bias = -0.0004;
     s.normalBias = 0.03;
     r.shadowMap.needsUpdate = true;
@@ -227,7 +211,7 @@ export class PlayneShadow {
    * `radius` its size; `sunDir` points at the sun (ECEF). null: nothing to shadow.
    */
   update(focus: Vector3 | null, radius: number, sunDir: Vector3): void {
-    this.catcher.visible = this.blob.visible = false;
+    this.catcher.visible = false;
     if (!focus || this.mode === "off") return;
     const g = llhFromEcef(focus, _llh);
     // Height above the ground from the steadied ground height below (once there is one), not a
@@ -271,12 +255,12 @@ export class PlayneShadow {
     this.groundNow += (this.groundTarget - this.groundNow) * (1 - Math.exp(-dt * 3));
     ecefFromLLH(gp.lat, gp.lon, this.groundNow + 0.08, _p);
     _q.setFromUnitVectors(Z, _u);
-    const mesh = this.mode === "map" ? this.catcher : this.blob;
-    const size = this.mode === "map" ? radius * 3.2 : radius * 1.5;
+    const mesh = this.catcher;
+    const size = radius * 3.2;
     mesh.matrix.compose(_p, _q, _v1.set(size, size, 1));
     mesh.matrixWorldNeedsUpdate = true;
     mesh.visible = true;
-    if (this.mode === "map") {
+    {
       this.catcherMat.opacity = 0.55 * fade;
       // The shadow camera: looking down the sun's rays at the playne, just big enough for it,
       // and deep enough to reach the ground under it.
@@ -295,15 +279,11 @@ export class PlayneShadow {
       cam.near = 1;
       cam.far = dist + along + radius * 2;
       cam.updateProjectionMatrix();
-    } else {
-      this.blobMat.opacity = 0.35 * fade;
     }
   }
 
   dispose(): void {
     this.catcherMat.dispose();
-    this.blobMat.alphaMap?.dispose();
-    this.blobMat.dispose();
   }
 }
 

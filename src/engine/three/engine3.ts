@@ -70,7 +70,7 @@ import type {
 } from "../types.ts";
 import { ecefFromLLH, enuAxes, llhFromEcef } from "../geo.ts";
 import { Sky } from "./sky.ts";
-import { PlayneShadow, pickTier, rememberTierCap, SkyReflections, TierWatch, type Tier } from "./look.ts";
+import { PlayneShadow, pickTier, SkyReflections, TierWatch, type Tier } from "./look.ts";
 import { CloudDeck3, VolumetricClouds } from "./clouds3.ts";
 import { addPlayneLights, playneLightMaterial } from "./playneLights.ts";
 import { getSunDirectionECEF } from "@takram/three-atmosphere";
@@ -254,6 +254,7 @@ const BILLBOARD_FRAG = /* glsl */ `
 uniform sampler2D uMap;
 uniform vec3 uBright;
 uniform float uCut;
+uniform float uRamp;
 varying vec2 vUv;
 varying float vShade;
 varying float vAlpha;
@@ -261,6 +262,8 @@ void main() {
   vec4 t = texture2D(uMap, vUv);
   float a = t.a * vAlpha;
   if (a < uCut) discard;
+  // Soft pictures (clouds): a short soft edge just inside the cut-out.
+  if (uRamp > 0.0) a = smoothstep(uCut, uCut + uRamp, a);
   vec3 col = pow(t.rgb, vec3(2.2)) * vShade * uBright;
   gl_FragColor = vec4(col, a);
 }`;
@@ -341,10 +344,14 @@ class ThreeBillboards implements BillboardSet {
         uUp: { value: new Vector3(0, 0, 1) },
         uFade: { value: new Vector2(0, 0) },
         uBright: { value: this.engine.bright },
-        uCut: { value: soft ? 0.01 : 0.5 },
+        // Soft pictures (the painted clouds) still write their distance: the haze pass paints
+        // the sky over every pixel with nothing at a distance, and it wiped them out (owner,
+        // 20 Dec: no clouds on the low look). So they're cut out a little, with a short soft edge.
+        uCut: { value: soft ? 0.3 : 0.5 },
+        uRamp: { value: soft ? 0.3 : 0 },
       },
       transparent: soft,
-      depthWrite: !soft,
+      depthWrite: true,
       side: DoubleSide,
     });
     const mesh = new Mesh(geo, mat);
@@ -747,13 +754,16 @@ export class ThreeEngine implements Engine {
   private stepDown(): void {
     if (this._tier === "low") return;
     const t: Tier = this._tier === "high" ? "medium" : "low";
-    rememberTierCap(t);
     this.setTier(t);
   }
 
   private applyTier(): void {
     const t = this._tier;
     this.shadow.setTier(t);
+    // The playne's shadow on itself: medium and high only (the catcher under it keeps its own).
+    this.nearScene.traverse((c) => {
+      if (c.castShadow) c.receiveShadow = this.shadow.selfShadow;
+    });
     this.reflections.every = t === "high" ? 5 : t === "medium" ? 10 : 30;
     this.bloomPass.enabled = this.capPass.enabled = t !== "low";
     const smaa = t !== "low";
@@ -981,8 +991,10 @@ export class ThreeEngine implements Engine {
       // stuck in it carries over (owner, 20 Dec: the sky went black at Boulder and stayed black
       // on every flight after).
       if (this.historyStale || this.lastCamPos.distanceToSquared(cam.position) > 5000 * 5000) this.volumetric.resetHistory(this.renderer);
-      this.historyStale = false;
     }
+    // Same moments: the map is loading for a while, so slow frames then don't step the look down.
+    if (this.historyStale || this.lastCamPos.distanceToSquared(cam.position) > 5000 * 5000) this.tierWatch.hold();
+    this.historyStale = false;
     this.lastCamPos.copy(cam.position);
     // Glow only for things several times brighter than white paint facing the sun (sun glints, lights). Not
     // the ground's brightness: a low winter sun lights the ground weakly, and then the whole
@@ -1066,7 +1078,10 @@ export class ThreeEngine implements Engine {
     obj.traverse((c) => {
       c.frustumCulled = false;
       const m = (c as Mesh).material as Material | undefined;
-      if (m && !(m as Material).transparent) c.castShadow = c.receiveShadow = true;
+      if (m && !(m as Material).transparent) {
+        c.castShadow = true;
+        c.receiveShadow = this.shadow.selfShadow;
+      }
     });
     obj.updateMatrixWorld(true);
     const radius = boundsRadius(obj);

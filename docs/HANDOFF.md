@@ -9,6 +9,19 @@ and the model section of `docs/SETUP.md`.
 - **Working across chats.** This branch is shared by more than one chat. Only one works at a
   time: pull first, read this section, push every change, and add what you did and what's queued
   here before stopping.
+- **20 Dec 2026 (later): round shadow and no clouds on Test2 (this chat).** Owner: a round
+  dark shadow under the F-16 at the start of Free Flight, and no clouds. Cause: the low look.
+  The slow-frames watch (TierWatch) counted the slow frames while the map loaded at the start,
+  stepped down to low and remembered it for good (localStorage `playnes.t2.tierCap`); low drew
+  a round blob for the shadow and has no 3D clouds; and the painted clouds that low uses never
+  showed in Test2 at all (they wrote no depth, so the haze pass painted the sky over them).
+  Fixes: every look now draws the playne's real shadow from the sun's shadow map (low: a 512
+  map, and no shadow of the playne on itself); the blob is gone. A step down is no longer
+  remembered between visits (the old key is cleared on start), the watch ignores 20 s after a
+  jump of the camera or the return from the menus, and needs 12 s of slow frames (was 8 s).
+  The painted clouds write depth, cut out at 0.3 with a short soft edge. Checked here on the
+  cartoon map at TRI at low and medium (pictures), tests pass. Waits for the owner's iPad and
+  phone.
 - **20 Dec 2026: the owner's three Test2 reports (iPad, LaGuardia and Boulder, Sharper
   detail), fixed in Duet, not yet tried on the iPad.** What the owner saw: clouds good, no
   more pulsing (keep that); blotchy "camouflage" shadows all over the F-16 on the ground at
