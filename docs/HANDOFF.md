@@ -166,14 +166,16 @@ and the model section of `docs/SETUP.md`.
   finished ones move to "Done" right after, with their details. This is the list the owner gets
   at the end of every report (open items only, plain words, "You:" for the owner's own checks).
   - [ ] Owner: first night flight in Test2 (grown-up settings, Time of day: Sunset, or Now
-        after dark): playne lights (red left wingtip, green right, white strobes flashing, red
+        after dark). Built and on Test2 (lights 19 Dec, bb4c229), waiting for that flight:
+        playne lights (red left wingtip, green right, white strobes flashing, red
         beacon blinking), runway lights, and that the sky and ground look right, not black.
   - [ ] Owner: in Test2 on the ground at LGA, the F-16 has no blotchy camouflage shadows
         (20 Dec fix).
   - [ ] Owner: run the speed test again from the menu: the playne starts on the runway, the
         "automatic" steps no longer crawl, and the results card shows tile numbers (20 Dec).
   - [ ] Owner: fly at Boulder, then go back to LGA: the sky stays blue (20 Dec black-sky fix).
-  - [ ] Owner: on the iPad in Test2, check the five 19 Dec fixes: Free Flight starts on the
+  - [ ] Owner: on the iPad in Test2, check the five 19 Dec fixes (built and on Test2 since
+        285a8d0, waiting for the owner's flight): Free Flight starts on the
         runway; Map detail at Sharper and Sharpest looks sharper and stays smooth (and never
         reloads); the clouds no longer pulse; no cloud shadows flickering on the playne; the
         playne's shadow stays put near the ground.
@@ -187,8 +189,6 @@ and the model section of `docs/SETUP.md`.
         (17 Dec).
   - [ ] Owner: take off in the F-16 on the phone again and watch for the chase camera jumping
         (smoothed over rooftops 17 Dec, e80cc6c; never reproduced in the container).
-  - [x] Playne lights for night: wingtip lights and a blinking beacon (17 Dec; runway lights
-        already done). Done 19 Dec (bb4c229), Test2 only.
   - [ ] Owner: on the iPhone in Test2, fly a few minutes around LaGuardia on the photo map,
         open the big map, and fly the F-16 in cockpit view (after the 16 Dec memory budget and
         joystick changes). Report any reload or stuck stick.
@@ -239,11 +239,14 @@ and the model section of `docs/SETUP.md`.
         "Better pictures"): sharper state/city photos (6-inch where published), the real roof
         photo on each building instead of one colour, real roof shapes and trees from laser
         scans (USGS 3DEP; NYC's own 3D building model).
-  - [ ] Sharing with more people with the Google 3D map built in, with a cap on Google's
-        charges: plan in docs/PLAN-sharing-and-google-costs.md (15 Dec 2026). Owner decides
-        option A (key in the site) or B (invite codes through the relay, recommended), the
-        daily ceiling, and the children's-terms question. Owner sets the Google daily quota and
-        budget alerts first.
+  - [ ] Owner: decide how to share the game with the Google 3D map built in: option A (key in
+        the site) or B (invite codes through the relay, recommended), the daily ceiling, who
+        gets codes, and the children's-terms question. Plan in
+        docs/PLAN-sharing-and-google-costs.md (15 Dec 2026).
+  - [ ] Owner: set the daily quota and budget alerts in Google's Cloud console (before any
+        sharing).
+  - [ ] Build the invite codes, the daily flight counter and the "resting" message (once the
+        owner decides on sharing; same plan file).
   - [ ] First-person avatars: creator, walking, doors/entry for each playne, seats, stable
         in flight, later boarding a friend's playne. Same plan file. Step A1 (creator +
         walking) and A2 (doors, entry, seats, walking in the cabin in flight; Cessna 172 and
