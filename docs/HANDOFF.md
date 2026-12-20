@@ -21,6 +21,9 @@ and the model section of `docs/SETUP.md`.
   jet-speed detail gains a fourth step (2.2x, from about 500 kt to full by about 780 kt;
   speedDetailStep, tested). The earlier cause (every runway measured at once) is still fixed;
   this one is the map not keeping up at the F-16's top speed down low.
+  Deployed 20 Dec with tonight's other three (free look landing, ceilings, black sky between
+  clouds): Test2 and /test/ live at 668a688 (run 50668227095: tests, type check and builds
+  passed). Main game still on `.stable-ref`.
 - **20 Dec 2026 (night): black sky between the clouds with Day picked (395fcae), not yet seen
   on the iPad.** Owner's screenshot (F-16 on runway 24 near Philadelphia, Day): the runway and
   the playne sunlit with a midday shadow, but the sky between the 3D clouds black on the left
