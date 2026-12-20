@@ -9,6 +9,42 @@ and the model section of `docs/SETUP.md`.
 - **Working across chats.** This branch is shared by more than one chat. Only one works at a
   time: pull first, read this section, push every change, and add what you did and what's queued
   here before stopping.
+- **20 Dec 2026 (afternoon): the owner's four Test2 reports (iPad, version 6284030), fixed in
+  Duet (3c2ec9d), not yet tried on the iPad.**
+  1. *Always "At Boulder"* (home screen title, the menus' map, Free Flight's "Near you").
+     `progress.currentAirport` only changed on a charter or a Free Flight landing the game
+     recognised, so after one landing near Boulder it stayed there through flights elsewhere.
+     Now startMission() makes a Free Flight's airport where you are (not a resumed flight, not
+     the speed test), and endFlight() sets the airport nearest the playne when you leave a
+     Free Flight (noteWhereYouAre, nearestAirport() in src/data/airports.ts, tested in
+     tests/nearestAirport.test.ts). Why the landings elsewhere didn't count is not known (no
+     browser here); this covers it either way.
+  2. *Menu background.* New setting `menuStill` (grown-up settings: "Still picture behind the
+     menus", on when unset): the menus' map holds one fixed view of the airport
+     (MENU_STILL_BEARING = 215 degrees in main.ts) instead of circling. Off brings the circle
+     back. The 3D map still draws behind the menus; it just doesn't move.
+  3. *Darker daytime sky.* Likely cause (inference, not seen): the iPad had been on the low
+     look for part of the day (the slow-frames watch stepped down during this morning's bad
+     speed test and remembered it; 6284030 undid that), and the low look has no 3D clouds.
+     Back on the full look, the 3D clouds' own haze (takram CloudsEffect `haze`, on by default)
+     laid a grey over the lower sky and the map: it absorbs about a third of the light it
+     covers (absorption 0.5 against scattering 0.9) and is thickest at the ground. Now
+     `fx.haze = false` in clouds3.ts; the atmosphere pass already draws the real haze. The
+     black-sky guards (4ac933c) were checked and don't dim anything: they only zero numbers
+     that aren't finite or are over 1e20. If the sky is still dark, next suspects: the thin
+     high veil (cloud layer 2 at 7,500 m) and the cap pass (uMax).
+  4. *Sharper frame rate at LGA.* The owner's speed test at Sharper (drawing 1475x860, 1.25
+     pixels per point): 40 fps on the runway, 34 over New York, and only 37 with 25% fewer
+     tiles, with 5 ms of processor time per frame. So the graphics chip is the limit, and the
+     map tiles are the smaller share: most of each frame goes to the full-screen work (3D
+     clouds, haze, glow, edge smoothing), and Sharper gives every one of those 56% more pixels.
+     The playne's shadow is one small 1,024 map of the playne alone, a small cost. Fix: the 3D
+     clouds draw at one pixel per screen point at most (engine3 resize() sets the clouds'
+     resolutionScale to 1/pixel ratio when it's over 1), so the extra pixels go to the map
+     only; the map's resolution and detail are unchanged. Speed test v7 adds two runway rows,
+     "no 3D clouds" and "fewer pixels (x0.8)", to show where the frames go.
+  Not tried in a browser (none in this container, and no packages installed: the deploy
+  workflow's tests, type check and build are the checks).
 - **20 Dec 2026 (later): round shadow and no clouds on Test2 (this chat).** Owner: a round
   dark shadow under the F-16 at the start of Free Flight, and no clouds. Cause: the low look.
   The slow-frames watch (TierWatch) counted the slow frames while the map loaded at the start,
@@ -175,7 +211,7 @@ and the model section of `docs/SETUP.md`.
   `claude plugin marketplace add cloudflare/skills && claude plugin install cloudflare@cloudflare`),
   and its MCP server needs a browser sign-in, so it does not work in the cloud (the token above
   is what we use). The optional `cf` CLI was skipped.
-- **Open items (owner-facing checklist; updated 20 Dec 2026).** Only open items live here;
+- **Open items (owner-facing checklist; updated 20 Dec 2026, afternoon).** Only open items live here;
   finished ones move to "Done" right after, with their details. This is the list the owner gets
   at the end of every report (open items only, plain words, "You:" for the owner's own checks).
   - [ ] Owner: first night flight in Test2 (grown-up settings, Time of day: Sunset, or Now
@@ -189,6 +225,17 @@ and the model section of `docs/SETUP.md`.
   - [ ] Owner: fly at Boulder, then go back to LGA: the sky stays blue (20 Dec black-sky fix).
   - [ ] Owner: start Free Flight on the iPad and on the phone in Test2: no round shadow under
         the playne at the start, and clouds show (20 Dec fix, 6284030, the other chat).
+  - [ ] Owner: in Test2, start a Free Flight away from Boulder (LGA, say), land or just go
+        back to the menus: the home screen says "At" that airport, and Free Flight's "Near
+        you" lists the airports around it (20 Dec fix, 3c2ec9d).
+  - [ ] Owner: the menus show a still view of the airport instead of the slow spin (new
+        grown-up setting "Still picture behind the menus", on by default; off brings the
+        spin back) (20 Dec, 3c2ec9d).
+  - [ ] Owner: a daytime flight at LGA in Test2 (Time of day: Midday): the sky is as bright
+        as it used to be, not darker (20 Dec: the 3D clouds' own haze is off, 3c2ec9d).
+  - [ ] Owner: at Sharper, the LGA flight is smoother than before, with the map just as sharp;
+        run the speed test once more and send the results: the two new runway rows ("no 3D
+        clouds", "fewer pixels (x0.8)") show where the frames go (20 Dec, 3c2ec9d).
   - [ ] Owner: on the iPad in Test2, check the five 19 Dec fixes (built and on Test2 since
         285a8d0, waiting for the owner's flight): Free Flight starts on the
         runway; Map detail at Sharper and Sharpest looks sharper and stays smooth (and never
