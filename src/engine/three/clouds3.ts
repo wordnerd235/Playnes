@@ -170,9 +170,15 @@ bool tBad(float v) { return (floatBitsToUint(v) & 0x7f800000u) == 0x7f800000u ||
 vec4 tSafe4(vec4 v) { return (tBad(v.x) || tBad(v.y) || tBad(v.z) || tBad(v.w)) ? vec4(0.0) : v; }
 vec3 tSafe3(vec3 v) { return (tBad(v.x) || tBad(v.y) || tBad(v.z)) ? vec3(0.0) : v; }
 float tSafe1(float v) { return tBad(v) ? 0.0 : v; }
+vec4 tCloud(vec4 v) { v = tSafe4(v); return vec4(max(v.rgb, vec3(0.0)), clamp(v.a, 0.0, 1.0)); }
 `;
 
 /**
+ * (tCloud, 20 Dec: also held to what a cloud can be, light 0 or more and cover 0 to 1. The
+ * owner's daytime sky showed black between the clouds: the atmosphere pass draws the sky
+ * behind a cloud pixel as sky x (1 - cover) + cloud light, so a cover over 1 with no light
+ * turns clear sky black, and the clouds' memory of earlier frames kept it.)
+ *
  * On the photo map a few rays come back as "not a number" (seen in the container; the cause is
  * somewhere in the library's ray march). The clouds keep a history for smoothing, so one bad
  * pixel spread through it, and the glow pass spread it across the screen: a black picture.
@@ -202,18 +208,18 @@ function guardAgainstNaN(fx: CloudsEffect): void {
   patch(cp.currentMaterial, [
     [
       "outputColor = color;\n  outputDepthVelocity = depthVelocity;",
-      "outputColor = tSafe4(color);\n  outputDepthVelocity = tSafe3(depthVelocity);",
+      "outputColor = tCloud(color);\n  outputDepthVelocity = tSafe3(depthVelocity);",
     ],
     ["outputShadowLength = shadowLength * METER_TO_LENGTH_UNIT;", "outputShadowLength = tSafe1(shadowLength * METER_TO_LENGTH_UNIT);"],
   ]);
   patch(cp.resolveMaterial, [
     [
       "temporalUpscale(coord, lowResCoord, currentFrame, outputColor, outputShadowLength);",
-      "temporalUpscale(coord, lowResCoord, currentFrame, outputColor, outputShadowLength);\n  outputColor = tSafe4(outputColor);\n  outputShadowLength = tSafe1(outputShadowLength);",
+      "temporalUpscale(coord, lowResCoord, currentFrame, outputColor, outputShadowLength);\n  outputColor = tCloud(outputColor);\n  outputShadowLength = tSafe1(outputShadowLength);",
     ],
     [
       "temporalAntialiasing(coord, outputColor, outputShadowLength);",
-      "temporalAntialiasing(coord, outputColor, outputShadowLength);\n  outputColor = tSafe4(outputColor);\n  outputShadowLength = tSafe1(outputShadowLength);",
+      "temporalAntialiasing(coord, outputColor, outputShadowLength);\n  outputColor = tCloud(outputColor);\n  outputShadowLength = tSafe1(outputShadowLength);",
     ],
   ]);
   // The clouds' shadow maps (the clouds light themselves partly from them) keep a history of

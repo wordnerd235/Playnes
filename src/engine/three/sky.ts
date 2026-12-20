@@ -37,6 +37,7 @@ export class Sky {
   ) {
     this.aerial = new AerialPerspectiveEffect(camera, { sky: true, sun: true, moon: true, ground: true, correctAltitude: true });
     dimmableSunDisc(this.aerial, this.discMax);
+    saneCloudOverlay(this.aerial);
     scene.add(this.sun, this.sun.target, this.skyLight);
   }
 
@@ -93,6 +94,30 @@ export class Sky {
 }
 
 const _irr = new Vector3();
+
+/**
+ * The 3D clouds' picture as the atmosphere pass reads it, held to what a cloud can be: no bad
+ * numbers, light 0 or more, cover 0 to 1. The sky behind a cloud pixel is drawn as
+ * sky x (1 - cover) + cloud light, so a cover over 1 (or a bad number) with little light made
+ * clear sky black between the clouds (owner, 20 Dec, Day at Philadelphia: a black sky with
+ * gold-edged clouds over a sunlit runway). The clouds' own outputs are held the same way
+ * (clouds3.ts tCloud); this catches anything else on the way in.
+ */
+function saneCloudOverlay(fx: AerialPerspectiveEffect): void {
+  const e = fx as unknown as { getFragmentShader(): string; setFragmentShader(s: string): void };
+  const read = "vec4 overlay = texture(overlayBuffer, uv);";
+  const f = e.getFragmentShader();
+  if (!f.includes(read)) {
+    console.warn("sky: cloud overlay patch didn't apply");
+    return;
+  }
+  e.setFragmentShader(
+    f.replace(
+      read,
+      `${read}\n  { uvec4 ob = floatBitsToUint(overlay) & 0x7f800000u; if (any(equal(ob, uvec4(0x7f800000u))) || !all(lessThan(abs(overlay), vec4(1e20)))) overlay = vec4(0.0); }\n  overlay = vec4(max(overlay.rgb, vec3(0.0)), clamp(overlay.a, 0.0, 1.0));`,
+    ),
+  );
+}
 
 /**
  * The atmosphere pass draws the sun's disc at the sun's full radiance (about a hundred
