@@ -9,6 +9,21 @@ and the model section of `docs/SETUP.md`.
 - **Working across chats.** This branch is shared by more than one chat. Only one works at a
   time: pull first, read this section, push every change, and add what you did and what's queued
   here before stopping.
+- **20 Dec 2026 (night): black sky between the clouds with Day picked (395fcae), not yet seen
+  on the iPad.** Owner's screenshot (F-16 on runway 24 near Philadelphia, Day): the runway and
+  the playne sunlit with a midday shadow, but the sky between the 3D clouds black on the left
+  and blue on the right, clouds with gold edges and dark patches. So the sun was at midday
+  (Day did reach the sky: pickTime uses `timeOfDay`, set from settings on every world load and
+  on every change); the sky pixels themselves went wrong. takram's atmosphere pass draws a sky
+  pixel behind the clouds as sky x (1 - cover) + cloud light (aerialPerspectiveEffect.frag,
+  HAS_OVERLAY): a cover of 1 or more with little light makes clear sky black, and the earlier
+  guards only caught numbers that aren't finite or are over 1e20, not a cover over 1 or
+  negative light. The clouds' memory of earlier frames then keeps it (why it persists).
+  Fix: clouds3.ts tCloud() holds the clouds' outputs (current frame, upscale and smoothing
+  results, which feed that memory) to light >= 0 and cover 0..1; sky.ts saneCloudOverlay()
+  does the same where the atmosphere pass reads the clouds' picture. Cause inferred from the
+  picture and the shaders, not seen (no browser). If it comes back, next suspects: the cloud
+  shadow maps (dark patches inside clouds) and the half-float buffers overflowing.
 - **20 Dec 2026 (night): a service ceiling for every playne (47bd9bd), Test2 and /test/, not yet
   flown.** Owner: no ceiling, the F-16 flew on up to about 70,000 ft. `ceilingFt` in
   src/data/aircraft.ts, the real types' service ceilings: Cessna 172 14,000 ft, PC-12 30,000,
@@ -307,6 +322,9 @@ and the model section of `docs/SETUP.md`.
         bright disc in the sky (it's the sun; the game draws no moon). It should be a soft
         orange disc, not glaring, with the light on the map the same as before (owner chose
         to dim it, 20 Dec; e60addc).
+  - [ ] Owner: daytime flights in Test2 (Day on the Free Flight screen, Philadelphia and
+        elsewhere): the sky between the clouds stays blue, never black, and the clouds have
+        no dark patches (20 Dec, 395fcae).
   - [ ] Owner: climb the F-16 (and another playne or two) as high as it goes: the climb fades
         and stops at its ceiling (F-16 about 50,000 ft, the big jets 51,000, the Cessna
         14,000); the hangar's "Flies up to" shows the same number (20 Dec, 47bd9bd).
