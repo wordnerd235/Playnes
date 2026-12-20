@@ -187,6 +187,8 @@ and the model section of `docs/SETUP.md`.
   - [ ] Owner: run the speed test again from the menu: the playne starts on the runway, the
         "automatic" steps no longer crawl, and the results card shows tile numbers (20 Dec).
   - [ ] Owner: fly at Boulder, then go back to LGA: the sky stays blue (20 Dec black-sky fix).
+  - [ ] Owner: start Free Flight on the iPad and on the phone in Test2: no round shadow under
+        the playne at the start, and clouds show (20 Dec fix, 6284030, the other chat).
   - [ ] Owner: on the iPad in Test2, check the five 19 Dec fixes (built and on Test2 since
         285a8d0, waiting for the owner's flight): Free Flight starts on the
         runway; Map detail at Sharper and Sharpest looks sharper and stays smooth (and never
