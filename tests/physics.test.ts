@@ -332,6 +332,22 @@ describe("real-world performance", () => {
     expect(rate(800)).toBeLessThan(12.5);
   });
 
+  it("service ceiling: a full-power climb stops near each playne's ceiling (owner, 20 Dec: the F-16 reached 70,000 ft)", () => {
+    for (const ac of AIRCRAFT) {
+      const p = perfFor(ac);
+      const ceil = ac.ceilingFt * 0.3048;
+      const s = createState({ lat: 35, lon: -81, alt: ceil - 1500, heading: 0, onGround: false, speed: p.vclimb * 1.2, gearDown: false, flaps: 0 });
+      let top = 0;
+      for (let i = 0; i < 240 / DT; i++) {
+        step(s, { targetBank: 0, targetVs: 500, throttle: 1, brake: 0, rotate: false, groundHeading: null }, p, { groundHeight: -1e5 }, DT);
+        top = Math.max(top, s.alt);
+      }
+      // A zoom can carry it a little past (under 3,000 ft); then it settles back to the ceiling or under it.
+      expect(top, ac.id).toBeLessThan(ceil + 914);
+      expect(s.alt, ac.id).toBeLessThan(ceil + 150);
+    }
+  });
+
   it("zoom climb: pulling up from high speed climbs faster than the book rate at first", () => {
     for (const id of ["phenom100", "g700"]) {
       const ac = aircraftById(id);

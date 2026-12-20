@@ -641,8 +641,9 @@ export class Screens {
       ["Climb", `${ac.climbFpm.toLocaleString()} ft/min`, Math.sqrt(ac.climbFpm / max((a) => a.climbFpm))],
       ["Seats", String(ac.seats), ac.seats / max((a) => a.seats)],
     ];
-    // The Chinook cruises low but can climb to about 15,000 ft.
-    const ceil = (a: AircraftDef) => (isHelicopter(a) ? 15000 : a.cruiseAltFt);
+    // Its service ceiling, the highest it climbs in the game too (20 Dec; this showed the
+    // cruising height before, which the F-16 flew far above).
+    const ceil = (a: AircraftDef) => a.ceilingFt;
     if (big) rows.push(["Flies up to", `${ceil(ac).toLocaleString()} ft`, ceil(ac) / max(ceil)]);
     // Slowest it can fly with flaps and wheels down (a helicopter can stop and hover).
     if (big) rows.push(["Stall speed", isHelicopter(ac) ? "0 kt (hovers)" : `${ac.vstall.toLocaleString()} kt`, ac.vstall / max((a) => a.vstall)]);

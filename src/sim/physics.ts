@@ -138,6 +138,8 @@ export interface Perf {
   /** How strong they are, as a share of full reversers on every engine. */
   reverserShare: number;
   climbMax: number;
+  /** Service ceiling (m): the climb fades out over the last stretch below it (see step). */
+  ceiling: number;
   descentMax: number;
   gammaRate: number;
   /** Most g the airframe (or its fly-by-wire) allows, pulling and pushing. */
@@ -241,6 +243,7 @@ export function perfFor(ac: AircraftDef): Perf {
     reversers: (ac.reverser ?? (ac.kind === "jet" || ac.kind === "turboprop" ? 1 : 0)) > 0,
     reverserShare: ac.reverser ?? (ac.kind === "jet" || ac.kind === "turboprop" ? 1 : 0),
     climbMax,
+    ceiling: ac.ceilingFt * 0.3048,
     // Fast descents (jets use their speedbrakes for these).
     descentMax: ({ piston: 2000, turboprop: 4000, jet: 6000, fighter: 80000, helicopter: 1800 } as const)[ac.kind] * FT_PER_MIN,
     // How quickly the nose comes up or down (deg/s) and the steepest climb/dive path (sine).
@@ -406,6 +409,12 @@ export function step(s: FlightState, cmd: Commands, p: Perf, env: StepEnv, dt: n
     // Envelope protection: never let the wing stall. Short of airspeed, the nose comes down
     // and the plane glides (trading height for speed), just like a real wing.
     let targetVs = clamp(cmd.targetVs, -p.descentMax, p.climbMax * 1.8);
+    // Service ceiling: the thin air leaves less and less to climb with, so the climb fades out
+    // over the last stretch (5% of the ceiling, at least 1,500 ft) and stops at it. Above it
+    // (a zoom climb carried past), the playne sinks gently back down.
+    const ceilBand = Math.max(457, p.ceiling * 0.05);
+    if (targetVs > 0) targetVs *= clamp((p.ceiling - s.alt) / ceilBand, 0, 1);
+    if (s.alt > p.ceiling) targetVs = Math.min(targetVs, -clamp((s.alt - p.ceiling) * 0.05, 1, 15));
     // Flaps lower the stall speed (about 6% per notch, ~18% at full flaps).
     const vsEff = p.vstall * (1 - 0.06 * s.flaps);
     // ...and turning raises it: a wing pulling n g stalls at sqrt(n) times the speed.

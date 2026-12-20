@@ -53,6 +53,12 @@ export interface AircraftDef {
   rollRate: number;
   cruiseAltFt: number;
   /**
+   * Service ceiling (ft): the highest it climbs. The climb fades out over the last few thousand
+   * feet (sim/physics.ts), as on the real type (owner, 20 Dec: the F-16 flew on up past
+   * 70,000 ft). The Chinook's own flying uses CHINOOK_PERF.ceiling (the same 20,000 ft).
+   */
+  ceilingFt: number;
+  /**
    * Thrust reversers, as a share of the full effect: 0 = none (the Phenoms, HondaJet and PC-24
    * stop on their brakes alone); the Falcon 8X has one, on its centre engine. Default: jets and
    * turboprops (reverse pitch) have them.
@@ -77,7 +83,7 @@ export const AIRCRAFT: AircraftDef[] = [
     cruiseKt: 124,
     unlock: { type: "start" },
     wow: "Almost every pilot learns to fly in a Cessna Skyhawk!",
-    vr: 55, vapp: 65, vclimb: 75, vstall: 48, vmo: 163, mmo: 1, climbFpm: 730, rollRate: 35, cruiseAltFt: 7500,
+    vr: 55, vapp: 65, vclimb: 75, vstall: 48, vmo: 163, mmo: 1, climbFpm: 730, rollRate: 35, cruiseAltFt: 7500, ceilingFt: 14000,
     shape: { length: 8.3, span: 11.0, fuselageDiameter: 1.25, wing: "high", sweepDeg: 0, tail: "conventional", engines: "prop-nose", winglets: false, fixedGear: true },
     livery: { body: "#f7f7f2", stripe: "#c8262e", accent: "#1d3f8f" },
   },
@@ -93,7 +99,7 @@ export const AIRCRAFT: AircraftDef[] = [
     cruiseKt: 406,
     unlock: { type: "graduation" },
     wow: "This is your very first jet! It flies more than three times as fast as the Skyhawk.",
-    vr: 100, vapp: 105, vclimb: 160, vstall: 82, vmo: 275, mmo: 0.7, climbFpm: 3000, rollRate: 30, cruiseAltFt: 30000,
+    vr: 100, vapp: 105, vclimb: 160, vstall: 82, vmo: 275, mmo: 0.7, climbFpm: 3000, rollRate: 30, cruiseAltFt: 30000, ceilingFt: 41000,
     reverser: 0,
     shape: { length: 12.8, span: 12.3, fuselageDiameter: 1.7, wing: "low", sweepDeg: 10, tail: "t-tail", engines: "rear-twin", winglets: false, fixedGear: false },
     livery: { body: "#fbfbfb", stripe: "#1c2f5e", accent: "#8aa6c8" },
@@ -110,7 +116,7 @@ export const AIRCRAFT: AircraftDef[] = [
     cruiseKt: 290,
     unlock: { type: "wings", price: 75 },
     wow: "The P C twelve has one big propeller and can land on short runways.",
-    vr: 85, vapp: 95, vclimb: 120, vstall: 67, vmo: 240, mmo: 1, climbFpm: 1900, rollRate: 32, cruiseAltFt: 25000,
+    vr: 85, vapp: 95, vclimb: 120, vstall: 67, vmo: 240, mmo: 1, climbFpm: 1900, rollRate: 32, cruiseAltFt: 25000, ceilingFt: 30000,
     shape: { length: 14.4, span: 16.3, fuselageDiameter: 1.7, wing: "low", sweepDeg: 0, tail: "t-tail", engines: "prop-nose", winglets: true, fixedGear: false },
     livery: { body: "#f9f9f6", stripe: "#0d7c7c", accent: "#c7a43a" },
   },
@@ -126,7 +132,7 @@ export const AIRCRAFT: AircraftDef[] = [
     cruiseKt: 422,
     unlock: { type: "wings", price: 125 },
     wow: "The Honda Jet's engines sit on top of the wings!",
-    vr: 105, vapp: 110, vclimb: 170, vstall: 85, vmo: 270, mmo: 0.72, climbFpm: 3900, rollRate: 32, cruiseAltFt: 30000,
+    vr: 105, vapp: 110, vclimb: 170, vstall: 85, vmo: 270, mmo: 0.72, climbFpm: 3900, rollRate: 32, cruiseAltFt: 30000, ceilingFt: 43000,
     reverser: 0,
     shape: { length: 13.0, span: 12.1, fuselageDiameter: 1.6, wing: "low", sweepDeg: 6, tail: "t-tail", engines: "over-wing", winglets: true, fixedGear: false },
     livery: { body: "#f4f6fa", stripe: "#2b6cb0", accent: "#9fb4cc" },
@@ -143,7 +149,7 @@ export const AIRCRAFT: AircraftDef[] = [
     cruiseKt: 464,
     unlock: { type: "wings", price: 175 },
     wow: "The Phenom three hundred is the best-selling light jet in the whole world.",
-    vr: 105, vapp: 110, vclimb: 180, vstall: 88, vmo: 320, mmo: 0.8, climbFpm: 3900, rollRate: 30, cruiseAltFt: 33000,
+    vr: 105, vapp: 110, vclimb: 180, vstall: 88, vmo: 320, mmo: 0.8, climbFpm: 3900, rollRate: 30, cruiseAltFt: 33000, ceilingFt: 45000,
     reverser: 0,
     shape: { length: 15.6, span: 15.9, fuselageDiameter: 1.8, wing: "low", sweepDeg: 27, tail: "t-tail", engines: "rear-twin", winglets: true, fixedGear: false },
     livery: { body: "#fcfcfa", stripe: "#a9822e", accent: "#3a3a3a" },
@@ -160,7 +166,7 @@ export const AIRCRAFT: AircraftDef[] = [
     cruiseKt: 440,
     unlock: { type: "wings", price: 225 },
     wow: "The P C twenty-four is a jet that can land on grass and dirt runways!",
-    vr: 100, vapp: 105, vclimb: 175, vstall: 85, vmo: 290, mmo: 0.74, climbFpm: 3700, rollRate: 30, cruiseAltFt: 30000,
+    vr: 100, vapp: 105, vclimb: 175, vstall: 85, vmo: 290, mmo: 0.74, climbFpm: 3700, rollRate: 30, cruiseAltFt: 30000, ceilingFt: 45000,
     reverser: 0,
     shape: { length: 16.9, span: 17.0, fuselageDiameter: 1.9, wing: "low", sweepDeg: 12, tail: "t-tail", engines: "rear-twin", winglets: false, fixedGear: false },
     livery: { body: "#fafafa", stripe: "#c41e3a", accent: "#2d2d2d" },
@@ -177,7 +183,7 @@ export const AIRCRAFT: AircraftDef[] = [
     cruiseKt: 446,
     unlock: { type: "wings", price: 275 },
     wow: "The Citation Latitude is so tall inside that grown-ups can stand up!",
-    vr: 110, vapp: 115, vclimb: 180, vstall: 90, vmo: 305, mmo: 0.8, climbFpm: 3900, rollRate: 28, cruiseAltFt: 43000,
+    vr: 110, vapp: 115, vclimb: 180, vstall: 90, vmo: 305, mmo: 0.8, climbFpm: 3900, rollRate: 28, cruiseAltFt: 43000, ceilingFt: 45000,
     shape: { length: 19.0, span: 22.0, fuselageDiameter: 2.2, wing: "low", sweepDeg: 16, tail: "cruciform", engines: "rear-twin", winglets: true, fixedGear: false },
     livery: { body: "#fbfbfb", stripe: "#22426b", accent: "#b9c3cf" },
   },
@@ -193,7 +199,7 @@ export const AIRCRAFT: AircraftDef[] = [
     cruiseKt: 466,
     unlock: { type: "wings", price: 325 },
     wow: "The Praetor six hundred has smart computer controls that smooth out bumpy air.",
-    vr: 115, vapp: 120, vclimb: 190, vstall: 92, vmo: 320, mmo: 0.83, climbFpm: 3900, rollRate: 28, cruiseAltFt: 43000,
+    vr: 115, vapp: 120, vclimb: 190, vstall: 92, vmo: 320, mmo: 0.83, climbFpm: 3900, rollRate: 28, cruiseAltFt: 43000, ceilingFt: 45000,
     flyByWire: true,
     shape: { length: 20.7, span: 21.5, fuselageDiameter: 2.2, wing: "low", sweepDeg: 22, tail: "t-tail", engines: "rear-twin", winglets: true, fixedGear: false },
     livery: { body: "#fdfdfd", stripe: "#13294b", accent: "#d0d6de" },
@@ -210,7 +216,7 @@ export const AIRCRAFT: AircraftDef[] = [
     cruiseKt: 470,
     unlock: { type: "wings", price: 375 },
     wow: "The Challenger has a super wide cabin, like a flying living room.",
-    vr: 120, vapp: 125, vclimb: 190, vstall: 95, vmo: 320, mmo: 0.83, climbFpm: 3900, rollRate: 27, cruiseAltFt: 43000,
+    vr: 120, vapp: 125, vclimb: 190, vstall: 95, vmo: 320, mmo: 0.83, climbFpm: 3900, rollRate: 27, cruiseAltFt: 43000, ceilingFt: 45000,
     shape: { length: 20.9, span: 21.0, fuselageDiameter: 2.4, wing: "low", sweepDeg: 26, tail: "t-tail", engines: "rear-twin", winglets: true, fixedGear: false },
     livery: { body: "#fafafa", stripe: "#5b6470", accent: "#9b1c24" },
   },
@@ -226,7 +232,7 @@ export const AIRCRAFT: AircraftDef[] = [
     cruiseKt: 460,
     unlock: { type: "wings", price: 450 },
     wow: "The Falcon eight X has three engines! Can you count them?",
-    vr: 120, vapp: 110, vclimb: 190, vstall: 90, vmo: 370, mmo: 0.9, climbFpm: 3800, rollRate: 26, cruiseAltFt: 43000,
+    vr: 120, vapp: 110, vclimb: 190, vstall: 90, vmo: 370, mmo: 0.9, climbFpm: 3800, rollRate: 26, cruiseAltFt: 43000, ceilingFt: 51000,
     reverser: 1 / 3,
     flyByWire: true,
     shape: { length: 24.5, span: 26.3, fuselageDiameter: 2.5, wing: "low", sweepDeg: 30, tail: "cruciform", engines: "rear-tri", winglets: true, fixedGear: false },
@@ -244,7 +250,7 @@ export const AIRCRAFT: AircraftDef[] = [
     cruiseKt: 488,
     unlock: { type: "wings", price: 550 },
     wow: "Gulfstream jets have giant oval windows, so everyone gets a great view.",
-    vr: 130, vapp: 125, vclimb: 200, vstall: 100, vmo: 340, mmo: 0.925, climbFpm: 4000, rollRate: 25, cruiseAltFt: 45000,
+    vr: 130, vapp: 125, vclimb: 200, vstall: 100, vmo: 340, mmo: 0.925, climbFpm: 4000, rollRate: 25, cruiseAltFt: 45000, ceilingFt: 51000,
     flyByWire: true,
     shape: { length: 30.4, span: 30.4, fuselageDiameter: 2.9, wing: "low", sweepDeg: 33, tail: "t-tail", engines: "rear-twin", winglets: true, fixedGear: false },
     livery: { body: "#fbfbfb", stripe: "#6b1f2a", accent: "#c9b27c" },
@@ -261,7 +267,7 @@ export const AIRCRAFT: AircraftDef[] = [
     cruiseKt: 488,
     unlock: { type: "wings", price: 650 },
     wow: "The G seven hundred can fly from here all the way to Japan without stopping!",
-    vr: 135, vapp: 130, vclimb: 200, vstall: 102, vmo: 340, mmo: 0.935, climbFpm: 4000, rollRate: 25, cruiseAltFt: 45000,
+    vr: 135, vapp: 130, vclimb: 200, vstall: 102, vmo: 340, mmo: 0.935, climbFpm: 4000, rollRate: 25, cruiseAltFt: 45000, ceilingFt: 51000,
     flyByWire: true,
     shape: { length: 33.5, span: 31.4, fuselageDiameter: 3.0, wing: "low", sweepDeg: 34, tail: "t-tail", engines: "rear-twin", winglets: true, fixedGear: false },
     livery: { body: "#fcfcfc", stripe: "#0f2a4a", accent: "#7d8ea3" },
@@ -278,7 +284,7 @@ export const AIRCRAFT: AircraftDef[] = [
     cruiseKt: 490,
     unlock: { type: "wings", price: 750 },
     wow: "The Global eight thousand is the fastest business jet in the world!",
-    vr: 135, vapp: 128, vclimb: 200, vstall: 102, vmo: 340, mmo: 0.94, climbFpm: 4000, rollRate: 25, cruiseAltFt: 45000,
+    vr: 135, vapp: 128, vclimb: 200, vstall: 102, vmo: 340, mmo: 0.94, climbFpm: 4000, rollRate: 25, cruiseAltFt: 45000, ceilingFt: 51000,
     flyByWire: true,
     shape: { length: 33.8, span: 31.7, fuselageDiameter: 3.0, wing: "low", sweepDeg: 35, tail: "t-tail", engines: "rear-twin", winglets: true, fixedGear: false },
     livery: { body: "#fafafa", stripe: "#a8102a", accent: "#2f2f2f" },
@@ -296,7 +302,7 @@ export const AIRCRAFT: AircraftDef[] = [
     cruiseKt: 1000,
     unlock: { type: "wings", price: 900 },
     wow: "The F sixteen can fly faster than sound and climb straight up like a rocket!",
-    vr: 150, vapp: 150, vclimb: 350, vstall: 115, vmo: 800, mmo: 2.0, climbFpm: 40000, rollRate: 180, cruiseAltFt: 40000,
+    vr: 150, vapp: 150, vclimb: 350, vstall: 115, vmo: 800, mmo: 2.0, climbFpm: 40000, rollRate: 180, cruiseAltFt: 40000, ceilingFt: 50000,
     flyByWire: true,
     shape: { length: 15.0, span: 9.96, fuselageDiameter: 1.35, wing: "mid", sweepDeg: 40, tail: "conventional", engines: "fighter", winglets: false, fixedGear: false },
     livery: { body: "#9aa4ae", stripe: "#5c6772", accent: "#1f6fd1" },
@@ -315,7 +321,7 @@ export const AIRCRAFT: AircraftDef[] = [
     unlock: { type: "wings", price: 1500, afterAllOthers: true },
     wow: "The Chinook has two giant rotors that spin opposite ways, so it can lift a truck, fly straight up or sideways, and even stay still in the air!",
     // Helicopter: these fixed-wing numbers only feed the hangar cards; it flies with src/sim/heli.ts.
-    vr: 0, vapp: 60, vclimb: 100, vstall: 0, vmo: 170, mmo: 1, climbFpm: 1500, rollRate: 60, cruiseAltFt: 3000,
+    vr: 0, vapp: 60, vclimb: 100, vstall: 0, vmo: 170, mmo: 1, climbFpm: 1500, rollRate: 60, cruiseAltFt: 3000, ceilingFt: 20000,
     shape: { length: 15.9, span: 18.3, fuselageDiameter: 3.8, wing: "high", sweepDeg: 0, tail: "conventional", engines: "tandem-rotor", winglets: false, fixedGear: true },
     livery: { body: "#4e5a31", stripe: "#f2c230", accent: "#262d1f" },
   },
