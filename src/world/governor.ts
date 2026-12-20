@@ -184,8 +184,8 @@ export class TileLimiter {
 }
 
 /** Test2's Google map: detail eased at jet speed in these steps (see googleWorld3 setMotion). */
-const SPEED_DETAIL = [1, 1.3, 1.6];
-/** The jet-speed detail step (1, 1.3 or 1.6) for the wanted ease `raw`: up once raw reaches
+const SPEED_DETAIL = [1, 1.3, 1.6, 2.2];
+/** The jet-speed detail step (1, 1.3, 1.6 or 2.2) for the wanted ease `raw`: up once raw reaches
  *  the next step, down once it is 0.12 under the current one. */
 export function speedDetailStep(current: number, raw: number): number {
   let i = Math.max(0, SPEED_DETAIL.indexOf(current));

@@ -17,6 +17,7 @@ export class GoogleTiles {
   private lastCredits = "";
   private ray = new Raycaster();
   private unload: UnloadTilesPlugin;
+  private mobile = false;
 
   /** Change how much of the map may be kept in memory (MB). */
   setCacheMB(mb: number): void {
@@ -37,6 +38,7 @@ export class GoogleTiles {
     tiles.lruCache.maxBytesSize = cacheMB * 1e6;
     // Spread tile work over frames (phones and iPads: 1 parse per frame).
     const mobile = navigator.maxTouchPoints > 1;
+    this.mobile = mobile;
     tiles.parseQueue.maxJobs = mobile ? 1 : 3;
     tiles.downloadQueue.maxJobsPerOrigin = mobile ? 6 : 10;
     tiles.addEventListener("load-model", (e: { scene: Object3D }) => {
@@ -75,6 +77,14 @@ export class GoogleTiles {
 
   update(camera: PerspectiveCamera, renderer: WebGLRenderer, cssW: number, cssH: number): void {
     const t = this.tiles;
+    // iPads and phones prepare one piece a frame, to keep frames even; with a long line waiting
+    // (flying fast and low: 96 waiting when the owner's map emptied, 20 Dec), two.
+    if (this.mobile) {
+      const st = (t as unknown as { stats?: { parsing?: number; queued?: number } }).stats;
+      const waiting = (st?.parsing ?? 0) + (st?.queued ?? 0);
+      const jobs = waiting > 24 ? 2 : 1;
+      if (t.parseQueue.maxJobs !== jobs) t.parseQueue.maxJobs = jobs;
+    }
     t.setCamera(camera);
     // Detail in CSS pixels, like Cesium's, so changing the drawing resolution keeps the detail.
     t.setResolution(camera, cssW, cssH);

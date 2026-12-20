@@ -717,7 +717,9 @@ svg { display: block; }
 }
 
 /* Optional performance readout (grown-up setting): top middle, under the route bar, clear of the controls. */
-.perf-stats { position: fixed; left: 50%; top: calc(var(--safe-t, 0px) + 66px); transform: translateX(-50%); margin: 0; padding: 4px 8px; border-radius: 8px; background: rgba(0,0,0,.55); color: #fff; font: 600 10px/1.35 ui-monospace, Menlo, monospace; white-space: pre; pointer-events: none; z-index: 50; }
+.perf-stats { position: fixed; left: 50%; top: calc(var(--safe-t, 0px) + 66px); transform: translateX(-50%); margin: 0; padding: 4px 8px; border-radius: 8px; background: rgba(0,0,0,.55); color: #fff; font: 600 10px/1.35 ui-monospace, Menlo, monospace; pointer-events: none; z-index: 50;
+  /* Long lines wrap inside the screen (owner, 20 Dec: the map's line ran off the iPad's edge). */
+  white-space: pre-wrap; overflow-wrap: anywhere; box-sizing: border-box; width: max-content; max-width: calc(100vw - var(--safe-l, 0px) - var(--safe-r, 0px) - 16px); }
 
 /* Keyboard keys in the tour (computers only). */
 .tour-keys { width: 100%; margin: 10px 0 4px; border-collapse: collapse; font-size: 14px; }

@@ -298,5 +298,9 @@ describe("Test2 Google map on iPads (20 Dec)", () => {
       seen.add(k);
     }
     expect(seen.size).toBe(1);
+    // Very fast (past about 500 kt) a fourth step.
+    expect(speedDetailStep(1.6, 2.2)).toBe(2.2);
+    expect(speedDetailStep(2.2, 2.1)).toBe(2.2);
+    expect(speedDetailStep(2.2, 2.0)).toBe(1.6);
   });
 });

@@ -354,7 +354,10 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
       // At jet speed the ground flashes past too fast for fine detail: ease it (up to 1.6x),
       // in three steps with a margin (it used to change with every 5% of speed, and each change
       // swaps map pieces on screen: hitches while speeding up or slowing down).
-      const raw = 1 + 0.6 * Math.min(1, Math.max(0, (speed - 90) / 160));
+      // Past about 500 kt it eases further, to 2.2x by about 780 kt: low and that fast the map
+      // can't load pieces as quickly as they pass (owner, 20 Dec: 773 kt at 800 ft, the map
+      // emptied with 96 pieces waiting to be prepared).
+      const raw = 1 + 0.6 * Math.min(1, Math.max(0, (speed - 90) / 160)) + 0.6 * Math.min(1, Math.max(0, (speed - 250) / 150));
       const k = speedDetailStep(speedK, raw);
       if (k === speedK) return;
       speedK = k;
@@ -379,7 +382,8 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
     perfStats() {
       const st = g.stats();
       const info = engine.renderer.info;
-      const blank = blanks ? ` · map emptied ${blanks}x (last: ${blankLast})` : "";
+      // (On a line of its own: the overlay wraps long lines, and this one is long.)
+      const blank = blanks ? `\nmap emptied ${blanks}x (last: ${blankLast})` : "";
       const gl = engine.contextLost ? ` · GL lost ${engine.contextLost}x` : "";
       return `three.js · Google ${st.drawn} tiles, ${st.mb}/${st.cacheMB} MB, loading ${st.downloading}+${st.parsing} · detail ${g.tiles.errorTarget.toFixed(1)} · ${info.render.calls} draws, ${Math.round(info.render.triangles / 1000)}k triangles · resolution ${engine.resolution.toFixed(2)}x (changed ${engine.resChanges}) · ground rays ${rays} · look ${engine.tier}${gl}${blank}`;
     },
