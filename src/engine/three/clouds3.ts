@@ -8,7 +8,7 @@
 //   of the painted puffy clouds. Phones keep the painted ones (the governor and the look tiers
 //   step down to them if frames get slow).
 
-import { Data3DTexture, LinearFilter, LinearMipMapLinearFilter, Mesh, NoColorSpace, PlaneGeometry, Quaternion, RedFormat, RepeatWrapping, ShaderMaterial, TextureLoader, Vector2, Vector3, type PerspectiveCamera, type Scene, type Texture } from "three";
+import { Color, Data3DTexture, LinearFilter, LinearMipMapLinearFilter, Mesh, NoColorSpace, PlaneGeometry, Quaternion, RedFormat, RepeatWrapping, ShaderMaterial, TextureLoader, Vector2, Vector3, type PerspectiveCamera, type Scene, type Texture, type WebGLArrayRenderTarget, type WebGLRenderer, type WebGLRenderTarget } from "three";
 import { CloudsEffect, CLOUD_SHAPE_DETAIL_TEXTURE_SIZE, CLOUD_SHAPE_TEXTURE_SIZE } from "@takram/three-clouds";
 import { DataTextureLoader, parseUint8Array, STBNLoader } from "@takram/three-geospatial";
 import type { AerialPerspectiveEffect, PrecomputedTextures } from "@takram/three-atmosphere";
@@ -159,11 +159,17 @@ async function loadCloudTextures(): Promise<{ weather: Texture; shape: Data3DTex
   return { weather, shape, detail, turbulence, stbn };
 }
 
-/** GLSL: a value that isn't a finite number becomes 0 (written so fast-math can't drop it). */
-const SAFE_GLSL = `
-vec4 tSafe4(vec4 v) { return all(lessThan(abs(v), vec4(1e20))) ? v : vec4(0.0); }
-vec3 tSafe3(vec3 v) { return all(lessThan(abs(v), vec3(1e20))) ? v : vec3(0.0); }
-float tSafe1(float v) { return abs(v) < 1e20 ? v : 0.0; }
+/**
+ * GLSL: a value that isn't a finite number becomes 0. Tested on the number's bits (exponent all
+ * ones = infinity or "not a number"): a comparison like abs(v) < 1e20 can be optimised away by a
+ * graphics driver that assumes numbers are always finite (iPads' Metal), and then it lets the
+ * bad value through.
+ */
+export const SAFE_GLSL = `
+bool tBad(float v) { return (floatBitsToUint(v) & 0x7f800000u) == 0x7f800000u || abs(v) > 1e20; }
+vec4 tSafe4(vec4 v) { return (tBad(v.x) || tBad(v.y) || tBad(v.z) || tBad(v.w)) ? vec4(0.0) : v; }
+vec3 tSafe3(vec3 v) { return (tBad(v.x) || tBad(v.y) || tBad(v.z)) ? vec3(0.0) : v; }
+float tSafe1(float v) { return tBad(v) ? 0.0 : v; }
 `;
 
 /**
@@ -173,10 +179,14 @@ float tSafe1(float v) { return abs(v) < 1e20 ? v : 0.0; }
  * Clean the march's and the smoothing's outputs.
  */
 function guardAgainstNaN(fx: CloudsEffect): void {
-  const patch = (m: { fragmentShader: string; needsUpdate: boolean }, edits: [string, string][]) => {
+  // (`before`: the helpers go in front of the first function that uses them.)
+  const patch = (m: { fragmentShader: string; needsUpdate: boolean }, edits: [string, string][], before = "void main()") => {
     let f = m.fragmentShader;
-    const i = f.lastIndexOf("void main()");
-    if (i < 0) return;
+    const i = before === "void main()" ? f.lastIndexOf(before) : f.indexOf(before);
+    if (i < 0) {
+      console.warn("clouds: shader patch didn't apply", before);
+      return;
+    }
     f = f.slice(0, i) + SAFE_GLSL + f.slice(i);
     for (const [a, b] of edits) {
       if (!f.includes(a)) {
@@ -206,6 +216,20 @@ function guardAgainstNaN(fx: CloudsEffect): void {
       "temporalAntialiasing(coord, outputColor, outputShadowLength);\n  outputColor = tSafe4(outputColor);\n  outputShadowLength = tSafe1(outputShadowLength);",
     ],
   ]);
+  // The clouds' shadow maps (the clouds light themselves partly from them) keep a history of
+  // their own, which nothing ever clears (not even a resize): one bad value there stayed for
+  // good. The owner's sky went black after flying at Boulder, and stayed black on every flight
+  // after that (20 Dec).
+  const sp = fx.shadowPass as unknown as { currentMaterial: { fragmentShader: string; needsUpdate: boolean }; resolveMaterial: { fragmentShader: string; needsUpdate: boolean } };
+  patch(sp.currentMaterial, [["outputColor = color;", "outputColor = tSafe4(color);"]], "void cascade(");
+  patch(
+    sp.resolveMaterial,
+    [
+      ["outputColor = current;\n    return;", "outputColor = tSafe4(current);\n    return;"],
+      ["outputColor = mix(clippedHistory, current, temporalAlpha);", "outputColor = tSafe4(mix(clippedHistory, current, temporalAlpha));"],
+    ],
+    "void cascade(",
+  );
 }
 
 /** Clouds casting shadows on the ground and the playne (off: see the constructor). */
@@ -304,7 +328,38 @@ export class VolumetricClouds {
     }
   }
 
+  /**
+   * Forget the clouds' memory of earlier frames (theirs and their shadow maps'), so nothing
+   * from before carries over: called when the camera jumps somewhere new (a new flight, a
+   * respawn) or the flying map comes back from behind the menus. They build up again in a
+   * moment, while the screen is changing anyway.
+   */
+  resetHistory(renderer: WebGLRenderer): void {
+    const cp = this.effect.cloudsPass as unknown as { resolveRenderTarget?: WebGLRenderTarget; historyRenderTarget?: WebGLRenderTarget };
+    const sp = this.effect.shadowPass as unknown as { resolveRenderTarget?: WebGLArrayRenderTarget | null; historyRenderTarget?: WebGLArrayRenderTarget | null };
+    const before = renderer.getRenderTarget();
+    renderer.getClearColor(_clear);
+    const alpha = renderer.getClearAlpha();
+    renderer.setClearColor(0x000000, 0);
+    for (const rt of [cp.resolveRenderTarget, cp.historyRenderTarget]) {
+      if (!rt || rt.width < 2) continue;
+      renderer.setRenderTarget(rt);
+      renderer.clear(true, false, false);
+    }
+    for (const rt of [sp.resolveRenderTarget, sp.historyRenderTarget]) {
+      if (!rt || rt.width < 2) continue;
+      for (let layer = 0; layer < rt.depth; layer++) {
+        renderer.setRenderTarget(rt, layer);
+        renderer.clear(true, false, false);
+      }
+    }
+    renderer.setRenderTarget(before);
+    renderer.setClearColor(_clear, alpha);
+  }
+
   dispose(): void {
     this.effect.dispose();
   }
 }
+
+const _clear = new Color();

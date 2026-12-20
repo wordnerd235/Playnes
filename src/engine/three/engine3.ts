@@ -559,7 +559,7 @@ export class ThreeEngine implements Engine {
   private _tier: Tier;
   private reflections: SkyReflections;
   private shadow: PlayneShadow;
-  private cap = new Effect("Cap", "uniform float uMax;\nvoid mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) { if (!all(lessThan(abs(inputColor.rgb), vec3(1e20)))) { outputColor = vec4(0.0, 0.0, 0.0, 1.0); return; } float m = max(max(inputColor.r, inputColor.g), inputColor.b); outputColor = vec4(inputColor.rgb * (m > uMax ? uMax / m : 1.0), inputColor.a); }", { blendFunction: BlendFunction.SET, uniforms: new Map([["uMax", new Uniform(4)]]) });
+  private cap = new Effect("Cap", "uniform float uMax;\nvoid mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) { uvec3 bits = floatBitsToUint(inputColor.rgb) & 0x7f800000u; if (any(equal(bits, uvec3(0x7f800000u))) || !all(lessThan(abs(inputColor.rgb), vec3(1e20)))) { outputColor = vec4(0.0, 0.0, 0.0, 1.0); return; } float m = max(max(inputColor.r, inputColor.g), inputColor.b); outputColor = vec4(inputColor.rgb * (m > uMax ? uMax / m : 1.0), inputColor.a); }", { blendFunction: BlendFunction.SET, uniforms: new Map([["uMax", new Uniform(4)]]) });
   private capPass: EffectPass;
   private bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1, luminanceSmoothing: 0.2, intensity: 0.3, radius: 0.5 });
   private bloomPass: EffectPass;
@@ -571,6 +571,9 @@ export class ThreeEngine implements Engine {
   private focus = new Vector3();
   private tierForced = false;
   private volumetric: VolumetricClouds | null = null;
+  /** Where the camera was last frame, and whether the flying map was just hidden (clouds). */
+  private lastCamPos = new Vector3();
+  private historyStale = true;
 
   constructor(
     private container: HTMLElement,
@@ -876,7 +879,14 @@ export class ThreeEngine implements Engine {
     cam.near = Math.min(NEAR_PASS_M * 0.5, Math.max(0.5, agl * 0.02));
     cam.far = Math.max(60_000, Math.sqrt(2 * 6_371_000 * (agl + 500)) * 1.6);
     cam.updateProjectionMatrix();
-    this.nearCam.position.copy(cam.position);
+    // The close pass is drawn around the camera, not around the Earth's centre: everything in
+    // it (the playne, its shadow catcher, the sun light) sits under nearScene, which is moved by
+    // minus the camera's position. The graphics chip works in single precision, about half a
+    // metre at Earth-centred coordinates (6,400 km); the shadow test is worked out there, so the
+    // playne's shadow on itself broke up into blotches like camouflage paint (owner, 20 Dec,
+    // only near the ground, where the playne's shadow is drawn). Camera-relative, it's exact.
+    this.nearScene.position.copy(cam.position).negate();
+    this.nearCam.position.set(0, 0, 0);
     this.nearCam.quaternion.copy(cam.quaternion);
     this.nearCam.near = this.nearWanted;
     this.nearCam.updateProjectionMatrix();
@@ -966,7 +976,14 @@ export class ThreeEngine implements Engine {
       const want = cloudPrefs.on && this._tier !== "low" && gfxOn("cumulus");
       if (want !== this.volumetric.wanted) this.volumetric.on = want;
       this.volumetric.update(this.sky.sunDirection);
+      // A new place (a new flight, a respawn: the camera jumped more than 5 km), or back from
+      // behind the menus: the clouds start their memory of earlier frames afresh, so nothing
+      // stuck in it carries over (owner, 20 Dec: the sky went black at Boulder and stayed black
+      // on every flight after).
+      if (this.historyStale || this.lastCamPos.distanceToSquared(cam.position) > 5000 * 5000) this.volumetric.resetHistory(this.renderer);
+      this.historyStale = false;
     }
+    this.lastCamPos.copy(cam.position);
     // Glow only for things several times brighter than white paint facing the sun (sun glints, lights). Not
     // the ground's brightness: a low winter sun lights the ground weakly, and then the whole
     // playne glowed when flying towards the sun.
@@ -1326,6 +1343,7 @@ export class ThreeEngine implements Engine {
     this.canvas.style.visibility = v ? "" : "hidden";
     this.labelLayer.style.display = v ? "" : "none";
     if (v) this.last = performance.now();
+    else this.historyStale = true;
   }
 
   /** Compile every material now (Safari compiles shaders slowly; mid-flight that's a hitch). */
