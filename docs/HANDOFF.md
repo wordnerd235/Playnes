@@ -9,6 +9,42 @@ and the model section of `docs/SETUP.md`.
 - **Working across chats.** This branch is shared by more than one chat. Only one works at a
   time: pull first, read this section, push every change, and add what you did and what's queued
   here before stopping.
+- **20 Dec 2026 (late night): "the game keeps crashing" (0bb9f1a), not yet tried on the
+  iPad.** Owner, on 668a688: the map blacks out, reloads very slowly, and the sky stays dark
+  after; also the Chinook started in the air once, on the runway the next time.
+  *What the crash is (fairly sure):* iPad Safari taking the graphics chip's memory away from the
+  page (a WebGL context loss) and handing it back blank. The game goes on (no page reload), so
+  three.js re-sends what it still has: the map pieces one by one (the slow reload), the models,
+  its buffers. The sky can't come back: since 1f1f9c5 (16 Dec, phone memory) the sky's big
+  lookup tables drop their ordinary-memory copies once sent to the graphics chip, so after a
+  reset there was nothing to re-send and the sky stayed dark until the page was reloaded. That
+  matches the 20 Dec morning report too ("sky black after Boulder, and on every flight after").
+  *Why it happens (less sure, an estimate; no iPad here to measure):* graphics memory at Sharper
+  (drawing 1475x953): picture buffers ~90 MB (two half-float colour buffers 22 MB, depth 6,
+  3D clouds' buffers ~16, SMAA 11, glow 4, playne shadow 4, sky tables ~25); map pieces on
+  screen ~150-250 MB; and map pieces off screen kept on the chip up to 60% of the map memory,
+  215 MB at Sharper (UnloadTilesPlugin bytesTarget). Up to ~550 MB. What raised it recently:
+  c42a6c9 (19 Dec) Sharper no longer eases its detail or resolution; 6284030 (20 Dec 14:02) the
+  iPad no longer stays on the low look (3D clouds, glow and SMAA buffers back for the whole
+  visit); 3c897e6 (20 Dec 18:40, this chat) the frame governor no longer eases detail at 25-40
+  fps, so more and finer pieces stay on screen; a50182d (19:05) the downward ground camera adds a
+  few fine pieces (~5-15 MB). Smaller or no memory: 3c2ec9d and 3c897e6 made the clouds' buffers
+  smaller; 668a688 prepares two pieces a frame (no lasting memory).
+  *Fixes (0bb9f1a):* (1) engine3 rebuildAfterReset(): on webglcontextrestored, load the sky tables
+  again and hand them to the sky, sun and sky light, sky reflections (rebuilt) and 3D clouds
+  (memory of earlier frames reset). (2) google.ts gpuKeepBytes(): on iPads and phones, pieces off
+  screen keep at most 64 MB on the chip (they stay in ordinary memory, so no new download).
+  (3) Sharper / Sharpest keep 1.15x / 1.3x map memory on iPads and phones (was 1.4x / 1.8x).
+  (4) Each reset is logged in localStorage (playnes.t2.glLost, last 20, 7 days) with what the
+  map held, and the performance numbers show "GL lost Nx this visit, Mx in 24 h (last hh:mm:
+  pieces, MB, detail, resolution, look)", so the next screenshot proves or disproves this.
+  If resets continue: Normal map detail instead of Sharper is the quickest relief; next steps
+  would be easing detail when the chip's memory is high, and the 3D clouds off on iPads.
+  *Chinook in the air (not sure):* on a slow iPad the fine map under the playne can still be
+  arriving when the flight starts (settleGround gave up after 9 s), and the start sits on the
+  coarse map, which can be metres to tens of metres off. Now the start waits up to 20 s in
+  Google / ion, and the parked ground recheck (checkStartGround, every 3 s) runs 30 s instead of
+  16 s, for every playne (the Chinook uses the same start). Not reproduced here.
 - **20 Dec 2026 (night): performance numbers off the screen, and the first "map emptied"
   reading (2647d54), not yet seen on the iPad.** The owner's screenshot (Test2, F-16 at 773 kt and
   800 ft near Allentown, Sharper, look medium) showed the performance line running off the
@@ -337,6 +373,11 @@ and the model section of `docs/SETUP.md`.
         bright disc in the sky (it's the sun; the game draws no moon). It should be a soft
         orange disc, not glaring, with the light on the map the same as before (owner chose
         to dim it, 20 Dec; e60addc).
+  - [ ] Owner: fly Test2 on the iPad as usual (Sharper is fine to keep) with performance
+        numbers on. If the map blacks out again, the sky comes back once it reloads, and the
+        numbers show a "GL lost" line: send a screenshot of it (20 Dec, 0bb9f1a).
+  - [ ] Owner: start Free Flight in the Chinook (and another playne) several times at
+        different airports: on the runway every time, never up in the air (20 Dec, 0bb9f1a).
   - [ ] Owner: turn on the performance numbers on the iPad and phone: every line fits on the
         screen (long ones wrap). Fly the F-16 fast and low: the map keeps up better; if it
         still empties, a screenshot now shows the whole "map emptied" line (20 Dec, 2647d54).
