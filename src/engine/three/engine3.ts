@@ -44,7 +44,7 @@ import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js
 import { Line2 } from "three/examples/jsm/lines/Line2.js";
 import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
-import { BlendFunction, BloomEffect, Effect, EffectComposer, EffectPass, HueSaturationEffect, RenderPass, SMAAEffect, ToneMappingEffect, ToneMappingMode } from "postprocessing";
+import { BlendFunction, BloomEffect, Effect, EffectComposer, EffectPass, HueSaturationEffect, RenderPass, SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode } from "postprocessing";
 import { Uniform } from "three";
 import type { Cartesian3 as CCartesian3, Color as CColor, Matrix4 as CMatrix4 } from "cesium";
 import { Matrix4 as CMat4 } from "cesium";
@@ -76,6 +76,16 @@ import { addPlayneLights, playneLightMaterial } from "./playneLights.ts";
 import { getSunDirectionECEF } from "@takram/three-atmosphere";
 import { cloudPrefs } from "../../world/cloudPrefs.ts";
 import { gfxOn } from "../../world/safety.ts";
+
+/** iPads and phones (where the graphics chip, not the processor, sets the frame rate). */
+const TOUCH = typeof navigator !== "undefined" && navigator.maxTouchPoints > 1;
+/**
+ * The 3D clouds' pixels per screen point on iPads and phones. 1 was the Normal setting's own
+ * resolution: the owner's speed test (20 Dec) put the clouds at about 6 ms of a 25 ms frame.
+ * They're soft and rebuilt over several frames, so three quarters of the points looks the same
+ * and costs a bit over half.
+ */
+const CLOUD_POINT_SCALE = TOUCH ? 0.75 : 1;
 
 /** Objects nearer the camera than this (m) are drawn in the close pass. */
 const NEAR_PASS_M = 350;
@@ -637,7 +647,9 @@ export class ThreeEngine implements Engine {
     this.composer.addPass(this.tonePass);
     // Always in the chain and switched on or off (adding or removing passes on the fly upset
     // the haze pass: the sky turned black).
-    this.smaaPass = new EffectPass(this.cam, new SMAAEffect());
+    // iPads and phones: the light edge-smoothing preset (fewer search steps per edge; on the
+    // owner's iPad every full-screen step counts, 20 Dec speed test).
+    this.smaaPass = new EffectPass(this.cam, new SMAAEffect({ preset: TOUCH ? SMAAPreset.LOW : SMAAPreset.MEDIUM }));
     this.composer.addPass(this.smaaPass);
     this.reflections = new SkyReflections(this.renderer);
     this.shadow = new PlayneShadow(this.renderer, this.nearSun, this.nearScene, opts.ground);
@@ -695,8 +707,21 @@ export class ThreeEngine implements Engine {
       },
     };
     addEventListener("resize", this.askResize);
+    // The graphics chip's memory can be taken away from the page (iPad Safari does it when memory
+    // runs short): counted for the performance numbers, and the clouds start afresh after it.
+    this.canvas.addEventListener("webglcontextlost", () => {
+      this.contextLost++;
+      console.warn("WebGL context lost");
+    });
+    this.canvas.addEventListener("webglcontextrestored", () => {
+      this.historyStale = true;
+      console.warn("WebGL context restored");
+    });
     this.resize();
   }
+
+  /** Times the page lost the graphics chip's memory (see the constructor). */
+  contextLost = 0;
 
   get tier(): Tier {
     return this._tier;
@@ -764,7 +789,11 @@ export class ThreeEngine implements Engine {
     this.nearScene.traverse((c) => {
       if (c.castShadow) c.receiveShadow = this.shadow.selfShadow;
     });
-    this.reflections.every = t === "high" ? 5 : t === "medium" ? 10 : 30;
+    // Rebuilt every so often and when the camera has moved a few km: each rebuild draws a small
+    // sky cube and filters it, a short burst of work that showed as a hitch on the iPad, so the
+    // medium look (iPads) rebuilds half as often as before.
+    this.reflections.every = t === "high" ? 5 : t === "medium" ? 20 : 30;
+    this.reflections.moveM = t === "high" ? 3000 : 8000;
     this.bloomPass.enabled = this.capPass.enabled = t !== "low";
     const smaa = t !== "low";
     this.smaaPass.enabled = this.smaaPass.renderToScreen = smaa;
@@ -809,7 +838,7 @@ export class ThreeEngine implements Engine {
     // Normal setting's resolution they look the same; the map keeps its extra pixels. Set here,
     // with the resize, because a change wipes the clouds' memory of earlier frames anyway.
     if (this.volumetric) {
-      const cloudScale = this.pixelRatio > 1 ? Math.round((1 / this.pixelRatio) * 100) / 100 : 1;
+      const cloudScale = Math.round(((this.pixelRatio > 1 ? 1 / this.pixelRatio : 1) * CLOUD_POINT_SCALE) * 100) / 100;
       if (this.volumetric.effect.resolutionScale !== cloudScale) this.volumetric.effect.resolutionScale = cloudScale;
     }
     this.composer.setSize(w, h, false);

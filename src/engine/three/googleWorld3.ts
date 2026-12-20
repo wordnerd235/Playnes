@@ -11,7 +11,7 @@ import { ALL_AIRPORTS } from "../../data/airports.ts";
 import type { LatLon } from "../../sim/geo.ts";
 import { cloudPrefs } from "../../world/cloudPrefs.ts";
 import { detailBudget } from "../../world/device.ts";
-import { DetailGovernor, governorMaxFor } from "../../world/governor.ts";
+import { DetailGovernor, governorMaxFor, speedDetailStep } from "../../world/governor.ts";
 import { LandmarkPins, PlaceNames } from "../../world/placeNames.ts";
 import { Scenery } from "../../world/scenery.ts";
 import type { CartoonDataCore } from "../../world/cartoonData.ts";
@@ -115,7 +115,13 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
   const places = new PlaceNames(engine, labelGround);
 
   // ---- Detail: base x frame-rate governor x speed ----
-  const governor = new DetailGovernor({ max: 2.6, min: 0.85, window: 1.5 });
+  // On iPads and phones a frame counts as slow over 40 ms (under 25 fps), and it never goes
+  // sharper than the owner's setting by itself. The owner's speed test (20 Dec, iPad, Sharper):
+  // the graphics chip is the limit, and fewer map pieces barely help (177 pieces 28 ms a frame,
+  // 282 pieces 29 ms), but every change of detail swaps pieces on screen: "automatic" had 33
+  // hitches against fixed detail's 5. With the old 24 ms mark, 40 fps already counted as
+  // struggling, so it eased and swapped all the time for nothing.
+  const governor = new DetailGovernor({ max: 2.6, min: touch ? 1 : 0.85, window: 1.5, slowMs: touch ? 40 : 24 });
   let govK = 1;
   let speedK = 1;
   let benchSse: number | null = null;
@@ -140,11 +146,38 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
   };
 
   let frameNo = 0;
+  // Watch for the map emptying while flying (owner, 20 Dec: "the Google tiles all go black and
+  // slowly reload"): the pieces on screen falling to under a fifth of what was there a moment
+  // before, without the camera jumping. Each time is counted and described in the performance
+  // numbers, so a screenshot shows what the map was doing then.
+  let tilesAvg = 0;
+  const blankCam = new Vector3();
+  let blanks = 0;
+  let blankLast = "";
+  let blankHeld = false;
+  let probesActive = 0;
   engine.onBeforeDraw(() => {
-    if (!g.tiles.group.visible) return;
+    if (!g.tiles.group.visible) {
+      tilesAvg = 0;
+      return;
+    }
     g.setBrightness(engine.bright);
     g.update(engine.cam, engine.renderer, container.clientWidth || innerWidth, container.clientHeight || innerHeight);
     if (++frameNo % 60 === 0) g.updateCredits();
+    const n = g.tiles.visibleTiles.size;
+    const jumped = blankCam.distanceToSquared(engine.cam.position) > 2000 * 2000;
+    blankCam.copy(engine.cam.position);
+    if (jumped) tilesAvg = n;
+    else if (tilesAvg > 40 && n < tilesAvg * 0.2) {
+      if (!blankHeld) {
+        blankHeld = true;
+        blanks++;
+        const st = g.stats();
+        blankLast = `${Math.round(tilesAvg)}->${n} tiles, ${st.mb}/${st.cacheMB} MB, loading ${st.downloading}+${st.parsing}, refused ${g.refused()}, probes ${probesActive}, detail ${g.tiles.errorTarget.toFixed(1)}, GL lost ${engine.contextLost}`;
+        console.warn("Google map emptied:", blankLast);
+      }
+    } else if (n > tilesAvg * 0.5) blankHeld = false;
+    if (!jumped) tilesAvg += (n - tilesAvg) * 0.05;
   });
 
   // The 3D map must answer: wait for its first file (a refused key fails here, and the game
@@ -205,9 +238,12 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
     // detail setting is shared by every camera, and lowering it for measuring flooded the main
     // view with fine pieces to load: on a phone nothing was drawn for many seconds).
     const probeRes = Math.min(2048, Math.round(256 * Math.max(1, g.tiles.errorTarget / 2)));
-    // At most 24 at once (each loads a few tiles).
-    for (let at = 0; at < probes.length; at += 24) {
-      const batch = probes.slice(at, at + 24);
+    // At most 24 at once (each loads a few tiles) at the start of a flight, behind the loading
+    // screen; 2 at once while flying, so the measuring doesn't crowd out the map on screen.
+    const perBatch = engine.rendering ? 2 : 24;
+    for (let at = 0; at < probes.length; at += perBatch) {
+      const batch = probes.slice(at, at + perBatch);
+      probesActive += batch.length;
       for (const pr of batch) {
         g.tiles.setCamera(pr.cam);
         g.tiles.setResolution(pr.cam, probeRes, probeRes);
@@ -246,6 +282,7 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
         if (!done.has(j) && Number.isFinite(last[j].h)) take(j, last[j].h);
       });
       for (const pr of batch) g.tiles.deleteCamera(pr.cam);
+      probesActive -= batch.length;
     }
     return out;
   };
@@ -287,9 +324,12 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
     },
     obstacleTop: (p, radius) => scenery.obstacleTop(p, radius),
     setMotion(speed: number) {
-      // At jet speed the ground flashes past too fast for fine detail: ease it (up to 1.6x).
-      const k = 1 + 0.6 * Math.min(1, Math.max(0, (speed - 90) / 160));
-      if (Math.abs(k - speedK) < 0.05) return;
+      // At jet speed the ground flashes past too fast for fine detail: ease it (up to 1.6x),
+      // in three steps with a margin (it used to change with every 5% of speed, and each change
+      // swaps map pieces on screen: hitches while speeding up or slowing down).
+      const raw = 1 + 0.6 * Math.min(1, Math.max(0, (speed - 90) / 160));
+      const k = speedDetailStep(speedK, raw);
+      if (k === speedK) return;
       speedK = k;
       applyDetail();
     },
@@ -312,7 +352,9 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
     perfStats() {
       const st = g.stats();
       const info = engine.renderer.info;
-      return `three.js · Google ${st.drawn} tiles, ${st.mb}/${st.cacheMB} MB, loading ${st.downloading}+${st.parsing} · detail ${g.tiles.errorTarget.toFixed(1)} · ${info.render.calls} draws, ${Math.round(info.render.triangles / 1000)}k triangles · resolution ${engine.resolution.toFixed(2)}x (changed ${engine.resChanges}) · ground rays ${rays} · look ${engine.tier}`;
+      const blank = blanks ? ` · map emptied ${blanks}x (last: ${blankLast})` : "";
+      const gl = engine.contextLost ? ` · GL lost ${engine.contextLost}x` : "";
+      return `three.js · Google ${st.drawn} tiles, ${st.mb}/${st.cacheMB} MB, loading ${st.downloading}+${st.parsing} · detail ${g.tiles.errorTarget.toFixed(1)} · ${info.render.calls} draws, ${Math.round(info.render.triangles / 1000)}k triangles · resolution ${engine.resolution.toFixed(2)}x (changed ${engine.resChanges}) · ground rays ${rays} · look ${engine.tier}${gl}${blank}`;
     },
     benchmark(o) {
       // sse 0 is the speed test's "automatic": the game's own detail (base x governor x speed).

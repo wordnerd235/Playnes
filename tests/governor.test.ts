@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DetailGovernor, governorMaxFor, speedStep, steadyTileDetail, TileLimiter } from "../src/world/governor.ts";
+import { DetailGovernor, governorMaxFor, speedDetailStep, speedStep, steadyTileDetail, TileLimiter } from "../src/world/governor.ts";
 
 /** Feed `seconds` of frames at a steady interval (with an optional pause every `pauseEvery` frames). */
 function run(g: DetailGovernor, t0: number, seconds: number, dt: number, pauseEvery = 0): number {
@@ -263,5 +263,40 @@ describe("tile limit", () => {
     const l = new TileLimiter(0);
     feed(l, 0, 5, 900);
     expect(l.scale).toBe(1);
+  });
+});
+
+describe("Test2 Google map on iPads (20 Dec)", () => {
+  it("doesn't ease detail at a steady 30-40 fps when slow means over 40 ms", () => {
+    const g = new DetailGovernor({ max: 2.6, min: 1, window: 1.5, slowMs: 40 });
+    run(g, 0, 60, 30);
+    expect(g.scale).toBe(1);
+  });
+  it("still eases when frames are really slow", () => {
+    const g = new DetailGovernor({ max: 2.6, min: 1, window: 1.5, slowMs: 40 });
+    run(g, 0, 10, 50);
+    expect(g.scale).toBeGreaterThan(1);
+  });
+  it("never goes sharper than the setting by itself (min 1)", () => {
+    const g = new DetailGovernor({ max: 2.6, min: 1, window: 1.5, slowMs: 40 });
+    run(g, 0, 120, 16);
+    expect(g.scale).toBe(1);
+  });
+  it("eases jet-speed detail in three steps with a margin", () => {
+    expect(speedDetailStep(1, 1.1)).toBe(1);
+    expect(speedDetailStep(1, 1.3)).toBe(1.3);
+    expect(speedDetailStep(1, 1.6)).toBe(1.6);
+    expect(speedDetailStep(1.3, 1.25)).toBe(1.3);
+    expect(speedDetailStep(1.3, 1.17)).toBe(1);
+    expect(speedDetailStep(1.6, 1.5)).toBe(1.6);
+    expect(speedDetailStep(1.6, 1.45)).toBe(1.3);
+    // A wobbling speed doesn't flip it back and forth.
+    let k = 1;
+    const seen = new Set<number>();
+    for (let i = 0; i < 200; i++) {
+      k = speedDetailStep(k, 1.3 + 0.05 * Math.sin(i));
+      seen.add(k);
+    }
+    expect(seen.size).toBe(1);
   });
 });

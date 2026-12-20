@@ -139,10 +139,27 @@ export class Audio {
   /** Queue a line. `interrupt` clears the queue and cuts off the current line. */
   say(line: Line, opts: { interrupt?: boolean } = {}): Promise<void> {
     if (opts.interrupt) this.stopVoice();
+    // Remember that a line was asked for in this turn of the page's work: a screen that says
+    // its own line just before it appears mustn't have that line cut off (see leftScreen()).
+    if (!this.saidThisTurn) {
+      this.saidThisTurn = true;
+      queueMicrotask(() => (this.saidThisTurn = false));
+    }
     return new Promise((resolve) => {
       this.queue.push({ line, resolve });
       if (!this.speaking) void this.next();
     });
+  }
+
+  private saidThisTurn = false;
+
+  /**
+   * A menu screen was left for another one: the line the old screen was saying (a playne's
+   * description in the hangar, a charter card...) stops. A line the new screen asked for in
+   * the same moment keeps playing.
+   */
+  leftScreen(): void {
+    if (!this.saidThisTurn) this.stopVoice();
   }
 
   stopVoice(): void {

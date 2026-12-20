@@ -364,6 +364,10 @@ class Game implements ScreenHost {
     void this.audio.say(line, { interrupt });
   }
 
+  leftScreen(): void {
+    this.audio.leftScreen();
+  }
+
   sfx(name: "click" | "cash" | "star" | "ding"): void {
     this.audio.sfx(name);
   }

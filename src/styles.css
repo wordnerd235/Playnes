@@ -422,6 +422,11 @@ svg { display: block; }
 .free-options { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .group-btn { display: flex; align-items: center; gap: 10px; border: none; border-radius: 999px; padding: 8px 18px 8px 12px; background: #8a3fd1; color: #fff; font-size: 18px; font-weight: 800; box-shadow: 0 4px 0 rgba(0,0,0,.15); }
 .group-btn .walk-start-icon { color: #fff; font-size: 22px; display: grid; place-items: center; }
+.time-pick { display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 999px; background: var(--card); box-shadow: 0 4px 0 rgba(0,0,0,.15); }
+.time-pick-label { padding: 0 8px 0 12px; font-size: 16px; font-weight: 800; color: var(--ink-soft); }
+.time-pick-btn { display: flex; align-items: center; gap: 6px; border: none; border-radius: 999px; padding: 6px 14px; background: #e8eef7; color: var(--ink); font-size: 17px; font-weight: 800; }
+.time-pick-btn.on { background: var(--sky); color: #fff; }
+.time-pick-icon { font-size: 20px; }
 .group-card { max-width: 560px; }
 .rejoin-box { background: #f3eafd; border: 3px solid #8a3fd1; border-radius: 20px; padding: 10px 14px 12px; margin: 0 0 12px; display: flex; flex-direction: column; gap: 8px; }
 .rejoin-box[hidden] { display: none; }
@@ -545,6 +550,13 @@ svg { display: block; }
 .plane-note { margin: 4px 0 0; font-size: 16px; color: var(--ink-soft); }
 .plane-sheet-actions { display: flex; gap: 12px; justify-content: flex-end; flex-wrap: wrap; margin-top: 10px; }
 .plane-sheet-actions .btn[disabled] { opacity: .5; }
+/* Paging to the neighbouring playnes: big round arrows at the screen's edges, over the dim
+   background (on a narrow phone they sit on the card's edge). */
+.plane-sheet-card { touch-action: pan-y; }
+.sheet-page { position: absolute; top: 50%; transform: translateY(-50%); z-index: 1; width: 64px; height: 64px; border: none; border-radius: 50%; background: rgba(255, 255, 255, .92); color: var(--ink); font-size: 46px; font-weight: 900; line-height: 1; padding: 0 0 6px; display: grid; place-items: center; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+.sheet-page.prev { left: max(12px, calc(50% - 280px - 92px)); }
+.sheet-page.next { right: max(12px, calc(50% - 280px - 92px)); }
+.sheet-page:active { transform: translateY(-50%) scale(.94); }
 
 /* Free Flight arrival pop-up */
 .arrival-icon { font-size: 56px; line-height: 1; margin-bottom: 4px; }

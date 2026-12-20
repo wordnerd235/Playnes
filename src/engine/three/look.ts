@@ -101,6 +101,8 @@ export class SkyReflections {
   private lastTime = -1e9;
   /** Seconds between rebuilds (tier). */
   every = 10;
+  /** Metres the camera may move before a rebuild (tier). */
+  moveM = 3000;
   texture: Texture | null = null;
 
   constructor(private renderer: WebGLRenderer) {
@@ -117,9 +119,9 @@ export class SkyReflections {
     Object.assign(this.mat, tx);
   }
 
-  /** Rebuild when due, when the sun moved over 2°, or the camera moved over 3 km. */
+  /** Rebuild when due, when the sun moved over 2°, or the camera moved over moveM (3-8 km). */
   update(at: Vector3, sun: Vector3, nowS: number): boolean {
-    const due = nowS - this.lastTime > this.every || at.distanceTo(this.lastAt) > 3000 || sun.angleTo(this.lastSun) > 0.035;
+    const due = nowS - this.lastTime > this.every || at.distanceTo(this.lastAt) > this.moveM || sun.angleTo(this.lastSun) > 0.035;
     if (!due) return false;
     this.lastTime = nowS;
     this.lastAt.copy(at);

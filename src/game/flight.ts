@@ -382,7 +382,14 @@ export class FlightSession {
   private refreshNearbyRunways(): void {
     if (this.runwayRefreshing || this.time < this.runwayRefreshAt) return;
     this.runwayRefreshAt = this.time + 3;
-    const todo = this.allRunways.filter((r) => !this.runwayMeasured.has(r.airport.code) && distance(this.s, r.airport) < 60_000);
+    // The nearest one only, one at a time (each measurement points small cameras at the runway
+    // ends, which load the finest map pieces there). All of them at once near New York (a dozen
+    // airports, two dozen cameras) filled the map's memory and its loading line: the map around
+    // the playne went black and came back slowly (owner, 20 Dec).
+    const todo = this.allRunways
+      .filter((r) => !this.runwayMeasured.has(r.airport.code) && distance(this.s, r.airport) < 60_000)
+      .sort((a, b) => distance(this.s, a.airport) - distance(this.s, b.airport))
+      .slice(0, 1);
     if (!todo.length) return;
     this.runwayRefreshing = true;
     for (const r of todo) this.runwayMeasured.add(r.airport.code);

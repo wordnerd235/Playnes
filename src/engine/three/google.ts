@@ -66,6 +66,8 @@ export class GoogleTiles {
 
   /** Brightness the unlit photos should have (from the sky's sunlight), applied to every tile. */
   setBrightness(v: Vector3): void {
+    // A bad number would paint every map piece black (and stay until the next good one).
+    if (!Number.isFinite(v.x) || !Number.isFinite(v.y) || !Number.isFinite(v.z)) return;
     if (v.distanceTo(this.bright) < this.bright.length() * 0.01) return;
     this.bright.copy(v);
     for (const m of this.materials) m.color.setRGB(v.x, v.y, v.z);
@@ -113,6 +115,11 @@ export class GoogleTiles {
       downloading: t.stats?.downloading ?? 0,
       parsing: (t.stats?.parsing ?? 0) + (t.stats?.queued ?? 0),
     };
+  }
+
+  /** Map pieces turned away so far because the memory for the map was full. */
+  refused(): number {
+    return (this.tiles as unknown as { stats?: { refused?: number } }).stats?.refused ?? 0;
   }
 
   /** True when nothing is downloading or waiting to be processed. */

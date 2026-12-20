@@ -8,6 +8,7 @@ import { LINES, PASSENGERS, tpl, type Line, type Passenger } from "../data/lines
 import type { FlightResult, FreeSnapshot, LessonId, Mission } from "../game/flight.ts";
 import { buy, canBuy, charterKey, charterPlaneId, charterRewards, exportCode, REWARDS, importCode, landedBefore, owns, waitingForOthers, type Progress, type Reward } from "../game/progress.ts";
 import type { Settings } from "../game/settings.ts";
+import type { TimeOfDay } from "../engine/types.ts";
 import { distance, NM } from "../sim/geo.ts";
 import { saveForOffline } from "../game/offline.ts";
 import { MEET_SPOTS } from "../data/meetSpots.ts";
@@ -22,6 +23,8 @@ export interface ScreenHost {
   worldKind: string;
   worldNote: string;
   say(line: Line, interrupt?: boolean): void;
+  /** A screen was left: stop the voice that was talking on it (not a line the new screen just asked for). */
+  leftScreen(): void;
   sfx(name: "click" | "cash" | "star" | "ding"): void;
   saveProgress(): void;
   saveSettings(reloadWorld: boolean): void;
@@ -103,6 +106,7 @@ export class Screens {
   }
 
   private show(content: HTMLElement): void {
+    this.host.leftScreen();
     this.root.hidden = false;
     clear(this.layer);
     this.layer.append(content);
@@ -577,12 +581,39 @@ export class Screens {
         this.host.openGroup();
       },
     }, [h("span.walk-start-icon", {}, "👥"), h("span.group-btn-label", {}, this.host.groupLabel())]);
+    // Time of day (Test2's engine only): picked here, before you take off. It stays picked for
+    // the next flights (charters and lessons fly in the same light) until changed here.
+    let timePick: HTMLElement | null = null;
+    if (__ENGINE__ === "three") {
+      const times: [TimeOfDay, string, string][] = [
+        ["midday", "☀️", "Day"],
+        ["sunset", "🌅", "Sunset"],
+        ["now", "🕐", "Now"],
+      ];
+      const buttons = times.map(([value, icon, label]) =>
+        h(`button.time-pick-btn${(st.timeOfDay ?? "midday") === value ? ".on" : ""}`, {
+          type: "button",
+          "aria-pressed": String((st.timeOfDay ?? "midday") === value),
+          title: value === "now" ? "The real time where you fly: can be night" : value === "sunset" ? "Golden light; the runway lights come on" : "Sunny midday",
+          onclick: () => {
+            this.host.sfx("click");
+            st.timeOfDay = value;
+            this.host.saveSettings(false);
+            buttons.forEach((b, i) => {
+              b.classList.toggle("on", times[i][0] === value);
+              b.setAttribute("aria-pressed", String(times[i][0] === value));
+            });
+          },
+        }, [h("span.time-pick-icon", {}, icon), h("span", {}, label)]),
+      );
+      timePick = h("div.time-pick", { role: "group", "aria-label": "Time of day" }, [h("span.time-pick-label", {}, "Time of day"), ...buttons]);
+    }
     this.show(
       h("div.free-pick", {}, [
         this.topBar("Free Flight", () => this.home()),
         this.rejoinBox(),
         resume,
-        h("div.free-options", {}, [walkToggle, groupBtn]),
+        h("div.free-options", {}, [walkToggle, groupBtn, timePick]),
         h("p.hint", {}, AIRPORTS.length > 30 ? `Pick an airport to take off from (${AIRPORTS.length} across the country):` : "Pick an airport to take off from:"),
         finder,
         grid,
@@ -662,7 +693,11 @@ export class Screens {
     this.layer.querySelector(".plane-sheet")?.remove();
     const mine = owns(p, ac);
     const selected = p.selectedPlane === ac.id;
-    const close = () => sheet.remove();
+    // Closing the card ends its description too (the playne's intro may still be talking).
+    const close = () => {
+      sheet.remove();
+      this.host.leftScreen();
+    };
     const actions: HTMLElement[] = [];
     const btn = (cls: string, label: (string | HTMLElement)[] | string, onclick: () => void) => h(`button.btn.${cls}`, { type: "button", onclick }, label);
     let note = "";
@@ -726,6 +761,40 @@ export class Screens {
         h("div.plane-sheet-actions", {}, actions),
       ]),
     ]);
+    // Page to the neighbouring playnes (same order as the hangar, wrapping round): the arrows
+    // beside the card, a swipe across the card (not on the 3D playne, which spins), or the
+    // arrow keys.
+    const at = AIRCRAFT.findIndex((a) => a.id === ac.id);
+    const page = (step: number) => {
+      this.host.sfx("click");
+      this.planeDetails(AIRCRAFT[(at + step + AIRCRAFT.length) % AIRCRAFT.length]);
+    };
+    const arrow = (step: number) =>
+      h(`button.sheet-page.${step < 0 ? "prev" : "next"}`, { type: "button", "aria-label": step < 0 ? "Previous playne" : "Next playne", onclick: () => page(step) }, step < 0 ? "‹" : "›");
+    sheet.append(arrow(-1), arrow(1));
+    const cardEl = sheet.firstElementChild as HTMLElement;
+    let swipe: { x: number; y: number; id: number } | null = null;
+    cardEl.addEventListener("pointerdown", (e) => {
+      const t = e.target as HTMLElement;
+      swipe = t.closest(".plane-swatch, button") ? null : { x: e.clientX, y: e.clientY, id: e.pointerId };
+    });
+    cardEl.addEventListener("pointerup", (e) => {
+      if (!swipe || swipe.id !== e.pointerId) return;
+      const dx = e.clientX - swipe.x;
+      const dy = e.clientY - swipe.y;
+      swipe = null;
+      if (Math.abs(dx) > 60 && Math.abs(dx) > 1.5 * Math.abs(dy)) page(dx < 0 ? 1 : -1);
+    });
+    cardEl.addEventListener("pointercancel", () => (swipe = null));
+    const onKey = (e: KeyboardEvent) => {
+      if (!sheet.isConnected) return document.removeEventListener("keydown", onKey);
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        e.preventDefault();
+        document.removeEventListener("keydown", onKey);
+        page(e.key === "ArrowLeft" ? -1 : 1);
+      } else if (e.key === "Escape") close();
+    };
+    document.addEventListener("keydown", onKey);
     this.layer.append(sheet);
     if (!justBought) {
       this.host.say(tpl.planeIntro(ac.spoken), true);
@@ -852,7 +921,6 @@ export class Screens {
     const realism = check("set-realism", s.realism === true);
     const wind = sel("set-wind", s.wind ?? "off", [["off", "Calm (no wind)"], ["light", "Light breeze (6 to 11 knots)"], ["strong", "Strong and gusty (14 to 22 knots)"]]);
     const clouds = check("set-clouds", s.clouds !== false);
-    const timeOfDay = sel("set-time", s.timeOfDay ?? "midday", [["midday", "Midday (sunny, like the main game)"], ["sunset", "Sunset (golden light; runway lights come on)"], ["now", "Now (the real time where you fly: can be night)"]]);
     const detailNames = ["Smoothest", "Smoother", "Normal", "Sharper", "Sharpest"];
     const mapDetail = h("input", { id: "set-detail", type: "range", min: "1", max: "5", step: "1", value: String(s.mapDetail ?? 3) }) as HTMLInputElement;
     const detailName = h("span.field-value", {}, detailNames[(s.mapDetail ?? 3) - 1]);
@@ -889,7 +957,6 @@ export class Screens {
       s.realism = realism.checked;
       s.wind = wind.value as Settings["wind"];
       s.clouds = clouds.checked;
-      if (__ENGINE__ === "three") s.timeOfDay = (timeOfDay as HTMLSelectElement).value as "midday" | "sunset" | "now";
       if (__ENGINE__ === "three") s.mapDetail = Number(mapDetail.value);
       s.freeTips = freeTips.checked;
       s.perfStats = perf.checked;
@@ -927,7 +994,6 @@ export class Screens {
             field("Cesium ion token (optional)", ion),
             field("Graphics quality", quality),
             h("label.check", {}, [clouds, "Clouds (puffy clouds and the cloud layer on long charters)"]),
-            __ENGINE__ === "three" ? field("Time of day", timeOfDay, "Test2 only. Sunset and night change the light, and turn on the runway lights.") : null,
             __ENGINE__ === "three"
               ? field("Map detail", h("div.range-row", {}, [mapDetail, detailName]), "Test2 only. Sharper draws more of the screen's pixels and loads finer map pieces; it still eases off by itself if frames get slow. If the page reloads by itself, turn it down.")
               : null,
