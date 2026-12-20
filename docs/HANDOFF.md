@@ -56,7 +56,8 @@ and the model section of `docs/SETUP.md`.
      round, the hangar's order), a sideways swipe on the card (not on the spinning 3D playne),
      or the arrow keys. Each page says that playne's description.
   Not tried in a browser (none here, no packages installed: the deploy's tests, type check and
-  build are the checks).
+  build are the checks). Deployed 20 Dec: Test2 and /test/ live at 3c897e6 (run 50664624782:
+  tests, type check and builds passed). Main game still on `.stable-ref`.
 - **20 Dec 2026 (afternoon): the owner's four Test2 reports (iPad, version 6284030), fixed in
   Duet (3c2ec9d), not yet tried on the iPad.**
   1. *Always "At Boulder"* (home screen title, the menus' map, Free Flight's "Near you").
