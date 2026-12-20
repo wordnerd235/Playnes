@@ -266,6 +266,12 @@ export class VolumetricClouds {
     // cloud, and shimmered "like a rave"), and so no light shafts either (they're made from the
     // same shadow). The clouds themselves are unchanged.
     fx.lightShafts = false;
+    // No haze of the clouds' own (owner, 20 Dec: "the sky seems a good bit darker now, even in
+    // daytime flights", once the iPad was back on the full look with these clouds). It's a rough
+    // stand-in layer that soaks up about a third of the light it covers (absorption 0.5 against
+    // scattering 0.9) and is thickest at the ground, so it laid a dimmer grey over the lower sky
+    // and the map. The atmosphere pass already draws the real haze; this one was extra.
+    fx.haze = false;
     // The clouds light themselves partly from their shadow maps, which cover the view out to
     // the camera's far plane. The game moves that plane with the height every frame (60 km on
     // the ground, ~250 km at the cloud deck), so the maps' slices kept shifting and the clouds'

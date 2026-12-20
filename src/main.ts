@@ -6,7 +6,7 @@ import "./styles.css";
 
 import { Cartesian3, Math as CMath } from "cesium";
 import { aircraftById, isHelicopter } from "./data/aircraft.ts";
-import { AIRPORTS, ALL_AIRPORTS, airportByCode, isPlayable, playableBounds, setPlayableArea, type Airport } from "./data/airports.ts";
+import { AIRPORTS, ALL_AIRPORTS, airportByCode, isPlayable, nearestAirport, playableBounds, setPlayableArea, type Airport } from "./data/airports.ts";
 import { LINES, type Line } from "./data/lines.ts";
 import { Audio } from "./audio/audio.ts";
 import { FlightSession, type FlightResult, type FreeLanding, type FreeSnapshot, type Mission } from "./game/flight.ts";
@@ -344,15 +344,18 @@ class Game implements ScreenHost {
     // Menu background: slowly circle the current airport.
     const mw = this.menuWorld;
     if (!mw) return;
-    this.orbit += dt * 4;
+    // Still (the default since 20 Dec 2026): one fixed view of the airport, no circling.
+    const still = this.settings.menuStill !== false;
+    if (!still) this.orbit += dt * 4;
+    const bearing = still ? MENU_STILL_BEARING : this.orbit;
     const ap = airportByCode(this.progress.currentAirport);
     const flat = mw.kind === "basic";
     const range = flat ? 9000 : 2600;
-    const eyeLL = destination(ap, this.orbit, range);
+    const eyeLL = destination(ap, bearing, range);
     const eyeH = (flat ? 0 : ap.elevFt * 0.3048) + (flat ? 5000 : 900);
     mw.updateScenery(ap, ap.elevFt * 0.3048, 900);
     const eye = Cartesian3.fromDegrees(eyeLL.lon, eyeLL.lat, eyeH);
-    mw.engine.camera.setViewHpr(eye, CMath.toRadians(this.orbit + 180), CMath.toRadians(flat ? -35 : -18), 0);
+    mw.engine.camera.setViewHpr(eye, CMath.toRadians(bearing + 180), CMath.toRadians(flat ? -35 : -18), 0);
   }
 
   // ----- ScreenHost -----
@@ -465,6 +468,12 @@ class Game implements ScreenHost {
     this.screens.loading(m.kind === "charter" ? `Flying to ${airportByCode(m.to).spoken}...` : m.kind === "sandbox" ? "Getting ready for free flight..." : "Heading to the runway...");
     const planeId = m.kind === "lesson" ? "c172" : m.kind === "sandbox" ? (m.resume ? m.resume.aircraft : this.progress.selectedPlane) : charterPlaneId(this.progress);
     const ac = aircraftById(planeId);
+    // Free Flight from an airport: that's where you are now (the home screen, the menus'
+    // map and "Near you" follow it). Not for the speed test, which always starts at LGA.
+    if (m.kind === "sandbox" && !m.resume && !this.speedTesting && isPlayable(m.airport) && this.progress.currentAirport !== m.airport) {
+      this.progress.currentAirport = m.airport;
+      this.saveProgress();
+    }
     const flight = new FlightSession(
       { world: this.world, audio: this.audio, controls: this.controls, hud: this.hud, aircraft: ac, assistLevel: this.settings.assistLevel, crashes: this.settings.crashes, autoSpeed: this.settings.freeAutoSpeed, solo: m.kind === "charter" && this.settings.soloCharters !== false && landedBefore(this.progress, m.to), firstLanding: (code) => !this.progress.freeLandedAt.includes(code), freeHelp: this.settings.freeLandingHelp === true, realControls: this.settings.realControls === true, realStalls: this.settings.realStalls === true, realism: this.settings.realism === true, wind: this.settings.wind ?? "off", freeTips: this.settings.freeTips === true, walkStart: m.kind === "sandbox" && !m.resume && !this.joiningFriend && this.settings.walkStart === true, net: m.kind === "sandbox" ? this.net : null, spawnSlot: m.kind === "sandbox" && this.net.status === "ready" ? this.net.slot : 0, announceWhere: !this.joiningFriend },
       m,
@@ -719,12 +728,24 @@ class Game implements ScreenHost {
     this.perfEl?.remove();
     this.perfEl = null;
     if (this.flight && !this.speedTesting) this.storeFreeSave(this.flight.snapshot());
+    if (this.flight?.mission.kind === "sandbox" && !this.speedTesting) this.noteWhereYouAre(this.flight.position);
     if (this.flight?.mission.kind === "sandbox") this.net.leftFlight();
     this.flight?.destroy();
     this.flight = null;
     this.world?.placeNames?.setVisible(false);
     this.showFlyingWorld(false);
     this.hidePause();
+  }
+
+  /** Leaving Free Flight: the airport nearest the playne becomes where you are, so the home
+   *  screen, the menus' map and "Near you" show where you last flew (owner, 20 Dec 2026: it
+   *  kept saying Boulder after flights elsewhere). */
+  private noteWhereYouAre(pos: { lat: number; lon: number } | null): void {
+    if (!pos || !Number.isFinite(pos.lat) || !Number.isFinite(pos.lon)) return;
+    const near = nearestAirport(pos, AIRPORTS);
+    if (!near || near.code === this.progress.currentAirport) return;
+    this.progress.currentAirport = near.code;
+    this.saveProgress();
   }
 
   private breakDue(): boolean {
@@ -913,6 +934,8 @@ async function googleRefusal(key: string): Promise<string> {
 }
 
 const FREE_SAVE_KEY = "playnes.freeSave.v1";
+/** The still menu view: looking at the airport from this compass bearing (degrees). */
+const MENU_STILL_BEARING = 215;
 
 function loadFreeSave(): FreeSnapshot | null {
   try {

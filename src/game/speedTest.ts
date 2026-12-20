@@ -78,6 +78,11 @@ export async function runSpeedTest(host: SpeedTestHost, progress: (msg: string) 
   const phases: Phase[] = [
     { name: "LGA runway: fixed detail", set: normal, clouds: true, ground: true },
     { name: "LGA runway: automatic", set: auto, clouds: true, ground: true },
+    // Version 7 (owner, 20 Dec: Sharper at LGA cost a lot of frame rate): the same as the first
+    // test without the 3D clouds, then with fewer pixels (0.8 per side: Sharper's 1.25 back to
+    // Normal's 1 on an iPad), to show which of the two the frames go to.
+    { name: "LGA runway: no 3D clouds", set: normal, clouds: false, ground: true },
+    { name: "LGA runway: fewer pixels (x0.8)", set: { ...normal, res: 0.8 }, clouds: true, ground: true },
     { name: "Over New York: fixed detail", set: normal, clouds: true },
     { name: "Over New York: automatic", set: auto, clouds: true },
     { name: "FULL: fixed detail", set: normal, clouds: true, full: true },

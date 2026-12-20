@@ -858,6 +858,7 @@ export class Screens {
     const detailName = h("span.field-value", {}, detailNames[(s.mapDetail ?? 3) - 1]);
     mapDetail.addEventListener("input", () => (detailName.textContent = detailNames[Number(mapDetail.value) - 1]));
     const homeCartoon = check("set-home-cartoon", s.homeCartoon !== false);
+    const menuStill = check("set-menu-still", s.menuStill !== false);
     const freeTips = check("set-freetips", s.freeTips === true);
     const perf = check("set-perf", s.perfStats === true);
     const unlock = check("set-unlock", p.unlockAll);
@@ -870,6 +871,7 @@ export class Screens {
     const save = () => {
       const worldChanged = world.value !== s.world || gkey.value !== s.googleKey || ion.value !== s.ionToken || quality.value !== s.quality || homeCartoon.checked !== (s.homeCartoon !== false);
       s.homeCartoon = homeCartoon.checked;
+      s.menuStill = menuStill.checked;
       s.world = world.value as Settings["world"];
       s.googleKey = gkey.value.trim();
       s.ionToken = ion.value.trim();
@@ -930,6 +932,7 @@ export class Screens {
               ? field("Map detail", h("div.range-row", {}, [mapDetail, detailName]), "Test2 only. Sharper draws more of the screen's pixels and loads finer map pieces; it still eases off by itself if frames get slow. If the page reloads by itself, turn it down.")
               : null,
             h("label.check", {}, [homeCartoon, "Cartoon map behind the menus (smoother on iPads; the chosen map still shows when flying)"]),
+            h("label.check", {}, [menuStill, "Still picture behind the menus (off: the map slowly circles the airport)"]),
             h("label.check", {}, [perf, "Show performance numbers while flying (to help track down slowdowns: take a screenshot when it gets slow)"]),
             this.host.worldKind === "google"
               ? h("div.code-row", {}, [

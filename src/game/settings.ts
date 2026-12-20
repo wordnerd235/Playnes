@@ -42,6 +42,9 @@ export interface Settings {
   /** Menus show the light cartoon map instead of the flying map (Google, Cesium ion, photos):
    *  smoother on iPads. Unset means on. */
   homeCartoon?: boolean;
+  /** The map behind the menus holds still (a fixed view of the airport) instead of slowly
+   *  circling it. Unset means on (owner, 20 Dec 2026: the spinning map isn't great). */
+  menuStill?: boolean;
   /** Small performance readout in the corner while flying (for troubleshooting slowdowns). */
   perfStats: boolean;
   /** Google mode: names of cities and towns over the map (the "Names" button). */

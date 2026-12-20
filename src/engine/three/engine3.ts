@@ -803,6 +803,15 @@ export class ThreeEngine implements Engine {
     sz.pr = this.pixelRatio;
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(w, h, false);
+    // The 3D clouds at one pixel per screen point at most: Sharper and Sharpest draw 1.25 and
+    // 1.5 pixels per point for the map, and every full-screen effect costs that much more
+    // (owner, 20 Dec: Sharper at LGA was a big hit on frame rate). The clouds are soft, so at the
+    // Normal setting's resolution they look the same; the map keeps its extra pixels. Set here,
+    // with the resize, because a change wipes the clouds' memory of earlier frames anyway.
+    if (this.volumetric) {
+      const cloudScale = this.pixelRatio > 1 ? Math.round((1 / this.pixelRatio) * 100) / 100 : 1;
+      if (this.volumetric.effect.resolutionScale !== cloudScale) this.volumetric.effect.resolutionScale = cloudScale;
+    }
     this.composer.setSize(w, h, false);
     this.cam.aspect = this.nearCam.aspect = w / h;
   };

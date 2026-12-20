@@ -5,7 +5,7 @@
 // VERIFY each airport against the current FAA airport diagram before relying on
 // runway names: crowd-sourced data had inconsistent CLT runway names (see docs/GAME_PLAN.md §15).
 
-import type { LatLon } from "../sim/geo.ts";
+import { distance, type LatLon } from "../sim/geo.ts";
 import US_AIRPORTS from "./usAirports.json" with { type: "json" };
 
 export interface RunwayEnd extends LatLon {
@@ -290,6 +290,20 @@ export function airportByCode(code: string): Airport {
   const a = AIRPORTS.find((x) => x.code === code) ?? ALL_AIRPORTS.find((x) => x.code === code);
   if (!a) throw new Error(`Unknown airport ${code}`);
   return a;
+}
+
+/** The airport in `list` closest to a point (null for an empty list). */
+export function nearestAirport(p: LatLon, list: Airport[]): Airport | null {
+  let best: Airport | null = null;
+  let bestD = Infinity;
+  for (const a of list) {
+    const d = distance(p, a);
+    if (d < bestD) {
+      bestD = d;
+      best = a;
+    }
+  }
+  return best;
 }
 
 /** True if this airport can be flown to in the current map. */
