@@ -9,6 +9,18 @@ and the model section of `docs/SETUP.md`.
 - **Working across chats.** This branch is shared by more than one chat. Only one works at a
   time: pull first, read this section, push every change, and add what you did and what's queued
   here before stopping.
+- **20 Dec 2026 (late): the "moon" dimmed (e60addc), not yet seen on the iPad.** The owner chose
+  to dim it. The game draws no moon in Test2 (the atmosphere pass has moon on, but its
+  direction is never set, so nothing is drawn), so the bright disc seen on the first night flight
+  is the sun at Sunset (3 degrees up; that flight was at Sunset, since "Now" was daytime in the
+  US). The atmosphere pass drew it at full solar radiance (about 46,000 times a sunlit white
+  wall), so it blew out to white with a glow. sky.ts dimmableSunDisc() patches that one term of
+  takram's shader (uniform playneSunDiscMax; the disc is scaled as a whole, so it stays orange);
+  engine3 render() sets the limit: none with the sun 6 degrees up or more, eased (in log steps)
+  to 1.5x a sunlit white wall by 3.6 degrees, below the glow's threshold. Only the disc: the
+  sunlight on the map and the playne is unchanged. If the patch's text isn't found (a library
+  update), it warns and the disc stays as it was. If the owner wants it dimmer or brighter, the
+  1.5 in engine3 is the knob. Not tried in a browser (none here).
 - **20 Dec 2026 (evening): the owner's flights on 2f35f5c and five new asks, done in Duet
   (29f53d8), not yet tried on the iPad.**
   *Owner's results:* first night flight good: wingtip red and green right (checked on a few
@@ -265,8 +277,10 @@ and the model section of `docs/SETUP.md`.
 - **Open items (owner-facing checklist; updated 20 Dec 2026, evening).** Only open items live here;
   finished ones move to "Done" right after, with their details. This is the list the owner gets
   at the end of every report (open items only, plain words, "You:" for the owner's own checks).
-  - [ ] Owner: decide about the moon: it looks bright to look at in the night sky (its light
-        on the map is good). Left as it is until the owner says (20 Dec, first night flight).
+  - [ ] Owner: the "moon" is dimmer: fly at Sunset (Free Flight screen) and look at the low
+        bright disc in the sky (it's the sun; the game draws no moon). It should be a soft
+        orange disc, not glaring, with the light on the map the same as before (owner chose
+        to dim it, 20 Dec; e60addc).
   - [ ] Owner: in Test2, leave a screen while the co-pilot is talking (the hangar in the
         middle of a playne's description, back to home): the voice stops. Closing a
         playne's card stops its description too (20 Dec, 29f53d8).
