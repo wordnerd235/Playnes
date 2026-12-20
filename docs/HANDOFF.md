@@ -44,7 +44,9 @@ and the model section of `docs/SETUP.md`.
      only; the map's resolution and detail are unchanged. Speed test v7 adds two runway rows,
      "no 3D clouds" and "fewer pixels (x0.8)", to show where the frames go.
   Not tried in a browser (none in this container, and no packages installed: the deploy
-  workflow's tests, type check and build are the checks).
+  workflow's tests, type check and build are the checks). Deployed 20 Dec: Test2 and /test/
+  live at 2f35f5c (run 50637189623: tests, type check and build passed). Main game still on
+  `.stable-ref`.
 - **20 Dec 2026 (later): round shadow and no clouds on Test2 (this chat).** Owner: a round
   dark shadow under the F-16 at the start of Free Flight, and no clouds. Cause: the low look.
   The slow-frames watch (TierWatch) counted the slow frames while the map loaded at the start,
