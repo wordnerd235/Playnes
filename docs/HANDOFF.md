@@ -9,6 +9,18 @@ and the model section of `docs/SETUP.md`.
 - **Working across chats.** This branch is shared by more than one chat. Only one works at a
   time: pull first, read this section, push every change, and add what you did and what's queued
   here before stopping.
+- **20 Dec 2026 (night): performance numbers off the screen, and the first "map emptied"
+  reading (2647d54), not yet seen on the iPad.** The owner's screenshot (Test2, F-16 at 773 kt and
+  800 ft near Allentown, Sharper, look medium) showed the performance line running off the
+  iPad's right edge (the new "map emptied" text). It also caught one emptying: "81->16 tiles,
+  257/358 MB, loading 4+96, refuse..." (cut off at the edge). So memory had room and only 4
+  pieces were downloading: 96 were waiting to be prepared (parsed and sent to the graphics chip),
+  which iPads do one a frame. Flying that fast and low, the pieces passed faster than they were
+  prepared. Fixes: the overlay (.perf-stats) wraps long lines inside the screen and "map emptied"
+  has its own line; google.ts prepares two a frame on iPads and phones while over 24 wait; and
+  jet-speed detail gains a fourth step (2.2x, from about 500 kt to full by about 780 kt;
+  speedDetailStep, tested). The earlier cause (every runway measured at once) is still fixed;
+  this one is the map not keeping up at the F-16's top speed down low.
 - **20 Dec 2026 (night): black sky between the clouds with Day picked (395fcae), not yet seen
   on the iPad.** Owner's screenshot (F-16 on runway 24 near Philadelphia, Day): the runway and
   the playne sunlit with a midday shadow, but the sky between the 3D clouds black on the left
@@ -322,6 +334,9 @@ and the model section of `docs/SETUP.md`.
         bright disc in the sky (it's the sun; the game draws no moon). It should be a soft
         orange disc, not glaring, with the light on the map the same as before (owner chose
         to dim it, 20 Dec; e60addc).
+  - [ ] Owner: turn on the performance numbers on the iPad and phone: every line fits on the
+        screen (long ones wrap). Fly the F-16 fast and low: the map keeps up better; if it
+        still empties, a screenshot now shows the whole "map emptied" line (20 Dec, 2647d54).
   - [ ] Owner: daytime flights in Test2 (Day on the Free Flight screen, Philadelphia and
         elsewhere): the sky between the clouds stays blue, never black, and the clouds have
         no dark patches (20 Dec, 395fcae).
