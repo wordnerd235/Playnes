@@ -9,6 +9,20 @@ and the model section of `docs/SETUP.md`.
 - **Working across chats.** This branch is shared by more than one chat. Only one works at a
   time: pull first, read this section, push every change, and add what you did and what's queued
   here before stopping.
+- **20 Dec 2026 (night): free look put the playne down on the ground (5236365), not yet tried on
+  the iPad.** Owner: flying low, looked up with free look; the game said "Butter!" and the
+  playne was suddenly on the ground, landed. Not reproduced here (no browser). Cause, from the
+  code: the ground (googleWorld3 groundAt, a ray down through the map pieces) only sees the
+  pieces on screen, and those follow the camera. Looking up, the fine pieces under the playne
+  left the view and coarser ones stayed, whose surface can sit tens of metres off the real
+  ground. Near an airport, flight.ts groundHeightAt follows readings within 40 m of the runway
+  as known (the middle of five, glided), so the runway rose into the low playne: physics put it
+  on the ground with almost no sink rate, a butter landing. Fixes: (1) googleWorld3
+  followGround(): a second tiles camera (40 degree view, 768 px) looks straight down from 300 m
+  above the ground under the playne, moved in updateScenery every frame, so fine pieces stay
+  loaded there whatever the main camera does (a few extra pieces). (2) flight.ts: in the air
+  over a runway, a reading more than 6 m above the runway's current target isn't taken
+  (readings on the ground, and lower ones, as before). (2) is shared with /test/ (Cesium).
 - **20 Dec 2026 (late): the "moon" dimmed (e60addc), not yet seen on the iPad.** The owner chose
   to dim it. The game draws no moon in Test2 (the atmosphere pass has moon on, but its
   direction is never set, so nothing is drawn), so the bright disc seen on the first night flight
@@ -282,6 +296,8 @@ and the model section of `docs/SETUP.md`.
         bright disc in the sky (it's the sun; the game draws no moon). It should be a soft
         orange disc, not glaring, with the light on the map the same as before (owner chose
         to dim it, 20 Dec; e60addc).
+  - [ ] Owner: in Test2, fly low (near an airport too) and use free look to look up and
+        around: the playne stays in the air, no sudden "Butter!" landing (20 Dec, 5236365).
   - [ ] Owner: in Test2, leave a screen while the co-pilot is talking (the hangar in the
         middle of a playne's description, back to home): the voice stops. Closing a
         playne's card stops its description too (20 Dec, 29f53d8).
