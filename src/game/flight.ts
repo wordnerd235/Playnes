@@ -545,6 +545,10 @@ export class FlightSession {
    */
   async settleGround(maxMs = 9000): Promise<void> {
     if (!this.s) return;
+    // Google / Cesium ion on an iPad can take longer than 9 s to bring in the fine map under the
+    // playne (owner, 20 Dec: the Chinook started up in the air, then on the runway the next
+    // time): wait up to 20 s there, behind the loading screen, rather than start on coarse map.
+    if (!this.d.world.drawnGround && maxMs === 9000) maxMs = 20000;
     const was = this.paused;
     this.paused = true;
     const t0 = performance.now();
@@ -1294,7 +1298,8 @@ export class FlightSession {
     this.landedAt = ap.code;
     this.airborneTime = 0;
     this.autopilot = null;
-    this.startCheck = { next: this.time + 2, until: this.time + 16 };
+    // (30 s: on a slow iPad the fine map under the playne can still be arriving after 16 s.)
+    this.startCheck = { next: this.time + 2, until: this.time + 30 };
     this.setPhase("free");
     this.hudPrompt(null);
   }

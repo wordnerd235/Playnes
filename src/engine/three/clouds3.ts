@@ -296,13 +296,19 @@ export class VolumetricClouds {
     fx.shapeDetailTexture = t.detail;
     fx.turbulenceTexture = t.turbulence;
     fx.stbnTexture = t.stbn;
+    this.setTables(tables);
+    this.ready = true;
+    this.apply();
+  }
+
+  /** The sky's lookup tables (again after a graphics reset, when they're loaded afresh). */
+  setTables(tables: PrecomputedTextures): void {
+    const fx = this.effect;
     fx.irradianceTexture = tables.irradianceTexture;
     fx.scatteringTexture = tables.scatteringTexture;
     fx.transmittanceTexture = tables.transmittanceTexture;
     fx.singleMieScatteringTexture = tables.singleMieScatteringTexture ?? null;
     fx.higherOrderScatteringTexture = tables.higherOrderScatteringTexture ?? null;
-    this.ready = true;
-    this.apply();
   }
 
   /** The "Clouds" setting, and the look tier (off on low). */

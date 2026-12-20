@@ -19,11 +19,23 @@ export class GoogleTiles {
   private unload: UnloadTilesPlugin;
   private mobile = false;
 
+  /**
+   * Map pieces that went off screen keep their copy on the graphics chip up to this many bytes
+   * (they come back without being prepared again). On iPads and phones only 64 MB: it was 60%
+   * of the whole map memory (215 MB at Sharper), on top of the pieces on screen and the
+   * picture buffers, and iPad Safari takes the graphics chip away from a page that holds too
+   * much (owner, 20 Dec: the map blacking out and the sky staying dark). Off screen, a piece
+   * still stays in ordinary memory, so it comes back without downloading.
+   */
+  private gpuKeepBytes(mb: number): number {
+    return Math.min(mb * 0.6, navigator.maxTouchPoints > 1 ? 64 : Infinity) * 1e6;
+  }
+
   /** Change how much of the map may be kept in memory (MB). */
   setCacheMB(mb: number): void {
     this.tiles.lruCache.minBytesSize = mb * 0.75 * 1e6;
     this.tiles.lruCache.maxBytesSize = mb * 1e6;
-    (this.unload as unknown as { bytesTarget: number }).bytesTarget = mb * 0.6 * 1e6;
+    (this.unload as unknown as { bytesTarget: number }).bytesTarget = this.gpuKeepBytes(mb);
   }
 
   constructor(key: string, cacheMB: number, overlayParent: HTMLElement) {
@@ -32,7 +44,7 @@ export class GoogleTiles {
     const draco = new DRACOLoader().setDecoderPath("./draco/");
     tiles.registerPlugin(new GLTFExtensionsPlugin({ dracoLoader: draco }));
     tiles.registerPlugin(new TilesFadePlugin({ fadeDuration: 300 }));
-    this.unload = new UnloadTilesPlugin({ delay: 2000, bytesTarget: cacheMB * 0.6 * 1e6 });
+    this.unload = new UnloadTilesPlugin({ delay: 2000, bytesTarget: this.gpuKeepBytes(cacheMB) });
     tiles.registerPlugin(this.unload);
     tiles.lruCache.minBytesSize = cacheMB * 0.75 * 1e6;
     tiles.lruCache.maxBytesSize = cacheMB * 1e6;

@@ -87,6 +87,26 @@ const TOUCH = typeof navigator !== "undefined" && navigator.maxTouchPoints > 1;
  */
 const CLOUD_POINT_SCALE = TOUCH ? 0.75 : 1;
 
+/** Graphics resets, kept between visits (so a screenshot after a reload still shows them). */
+const GL_LOST_KEY = "playnes.t2.glLost";
+function readGlLost(): { t: number; d: string }[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(GL_LOST_KEY) ?? "[]");
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+function noteGlLost(d: string): void {
+  try {
+    const log = readGlLost().filter((e) => Date.now() - e.t < 7 * 24 * 3600_000);
+    log.push({ t: Date.now(), d: d.slice(0, 120) });
+    localStorage.setItem(GL_LOST_KEY, JSON.stringify(log.slice(-20)));
+  } catch {
+    /* no storage */
+  }
+}
+
 /** Objects nearer the camera than this (m) are drawn in the close pass. */
 const NEAR_PASS_M = 350;
 
@@ -711,17 +731,54 @@ export class ThreeEngine implements Engine {
     // runs short): counted for the performance numbers, and the clouds start afresh after it.
     this.canvas.addEventListener("webglcontextlost", () => {
       this.contextLost++;
+      noteGlLost(this.glLostDetail());
       console.warn("WebGL context lost");
     });
     this.canvas.addEventListener("webglcontextrestored", () => {
-      this.historyStale = true;
       console.warn("WebGL context restored");
+      void this.rebuildAfterReset();
     });
     this.resize();
   }
 
   /** Times the page lost the graphics chip's memory (see the constructor). */
   contextLost = 0;
+  /** What the map held when it happened (the Google world sets this). */
+  glLostDetail: () => string = () => "";
+
+  /** For the performance numbers: graphics resets this visit and recently (kept across reloads). */
+  glLostText(): string {
+    const log = readGlLost();
+    const day = log.filter((e) => Date.now() - e.t < 24 * 3600_000);
+    if (!this.contextLost && !day.length) return "";
+    const last = day[day.length - 1];
+    const at = last ? new Date(last.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+    return `\nGL lost ${this.contextLost}x this visit, ${day.length}x in 24 h${last ? ` (last ${at}: ${last.d})` : ""}`;
+  }
+
+  /**
+   * After the graphics chip's memory came back (iPad Safari takes it from a page that holds too
+   * much, then gives it back blank): three.js sends most things again by itself (the map pieces,
+   * models, its own buffers), but not the sky's lookup tables, whose copies in ordinary memory are
+   * dropped once sent (16 Dec, to save memory on phones). Without them the sky stayed dark for
+   * good (owner, 20 Dec: "even when they reload, the sky stays dark"). Load them again and hand
+   * them to everything that uses them; the clouds and the sky reflections start afresh.
+   */
+  private async rebuildAfterReset(): Promise<void> {
+    this.historyStale = true;
+    try {
+      await this.sky.init(false);
+    } catch (e) {
+      console.warn("sky tables didn't reload", e);
+      return;
+    }
+    const tx = this.sky.tables;
+    if (!tx) return;
+    this.reflections.setTables(tx);
+    this.reflections.forceRebuild();
+    this.volumetric?.setTables(tx);
+    this.historyStale = true;
+  }
 
   get tier(): Tier {
     return this._tier;

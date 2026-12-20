@@ -119,6 +119,11 @@ export class SkyReflections {
     Object.assign(this.mat, tx);
   }
 
+  /** Rebuild at the next update (after a graphics reset). */
+  forceRebuild(): void {
+    this.lastTime = -1e9;
+  }
+
   /** Rebuild when due, when the sun moved over 2°, or the camera moved over moveM (3-8 km). */
   update(at: Vector3, sun: Vector3, nowS: number): boolean {
     const due = nowS - this.lastTime > this.every || at.distanceTo(this.lastAt) > this.moveM || sun.angleTo(this.lastSun) > 0.035;

@@ -313,6 +313,12 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
     }
   };
 
+  // What the map held when the graphics chip's memory was taken away (kept with the reset log).
+  engine.glLostDetail = () => {
+    const st = g.stats();
+    return `${st.drawn} tiles, ${st.mb}/${st.cacheMB} MB, detail ${g.tiles.errorTarget.toFixed(1)}, res ${engine.resolution.toFixed(2)}x, look ${engine.tier}`;
+  };
+
   let groundShown = true;
   const world: World = {
     kind: "google",
@@ -366,7 +372,9 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
     setMapDetail(level: number) {
       const l = Math.max(1, Math.min(5, Math.round(level)));
       userK = [1.5, 1.2, 1, 0.75, 0.55][l - 1];
-      g.setCacheMB(b.tilesCacheMB * [1, 1, 1, 1.4, 1.8][l - 1]);
+      // (Sharper and Sharpest keep extra map memory for coming back to places: on iPads and
+      // phones a little, since that memory is where the graphics chip ran out, 20 Dec.)
+      g.setCacheMB(b.tilesCacheMB * (touch ? [1, 1, 1, 1.15, 1.3] : [1, 1, 1, 1.4, 1.8])[l - 1]);
       engine.setSharpness(l);
       // Sharper and Sharpest: the frame-rate governor may only ease off a little, so the slow
       // frames that finer detail brings don't take the setting straight back (owner, 18 Dec:
@@ -384,7 +392,7 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
       const info = engine.renderer.info;
       // (On a line of its own: the overlay wraps long lines, and this one is long.)
       const blank = blanks ? `\nmap emptied ${blanks}x (last: ${blankLast})` : "";
-      const gl = engine.contextLost ? ` · GL lost ${engine.contextLost}x` : "";
+      const gl = engine.glLostText();
       return `three.js · Google ${st.drawn} tiles, ${st.mb}/${st.cacheMB} MB, loading ${st.downloading}+${st.parsing} · detail ${g.tiles.errorTarget.toFixed(1)} · ${info.render.calls} draws, ${Math.round(info.render.triangles / 1000)}k triangles · resolution ${engine.resolution.toFixed(2)}x (changed ${engine.resChanges}) · ground rays ${rays} · look ${engine.tier}${gl}${blank}`;
     },
     benchmark(o) {
