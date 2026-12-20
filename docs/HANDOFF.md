@@ -4,11 +4,42 @@ Written at the end of the first stage of the "make the graphics excellent" work.
 first, then `docs/AUDIT.md` (what is and isn't realistic in the game, with a suggested order)
 and the model section of `docs/SETUP.md`.
 
-## Start here (state on 19 Dec 2026)
+## Start here (state on 20 Dec 2026)
 
 - **Working across chats.** This branch is shared by more than one chat. Only one works at a
   time: pull first, read this section, push every change, and add what you did and what's queued
   here before stopping.
+- **20 Dec 2026: the owner's three Test2 reports (iPad, LaGuardia and Boulder, Sharper
+  detail), fixed in Duet, not yet tried on the iPad.** What the owner saw: clouds good, no
+  more pulsing (keep that); blotchy "camouflage" shadows all over the F-16 on the ground at
+  LGA until just after takeoff; the speed test (pause, menu, speed test) started the F-16 high
+  in the air and showed a terrible frame rate; after flying at Boulder the sky was fully
+  black, and stayed black on every flight after (LGA too). Night flight not tried yet.
+  1. *Blotchy self-shadow* (4ac933c). Cause: the close pass (playne, shadow catcher, sun
+     light) was drawn at Earth-centred coordinates, and the shadow test runs on the graphics
+     chip in single precision (about half a metre at 6,400 km), so the playne's shadow on
+     itself broke up. Only near the ground because PlayneShadow fades out by 120 m. Fix:
+     engine3 render() moves nearScene by minus the camera position and puts nearCam at the
+     origin. Anything added to nearScene must keep using local matrices (no code reads a
+     near object's matrixWorld as Earth-centred today).
+  2. *Speed test* (4477525). googleWorld3 benchmark() took the "automatic" phases' sse 0 as
+     a detail target of 0 (finest pieces everywhere): now 0 means the game's own detail, as
+     in the Cesium world. speedTest.ts now parses Test2's perf line ("Google N tiles, X/Y MB").
+     Start height: not reproduced (no browser here). Free Flight line-up in Google / ion now
+     re-reads the ground around the playne every 3 s for the first 16 s parked
+     (checkStartGround, seedRunwayOffset(p, onlyIfAgreed)) and moves it onto readings when 3
+     agree; agreeing start readings may be up to 150 m from the runway line (was 40), and
+     groundHeightAt's 40 m spike window is measured from the settled offset.
+  3. *Black sky* (4ac933c). Most likely a bad number (NaN) stuck in the 3D clouds' memory of
+     earlier frames: the 19 Dec "no rebuild on same-size resize" change stopped the
+     accidental clears, and the clouds' shadow maps have a memory that was never cleared at
+     all. Now the guards test the number's bits (floatBitsToUint; iPads' Metal may drop an
+     `abs(v) < 1e20` test under fast math), the shadow-map passes are guarded too, the cap
+     pass uses the bit test, and VolumetricClouds.resetHistory() clears both memories when
+     the camera jumps over 5 km or the flying map comes back from behind the menus. If the
+     sky still goes black, next suspects: the aerial pass itself at high ground (Boulder is
+     1,650 m, inside the cloud layer at 1,500-2,400 m), and the exposure.
+  Deploy: see the checklist; Test2 run and commit in the "Deployed" line below.
 - **19 Dec 2026: playne lights for night, Test2 only (bb4c229), not yet seen on the iPad.**
   The models already had the light spheres (navRed / navGreen at the wingtips, the `strobe`
   and `beacon` nodes), but at a few centimetres they vanish beyond a few metres.
@@ -129,9 +160,17 @@ and the model section of `docs/SETUP.md`.
   `claude plugin marketplace add cloudflare/skills && claude plugin install cloudflare@cloudflare`),
   and its MCP server needs a browser sign-in, so it does not work in the cloud (the token above
   is what we use). The optional `cf` CLI was skipped.
-- **Open items (owner-facing checklist; updated 19 Dec 2026).** Only open items live here;
+- **Open items (owner-facing checklist; updated 20 Dec 2026).** Only open items live here;
   finished ones move to "Done" right after, with their details. This is the list the owner gets
   at the end of every report (open items only, plain words, "You:" for the owner's own checks).
+  - [ ] Owner: first night flight in Test2 (grown-up settings, Time of day: Sunset, or Now
+        after dark): playne lights (red left wingtip, green right, white strobes flashing, red
+        beacon blinking), runway lights, and that the sky and ground look right, not black.
+  - [ ] Owner: in Test2 on the ground at LGA, the F-16 has no blotchy camouflage shadows
+        (20 Dec fix).
+  - [ ] Owner: run the speed test again from the menu: the playne starts on the runway, the
+        "automatic" steps no longer crawl, and the results card shows tile numbers (20 Dec).
+  - [ ] Owner: fly at Boulder, then go back to LGA: the sky stays blue (20 Dec black-sky fix).
   - [ ] Owner: on the iPad in Test2, check the five 19 Dec fixes: Free Flight starts on the
         runway; Map detail at Sharper and Sharpest looks sharper and stays smooth (and never
         reloads); the clouds no longer pulse; no cloud shadows flickering on the playne; the
@@ -148,8 +187,6 @@ and the model section of `docs/SETUP.md`.
         (smoothed over rooftops 17 Dec, e80cc6c; never reproduced in the container).
   - [x] Playne lights for night: wingtip lights and a blinking beacon (17 Dec; runway lights
         already done). Done 19 Dec (bb4c229), Test2 only.
-  - [ ] Owner: in Test2 at Sunset (Time of day, grown-up settings), look at the playne lights:
-        red left wingtip, green right, white strobes flashing, red beacon blinking.
   - [ ] Owner: on the iPhone in Test2, fly a few minutes around LaGuardia on the photo map,
         open the big map, and fly the F-16 in cockpit view (after the 16 Dec memory budget and
         joystick changes). Report any reload or stuck stick.
