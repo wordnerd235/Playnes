@@ -9,6 +9,17 @@ and the model section of `docs/SETUP.md`.
 - **Working across chats.** This branch is shared by more than one chat. Only one works at a
   time: pull first, read this section, push every change, and add what you did and what's queued
   here before stopping.
+- **20 Dec 2026 (night): a service ceiling for every playne (47bd9bd), Test2 and /test/, not yet
+  flown.** Owner: no ceiling, the F-16 flew on up to about 70,000 ft. `ceilingFt` in
+  src/data/aircraft.ts, the real types' service ceilings: Cessna 172 14,000 ft, PC-12 30,000,
+  Phenom 100 41,000, HondaJet 43,000, Phenom 300 / PC-24 / Latitude / Praetor 600 /
+  Challenger 3500 45,000, Falcon 8X / G650ER / G700 / Global 8000 51,000, F-16 50,000, Chinook
+  20,000 (its own model, CHINOOK_PERF.ceiling, already stopped at 6,100 m). physics.ts step():
+  a positive climb is scaled down over the last 5% of the ceiling (at least 1,500 ft) to zero at
+  it; above it (a zoom carried past), it sinks back at 1-15 m/s. Test in tests/physics.test.ts
+  (every fixed-wing playne: a full climb from 1,500 ft under stays under the ceiling + 3,000 ft
+  and settles at or under it). The hangar's "Flies up to" now shows the ceiling (it showed the
+  cruising height, so the F-16 said 40,000).
 - **20 Dec 2026 (night): free look put the playne down on the ground (5236365), not yet tried on
   the iPad.** Owner: flying low, looked up with free look; the game said "Butter!" and the
   playne was suddenly on the ground, landed. Not reproduced here (no browser). Cause, from the
@@ -296,6 +307,9 @@ and the model section of `docs/SETUP.md`.
         bright disc in the sky (it's the sun; the game draws no moon). It should be a soft
         orange disc, not glaring, with the light on the map the same as before (owner chose
         to dim it, 20 Dec; e60addc).
+  - [ ] Owner: climb the F-16 (and another playne or two) as high as it goes: the climb fades
+        and stops at its ceiling (F-16 about 50,000 ft, the big jets 51,000, the Cessna
+        14,000); the hangar's "Flies up to" shows the same number (20 Dec, 47bd9bd).
   - [ ] Owner: in Test2, fly low (near an airport too) and use free look to look up and
         around: the playne stays in the air, no sudden "Butter!" landing (20 Dec, 5236365).
   - [ ] Owner: in Test2, leave a screen while the co-pilot is talking (the hangar in the
