@@ -20,7 +20,8 @@ and the model section of `docs/SETUP.md`.
   to 1.5x a sunlit white wall by 3.6 degrees, below the glow's threshold. Only the disc: the
   sunlight on the map and the playne is unchanged. If the patch's text isn't found (a library
   update), it warns and the disc stays as it was. If the owner wants it dimmer or brighter, the
-  1.5 in engine3 is the knob. Not tried in a browser (none here).
+  1.5 in engine3 is the knob. Not tried in a browser (none here). Deployed 20 Dec: Test2 and
+  /test/ live at 92e523d (run 50665903819: tests, type check and builds passed).
 - **20 Dec 2026 (evening): the owner's flights on 2f35f5c and five new asks, done in Duet
   (29f53d8), not yet tried on the iPad.**
   *Owner's results:* first night flight good: wingtip red and green right (checked on a few
