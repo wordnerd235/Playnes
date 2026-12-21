@@ -18,6 +18,10 @@ and the model section of `docs/SETUP.md`.
   the ground there isn't known yet. Known risk: a coarse map piece sitting above the real ground
   under a very low, fast playne now crashes it (it is what the height figure shows). Test added:
   level flight into a hill crashes, known ground or not.
+  Real Google pieces still unchecked: the deployed Test2 opened in the cloud browser but stayed
+  on "Getting the airport ready" (software drawing), so no real error values were read.
+  Deployed 21 Dec: Test2 and /test/ live at af900e5 (run 50798735650: tests, type check and
+  builds passed). Main game still on `.stable-ref`.
 - **21 Dec 2026 (midday): the owner's first flights on the ground system, three fixes, not yet
   flown.** Owner on 8049fd3 (iPad): two starts fine; free look up low: no landing (fixed). But
   (1) landing at Greenville after flying from Asheville, the runway didn't match the "above
