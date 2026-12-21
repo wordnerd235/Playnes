@@ -12,6 +12,17 @@ and the model section of `docs/SETUP.md`.
   20-21 Dec Test2 changes (the entries below marked "Duet" or "not tried in a browser") were
   ever seen running; they were checked only by the deploy's tests, type check and build.
   Last version from this chat before Duet's run: 6284030 (20 Dec 14:02).
+- **22 Dec 2026 (late night, 2): owner's iPad numbers.** "keys none" (the shoulder presses are
+  not sent as keys, so blocking Tab can't help) and "page focus NO (lost 64x)": each LB / RB /
+  LT / RT press toggles the focus out of the page and the next one brings it back, so a held
+  bumper is never seen (power only in 10% taps). Safari's tab strip and address bar were on
+  screen: the presses likely move the focus round Safari's own UI. Next tries for the owner:
+  full screen, then the Home Screen app (manifest display "fullscreen"; no Safari UI at all;
+  note iOS keeps its storage apart from Safari's, so progress starts fresh there). Added: when
+  the focus goes while the controller is in use, the game tries to take it back
+  (window.focus + an invisible focusable element, at 0 / 60 / 250 ms; "grabbed back Nx" in the
+  numbers), and the numbers say whether it's full screen and whether it's the Home Screen app.
+  If none of that works: an iPad map without the shoulder buttons (owner to choose).
 - **22 Dec 2026 (late night): cause found: iPadOS keeps LB / RB / LT / RT presses.** Owner:
   every bumper or trigger press showed the "took the controller away" note; pressing the same
   button again (sometimes a few times) gave the controller back; RB slid the power to full.

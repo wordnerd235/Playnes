@@ -330,7 +330,8 @@ class Game implements ScreenHost {
     const y = c.padYoke;
     return [
       `controller ${pad.stats.perSec}/s  slowest ${pad.stats.slowMs.toFixed(1)} ms  to: ${c.padMode}${c.touching ? "  TOUCH ON" : ""}${pad.stats.errors ? `  errors ${pad.stats.errors}: ${pad.stats.lastError}` : ""}`,
-      `  page focus ${pad.stats.focused ? "yes" : "NO"} (lost ${pad.stats.lostFocus}x)  last input ${(pad.stats.seenMs / 1000).toFixed(1)} s ago  keys ${pad.stats.keys.join(" ") || "none"}`,
+      `  page focus ${pad.stats.focused ? "yes" : "NO"} (lost ${pad.stats.lostFocus}x, grabbed back ${pad.stats.grabbedBack}x)  full screen ${document.fullscreenElement || (document as Document & { webkitFullscreenElement?: Element | null }).webkitFullscreenElement ? "yes" : "no"}  home-screen app ${matchMedia("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone ? "yes" : "no"}`,
+      `  last input ${(pad.stats.seenMs / 1000).toFixed(1)} s ago  keys ${pad.stats.keys.join(" ") || "none"}`,
       `  held ${held}  L ${a[0]},${a[1]}  R ${a[2]},${a[3]}  yoke ${y.x.toFixed(2)},${y.y.toFixed(2)}  power ${c.state.throttle.toFixed(2)}`,
     ].join("\n");
   }

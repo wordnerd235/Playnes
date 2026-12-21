@@ -35,7 +35,7 @@ export class Pad {
   private connectFns: ((on: boolean) => void)[] = [];
   private last = 0;
   /** For the performance numbers: reads in the last second, the slowest handling (ms), errors. */
-  stats = { reads: 0, perSec: 0, slowMs: 0, errors: 0, lastError: "", focused: true, lostFocus: 0, seenMs: 0, keys: [] as string[] };
+  stats = { reads: 0, perSec: 0, slowMs: 0, errors: 0, lastError: "", focused: true, lostFocus: 0, seenMs: 0, keys: [] as string[], grabbedBack: 0 };
   /** When the controller's own clock last moved (it ticks when anything on it changes). */
   private stampAt = 0;
   private stamp = -1;
@@ -190,11 +190,37 @@ if (typeof window !== "undefined" && typeof requestAnimationFrame === "function"
   // iPadOS can take the keyboard focus away from the page when some controller buttons are
   // pressed (reported since iPadOS 26): the page then stops getting the controller at all. Watch
   // for it, so the game can say "tap the screen" (padNav.ts) and the numbers show it.
+  // Experiment: when the focus is taken while the controller is in use, try to take it straight
+  // back (the browser may not allow it; counted as "grabbed back" in the performance numbers).
+  let sink: HTMLElement | null = null;
+  const grabBack = () => {
+    if (document.hasFocus() || document.visibilityState !== "visible") return;
+    if (!sink) {
+      sink = document.createElement("div");
+      sink.tabIndex = -1;
+      sink.setAttribute("aria-hidden", "true");
+      sink.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none;outline:none";
+      document.body.append(sink);
+    }
+    try {
+      window.focus();
+      sink.focus({ preventScroll: true });
+    } catch {
+      /* not allowed */
+    }
+    if (document.hasFocus()) {
+      pad.stats.grabbedBack++;
+      focusCheck();
+    }
+  };
   const focusCheck = () => {
     const f = document.hasFocus() && document.visibilityState === "visible";
     if (f === pad.stats.focused) return;
     pad.stats.focused = f;
-    if (!f) pad.stats.lostFocus++;
+    if (!f) {
+      pad.stats.lostFocus++;
+      if (performance.now() - pad.lastUsed < 30_000) for (const ms of [0, 60, 250]) setTimeout(grabBack, ms);
+    }
     for (const fn of focusFns) fn(f);
   };
   // Keys the iPad sends (does a controller press arrive as a key, e.g. Tab?): listed in the
