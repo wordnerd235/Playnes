@@ -41,6 +41,8 @@ and the model section of `docs/SETUP.md`.
   ground: 0.3 m in with fine pieces, crash; 3.6 m in at most while still coarse, bump), and the
   ground camera loading a fifth as much at 1,000 m up as at 20 m. Not tried on real Google pieces
   or in a browser.
+  Deployed 21 Dec: Test2 and /test/ live at 2b4a06c (run 50796361175: tests, type check and
+  builds passed). Main game still on `.stable-ref`.
 - **21 Dec 2026: one ground system for Google mode in Test2 (src/engine/three/groundIndex.ts,
   src/game/ground.ts), not yet flown on the iPad.** Owner, on 972e888: F-16 low near Tri-Cities,
   free look up: "great landing", the playne held on the ground with the brakes on; then a takeoff
