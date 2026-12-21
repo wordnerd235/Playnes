@@ -581,7 +581,7 @@ and the model section of `docs/SETUP.md`.
         Y brakes / speedbrakes; RT map, LT names), walking, menus (yellow ring, A / B), big
         map (cross, A / X / Y), "?" then Controller guide; running (push the stick all the
         way); hangar (A opens a card, LB / RB pages, B closes). First check the version line in
-        the performance numbers is 3c... or later (close and reopen the tab if not).
+        the performance numbers is d4073da or later (close and reopen the tab if not).
   - [ ] You: avatars (Cessna door, Phenom door / steps / cabin, Stand up in flight); walk the
         Falcon 8X, HondaJet and PC-12 cabins.
   *Test2 on the iPhone:*
