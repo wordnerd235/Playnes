@@ -268,9 +268,25 @@ export class Controls {
   }
 
   /** Each screen frame: where the buttons go, and the menus / big map moved by the sticks. */
-  private onPadTick(now: number, dt: number): void {
-    const layer = this.guide ? null : topLayer();
+  private layerAt = -Infinity;
+  private layer: HTMLElement | null = null;
+
+  /**
+   * Which menu is up (and so where the controller goes). Looking makes the browser measure the
+   * page, so while flying it's looked at 5 times a second, not every frame; a press looks again.
+   */
+  private refreshMode(now: number, fresh = false): HTMLElement | null {
+    if (fresh || this.padMode !== "game" || now - this.layerAt > 200) {
+      this.layerAt = now;
+      this.layer = this.guide ? null : topLayer();
+    }
+    const layer = this.layer;
     this.padMode = this.guide ? "guide" : layer?.classList.contains("bigmap") ? "map" : layer ? "menu" : "game";
+    return layer;
+  }
+
+  private onPadTick(now: number, dt: number): void {
+    const layer = this.refreshMode(now);
     if (this.padMode === "game" && !this.ctx.walking && !this.touchActive) {
       const l = pad.stick(0);
       this.padYoke.update(l.x, l.y, now);
@@ -297,6 +313,7 @@ export class Controls {
       if (this.padMode === "menu") padNav.button(i, false);
       return;
     }
+    this.refreshMode(performance.now(), true);
     // Menu pauses (and resumes) everywhere.
     if (i === PB.MENU) {
       this.emit("pause");

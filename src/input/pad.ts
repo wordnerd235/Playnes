@@ -34,6 +34,11 @@ export class Pad {
   private tickFns: TickFn[] = [];
   private connectFns: ((on: boolean) => void)[] = [];
   private last = 0;
+  /** For the performance numbers: reads in the last second, the slowest handling (ms), errors. */
+  stats = { reads: 0, perSec: 0, slowMs: 0, errors: 0, lastError: "" };
+  private statsAt = 0;
+  private readsSince = 0;
+  private slowSince = 0;
 
   constructor(private readonly source: () => (Gamepad | null)[] = () => (typeof navigator !== "undefined" && typeof navigator.getGamepads === "function" ? [...navigator.getGamepads()] : [])) {}
 
@@ -62,6 +67,7 @@ export class Pad {
 
   /** Read the controller (once per screen frame). */
   poll(now: number): void {
+    const t0 = performance.now();
     const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 0;
     this.last = now;
     let gp: Gamepad | null = null;
@@ -89,7 +95,28 @@ export class Pad {
     }
     for (let k = 0; k < 4; k++) this.axes[k] = gp.axes[k] ?? 0;
     if (Math.hypot(this.axes[0], this.axes[1]) > 0.5 || Math.hypot(this.axes[2], this.axes[3]) > 0.5) this.lastUsed = now;
-    for (const f of this.tickFns) f(now, dt);
+    for (const f of this.tickFns) this.safe(() => f(now, dt));
+    const took = performance.now() - t0;
+    this.slowSince = Math.max(this.slowSince, took);
+    this.readsSince++;
+    if (now - this.statsAt >= 1000) {
+      this.stats.perSec = Math.round((this.readsSince * 1000) / Math.max(1, now - this.statsAt));
+      this.stats.slowMs = this.slowSince;
+      this.statsAt = now;
+      this.readsSince = 0;
+      this.slowSince = 0;
+    }
+  }
+
+  /** A bug in one handler must not stop the controller (or the other handlers). */
+  private safe(fn: () => void): void {
+    try {
+      fn();
+    } catch (err) {
+      this.stats.errors++;
+      this.stats.lastError = String((err as Error)?.message ?? err).slice(0, 80);
+      if (this.stats.errors < 5) console.error("controller handler error", err);
+    }
   }
 
   private set(i: number, down: boolean, now: number): void {
@@ -99,7 +126,7 @@ export class Pad {
       this.since[i] = now;
       this.lastUsed = now;
     }
-    for (const f of this.buttonFns) f(i, down, held);
+    for (const f of this.buttonFns) this.safe(() => f(i, down, held));
   }
 }
 
@@ -108,8 +135,14 @@ export const pad = new Pad();
 
 if (typeof window !== "undefined" && typeof requestAnimationFrame === "function") {
   const loop = (t: number) => {
-    pad.poll(t);
+    // (Next frame asked for first: nothing in a read can stop the reading.)
     requestAnimationFrame(loop);
+    try {
+      pad.poll(t);
+    } catch (err) {
+      pad.stats.errors++;
+      pad.stats.lastError = String((err as Error)?.message ?? err).slice(0, 80);
+    }
   };
   requestAnimationFrame(loop);
   // (Some browsers only list a controller after a button press: the poll finds it then.)

@@ -12,6 +12,19 @@ and the model section of `docs/SETUP.md`.
   20-21 Dec Test2 changes (the entries below marked "Duet" or "not tried in a browser") were
   ever seen running; they were checked only by the deploy's tests, type check and build.
   Last version from this chat before Duet's run: 6284030 (20 Dec 14:02).
+- **22 Dec 2026 (evening): iPad slowing down more and more after the throttle moved (owner,
+  with a controller).** Cause found in src/audio/audio.ts EngineSound.update: every frame it
+  scheduled 5 new setTargetAtTime glides (pitch, loudness, wind) and never cleared them. Chrome
+  drops the old ones; Safari keeps them, so on iPad the audio and the game got slower the longer
+  the engine sound changed. That's likely also behind the earlier "slow on longer flights" iPad
+  reports. Now glide() clears the setting's list first (cancelScheduledValues(0), hold the
+  current value, then glide), and the engine updates at most 10 times a second and only when the
+  throttle or speed changed (friends' engines too). Controller hardening at the same time: the
+  read loop asks for the next frame first and catches errors per handler (one bug can't stop the
+  controller); the "is a menu up?" check (it makes the browser measure the page) runs 5 times a
+  second while flying, plus fresh on each press; the on-screen yoke measures its size once a
+  second. The performance numbers have a "controller" line: reads a second (about the frame
+  rate), slowest handling, where presses go (game / menu / map / guide), and any errors.
 - **22 Dec 2026 (later): controller running + menu gaps.** On foot, pushing the left stick
   nearly all the way (past 0.9) runs, like the touch pad (Controls.walkInput). Menus (padNav.ts):
   B closes a playne's card (clicks its backdrop), LB / RB page the card to the previous / next

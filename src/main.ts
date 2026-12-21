@@ -312,6 +312,9 @@ class Game implements ScreenHost {
       ...(this.flight?.groundDiag() ? [this.flight.groundDiag()!] : []),
       // Lines that fell back to the device's voice, and why (to track down the rest).
       ...(this.audio.misses.length ? [`device voice ${this.audio.misses.length}x, last: ${this.audio.misses[this.audio.misses.length - 1].why}: "${this.audio.misses[this.audio.misses.length - 1].text.slice(0, 40)}"`] : []),
+      // The game controller: reads a second (should be about the frame rate), the slowest
+      // handling, where its presses go, and any errors.
+      ...(pad.connected ? [`controller ${pad.stats.perSec}/s  slowest ${pad.stats.slowMs.toFixed(1)} ms  ${this.controls.padMode}${pad.stats.errors ? `  errors ${pad.stats.errors}: ${pad.stats.lastError}` : ""}`] : []),
       // Which version is running (the offline cache can keep an older one for a launch).
       `version ${typeof __BUILD__ === "string" ? __BUILD__.split(" ")[0] : "?"}`,
     ];

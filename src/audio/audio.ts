@@ -436,7 +436,7 @@ export class Audio {
     return {
       update: (throttle, lvl) => {
         e.update(throttle, 0);
-        level.gain.setTargetAtTime(Math.max(0, Math.min(1, lvl)), ctx.currentTime, 0.25);
+        glide(level.gain, Math.max(0, Math.min(1, lvl)), ctx.currentTime, 0.25);
       },
       stop: () => {
         e.stop();
@@ -449,6 +449,18 @@ export class Audio {
 export interface RemoteEngine {
   update(throttle: number, level: number): void;
   stop(): void;
+}
+
+/**
+ * Glide a sound setting to a new value, clearing what was scheduled before: the browser keeps a
+ * list of scheduled changes per setting, and Safari doesn't drop old ones by itself.
+ */
+function glide(p: AudioParam | undefined, v: number, t: number, k: number): void {
+  if (!p) return;
+  const cur = p.value;
+  p.cancelScheduledValues(0);
+  p.setValueAtTime(cur, t);
+  p.setTargetAtTime(v, t, k);
 }
 
 class EngineSound {
@@ -528,28 +540,39 @@ class EngineSound {
     this.update(0, 0);
   }
 
+  private lastAt = -1;
+  private lastThrottle = -1;
+  private lastSpeed = -1;
+
   update(throttle: number, speed: number): void {
     const t = this.ctx.currentTime;
+    // Ten times a second at most, and only when something changed: each change is a scheduled
+    // glide, and Safari keeps every one it's given (the game slowed down more and more on iPad).
+    if (this.lastAt >= 0 && Math.abs(throttle - this.lastThrottle) < 0.005 && Math.abs(speed - this.lastSpeed) < 1 && t - this.lastAt < 2) return;
+    if (this.lastAt >= 0 && t - this.lastAt < 0.1) return;
+    this.lastAt = t;
+    this.lastThrottle = throttle;
+    this.lastSpeed = speed;
     const k = 0.15;
     if (this.kind === "heli") {
       // Turbine whine plus a deep rotor rumble that beats faster with more lift.
-      this.toneOsc.frequency.setTargetAtTime(1800 + throttle * 900, t, k * 3);
-      this.toneGain.gain.setTargetAtTime(0.01 + throttle * 0.01, t, k);
-      this.noiseFilter.frequency.setTargetAtTime(260 + throttle * 220, t, k * 2);
-      this.noiseGain.gain.setTargetAtTime(0.32 + throttle * 0.2, t, k * 2);
-      this.thumpOsc?.frequency.setTargetAtTime(4.8 + throttle * 1.6, t, 0.5);
+      glide(this.toneOsc.frequency, 1800 + throttle * 900, t, k * 3);
+      glide(this.toneGain.gain, 0.01 + throttle * 0.01, t, k);
+      glide(this.noiseFilter.frequency, 260 + throttle * 220, t, k * 2);
+      glide(this.noiseGain.gain, 0.32 + throttle * 0.2, t, k * 2);
+      glide(this.thumpOsc?.frequency, 4.8 + throttle * 1.6, t, 0.5);
     } else if (this.kind === "piston") {
-      this.toneOsc.frequency.setTargetAtTime(55 + throttle * 55, t, k);
-      this.toneGain.gain.setTargetAtTime(0.05 + throttle * 0.07, t, k);
-      this.noiseFilter.frequency.setTargetAtTime(300 + throttle * 500, t, k);
-      this.noiseGain.gain.setTargetAtTime(0.12 + throttle * 0.15, t, k);
+      glide(this.toneOsc.frequency, 55 + throttle * 55, t, k);
+      glide(this.toneGain.gain, 0.05 + throttle * 0.07, t, k);
+      glide(this.noiseFilter.frequency, 300 + throttle * 500, t, k);
+      glide(this.noiseGain.gain, 0.12 + throttle * 0.15, t, k);
     } else {
-      this.toneOsc.frequency.setTargetAtTime(2200 + throttle * 2600, t, k * 3);
-      this.toneGain.gain.setTargetAtTime(0.012 + throttle * 0.02, t, k);
-      this.noiseFilter.frequency.setTargetAtTime(500 + throttle * 2200, t, k * 2);
-      this.noiseGain.gain.setTargetAtTime(0.08 + throttle * 0.28, t, k * 2);
+      glide(this.toneOsc.frequency, 2200 + throttle * 2600, t, k * 3);
+      glide(this.toneGain.gain, 0.012 + throttle * 0.02, t, k);
+      glide(this.noiseFilter.frequency, 500 + throttle * 2200, t, k * 2);
+      glide(this.noiseGain.gain, 0.08 + throttle * 0.28, t, k * 2);
     }
-    this.windGain.gain.setTargetAtTime(Math.min(0.25, speed / 400), t, 0.3);
+    glide(this.windGain.gain, Math.min(0.25, speed / 400), t, 0.3);
   }
 
   stop(): void {

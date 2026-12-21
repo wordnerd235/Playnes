@@ -682,13 +682,21 @@ export class Hud {
   private yokeDragged = false;
   private padKnob = "";
   /** The game controller's yoke (it stays where it's left): shown on the on-screen yoke. */
+  private yokeSize = 0;
+  private yokeSizeAt = -Infinity;
   showPadYoke(p: { x: number; y: number } | null): void {
     if (this.yokeDragged) return;
     const x = p ? p.x : 0, y = p ? p.y : 0;
     const key = `${x.toFixed(2)},${y.toFixed(2)}`;
     if (key === this.padKnob) return;
     this.padKnob = key;
-    const rad = this.yoke.clientWidth * 0.3;
+    // (Measured once a second at most: measuring every frame makes the browser lay out the page.)
+    const now = performance.now();
+    if (now - this.yokeSizeAt > 1000) {
+      this.yokeSizeAt = now;
+      this.yokeSize = this.yoke.clientWidth;
+    }
+    const rad = this.yokeSize * 0.3;
     this.knob.style.transform = x || y ? `translate(calc(-50% + ${x * rad}px), calc(-50% + ${y * rad}px)) rotate(${x * 35}deg)` : "translate(-50%, -50%)";
   }
 
