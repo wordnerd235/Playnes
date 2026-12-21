@@ -6,9 +6,12 @@ and the model section of `docs/SETUP.md`.
 
 ## Start here (state on 21 Dec 2026)
 
-- **Working across chats.** This branch is shared by more than one chat. Only one works at a
-  time: pull first, read this section, push every change, and add what you did and what's queued
-  here before stopping.
+- **One chat only (from 21 Dec 2026).** The owner stopped using the second chat ("Duet");
+  this Claude Code chat is the only one working on the branch. Still: pull first, push every
+  change, and update this section before stopping. Note: Duet had no browser, so none of its
+  20-21 Dec Test2 changes (the entries below marked "Duet" or "not tried in a browser") were
+  ever seen running; they were checked only by the deploy's tests, type check and build.
+  Last version from this chat before Duet's run: 6284030 (20 Dec 14:02).
 - **21 Dec 2026 (12:15): crashes were impossible on 2b4a06c (owner), fixed, not yet flown.**
   Cause: a strike crashed only on ground "known exactly" (a piece 2 m fine or the finest), and on
   the iPad the map under a fast playne is rarely that fine in time, so every hit was a bump.
@@ -467,152 +470,58 @@ and the model section of `docs/SETUP.md`.
   `claude plugin marketplace add cloudflare/skills && claude plugin install cloudflare@cloudflare`),
   and its MCP server needs a browser sign-in, so it does not work in the cloud (the token above
   is what we use). The optional `cf` CLI was skipped.
-- **Open items (owner-facing checklist; updated 21 Dec 2026).** Only open items live here;
-  finished ones move to "Done" right after, with their details. This is the list the owner gets
-  at the end of every report (open items only, plain words, "You:" for the owner's own checks).
-  - [ ] Owner: Google mode in Test2, the new ground system: fly the F-16 low near Tri-Cities
-        and look up and all around with free look: no landing, no brakes, the playne keeps
-        flying. Then start from another airport (and land, respawn, "fly from nearest"): a
-        short white "Getting the runway ready…" and the playne on the runway, never under the
-        map. While the map under the playne is still coarse, the height figure says "about"
-        (21 Dec, groundIndex.ts). Your first try (21 Dec): starts and free look fine; clipped
-        under the Greenville runway, through rising ground with no crash, and the map got
-        blurry. Fixed since (21 Dec midday): fly Asheville to Greenville and land, fly low into
-        rising ground (crash with crashes on, or bounced up with them off, never through it), and
-        check the map is as sharp and quick as before. Your second try (21 Dec 12:15): crashes
-        impossible. Fixed since: with crashes on, flying into the ground crashes (a bump only in
-        the first 8 s after a start or respawn while that ground is still loading).
-  - [ ] Owner: the "moon" is dimmer: fly at Sunset (Free Flight screen) and look at the low
-        bright disc in the sky (it's the sun; the game draws no moon). It should be a soft
-        orange disc, not glaring, with the light on the map the same as before (owner chose
-        to dim it, 20 Dec; e60addc).
-  - [ ] Owner: fly Test2 on the iPad as usual (Sharper is fine to keep) with performance
-        numbers on. If the map blacks out again, the sky comes back once it reloads, and the
-        numbers show a "GL lost" line: send a screenshot of it (20 Dec, 0bb9f1a).
-  - [ ] Owner: start Free Flight in the Chinook (and another playne) several times at
-        different airports: on the runway every time, never up in the air (20 Dec, 0bb9f1a).
-  - [ ] Owner: turn on the performance numbers on the iPad and phone: every line fits on the
-        screen (long ones wrap). Fly the F-16 fast and low: the map keeps up better; if it
-        still empties, a screenshot now shows the whole "map emptied" line (20 Dec, 2647d54).
-  - [ ] Owner: climb the F-16 (and another playne or two) as high as it goes: the climb fades
-        and stops at its ceiling (F-16 about 50,000 ft, the big jets 51,000, the Cessna
-        14,000); the hangar's "Flies up to" shows the same number (20 Dec, 47bd9bd).
-  - [ ] Owner: in Test2, fly low (near an airport too) and use free look to look up and
-        around: the playne stays in the air, no sudden "Butter!" landing (20 Dec, 5236365;
-        21 Dec: now handled by the new ground system in the first item).
-  - [ ] Owner: in Test2, leave a screen while the co-pilot is talking (the hangar in the
-        middle of a playne's description, back to home): the voice stops. Closing a
-        playne's card stops its description too (20 Dec, 29f53d8).
-  - [ ] Owner: in the hangar, open a playne and page to its neighbours: the round arrows
-        beside the card, a sideways swipe on the card, and the arrow keys on a keyboard
-        (20 Dec, 29f53d8).
-  - [ ] Owner: Time of day is now on the Free Flight screen (Day, Sunset, Now), not in
-        grown-up settings: pick one and fly (20 Dec, 29f53d8).
-  - [ ] Owner: fly Free Flight around New York for a while (and anywhere the map went
-        black before): the map no longer goes black and reloads. If it still does, a
-        screenshot with performance numbers on shows "map emptied" or "GL lost" with what the
-        map was doing (20 Dec, 29f53d8).
-  - [ ] Owner: in Test2 on the ground at LGA, the F-16 has no blotchy camouflage shadows
-        (20 Dec fix).
-  - [ ] Owner: run the speed test again from the menu: the playne starts on the runway, the
-        "automatic" steps no longer crawl, and the results card shows tile numbers (20 Dec).
-  - [ ] Owner: fly at Boulder, then go back to LGA: the sky stays blue (20 Dec black-sky fix).
-  - [ ] Owner: start Free Flight on the iPad and on the phone in Test2: no round shadow under
-        the playne at the start, and clouds show (20 Dec fix, 6284030, the other chat).
-  - [ ] Owner: in Test2, start a Free Flight away from Boulder (LGA, say), land or just go
-        back to the menus: the home screen says "At" that airport, and Free Flight's "Near
-        you" lists the airports around it (20 Dec fix, 3c2ec9d).
-  - [ ] Owner: the menus show a still view of the airport instead of the slow spin (new
-        grown-up setting "Still picture behind the menus", on by default; off brings the
-        spin back) (20 Dec, 3c2ec9d).
-  - [ ] Owner: a daytime flight at LGA in Test2 (Time of day: Midday, now the Day button on
-        the Free Flight screen): the sky is as bright
-        as it used to be, not darker (20 Dec: the 3D clouds' own haze is off, 3c2ec9d).
-  - [ ] Owner: at Sharper, the LGA flight is smoother than before, with the map just as sharp;
-        run the speed test once more and send the results: the two new runway rows ("no 3D
-        clouds", "fewer pixels (x0.8)") show where the frames go (20 Dec, 3c2ec9d). Results
-        for 2f35f5c came 20 Dec (LGA ~40 fps, "FULL: automatic" 30 fps with 33 hitches);
-        the frame-rate changes in 29f53d8 followed. Run it again on the new version: expect
-        a few fps more and far fewer hitches in the "automatic" rows.
-  - [ ] Owner: on the iPad in Test2, check the five 19 Dec fixes (built and on Test2 since
-        285a8d0, waiting for the owner's flight): Free Flight starts on the
-        runway; Map detail at Sharper and Sharpest looks sharper and stays smooth (and never
-        reloads); the clouds no longer pulse; no cloud shadows flickering on the playne; the
-        playne's shadow stays put near the ground.
-  - [ ] Owner: start Free Flight at several airports, including western ones (Denver, Salt
-        Lake City), in Google mode and on the cartoon map: on the runway, not underground or
-        up in the air (17 Dec height fixes, 9dec783).
-  - [ ] Owner: fly low over hills on the cartoon map and in Google mode: no crashes into ground
-        that isn't drawn (17 Dec).
-  - [ ] Owner: listen in the hangar and on a charter: recorded voices only. If the device voice
-        comes back, a screenshot with performance numbers on shows "device voice Nx, last: ..."
-        (17 Dec).
-  - [ ] Owner: take off in the F-16 on the phone again and watch for the chase camera jumping
-        (smoothed over rooftops 17 Dec, e80cc6c; never reproduced in the container).
-  - [ ] Owner: on the iPhone in Test2, fly a few minutes around LaGuardia on the photo map,
-        open the big map, and fly the F-16 in cockpit view (after the 16 Dec memory budget and
-        joystick changes). Report any reload or stuck stick.
-  - [ ] Owner: fly Test2 on the iPhone (cartoon and photo maps) and say how it feels; point
-        out any other Test2 UI bugs.
-  - [ ] Owner: try avatars step 2 on the iPad (Cessna door, Phenom door / steps / cabin, "Stand
-        up" in flight).
-  - [ ] Try New York on the new main version (home screen at LGA, takeoff from LGA, JFK->LGA);
-        a screenshot of the performance overlay at a slow moment shows "height ... m×", "far",
-        "near×", "tiles", "ground reads".
-  - [ ] Satellite map mode for iPads near big cities: on hold (owner wants to keep realism).
-        All the speed-up options are listed in "iPad performance options" below.
-  - [ ] Continental US step 2: the offline cartoon world for the whole country (terrain in
-        ~1-degree chunks loaded as you fly; offline download of a home region only).
-  - [ ] 3D buildings at more airports.
-  - [ ] Owner: walk the Falcon 8X, HondaJet and PC-12 cabins on the iPad.
-  - [ ] Owner: test Test2 on the iPad (photo map at LaGuardia, map button, a few minutes of
-        flying). iPads get the same phone budget (maxTouchPoints > 1, even with Safari's
-        desktop-style user agent); their bigger screens need more pictures for the same
-        sharpness, so the map may ease more there. If it holds up, give larger screens or
-        iPads a bigger pictureBudgetMB.
-  - [ ] Housekeeping: split src/game/flight.ts, a linter, shared helpers for the test scripts,
-        trim the site.
-  - [ ] Owner: try "Fly with friends" on two iPads (see "Multiplayer M1" below).
-  - [ ] Owner: verify "Fly with friends" across different networks (e.g. host on home Wi-Fi,
-        join from a phone on mobile data with Wi-Fi off). Nothing limits it to one network:
-        codes go through the Cloudflare relay, devices try a direct WebRTC link (Google STUN)
-        and fall back to the relay after 8 s. Relay-only was tested with two browsers; real
-        different networks not yet. Adjust if it fails (15 Dec 2026; replaces "play over the
-        internet, back burner").
-  - [ ] Test2 (three.js engine, .../Playnes/test2/): Phases 0, 1 and most of 2 done (see
-        "Test2 Phase 2 (17 Dec 2026)" below and docs/PLAN-test2-threejs.md). Left in Phase 2:
-        the home screen and hangar on the three.js engine, a lighter haze over the photo map,
-        the screenshot set, and the speed test again on the iPad.
-  - [ ] Owner: in Test2, try Time of day → Sunset (now on the Free Flight screen, 20 Dec;
-        it was in grown-up settings) and the 3D clouds on
-        the iPad; say whether the iPad stays smooth with them.
-  - [ ] Owner: try the photo map test (16 Dec 2026): grown-up settings → Map source →
-        "Real photos, test (Tri-Cities and New York; no key)". Free public data only (see
-        "Photo map (test)" below). Decide whether to grow it (more areas, whole country).
-  - [ ] UI touch-up (owner, 16 Dec 2026): a pass over menus, the hangar, the flight screen
-        and settings for consistent spacing, sizes and wording. Owner to point out the worst
-        spots first.
-  - [ ] Town and city names in Free Flight on the cartoon and photo maps too (owner, 16 Dec
-        2026). Today the "Names" button is Google-only (`PlaceLabels` is only created when
-        `w.kind === "google"` in createWorld, src/world/world.ts); the cartoon map has some
-        names painted into its pictures.
-  - [ ] Photo map, next steps for realism if wanted (16 Dec 2026; see "Photo map (test)" →
-        "Better pictures"): sharper state/city photos (6-inch where published), the real roof
-        photo on each building instead of one colour, real roof shapes and trees from laser
-        scans (USGS 3DEP; NYC's own 3D building model).
-  - [ ] Owner: decide how to share the game with the Google 3D map built in: option A (key in
-        the site) or B (invite codes through the relay, recommended), the daily ceiling, who
-        gets codes, and the children's-terms question. Plan in
-        docs/PLAN-sharing-and-google-costs.md (15 Dec 2026).
-  - [ ] Owner: set the daily quota and budget alerts in Google's Cloud console (before any
-        sharing).
-  - [ ] Build the invite codes, the daily flight counter and the "resting" message (once the
-        owner decides on sharing; same plan file).
-  - [ ] First-person avatars: creator, walking, doors/entry for each playne, seats, stable
-        in flight, later boarding a friend's playne. Same plan file. Step A1 (creator +
-        walking) and A2 (doors, entry, seats, walking in the cabin in flight; Cessna 172 and
-        Phenom 300E) and A3 (doors for the other 13 playnes) done 12 Dec 2026, see
-        "Avatars" below. Owner to try on the iPad.
+- **Open items (owner-facing checklist; consolidated 21 Dec 2026).** Only open items live
+  here; finished ones move to "Done" with their details. The owner gets this list (plain
+  words, "You:" for the owner's own checks) at the end of every report. Details for each are in
+  the dated entries above.
+  *Test2 on the iPad (Google mode unless said):*
+  - [ ] You: the new ground system: fly low with free look looking up (no false landing); start
+        at several airports incl. Denver / Salt Lake City and the Chinook (on the runway, never
+        under the map or in the air); Asheville to Greenville and land; fly into rising ground
+        (crash with crashes on, bounce with them off, never through it); map as sharp and quick
+        as before (Duet, 8049fd3 / 2b4a06c / af900e5).
+  - [ ] You: long flight around New York at Sharper with performance numbers on: no map
+        blackouts; if it happens, the sky comes back and a screenshot shows "GL lost" or
+        "map emptied" (Duet, 0bb9f1a / 29f53d8 / 2647d54).
+  - [ ] You: the look: playne-shaped shadow and clouds at the start (6284030); no blotchy
+        shadows on the F-16 at LGA; daytime sky bright and blue (and stays blue after Boulder);
+        Sunset's low sun a soft orange disc; clouds don't pulse; playne shadow steady.
+  - [ ] You: speed test from the menu: starts on the runway, results card with tile numbers;
+        send the results (expect a few fps more, fewer hitches).
+  - [ ] You: Sharper / Sharpest look sharper and stay smooth; F-16 fast and low: map keeps up;
+        performance numbers fit on screen.
+  - [ ] You: climb to the ceiling (F-16 ~50,000 ft, Cessna 14,000); hangar "Flies up to" matches.
+  - [ ] You: menus: home screen says "At" the airport you last flew from; "Near you" matches;
+        still picture behind the menus (setting to turn the spin back on); Time of day buttons
+        on the Free Flight screen; hangar paging (arrows, swipe, keys); the voice stops when you
+        leave a screen.
+  - [ ] You: recorded voices only in the hangar and on charters.
+  - [ ] You: 3D clouds and Sunset: does the iPad stay smooth?
+  - [ ] You: avatars (Cessna door, Phenom door / steps / cabin, Stand up in flight); walk the
+        Falcon 8X, HondaJet and PC-12 cabins.
+  *Test2 on the iPhone:*
+  - [ ] You: F-16 takeoff (chase camera jumping?); photo map around LaGuardia; big map button;
+        F-16 cockpit view; general feel and any UI bugs.
+  *Other checks:*
+  - [ ] You: cartoon map: fly low over hills (no crashes into undrawn ground).
+  - [ ] You: Fly with friends on two iPads, and across different networks (home Wi-Fi + phone on
+        mobile data).
+  - [ ] You: photo map test (Tri-Cities, New York): decide whether to grow it.
+  - [ ] You: main game: New York (home screen at LGA, LGA takeoff, JFK to LGA) with the
+        performance overlay.
+  *Decisions:*
+  - [ ] You: how to share the game with the Google map (plan: docs/PLAN-sharing-and-google-costs.md),
+        then set Google's daily quota and budget alerts.
+  *To build:*
+  - [ ] Test2 Phase 2 remainder: home screen and hangar on the three.js engine, lighter haze over
+        the photo map, screenshot set, speed test on the iPad.
+  - [ ] Invite codes, daily flight counter, "resting" message (after the sharing decision).
+  - [ ] Town and city names on the cartoon and photo maps.
+  - [ ] UI touch-up (owner to point out the worst spots).
+  - [ ] Photo map realism steps if wanted (sharper photos, real roofs, laser-scan trees).
+  - [ ] Offline cartoon map for the whole country; 3D buildings at more airports.
+  - [ ] Housekeeping: split src/game/flight.ts, a linter, shared test-script helpers, trim the site.
+  - [ ] On hold: satellite map mode for iPads near big cities (see "iPad performance options").
 - **Done (moved off the checklist; details kept for reference, oldest first).**
   - "Stand up" also in the Chinook (from 45 m up; the autopilot holds a hover) and while a
         friend flies your playne (no autopilot; they keep flying and keep your instruments; if
