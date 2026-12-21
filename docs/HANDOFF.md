@@ -642,11 +642,13 @@ and the model section of `docs/SETUP.md`.
   - [ ] You: New York with the F-16 at Sharper: detail good but laggy (21 Dec). Send a
         screenshot of the performance numbers there, then run the speed test from the menu and
         send the results card.
-  - [ ] You: the controller on the iPad: flying (yoke stays put, click to centre; bumpers;
-        Y brakes / speedbrakes; RT map, LT names), walking, menus (yellow ring, A / B), big
-        map (cross, A / X / Y), "?" then Controller guide; running (push the stick all the
-        way); hangar (A opens a card, LB / RB pages, B closes). First check the version line in
-        the performance numbers is 4d19813 or later (close and reopen the tab if not).
+  - [ ] You: the controller on the iPad, in the Home Screen app: flying (the yoke levels out
+        when let go; with real controls on it stays put; click to centre; bumpers tap and hold;
+        Y brakes / speedbrakes; RT map, LT names), the new stick sensitivity sliders in
+        Grown-up settings (default 5), pause is quiet, the screen stays awake, walking and
+        running, menus (yellow ring, A / B), big map (cross, A / X / Y), "?" then Controller
+        guide, hangar (A opens a card, LB / RB pages, B closes). Version 8e40512 or later.
+  - [ ] You: a screenshot of the blurred strip at the top of the Home Screen app.
   - [ ] You: a long free flight on the iPad, once with the controller (using the bumpers for
         power) and once with touch only: does it stay smooth, or still slow down more and more?
         (Engine-sound pile-up fixed 22 Dec evening.) If it slows, send a screenshot of the
