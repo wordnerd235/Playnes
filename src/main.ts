@@ -3,11 +3,11 @@ import "./testCopy.ts";
 import "./cesium-base.ts";
 import "cesium/Build/Cesium/Widgets/widgets.css";
 import "./styles.css";
-
 import { Cartesian3, Math as CMath } from "cesium";
 import { aircraftById, isHelicopter } from "./data/aircraft.ts";
 import { AIRPORTS, ALL_AIRPORTS, airportByCode, isPlayable, nearestAirport, playableBounds, setPlayableArea, type Airport } from "./data/airports.ts";
 import { LINES, type Line } from "./data/lines.ts";
+import { fillStandaloneScreen } from "./ui/fullHeight.ts";
 import { Audio } from "./audio/audio.ts";
 import { FlightSession, type FlightResult, type FreeLanding, type FreeSnapshot, type Mission } from "./game/flight.ts";
 import { charterKey, charterPlaneId, charterRewards, freeLandingRewards, landedBefore, landingRewards, loadProgress, recordLanding, REWARDS, ringRewards, takeoffBonus, total, requestPersistence, saveProgress, type Progress, type Reward } from "./game/progress.ts";
@@ -1028,6 +1028,7 @@ function recordFrameError(err: unknown): void {
   }
 }
 
+fillStandaloneScreen();
 const game = new Game();
 (window as unknown as { playnes: Game }).playnes = game;
 

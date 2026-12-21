@@ -12,6 +12,15 @@ and the model section of `docs/SETUP.md`.
   20-21 Dec Test2 changes (the entries below marked "Duet" or "not tried in a browser") were
   ever seen running; they were checked only by the deploy's tests, type check and build.
   Last version from this chat before Duet's run: 6284030 (20 Dec 14:02).
+- **22 Dec 2026 (late night, 4): Home Screen app top blur and bottom band.** Owner's
+  screenshots: the blur at the top was the TEST2 badge sitting under the status bar (iPadOS
+  blurs what's under it): t2.css puts it below the safe area. A plain blue band along the
+  bottom: the known iPadOS quirk where a Home Screen app drawing under the status bar
+  (black-translucent) is still told the page is shorter by the status bar's height. New
+  src/ui/fullHeight.ts (called before the game starts): in a whole-screen Home Screen app that
+  is short by 1-60 points, sets --app-h to the real screen height (html, body, #world and #app
+  use it), and nudges a resize so the 3D view fills it. Checked with a pretend app (834 tall,
+  told 810): fills 834; normal Safari unchanged.
 - **22 Dec 2026 (late night, 3): Home Screen app fixes the controller; pause quiet; stick
   settings; yoke springs back; screen stays awake.** Owner: in the Home Screen app (no Safari
   UI) the bumpers and triggers work and it runs smoothly; nothing else helped (full screen,
@@ -648,7 +657,8 @@ and the model section of `docs/SETUP.md`.
         Grown-up settings (default 5), pause is quiet, the screen stays awake, walking and
         running, menus (yellow ring, A / B), big map (cross, A / X / Y), "?" then Controller
         guide, hangar (A opens a card, LB / RB pages, B closes). Version 8e40512 or later.
-  - [ ] You: a screenshot of the blurred strip at the top of the Home Screen app.
+  - [ ] You: Home Screen app: the TEST2 label no longer blurred at the top, and no blue band
+        along the bottom (the game fills the whole screen).
   - [ ] You: a long free flight on the iPad, once with the controller (using the bumpers for
         power) and once with touch only: does it stay smooth, or still slow down more and more?
         (Engine-sound pile-up fixed 22 Dec evening.) If it slows, send a screenshot of the
