@@ -581,7 +581,9 @@ and the model section of `docs/SETUP.md`.
   is what we use). The optional `cf` CLI was skipped.
 - **Open items (owner-facing checklist; consolidated 21 Dec 2026).** Only open items live
   here; finished ones move to "Done" with their details. The owner gets this list (plain
-  words, "You:" for the owner's own checks) at the end of every report. Details for each are in
+  words, "You:" for the owner's own checks) at the end of every report, copied from here as it
+  stands, same headings and wording (not rewritten from memory: the owner noticed when it
+  drifted after a chat summary, 22 Dec 2026). Details for each are in
   the dated entries above.
   *Test2 on the iPad (Google mode unless said):*
   - [ ] You: start at LaGuardia, also right after a long flight somewhere else (Salt Lake City):
@@ -594,7 +596,11 @@ and the model section of `docs/SETUP.md`.
         Y brakes / speedbrakes; RT map, LT names), walking, menus (yellow ring, A / B), big
         map (cross, A / X / Y), "?" then Controller guide; running (push the stick all the
         way); hangar (A opens a card, LB / RB pages, B closes). First check the version line in
-        the performance numbers is d4073da or later (close and reopen the tab if not).
+        the performance numbers is 141ebb3 or later (close and reopen the tab if not).
+  - [ ] You: a long free flight on the iPad, once with the controller (using the bumpers for
+        power) and once with touch only: does it stay smooth, or still slow down more and more?
+        (Engine-sound pile-up fixed 22 Dec evening.) If it slows, send a screenshot of the
+        performance numbers, including the new "controller" line.
   - [ ] You: avatars (Cessna door, Phenom door / steps / cabin, Stand up in flight); walk the
         Falcon 8X, HondaJet and PC-12 cabins.
   *Test2 on the iPhone:*
