@@ -608,7 +608,7 @@ and the model section of `docs/SETUP.md`.
         Y brakes / speedbrakes; RT map, LT names), walking, menus (yellow ring, A / B), big
         map (cross, A / X / Y), "?" then Controller guide; running (push the stick all the
         way); hangar (A opens a card, LB / RB pages, B closes). First check the version line in
-        the performance numbers is 141ebb3 or later (close and reopen the tab if not).
+        the performance numbers is 074f29b or later (close and reopen the tab if not).
   - [ ] You: a long free flight on the iPad, once with the controller (using the bumpers for
         power) and once with touch only: does it stay smooth, or still slow down more and more?
         (Engine-sound pile-up fixed 22 Dec evening.) If it slows, send a screenshot of the
