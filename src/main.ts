@@ -19,6 +19,7 @@ import { ICONS } from "./ui/icons.ts";
 import { HELI_TOUR, TOUR } from "./ui/tour.ts";
 import { LESSONS, Screens, type RejoinInfo, type ScreenHost } from "./ui/screens.ts";
 import { createWorld, qualityLevel, setGraphicsRecoveredHandler, type World } from "./world/world.ts";
+import { cloudPrefs } from "./world/cloudPrefs.ts";
 import { runSpeedTest, type PhaseResult } from "./game/speedTest.ts";
 import { NetSession } from "./net/session.ts";
 import { chat } from "./ui/chat.ts";
@@ -247,7 +248,7 @@ class Game implements ScreenHost {
       this.homeEl = layer();
       try {
         this.homeWorld = await createWorld(this.homeEl, "basic", { quality: this.settings.quality });
-        this.homeWorld.setClouds(this.settings.clouds !== false);
+        this.homeWorld.setClouds(this.cloudsOn());
         this.homeWorld.engine.timeOfDay = this.settings.timeOfDay ?? "midday";
         this.homeWorld.engine.onPreUpdate(() => this.safeFrame());
         this.showFlyingWorld(false);
@@ -278,7 +279,7 @@ class Game implements ScreenHost {
       this.freeSave = this.freeSaveHidden;
       this.freeSaveHidden = null;
     }
-    this.world.setClouds(this.settings.clouds !== false);
+    this.world.setClouds(this.cloudsOn());
     this.world.engine.timeOfDay = this.settings.timeOfDay ?? "midday";
     this.world.setMapDetail?.(this.settings.mapDetail ?? 3);
     this.world.engine.onPreUpdate(() => this.safeFrame());
@@ -429,12 +430,18 @@ class Game implements ScreenHost {
     saveProgress(this.progress);
   }
 
+  /** The Clouds setting, and (Test2) the Cloud look, read by the 3D clouds every frame. */
+  private cloudsOn(): boolean {
+    cloudPrefs.style = this.settings.cloudStyle ?? "light";
+    return this.settings.clouds !== false;
+  }
+
   saveSettings(reloadWorld: boolean): void {
     saveSettings(this.settings);
     this.audio.setVolume(this.settings.volume);
     this.applyControlSettings();
-    this.world?.setClouds(this.settings.clouds !== false);
-    this.homeWorld?.setClouds(this.settings.clouds !== false);
+    this.world?.setClouds(this.cloudsOn());
+    this.homeWorld?.setClouds(this.cloudsOn());
     for (const w of [this.world, this.homeWorld]) if (w && "timeOfDay" in w.engine) w.engine.timeOfDay = this.settings.timeOfDay ?? "midday";
     this.world?.setMapDetail?.(this.settings.mapDetail ?? 3);
     if (this.settings.tilt) void Controls.requestMotionPermission();
@@ -599,7 +606,7 @@ class Game implements ScreenHost {
     const done = (out: { results: PhaseResult[]; info: string } | null) => {
       status.remove();
       this.speedTestFrame = null;
-      world.setClouds(this.settings.clouds !== false);
+      world.setClouds(this.cloudsOn());
       this.endFlight(); // (still marked as testing: the test flight isn't saved)
       this.speedTesting = false;
       this.screens.home();

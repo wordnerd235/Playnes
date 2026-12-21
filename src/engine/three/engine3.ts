@@ -86,6 +86,8 @@ const TOUCH = typeof navigator !== "undefined" && navigator.maxTouchPoints > 1;
  * and costs a bit over half.
  */
 const CLOUD_POINT_SCALE = TOUCH ? 0.75 : 1;
+/** The lighter 3D clouds (the default "Cloud look" since 22 Dec): fewer points again. */
+const CLOUD_POINT_SCALE_LIGHT = TOUCH ? 0.5 : 0.75;
 
 /** Graphics resets, kept between visits (so a screenshot after a reload still shows them). */
 const GL_LOST_KEY = "playnes.t2.glLost";
@@ -821,6 +823,14 @@ export class ThreeEngine implements Engine {
     return this.tierForced ? forced! : pickTier(q);
   }
 
+  /** The 3D clouds' drawing size: see CLOUD_POINT_SCALE. */
+  private sizeClouds(): void {
+    if (!this.volumetric) return;
+    const k = this.volumetric.light ? CLOUD_POINT_SCALE_LIGHT : CLOUD_POINT_SCALE;
+    const cloudScale = Math.round((this.pixelRatio > 1 ? 1 / this.pixelRatio : 1) * k * 100) / 100;
+    if (this.volumetric.effect.resolutionScale !== cloudScale) this.volumetric.effect.resolutionScale = cloudScale;
+  }
+
   /** True while the real 3D clouds are drawing (the painted ones step aside). */
   get volumetricClouds(): boolean {
     return !!this.volumetric && this.volumetric.on;
@@ -894,10 +904,7 @@ export class ThreeEngine implements Engine {
     // (owner, 20 Dec: Sharper at LGA was a big hit on frame rate). The clouds are soft, so at the
     // Normal setting's resolution they look the same; the map keeps its extra pixels. Set here,
     // with the resize, because a change wipes the clouds' memory of earlier frames anyway.
-    if (this.volumetric) {
-      const cloudScale = Math.round(((this.pixelRatio > 1 ? 1 / this.pixelRatio : 1) * CLOUD_POINT_SCALE) * 100) / 100;
-      if (this.volumetric.effect.resolutionScale !== cloudScale) this.volumetric.effect.resolutionScale = cloudScale;
-    }
+    this.sizeClouds();
     this.composer.setSize(w, h, false);
     this.cam.aspect = this.nearCam.aspect = w / h;
   };
@@ -1078,7 +1085,13 @@ export class ThreeEngine implements Engine {
     }
     this.nearProbe.intensity = this.nearScene.environment ? 0 : this.sky.skyLight.intensity;
     if (this.volumetric) {
-      const want = cloudPrefs.on && this._tier !== "low" && gfxOn("cumulus");
+      const light = cloudPrefs.style !== "full";
+      if (light !== this.volumetric.light) {
+        this.volumetric.setLight(light);
+        this.sizeClouds();
+        this.historyStale = true;
+      }
+      const want = cloudPrefs.on && cloudPrefs.style !== "painted" && this._tier !== "low" && gfxOn("cumulus");
       if (want !== this.volumetric.wanted) this.volumetric.on = want;
       this.volumetric.update(this.sky.sunDirection);
       // A new place (a new flight, a respawn: the camera jumped more than 5 km), or back from

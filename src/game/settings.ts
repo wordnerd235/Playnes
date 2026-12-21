@@ -39,6 +39,8 @@ export interface Settings {
   freeTips: boolean;
   /** Puffy clouds and the cruise cloud layer. */
   clouds: boolean;
+  /** Test2: the 3D clouds lighter (default), at full detail, or painted instead. */
+  cloudStyle?: "light" | "full" | "painted";
   /** Menus show the light cartoon map instead of the flying map (Google, Cesium ion, photos):
    *  smoother on iPads. Unset means on. */
   homeCartoon?: boolean;

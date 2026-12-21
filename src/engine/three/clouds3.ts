@@ -258,6 +258,8 @@ export class VolumetricClouds {
     preset: "low" | "medium" | "high",
   ) {
     const fx = new CloudsEffect(camera);
+    this.effect = fx;
+    this.fullPreset = preset;
     fx.qualityPreset = preset;
     fx.temporalUpscale = true;
     fx.coverage = 0.32;
@@ -268,6 +270,47 @@ export class VolumetricClouds {
     layers[2].set({ altitude: 7500, height: 500, densityScale: 0.003, shapeAmount: 0.4, shapeDetailAmount: 0, coverageFilterWidth: 0.5 });
     layers[3].set({ altitude: 0, height: 0 });
     fx.skipRendering = true; // the atmosphere pass composites them (see apply)
+    this.overrides();
+    // Lighter look: their shadow maps (which only light the clouds from inside, see
+    // CLOUD_SHADOWS) are worked out every other frame; they're soft and change slowly.
+    const sp = fx.shadowPass as unknown as { update: (r: WebGLRenderer, frame: number, dt: number) => void };
+    const shadowUpdate = sp.update.bind(sp);
+    let n = 0;
+    sp.update = (r, frame, dt) => {
+      if (!this.light || (n++ & 1) === 0) shadowUpdate(r, frame, dt);
+    };
+    guardAgainstNaN(fx);
+  }
+
+  private readonly fullPreset: "low" | "medium" | "high";
+  /** The lighter look (owner, 22 Dec: on the iPad the 3D clouds cost ~7 ms of a 25 ms frame). */
+  light = false;
+
+  /**
+   * Lighter or full detail. Lighter: the "low" settings (shorter, coarser march through the
+   * cloud, none towards the ground, two shadow slices at 256), with a few things put back so
+   * they still look like solid cumulus (below); the
+   * engine also draws them at fewer points (cloudPointScale) and the shadow maps every other
+   * frame (above). Full: the preset picked from the look tier, as before.
+   */
+  setLight(light: boolean): void {
+    if (light === this.light) return;
+    this.light = light;
+    this.effect.qualityPreset = light ? "low" : this.fullPreset;
+    if (light) {
+      // Keep the small puffs on the edges, march on through thick cloud (the "low" preset stops
+      // once 90% of the light is blocked, which left them pale and see-through) and take two
+      // steps towards the sun for their shading.
+      this.effect.shapeDetail = true;
+      this.effect.clouds.minTransmittance = 1e-2;
+      this.effect.clouds.maxIterationCountToSun = 2;
+    }
+    this.overrides();
+  }
+
+  /** Our choices on top of any quality preset (a preset sets these back otherwise). */
+  private overrides(): void {
+    const fx = this.effect;
     // No cloud shadows for now (owner, 18 Dec: they darkened the playne and everything under a
     // cloud, and shimmered "like a rave"), and so no light shafts either (they're made from the
     // same shadow). The clouds themselves are unchanged.
@@ -284,8 +327,6 @@ export class VolumetricClouds {
     // brightness with them. A fixed reach keeps the slices still (the camera's far plane never
     // comes nearer than 60 km).
     fx.shadow.maxFar = 60_000;
-    guardAgainstNaN(fx);
-    this.effect = fx;
   }
 
   async load(tables: PrecomputedTextures): Promise<void> {

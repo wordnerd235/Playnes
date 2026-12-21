@@ -5,6 +5,7 @@
 
 import type { BenchSettings, World } from "../world/world.ts";
 import { deviceClass, detailBudget } from "../world/device.ts";
+import { cloudPrefs, type CloudStyle } from "../world/cloudPrefs.ts";
 
 export interface SpeedTestHost {
   world: World;
@@ -23,6 +24,8 @@ interface Phase {
   name: string;
   set: BenchSettings;
   clouds: boolean;
+  /** Test2's Cloud look for this test (default: the lighter 3D clouds). */
+  look?: CloudStyle;
   /** Run once the tile memory has filled up. */
   full?: boolean;
   /** On the runway (before the flying loop). */
@@ -75,13 +78,14 @@ export async function runSpeedTest(host: SpeedTestHost, progress: (msg: string) 
   // Version 4: also the old level-of-detail skipping, to compare flicker by eye.
   // Version 5: the tile limit now eases only distant tiles (near ones stay sharp).
   // Version 6: on the runway at LaGuardia, then over New York.
-  const phases: Phase[] = [
+  // Version 7 (owner, 20 Dec: Sharper at LGA cost a lot of frame rate): without the 3D clouds,
+  // and with fewer pixels (0.8 per side), to show which of the two the frames go to.
+  // Version 8 (22 Dec: the clouds cost ~7 ms, the map detail almost nothing): the Cloud looks
+  // side by side, at LaGuardia and over New York (the lighter 3D clouds unless it says).
+  const cesiumPhases: Phase[] = [
     { name: "LGA runway: fixed detail", set: normal, clouds: true, ground: true },
     { name: "LGA runway: automatic", set: auto, clouds: true, ground: true },
-    // Version 7 (owner, 20 Dec: Sharper at LGA cost a lot of frame rate): the same as the first
-    // test without the 3D clouds, then with fewer pixels (0.8 per side: Sharper's 1.25 back to
-    // Normal's 1 on an iPad), to show which of the two the frames go to.
-    { name: "LGA runway: no 3D clouds", set: normal, clouds: false, ground: true },
+    { name: "LGA runway: no clouds", set: normal, clouds: false, ground: true },
     { name: "LGA runway: fewer pixels (x0.8)", set: { ...normal, res: 0.8 }, clouds: true, ground: true },
     { name: "Over New York: fixed detail", set: normal, clouds: true },
     { name: "Over New York: automatic", set: auto, clouds: true },
@@ -89,6 +93,18 @@ export async function runSpeedTest(host: SpeedTestHost, progress: (msg: string) 
     { name: "FULL: automatic", set: auto, clouds: true, full: true },
     { name: "FULL: less detail everywhere (x1.5)", set: { ...normal, sse: base * 1.5 }, clouds: true, full: true },
   ];
+  const phases: Phase[] = __ENGINE__ !== "three" ? cesiumPhases : [
+    { name: "LGA runway: smoother 3D clouds", set: normal, clouds: true, ground: true },
+    { name: "LGA runway: full-detail 3D clouds", set: normal, clouds: true, look: "full", ground: true },
+    { name: "LGA runway: painted clouds", set: normal, clouds: true, look: "painted", ground: true },
+    { name: "LGA runway: fewer pixels (x0.8)", set: { ...normal, res: 0.8 }, clouds: true, ground: true },
+    { name: "Over New York: smoother 3D clouds", set: normal, clouds: true },
+    { name: "Over New York: full-detail 3D clouds", set: normal, clouds: true, look: "full" },
+    { name: "Over New York: painted clouds", set: normal, clouds: true, look: "painted" },
+    { name: "FULL: fixed detail", set: normal, clouds: true, full: true },
+    { name: "FULL: automatic", set: auto, clouds: true, full: true },
+  ];
+  const savedLook = cloudPrefs.style;
   progress("Getting to LaGuardia...");
   let t = 0;
   let flying = false;
@@ -148,6 +164,7 @@ export async function runSpeedTest(host: SpeedTestHost, progress: (msg: string) 
       }
       progress(`Test ${i + 1} of ${phases.length}: ${ph.name}`);
       w.benchmark(ph.set);
+      cloudPrefs.style = ph.look ?? "light";
       w.setClouds(ph.clouds);
       await wait(4000); // settle (new detail level loading)
       frames = [];
@@ -174,6 +191,7 @@ export async function runSpeedTest(host: SpeedTestHost, progress: (msg: string) 
     offPost();
     host.onFrame(null);
     w.benchmark(null);
+    cloudPrefs.style = savedLook;
   }
   const size = w.engine.drawingSize();
   const info = `${deviceClass()} · screen ${screen.width}x${screen.height} @${window.devicePixelRatio || 1}x · drawing ${size.width}x${size.height} · detail ${base} · ${navigator.userAgent.match(/(iPad|iPhone|Mac OS X [\d_]+|Windows NT [\d.]+|Android [\d.]+|CrOS)/)?.[0] ?? ""}`;

@@ -12,6 +12,21 @@ and the model section of `docs/SETUP.md`.
   20-21 Dec Test2 changes (the entries below marked "Duet" or "not tried in a browser") were
   ever seen running; they were checked only by the deploy's tests, type check and build.
   Last version from this chat before Duet's run: 6284030 (20 Dec 14:02).
+- **22 Dec 2026 (late night, 7): lighter 3D clouds and a "Cloud look" setting.** Owner chose
+  cheaper 3D clouds plus a switch, keeping today's clouds as an option. Grown-up settings,
+  Test2 only: "Cloud look": "3D, smoother (default)", "3D, full detail (slower)" (as before),
+  "Painted (fastest)" (settings.cloudStyle, src/world/cloudPrefs.ts style, set from main.ts
+  cloudsOn(); phones still always get painted). Smoother (clouds3.ts setLight): the library's
+  "low" settings, but keeping the edge puffs (shapeDetail), marching on through thick cloud
+  (minTransmittance 0.01; "low"'s 0.1 left them pale and see-through) and two steps toward the
+  sun; drawn at half a point per screen point on touch screens (0.75 on computers;
+  CLOUD_POINT_SCALE_LIGHT); their shadow maps worked out every other frame (the shadow pass's
+  update wrapped). Our own overrides (no light shafts, no cloud haze, shadow reach 60 km) are
+  re-applied after any preset change. In the container (software drawing, so only the ratio
+  counts) the lighter clouds cost about a third of the full ones (frame 210 ms against
+  360-430, painted 118), and looked about the same (solid, puffy). Speed test (Test2) version 8:
+  LGA runway smoother / full-detail / painted / fewer pixels, New York smoother / full-detail /
+  painted, then FULL fixed / automatic; the Cesium copy keeps its old rows.
 - **22 Dec 2026 (late night, 6): iPad speed test results (version 18a1fde, Test2, Google).**
   Owner's card (fps / low / frame ms / cpu ms): LGA runway fixed 38/29/26/5, automatic
   40/36/25/5, no 3D clouds 57/53/18/4, fewer pixels x0.8 51/48/19/4; over New York fixed
@@ -695,6 +710,9 @@ and the model section of `docs/SETUP.md`.
   - [ ] You: Grown-up settings > Progress: "Save to a file" (Save to Files), then "Load a save
         file" in the other one (Safari and the Home Screen app keep separate progress): Wings,
         playnes and your pilot come across.
+  - [ ] You: the new "Cloud look" (Grown-up settings): fly with "3D, smoother" (the new default)
+        and say if the clouds look worse than before; run the speed test again (it now compares
+        smoother, full-detail and painted clouds) and send the results card.
   *Test2 on the iPhone:*
   - [ ] You: F-16 takeoff (chase camera jumping?); photo map around LaGuardia; big map button;
         F-16 cockpit view; general feel and any UI bugs.
@@ -708,9 +726,6 @@ and the model section of `docs/SETUP.md`.
   *Decisions:*
   - [ ] You: how to share the game with the Google map (plan: docs/PLAN-sharing-and-google-costs.md),
         then set Google's daily quota and budget alerts.
-  - [ ] You: iPad speed (speed test 22 Dec: the 3D clouds cost the most, about 57 fps without
-        them against 40 with): cheaper 3D clouds, a separate "3D clouds" switch, and/or slightly
-        fewer pixels.
   *To build:*
   - [ ] Test2 Phase 2 remainder: home screen and hangar on the three.js engine, lighter haze over
         the photo map, screenshot set, speed test on the iPad.

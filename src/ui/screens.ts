@@ -940,6 +940,7 @@ export class Screens {
     const realism = check("set-realism", s.realism === true);
     const wind = sel("set-wind", s.wind ?? "off", [["off", "Calm (no wind)"], ["light", "Light breeze (6 to 11 knots)"], ["strong", "Strong and gusty (14 to 22 knots)"]]);
     const clouds = check("set-clouds", s.clouds !== false);
+    const cloudStyle = sel("set-cloudstyle", s.cloudStyle ?? "light", [["light", "3D, smoother (default)"], ["full", "3D, full detail (slower)"], ["painted", "Painted (fastest)"]]);
     const detailNames = ["Smoothest", "Smoother", "Normal", "Sharper", "Sharpest"];
     const mapDetail = h("input", { id: "set-detail", type: "range", min: "1", max: "5", step: "1", value: String(s.mapDetail ?? 3) }) as HTMLInputElement;
     const detailName = h("span.field-value", {}, detailNames[(s.mapDetail ?? 3) - 1]);
@@ -1003,6 +1004,7 @@ export class Screens {
       s.realism = realism.checked;
       s.wind = wind.value as Settings["wind"];
       s.clouds = clouds.checked;
+      if (__ENGINE__ === "three") s.cloudStyle = cloudStyle.value as Settings["cloudStyle"];
       if (__ENGINE__ === "three") s.mapDetail = Number(mapDetail.value);
       s.freeTips = freeTips.checked;
       s.perfStats = perf.checked;
@@ -1042,6 +1044,9 @@ export class Screens {
             field("Cesium ion token (optional)", ion),
             field("Graphics quality", quality),
             h("label.check", {}, [clouds, "Clouds (puffy clouds and the cloud layer on long charters)"]),
+            __ENGINE__ === "three"
+              ? field("Cloud look", cloudStyle, "Test2, iPads and computers (phones always use painted clouds). Smoother: real 3D clouds drawn more lightly, a little softer. Full detail: the 3D clouds as before, slower on an iPad. Painted: the flat painted clouds, fastest.")
+              : null,
             __ENGINE__ === "three"
               ? field("Map detail", h("div.range-row", {}, [mapDetail, detailName]), "Test2 only. Sharper draws more of the screen's pixels and loads finer map pieces; it still eases off by itself if frames get slow. If the page reloads by itself, turn it down.")
               : null,
