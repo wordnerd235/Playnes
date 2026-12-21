@@ -666,7 +666,7 @@ describe("contact rules (ground.ts)", () => {
 
   it("the ground camera asks for fine pieces low down and coarse ones high up", () => {
     expect(groundTargetErr(10)).toBe(1.5);
-    expect(groundTargetErr(100)).toBe(5);
+    expect(groundTargetErr(100)).toBe(10);
     expect(groundTargetErr(3000)).toBe(40);
   });
 

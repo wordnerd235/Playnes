@@ -40,10 +40,17 @@ const TARGET_ERR = 1.5;
  * and slow to sharpen (owner, 21 Dec).
  */
 export function groundTargetErr(agl: number): number {
-  return agl < 40 ? TARGET_ERR : Math.min(40, Math.max(TARGET_ERR, agl / 20));
+  return agl < 40 ? TARGET_ERR : Math.min(40, Math.max(TARGET_ERR, agl / 10));
 }
-/** Above this height over the ground, the ground camera is off. */
-const FOLLOW_MAX_AGL = 1500;
+/**
+ * Above this height over the ground, the ground camera is off: up there the main view's pieces
+ * are enough (no coarse piece sits hundreds of metres off), and each extra piece the ground
+ * camera asks for waits in the same loading line as the view's (21 Dec side-by-side: flying
+ * fast at 150 m over New York, the view drew a third of the pieces it drew without it).
+ */
+const FOLLOW_MAX_AGL = 300;
+/** Below this height the ground camera also looks ahead of the playne (a landing or a strike can come within seconds). */
+const LEAD_MAX_AGL = 60;
 /** Rays start this high (ellipsoid metres): above any ground in the playable area. */
 const RAY_TOP = 9000;
 /** The ground camera's height above the ground, and its field of view. */
@@ -212,10 +219,10 @@ export class TileGround {
       return;
     }
     const speed = Math.hypot(east, north);
-    // Low down: up to two seconds ahead at speed (at most 600 m), so the pieces there start
+    // Very low: up to two seconds ahead at speed (at most 600 m), so the pieces there start
     // loading before the playne arrives. The piece directly under the playne stays in the index
     // after the camera moves on, so the reading there doesn't depend on this camera seeing it.
-    const lead = agl < 300 ? Math.min(600, speed * 2) : 0;
+    const lead = agl < LEAD_MAX_AGL ? Math.min(600, speed * 2) : 0;
     this.followSpot.lat = lat;
     this.followSpot.lon = lon;
     this.followSpot.r = 150;

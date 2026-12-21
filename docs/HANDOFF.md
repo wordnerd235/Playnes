@@ -12,6 +12,29 @@ and the model section of `docs/SETUP.md`.
   20-21 Dec Test2 changes (the entries below marked "Duet" or "not tried in a browser") were
   ever seen running; they were checked only by the deploy's tests, type check and build.
   Last version from this chat before Duet's run: 6284030 (20 Dec 14:02).
+- **21 Dec 2026 (afternoon): side-by-side check of Duet's work (this chat, with a browser).**
+  Built 6284030 (this chat's last before Duet) and af900e5 (Duet's last) and flew the same
+  flights in Google mode in the container's browser (look low, 860x480; scripts in the
+  scratchpad, not committed). Results, same on both unless said:
+  - Free Flight starts at TRI, DEN, LGA, SLC (Cessna), AVL (Chinook): on the runway, same
+    height within 0.1 m, side pictures match.
+  - Free look up and back, F-16 25-60 m over the ground near TRI: no false landing.
+  - Level flight into Mount Pisgah: crash on both.
+  - F-16 final into GSP runway 22: "Firm" landing on the runway on both. On af900e5 the playne
+    rolls at the runway line (261.0) with the readings at 259.3-259.9 marked "about"; on
+    6284030 it followed the readings. Not visible in the pictures; noted.
+  - Look (cartoon map, medium): midday clearer and greener on af900e5 (clouds' haze off),
+    Sunset the same. Home screen the same. Hangar paging (arrows, keys) and the Time of day
+    buttons on the Free Flight screen work and save.
+  - Fast and low over New York (F-16 250 m/s, 150 m up): Duet's version drew fewer map pieces
+    (6-22 against 15-48). Part of that is its coarser jet-speed detail (45.8 vs 33.3, the 2.2x
+    step, by design); part was the ground camera. Its loading line was the same length within
+    run-to-run noise (two runs of 6284030: 1,407 and 2,011 waiting).
+  Fix (this chat): the ground camera (groundIndex.ts follow) is off above 300 m over the ground
+  (was 1,500), looks ahead only below 60 m (was 300), and asks for coarser pieces above 40 m
+  (height/10, was height/20). Re-flown: free look, hill crash and GSP landing as before; more
+  pieces drawn fast and low. Tests pass (197). Frame rate and memory blackouts can't be judged
+  in the container; they wait for the owner's iPad.
 - **21 Dec 2026 (12:15): crashes were impossible on 2b4a06c (owner), fixed, not yet flown.**
   Cause: a strike crashed only on ground "known exactly" (a piece 2 m fine or the finest), and on
   the iPad the map under a fast playne is rarely that fine in time, so every hit was a bump.
