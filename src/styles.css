@@ -875,3 +875,35 @@ svg { display: block; }
   min-width: 6.5em;
   font-weight: 700;
 }
+
+/* ---- Game controller (src/ui/padNav.ts, padGuide.ts) ---- */
+.pad-focus { outline: 5px solid #ffd23f !important; outline-offset: 3px; box-shadow: 0 0 0 9px rgba(255, 210, 63, .35) !important; position: relative; z-index: 1; }
+.pad-layer { z-index: 70; }
+.pause-overlay.pad-layer { position: fixed; }
+.bigmap-cross { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); pointer-events: none; z-index: 1; }
+.bigmap-cross::before, .bigmap-cross::after { content: ""; position: absolute; background: #ffd23f; box-shadow: 0 0 0 2px rgba(16, 35, 58, .8); border-radius: 2px; }
+.bigmap-cross::before { left: 50%; top: 0; bottom: 0; width: 4px; transform: translateX(-50%); }
+.bigmap-cross::after { top: 50%; left: 0; right: 0; height: 4px; transform: translateY(-50%); }
+.pad-guide { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(16, 35, 58, .72); padding: max(10px, var(--safe-t, 0px)) 12px max(10px, var(--safe-b, 0px)); }
+.pg-card { width: min(1100px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: 6px; background: var(--card); border-radius: 24px; padding: 12px 16px; overflow: auto; }
+.pg-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pg-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.pg-tabs button { border: 3px solid var(--sky); background: #fff; color: var(--sky); border-radius: 999px; padding: 6px 14px; font: 800 17px/1.1 inherit; font-family: inherit; }
+.pg-tabs button.on { background: var(--sky); color: #fff; }
+.pg-svg { width: 100%; height: auto; display: block; }
+.pg-body { fill: #2b3542; stroke: #10233a; stroke-width: 4; }
+.pg-part rect, .pg-part circle { fill: #3c4757; stroke: #10233a; stroke-width: 3; transition: fill .12s; }
+.pg-part text { fill: #fff; font: 900 17px system-ui, sans-serif; text-anchor: middle; pointer-events: none; }
+.pg-face circle { fill: var(--c); }
+.pg-well { fill: #1c242e !important; }
+.pg-home { fill: #4b5768; stroke: #10233a; stroke-width: 3; }
+.pg-part.unused { opacity: .35; }
+.pg-part.lit rect, .pg-part.lit circle:not(.pg-well), .pg-part.moved .pg-stick { fill: #ffd23f !important; }
+.pg-click circle { fill: none; stroke: none; }
+.pg-click.lit circle { stroke: #ffd23f; stroke-width: 6; }
+.pg-label line { stroke: var(--ink-soft); stroke-width: 2; }
+.pg-label text { fill: var(--ink); font: 600 16px system-ui, sans-serif; }
+.pg-label .pg-name { font-weight: 900; font-size: 18px; fill: var(--sky); }
+.pg-note { margin: 0; text-align: center; color: var(--ink-soft); font-weight: 700; font-size: 16px; }
+.pg-label.lit .pg-name { fill: #c27c00; }
+.pg-label.lit line { stroke: #ffd23f; stroke-width: 5; }

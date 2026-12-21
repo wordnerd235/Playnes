@@ -1,0 +1,167 @@
+// The game controller (an Xbox-style pad, the browser's "standard" button layout), read once per
+// screen frame in one place, so a press is seen exactly once wherever it goes: the menus, the
+// big map, flying or walking (src/input/controls.ts routes it; src/ui/padNav.ts moves round the
+// menus; src/ui/padGuide.ts is the "Controller guide" from the "?" button).
+
+/** Button numbers in the standard layout. */
+export const PB = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, MENU: 9, LS: 10, RS: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 } as const;
+
+/** Stick dead zone (sticks rest a little off centre), rescaled so the rest of the travel is 0..1. */
+export const STICK_DZ = 0.15;
+
+export function deadzone(x: number, y: number, dz = STICK_DZ): { x: number; y: number } {
+  const m = Math.hypot(x, y);
+  if (m < dz) return { x: 0, y: 0 };
+  const k = Math.min(1, (m - dz) / (1 - dz)) / m;
+  return { x: x * k, y: y * k };
+}
+
+type ButtonFn = (i: number, down: boolean, heldMs: number) => void;
+type TickFn = (now: number, dt: number) => void;
+
+export class Pad {
+  /** A controller is connected (and has been used, or reported itself). */
+  connected = false;
+  pressed: boolean[] = [];
+  /** Analog value of each button 0..1 (triggers). */
+  values: number[] = [];
+  private since: number[] = [];
+  /** Raw sticks: left x, left y, right x, right y (y down = positive). */
+  axes = [0, 0, 0, 0];
+  /** When a button or stick was last used (ms), or -Infinity. */
+  lastUsed = -Infinity;
+  private buttonFns: ButtonFn[] = [];
+  private tickFns: TickFn[] = [];
+  private connectFns: ((on: boolean) => void)[] = [];
+  private last = 0;
+
+  constructor(private readonly source: () => (Gamepad | null)[] = () => (typeof navigator !== "undefined" && typeof navigator.getGamepads === "function" ? [...navigator.getGamepads()] : [])) {}
+
+  onButton(fn: ButtonFn): () => void {
+    this.buttonFns.push(fn);
+    return () => (this.buttonFns = this.buttonFns.filter((f) => f !== fn));
+  }
+  onTick(fn: TickFn): () => void {
+    this.tickFns.push(fn);
+    return () => (this.tickFns = this.tickFns.filter((f) => f !== fn));
+  }
+  onConnect(fn: (on: boolean) => void): () => void {
+    this.connectFns.push(fn);
+    return () => (this.connectFns = this.connectFns.filter((f) => f !== fn));
+  }
+
+  /** How long (ms) a button has been held, or 0. */
+  heldMs(i: number, now = performance.now()): number {
+    return this.pressed[i] ? now - (this.since[i] ?? now) : 0;
+  }
+
+  /** A stick with the dead zone taken out: 0 = left, 1 = right. */
+  stick(n: 0 | 1): { x: number; y: number } {
+    return deadzone(this.axes[n * 2], this.axes[n * 2 + 1]);
+  }
+
+  /** Read the controller (once per screen frame). */
+  poll(now: number): void {
+    const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 0;
+    this.last = now;
+    let gp: Gamepad | null = null;
+    for (const p of this.source()) if (p && p.connected !== false) {
+      gp = p;
+      break;
+    }
+    const on = !!gp;
+    if (on !== this.connected) {
+      this.connected = on;
+      for (const f of this.connectFns) f(on);
+    }
+    if (!gp) {
+      for (let i = 0; i < this.pressed.length; i++) if (this.pressed[i]) this.set(i, false, now);
+      this.axes = [0, 0, 0, 0];
+      return;
+    }
+    for (let i = 0; i < 17; i++) {
+      const b = gp.buttons[i];
+      const v = b ? (typeof b === "number" ? b : b.value) : 0;
+      // (Triggers count as pressed past half way; on some controllers `pressed` comes early.)
+      const down = b ? (i === PB.LT || i === PB.RT ? v > 0.5 : (b as GamepadButton).pressed || v > 0.5) : false;
+      this.values[i] = v;
+      if (down !== !!this.pressed[i]) this.set(i, down, now);
+    }
+    for (let k = 0; k < 4; k++) this.axes[k] = gp.axes[k] ?? 0;
+    if (Math.hypot(this.axes[0], this.axes[1]) > 0.5 || Math.hypot(this.axes[2], this.axes[3]) > 0.5) this.lastUsed = now;
+    for (const f of this.tickFns) f(now, dt);
+  }
+
+  private set(i: number, down: boolean, now: number): void {
+    const held = down ? 0 : now - (this.since[i] ?? now);
+    this.pressed[i] = down;
+    if (down) {
+      this.since[i] = now;
+      this.lastUsed = now;
+    }
+    for (const f of this.buttonFns) f(i, down, held);
+  }
+}
+
+/** The one controller reader (polled every screen frame in the browser). */
+export const pad = new Pad();
+
+if (typeof window !== "undefined" && typeof requestAnimationFrame === "function") {
+  const loop = (t: number) => {
+    pad.poll(t);
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+  // (Some browsers only list a controller after a button press: the poll finds it then.)
+  window.addEventListener("gamepadconnected", () => pad.poll(performance.now()));
+}
+
+/**
+ * The yoke on the left stick stays where you leave it (owner, 21 Dec): while the stick is pushed
+ * the yoke follows it; when it's let go (it springs back to the middle in a few hundredths of a
+ * second) the yoke keeps where the stick was just before. Brought back slowly by hand, the yoke
+ * comes back with it. Clicking the stick (or `centre()`) puts the yoke in the middle: fly straight.
+ */
+export class HeldStick {
+  x = 0;
+  y = 0;
+  private live = false;
+  private hist: { t: number; x: number; y: number }[] = [];
+  /** How far back (ms) to look for where the stick was before it sprang back. */
+  static readonly SPRING_MS = 130;
+  /** Nothing further out than this in that moment: brought back by hand, not let go. */
+  static readonly SLOW_BELOW = 0.3;
+
+  update(sx: number, sy: number, now: number): { x: number; y: number } {
+    if (sx !== 0 || sy !== 0) {
+      this.hist.push({ t: now, x: sx, y: sy });
+      while (this.hist.length && now - this.hist[0].t > HeldStick.SPRING_MS) this.hist.shift();
+      this.x = sx;
+      this.y = sy;
+      this.live = true;
+    } else if (this.live) {
+      // Let go, it sprang back from further out in the last moment: keep the furthest reading
+      // from before the spring. Brought back slowly by hand, everything in the last moment was
+      // small: keep the last reading (about the middle).
+      let best = this.hist[this.hist.length - 1] ?? { x: 0, y: 0 };
+      let m = 0;
+      for (const h of this.hist) {
+        if (now - h.t > HeldStick.SPRING_MS) continue;
+        const hm = Math.hypot(h.x, h.y);
+        if (hm > m) [m, best] = [hm, h];
+      }
+      if (m < HeldStick.SLOW_BELOW) best = this.hist[this.hist.length - 1] ?? { x: 0, y: 0 };
+      this.x = best.x;
+      this.y = best.y;
+      this.live = false;
+      this.hist = [];
+    }
+    return { x: this.x, y: this.y };
+  }
+
+  centre(): void {
+    this.x = this.y = 0;
+    this.live = false;
+    this.hist = [];
+  }
+}

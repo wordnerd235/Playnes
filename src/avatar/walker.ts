@@ -241,6 +241,12 @@ export class Walker {
     return this.view === "third" && this.where === "seat" && !!this.seat && this.seat.kind !== "pilot" && !!this.playne;
   }
 
+  /** Look straight ahead again (the controller's right stick click). */
+  resetLook(): void {
+    this.pitch = 0;
+    this.orbit = { yaw: 0, pitch: 0 };
+  }
+
   addLook(dYaw: number, dPitch: number): void {
     if (this.orbiting) {
       this.orbit.yaw = (((this.orbit.yaw + dYaw) % 360) + 360) % 360;

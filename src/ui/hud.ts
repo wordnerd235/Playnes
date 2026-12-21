@@ -295,6 +295,7 @@ export class Hud {
       this.onGetOut();
     });
     this.bigmap = new BigMap(parent);
+    controls.mapPad = this.bigmap;
 
     this.groupBtn = el("button", "group-hud-btn", `<b>👥</b><span>Friends</span>`) as HTMLButtonElement;
     this.groupBtn.type = "button";
@@ -508,11 +509,13 @@ export class Hud {
       const sy = dy * k;
       this.knob.style.transform = `translate(calc(-50% + ${ox + dx * rad}px), calc(-50% + ${oy + dy * rad}px)) rotate(${sx * 35}deg)`;
       // Dragging toward you (down the screen) = pull back = nose up.
+      this.yokeDragged = true;
       this.controls.setTouchYoke(sx, sy, true);
     };
     const end = (e: PointerEvent) => {
       if (active !== e.pointerId) return;
       active = null;
+      this.yokeDragged = false;
       ox = oy = 0;
       this.knob.style.transform = "translate(-50%, -50%)";
       this.controls.setTouchYoke(0, 0, false);
@@ -615,7 +618,7 @@ export class Hud {
 
   setSandbox(on: boolean): void {
     this.minimap.el.hidden = !on;
-    if (!on) this.bigmap.close();
+    if (!on) this.bigmap.hide();
   }
 
   /** The "Names" button: shown only where place names exist (Google mode); lit when on. */
@@ -676,10 +679,36 @@ export class Hud {
     this.bigmap.update(s);
   }
 
+  private yokeDragged = false;
+  private padKnob = "";
+  /** The game controller's yoke (it stays where it's left): shown on the on-screen yoke. */
+  showPadYoke(p: { x: number; y: number } | null): void {
+    if (this.yokeDragged) return;
+    const x = p ? p.x : 0, y = p ? p.y : 0;
+    const key = `${x.toFixed(2)},${y.toFixed(2)}`;
+    if (key === this.padKnob) return;
+    this.padKnob = key;
+    const rad = this.yoke.clientWidth * 0.3;
+    this.knob.style.transform = x || y ? `translate(calc(-50% + ${x * rad}px), calc(-50% + ${y * rad}px)) rotate(${x * 35}deg)` : "translate(-50%, -50%)";
+  }
+
+  /** The minimap is on screen (Free Flight): the big map can open. */
+  get minimapShown(): boolean {
+    return !this.minimap.el.hidden;
+  }
+
+  get bigMapOpen(): boolean {
+    return this.bigmap.isOpen;
+  }
+
+  closeBigMap(): void {
+    if (this.bigmap.isOpen) this.bigmap.onClose();
+  }
+
   openBigMap(s: MapState, onPick: (a: Airport | null) => void, onClose: () => void): void {
     this.bigmap.onPick = onPick;
     this.bigmap.onClose = () => {
-      this.bigmap.close();
+      this.bigmap.hide();
       onClose();
     };
     this.bigmap.open(s);
@@ -687,7 +716,7 @@ export class Hud {
 
   hide(): void {
     this.root.hidden = true;
-    this.bigmap.close();
+    this.bigmap.hide();
     this.caption.hidden = true;
   }
 

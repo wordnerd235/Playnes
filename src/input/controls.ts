@@ -2,9 +2,26 @@
 // tilt (device motion), keyboard and game controller. Taps on buttons arrive as events.
 
 import { clamp } from "../sim/geo.ts";
+import { HeldStick, pad, PB } from "./pad.ts";
+import { padNav, topLayer } from "../ui/padNav.ts";
 
-/** "flaps" lowers the flaps one notch, "flaps-up" raises them one notch. */
-export type ControlEvent = "gear" | "flaps" | "flaps-up" | "speedbrake" | "camera" | "radio" | "pause" | "help" | "throttle-full";
+/** "flaps" lowers the flaps one notch, "flaps-up" raises them one notch. "look-reset": point the
+ *  view ahead again; "map": open / close the big map; "names": town names on / off. */
+export type ControlEvent = "gear" | "flaps" | "flaps-up" | "speedbrake" | "camera" | "radio" | "pause" | "help" | "throttle-full" | "look-reset" | "map" | "names";
+
+/** The big map, worked from the controller (src/ui/maps.ts BigMap). */
+export interface MapPad {
+  pan(x: number, y: number, dt: number): void;
+  zoom(v: number, dt: number): void;
+  reset(): void;
+  pick(): void;
+  go(): void;
+  clear(): void;
+  close(): void;
+}
+
+/** Where the controller's buttons go right now. */
+export type PadMode = "guide" | "menu" | "map" | "game";
 
 export interface ControlState {
   roll: number;
@@ -38,10 +55,24 @@ export class Controls {
   private tiltPitch = 0;
   private tiltCal: { roll: number; pitch: number } | null = null;
   private listeners: Listener[] = [];
-  private padPrev: boolean[] = [];
   private lastTiltRaw: { roll: number; pitch: number } | null = null;
 
+  /** Set by the flight each frame: on foot (the buttons walk), and the wheels on the ground (Y is the brakes). */
+  ctx = { walking: false, onGround: false };
+  /** The big map, when it's open (set by the HUD). */
+  mapPad: MapPad | null = null;
+  /** The "Controller guide" open: it gets every button (src/ui/padGuide.ts). */
+  guide: ((i: number, down: boolean) => void) | null = null;
+  /** Where the controller's buttons go (worked out each frame). */
+  padMode: PadMode = "game";
+  /** The yoke on the left stick: stays where it's left (pad.ts HeldStick). */
+  readonly padYoke = new HeldStick();
+  private padJump = false;
+  private padAct = false;
+
   constructor() {
+    pad.onButton((i, down) => this.onPadButton(i, down));
+    pad.onTick((now, dt) => this.onPadTick(now, dt));
     window.addEventListener("keydown", (e) => this.onKey(e, true));
     window.addEventListener("keyup", (e) => this.onKey(e, false));
     window.addEventListener("blur", () => this.keys.clear());
@@ -153,27 +184,19 @@ export class Controls {
     if (k.has("e")) slide += 1;
     this.state.slide = clamp(slide, -1, 1);
 
-    // Game controller (standard mapping).
-    const pads = typeof navigator.getGamepads === "function" ? navigator.getGamepads() : [];
-    for (const pad of pads) {
-      if (!pad) continue;
-      const dz = (v: number) => (Math.abs(v) < 0.12 ? 0 : v);
-      roll += dz(pad.axes[0] ?? 0);
-      // Right stick sideways: rudder (playnes, with "realistic details") or slide (helicopter).
-      this.state.slide = clamp(this.state.slide + dz(pad.axes[2] ?? 0), -1, 1);
-      pitch += dz(pad.axes[1] ?? 0); // stick back (positive y) = pull back
-      const rt = pad.buttons[7]?.value ?? 0;
-      const lt = pad.buttons[6]?.value ?? 0;
-      if (rt > 0.05) this.setThrottle(this.state.throttle + rt * dt * 0.7);
-      if (lt > 0.05) this.setThrottle(this.state.throttle - lt * dt * 0.7);
-      if (pad.buttons[1]?.pressed && pad.buttons[5]?.pressed) brake = 1;
-      const map: [number, ControlEvent][] = [[0, "gear"], [1, "flaps"], [4, "flaps-up"], [3, "camera"], [2, "radio"], [9, "pause"], [8, "speedbrake"]];
-      for (const [i, ev] of map) {
-        const pressed = !!pad.buttons[i]?.pressed;
-        if (pressed && !this.padPrev[i]) this.emit(ev);
-        this.padPrev[i] = pressed;
-      }
-      break;
+    // Game controller (src/input/pad.ts): only while flying or walking (not in the menus or
+    // the big map). Left stick: the yoke, which stays where it's left; bumpers: power (a tap
+    // nudges it, held it slides); D-pad left / right: rudder (or the Chinook's slide); Y held
+    // on the ground: brakes.
+    if (pad.connected && this.padMode === "game" && !this.ctx.walking && !this.touchActive) {
+      // (The yoke follows the stick in onPadTick, every screen frame.)
+      roll += this.padYoke.x;
+      pitch += this.padYoke.y;
+      const now = performance.now();
+      if (pad.heldMs(PB.RB, now) > 250) this.setThrottle(this.state.throttle + dt * 0.5);
+      if (pad.heldMs(PB.LB, now) > 250) this.setThrottle(this.state.throttle - dt * 0.5);
+      this.state.slide = clamp(this.state.slide + (pad.pressed[PB.RIGHT] ? 1 : 0) - (pad.pressed[PB.LEFT] ? 1 : 0), -1, 1);
+      if (pad.pressed[PB.Y] && this.ctx.onGround) brake = 1;
     }
 
     if (this.touchActive) {
@@ -190,12 +213,13 @@ export class Controls {
     this.state.brake = brake;
   }
 
-  private walkPrev = { jump: false, act: false, view: false, pause: false };
+  private walkPrev = { jump: false, act: false, view: false };
 
   /**
    * Walking (call once per frame): W/S or up/down arrows move, A/D step sideways, left/right
    * arrows turn, Shift runs, Space jumps, E or Enter acts (climb in). A game controller: left
-   * stick moves, right stick looks, A jumps, X acts, Y switches view, Start pauses.
+   * stick moves, right stick looks, A jumps, X acts (the View button switches view and Menu
+   * pauses: onPadButton).
    */
   walkInput(dt: number): { fwd: number; side: number; turn: number; lookUp: number; run: boolean; jump: boolean; act: boolean; view: boolean } {
     const k = this.keys;
@@ -209,21 +233,17 @@ export class Controls {
     let jump = k.has(" ");
     let act = k.has("e") || k.has("Enter");
     let view = false;
-    let pause = false;
-    const pads = typeof navigator.getGamepads === "function" ? navigator.getGamepads() : [];
-    for (const pad of pads) {
-      if (!pad) continue;
-      const dz = (v: number) => (Math.abs(v) < 0.15 ? 0 : v);
-      side += dz(pad.axes[0] ?? 0);
-      fwd -= dz(pad.axes[1] ?? 0);
-      turn += dz(pad.axes[2] ?? 0);
-      lookUp -= dz(pad.axes[3] ?? 0);
-      jump ||= !!pad.buttons[0]?.pressed;
-      act ||= !!pad.buttons[2]?.pressed;
-      view = !!pad.buttons[3]?.pressed;
-      pause = !!pad.buttons[9]?.pressed;
-      break;
+    if (pad.connected && this.padMode === "game") {
+      const l = pad.stick(0), r = pad.stick(1);
+      side += l.x;
+      fwd -= l.y;
+      turn += r.x;
+      lookUp -= r.y;
+      // (A and X arrive as presses: onPadButton.)
+      jump ||= this.padJump;
+      act ||= this.padAct;
     }
+    this.padJump = this.padAct = false;
     const p = this.walkPrev;
     const out = {
       fwd: clamp(fwd, -1, 1),
@@ -235,12 +255,106 @@ export class Controls {
       act: act && !p.act,
       view: view && !p.view,
     };
-    if (pause && !p.pause) this.emit("pause");
-    this.walkPrev = { jump, act, view, pause };
+    this.walkPrev = { jump, act, view };
     return out;
   }
 
+  /** The right stick, for looking around while flying (0 in the menus, the map, or on foot). */
+  get padLook(): { x: number; y: number } {
+    return pad.connected && this.padMode === "game" && !this.ctx.walking ? pad.stick(1) : { x: 0, y: 0 };
+  }
+
+  /** Each screen frame: where the buttons go, and the menus / big map moved by the sticks. */
+  private onPadTick(now: number, dt: number): void {
+    const layer = this.guide ? null : topLayer();
+    this.padMode = this.guide ? "guide" : layer?.classList.contains("bigmap") ? "map" : layer ? "menu" : "game";
+    if (this.padMode === "game" && !this.ctx.walking && !this.touchActive) {
+      const l = pad.stick(0);
+      this.padYoke.update(l.x, l.y, now);
+    }
+    if (this.padMode === "menu") padNav.tick(layer!, now);
+    else padNav.leave();
+    if (this.padMode === "map" && this.mapPad) {
+      const l = pad.stick(0);
+      if (l.x || l.y) this.mapPad.pan(l.x, l.y, dt);
+      const r = pad.stick(1);
+      if (r.y) this.mapPad.zoom(-r.y, dt);
+      const d = (pad.pressed[PB.RIGHT] ? 1 : 0) - (pad.pressed[PB.LEFT] ? 1 : 0), e = (pad.pressed[PB.DOWN] ? 1 : 0) - (pad.pressed[PB.UP] ? 1 : 0);
+      if (d || e) this.mapPad.pan(d * 0.7, e * 0.7, dt);
+    }
+  }
+
+  /** A controller button pressed (down) or let go, routed by where the player is. */
+  private onPadButton(i: number, down: boolean): void {
+    if (this.guide) {
+      this.guide(i, down);
+      return;
+    }
+    if (!down) return;
+    // Menu pauses (and resumes) everywhere.
+    if (i === PB.MENU) {
+      this.emit("pause");
+      return;
+    }
+    if (this.padMode === "menu") {
+      padNav.button(i);
+      return;
+    }
+    if (this.padMode === "map" && this.mapPad) {
+      const m = this.mapPad;
+      if (i === PB.A) m.pick();
+      else if (i === PB.X) m.go();
+      else if (i === PB.Y) m.clear();
+      else if (i === PB.B || i === PB.RT) m.close();
+      else if (i === PB.RS) m.reset();
+      return;
+    }
+    const walking = this.ctx.walking;
+    switch (i) {
+      case PB.A:
+        if (walking) this.padJump = true;
+        else this.emit("gear");
+        break;
+      case PB.X:
+        if (walking) this.padAct = true;
+        else this.emit("radio");
+        break;
+      case PB.Y:
+        // In the air: speedbrakes out / in. On the ground it's the brakes, while held (update).
+        if (!walking && !this.ctx.onGround) this.emit("speedbrake");
+        break;
+      case PB.RB:
+      case PB.LB:
+        if (!walking) this.setThrottle(this.state.throttle + (i === PB.RB ? 0.1 : -0.1));
+        break;
+      case PB.UP:
+        if (!walking) this.emit("flaps-up");
+        break;
+      case PB.DOWN:
+        if (!walking) this.emit("flaps");
+        break;
+      case PB.LS:
+        this.padYoke.centre();
+        break;
+      case PB.RS:
+        this.emit("look-reset");
+        break;
+      case PB.VIEW:
+        this.emit("camera");
+        break;
+      case PB.RT:
+        this.emit("map");
+        break;
+      case PB.LT:
+        this.emit("names");
+        break;
+      default:
+        break;
+    }
+  }
+
   reset(): void {
+    this.padYoke.centre();
     this.state = { roll: 0, pitch: 0, throttle: 0, brake: 0, throttleTouched: false, slide: 0 };
     this.touchActive = false;
     this.touchSlide = 0;

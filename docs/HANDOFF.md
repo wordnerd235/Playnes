@@ -12,6 +12,30 @@ and the model section of `docs/SETUP.md`.
   20-21 Dec Test2 changes (the entries below marked "Duet" or "not tried in a browser") were
   ever seen running; they were checked only by the deploy's tests, type check and build.
   Last version from this chat before Duet's run: 6284030 (20 Dec 14:02).
+- **22 Dec 2026: game controller (Xbox-style) button map, menus, big map and a Controller guide
+  (owner's map), on /test/ and Test2.** All controller reading is in src/input/pad.ts (one
+  reader polled every screen frame; a press is seen once) and routed in src/input/controls.ts
+  by where the player is (Controls.padMode): "guide" (the guide open), "menu" (any menu, card,
+  tour or pop-up on screen: src/ui/padNav.ts topLayer), "map" (the big map), else "game".
+  *Flying:* left stick = yoke that stays where it's left (HeldStick: let go, it keeps the
+  furthest reading of the last 130 ms; brought back slowly by hand, it ends about centred; the
+  on-screen yoke shows it); click left stick = centred (fly straight); right stick = look round,
+  click = look ahead; D-pad up / down = flaps up / down; D-pad left / right = rudder, or the
+  Chinook's slide (not in the owner's map: the right stick used to do it); View = camera;
+  Menu = pause; RB / LB = power +/- 10% per tap, sliding at 50%/s held past 0.25 s; A = wheels;
+  X = radio; Y = speedbrakes in the air, wheel brakes while held on the ground; RT = big map;
+  LT = town names. *Walking:* left stick walks, right stick looks, click = look ahead (walker
+  resetLook), A jumps, X uses (doors, seats), View = your eyes / over the shoulder, Menu = pause.
+  *Menus:* left stick or D-pad moves a yellow ring to the nearest button that way (repeats while
+  held), A presses, B goes back (Back / Close / Keep flying / the tour's Back...), sliders move
+  with left / right; a new menu rings its main button. *Big map:* a yellow cross in the middle;
+  left stick (or D-pad) moves the map, right stick zooms, click = whole map, A picks the airport
+  at the cross, X flies there, Y clears the route, B or RT closes. *Help:* with a controller
+  connected the "?" button offers "Screen tour" or "Controller guide": a drawn controller with
+  labels for Flying / Walking / Menus & map (LB / RB change page), pressed buttons light up and
+  the sticks move; B or Menu closes. Tests: tests/pad.test.ts (held yoke, dead zone, presses).
+  Driven in the container with a pretend controller (scratchpad padtest.cjs): every mapping
+  above did what it should, including menus, map, pause, guide, Cessna flaps and walking.
 - **21 Dec 2026 (night): started 1,230 ft under LaGuardia after a crash at Salt Lake City,
   and LaGuardia's slow loading, fixed.** Owner (iPad, F-16): after a crash near SLC, a LaGuardia
   start put the playne about 375 m under the runway; LaGuardia took far longer to load than
@@ -544,7 +568,9 @@ and the model section of `docs/SETUP.md`.
   - [ ] You: New York with the F-16 at Sharper: detail good but laggy (21 Dec). Send a
         screenshot of the performance numbers there, then run the speed test from the menu and
         send the results card.
-  - [ ] You: climb to the ceiling (F-16 ~50,000 ft, Cessna 14,000); hangar "Flies up to" matches.
+  - [ ] You: the controller on the iPad: flying (yoke stays put, click to centre; bumpers;
+        Y brakes / speedbrakes; RT map, LT names), walking, menus (yellow ring, A / B), big
+        map (cross, A / X / Y), "?" then Controller guide. Say if any button should change.
   - [ ] You: avatars (Cessna door, Phenom door / steps / cabin, Stand up in flight); walk the
         Falcon 8X, HondaJet and PC-12 cabins.
   *Test2 on the iPhone:*
@@ -738,6 +764,7 @@ and the model section of `docs/SETUP.md`.
         bright to look at: an open item for the owner to decide.
   - Daytime flights in Test2: the sky between the clouds stays blue, never black, no dark
         patches in the clouds (20 Dec, 395fcae). Owner confirmed 21 Dec.
+  - Ceilings (F-16 ~50,000 ft, Cessna 14,000; hangar "Flies up to") confirmed 22 Dec 2026.
   - Owner's iPad checks of 21 Dec 2026 (Test2, Google mode): runways at Concord and other
         airports (on the runway, takeoffs register); free look low causes no false landings;
         crashes register; no map blackouts; shadows right (no blotches, playne-shaped);

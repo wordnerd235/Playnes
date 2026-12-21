@@ -13,6 +13,7 @@ import { AIRPORTS, airportByCode, areaAt, LANDMARKS, type Airport, type Landmark
 import { LINES, tpl, type Line, type Passenger } from "../data/lines.ts";
 import type { Audio } from "../audio/audio.ts";
 import type { Controls, ControlEvent } from "../input/controls.ts";
+import { pad } from "../input/pad.ts";
 import { computeCommands, createMemory, REAL_CONTROLS, type Guidance } from "../sim/assist.ts";
 import { groundVelocity, gust, pickWind, windCorrection, windVector, type Wind, type WindSetting } from "../sim/wind.ts";
 import {
@@ -1461,6 +1462,11 @@ export class FlightSession {
     }
   }
 
+  /** On foot (out of the seat, or out of the playne). */
+  get walking(): boolean {
+    return !!this.walker;
+  }
+
   openMap(): void {
     if (this.mission.kind !== "sandbox" || !this.s) return;
     this.autopilot = { heading: this.s.heading, alt: Math.max(this.s.alt, this.groundHeightAt(this.s) + 150), ias: Math.max(indicated(this.s.speed, this.s.alt), this.p.vapp * 1.1) };
@@ -2178,6 +2184,7 @@ export class FlightSession {
     if (this.walker) {
       // On foot: the camera button switches between your eyes and over your shoulder.
       if (e === "camera") this.walker.toggleView();
+      else if (e === "look-reset") this.walker.resetLook();
       // Flying a friend's playne: the buttons work theirs.
       else if (this.flyingFor && (BUTTONS as readonly string[]).includes(e)) {
         this.d.net?.sendButton(this.flyingFor, e as NetButton);
@@ -2186,6 +2193,16 @@ export class FlightSession {
       return;
     }
     // A friend has the controls: yours wait until you take them back.
+    if (e === "look-reset") {
+      this.view.resetLook(true);
+      return;
+    }
+    if (e === "map") {
+      if (this.d.hud.bigMapOpen) this.d.hud.closeBigMap();
+      else if (this.d.hud.minimapShown) this.openMap();
+      return;
+    }
+    if (e === "names") return; // (main.ts)
     if (this.copilot && !remote && e !== "camera" && e !== "pause" && e !== "help") {
       this.d.hud.toast(`${this.friendName(this.copilot.id)} is flying. Tap "Take controls" first.`, "info");
       return;
@@ -2359,6 +2376,16 @@ export class FlightSession {
     const dt = Math.min(dtRaw, 0.1);
     this.frame++;
     this.netTick(dt);
+    // The game controller: on foot, or the wheels down (Y = brakes); the right stick looks
+    // round; the on-screen yoke shows where the controller's yoke is held.
+    const ctl = this.d.controls;
+    ctl.ctx.walking = !!this.walker;
+    ctl.ctx.onGround = this.s.onGround;
+    if (!this.paused && !this.walker) {
+      const lk = ctl.padLook;
+      if (lk.x || lk.y) this.view.addLook(lk.x * dt * 130, -lk.y * dt * 90);
+    }
+    this.d.hud.showPadYoke(pad.connected && ctl.padMode === "game" && !this.walker ? ctl.padYoke : null);
     if (this.paused) {
       // A flight can start paused (the tour, a resumed Free Flight): put the playne in place
       // so it's on screen, not waiting for the first unpaused frame.

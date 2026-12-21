@@ -2,6 +2,7 @@
 // Both draw the bundled cartoon map tiles, so they work offline and in every world mode.
 
 import { AIRPORTS, areaAt, LANDMARKS, playableAreas, playableBounds, type Airport } from "../data/airports.ts";
+import { pad } from "../input/pad.ts";
 
 /** The big map's own zoom for positions (tiles are drawn at whatever zoom suits the view). */
 const VIEW_Z = 8;
@@ -299,7 +300,7 @@ export class BigMap {
         <div class="bigmap-title">Map <span>· the autopilot is flying</span></div>
         <button type="button" class="btn primary bigmap-close">Back to flying</button>
       </div>
-      <div class="bigmap-stage"><canvas></canvas><div class="bigmap-layer"></div><div class="bigmap-zoom"><button type="button" class="bigmap-zin" aria-label="Zoom in">+</button><button type="button" class="bigmap-zout" aria-label="Zoom out">−</button><button type="button" class="bigmap-me" aria-label="Back to the playne">◎</button></div></div>
+      <div class="bigmap-stage"><canvas></canvas><div class="bigmap-layer"></div><div class="bigmap-cross" hidden></div><div class="bigmap-zoom"><button type="button" class="bigmap-zin" aria-label="Zoom in">+</button><button type="button" class="bigmap-zout" aria-label="Zoom out">−</button><button type="button" class="bigmap-me" aria-label="Back to the playne">◎</button></div></div>
       <div class="bigmap-info"><span class="bigmap-info-text">Tap an airport to plan a trip.</span><button type="button" class="btn secondary bigmap-clear" hidden>Clear route</button><button type="button" class="btn secondary bigmap-go" hidden>Fly there</button></div>`;
     this.canvas = this.el.querySelector("canvas")!;
     this.ctx = this.canvas.getContext("2d")!;
@@ -332,6 +333,57 @@ export class BigMap {
       this.redraw();
     });
     this.setupPanZoom();
+  }
+
+  // ----- the game controller (src/input/controls.ts MapPad): a cross in the middle picks -----
+
+  /** Left stick: move the map (x, y: -1..1). */
+  pan(x: number, y: number, dt: number): void {
+    const v = 650 * dt;
+    this.view.cx += (x * v) / this.view.scale;
+    this.view.cy += (y * v) / this.view.scale;
+    this.redraw();
+  }
+
+  /** Right stick up / down: zoom in / out. */
+  zoom(v: number, dt: number): void {
+    this.zoomBy(Math.exp(v * dt * 1.6));
+  }
+
+  /** Right stick click: the whole map, zoomed out. */
+  reset(): void {
+    const fit = playableAreas.length > 1
+      ? { south: Math.min(...playableAreas.map((b) => b.south)), north: Math.max(...playableAreas.map((b) => b.north)), west: Math.min(...playableAreas.map((b) => b.west)), east: Math.max(...playableAreas.map((b) => b.east)) }
+      : playableBounds ?? BOUNDS_ALL;
+    const nw = px(fit.north, fit.west, VIEW_Z), se = px(fit.south, fit.east, VIEW_Z);
+    this.view = { cx: (nw.x + se.x) / 2, cy: (nw.y + se.y) / 2, scale: this.fitScale(fit) };
+    this.redraw();
+  }
+
+  /** A: the airport under the cross (the nearest within reach of it). */
+  pick(): void {
+    const cx = this.W / 2, cy = this.H / 2;
+    let best: HTMLElement | null = null;
+    let bd = 48;
+    for (const b of Array.from(this.layer.querySelectorAll<HTMLElement>(".bigmap-airport"))) {
+      const d = Math.hypot(parseFloat(b.style.left) - cx, parseFloat(b.style.top) - cy);
+      if (d < bd) [bd, best] = [d, b];
+    }
+    best?.click();
+  }
+
+  /** X: fly to the airport picked. */
+  go(): void {
+    if (!this.goBtn.hidden) this.goBtn.click();
+  }
+
+  /** Y: clear the route. */
+  clear(): void {
+    if (!this.clearBtn.hidden) this.clearBtn.click();
+  }
+
+  close(): void {
+    this.onClose();
   }
 
   // ----- view: centre (pixels at zoom 8) and scale (screen px per zoom-8 px) -----
@@ -414,11 +466,12 @@ export class BigMap {
     this.picked = s.target;
     this.fitted = false;
     this.el.hidden = false;
+    (this.el.querySelector(".bigmap-cross") as HTMLElement).hidden = !pad.connected;
     this.layout();
     this.updateInfo();
   }
 
-  close(): void {
+  hide(): void {
     this.el.hidden = true;
     cancelAnimationFrame(this.raf);
   }
@@ -616,7 +669,9 @@ export class BigMap {
     const s = this.state;
     this.clearBtn.hidden = !s?.target;
     if (!this.picked || !s) {
-      this.info.textContent = playableBounds ? "Tap an airport to plan a trip. The dashed line is the edge of the map." : "Tap an airport to plan a trip. Drag to move the map; + and − zoom.";
+      this.info.textContent = pad.connected
+        ? "Move the map with the left stick, zoom with the right stick. Put the cross on an airport and press A."
+        : playableBounds ? "Tap an airport to plan a trip. The dashed line is the edge of the map." : "Tap an airport to plan a trip. Drag to move the map; + and − zoom.";
       this.goBtn.hidden = true;
       return;
     }
@@ -624,6 +679,6 @@ export class BigMap {
     const brg = Math.round(bearing(s.pos, this.picked));
     this.info.textContent = `${this.picked.spoken} (${this.picked.code}): ${nm} nm away, heading ${String(brg).padStart(3, "0")}°. ${this.picked.blurb}`;
     this.goBtn.hidden = false;
-    this.goBtn.textContent = `Fly to ${this.picked.code}`;
+    this.goBtn.textContent = pad.connected ? `Fly to ${this.picked.code} (X)` : `Fly to ${this.picked.code}`;
   }
 }

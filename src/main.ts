@@ -24,6 +24,8 @@ import { NetSession } from "./net/session.ts";
 import { chat } from "./ui/chat.ts";
 import { GroupPanel } from "./ui/group.ts";
 import { loadLook } from "./avatar/look.ts";
+import { pad } from "./input/pad.ts";
+import { helpChoice, openPadGuide } from "./ui/padGuide.ts";
 
 const app = document.getElementById("app") as HTMLElement;
 
@@ -128,6 +130,8 @@ class Game implements ScreenHost {
     this.applyControlSettings();
     this.controls.on((e) => {
       if (e === "pause" && this.flight) this.togglePause();
+      // (The controller's LT: the "Names" button.)
+      if (e === "names" && this.flight && !this.flight.paused) this.hud.onPlaceNames();
     });
     void this.audio.init();
     setGraphicsRecoveredHandler((msg) => this.hud.toast(msg, "info"));
@@ -492,7 +496,7 @@ class Game implements ScreenHost {
     flight.onArrived = (a) => this.showArrival(a);
     flight.onFieldStop = (a, earned) => this.showFieldStop(a, earned);
     flight.onCrashed = (a) => this.showCrashChoice(a);
-    flight.onHelp = () => void this.showTour();
+    flight.onHelp = () => void this.showHelp();
     // Town and city names (Google mode): the "Names" button, remembered between flights.
     const names = this.world?.placeNames ?? null;
     names?.setVisible(this.settings.placeNames === true);
@@ -789,6 +793,21 @@ class Game implements ScreenHost {
     });
     app.append(el);
     this.pauseEl = el;
+  }
+
+  /** The "?" button: with a game controller connected, the screen tour or the controller guide. */
+  private async showHelp(): Promise<void> {
+    const flight = this.flight;
+    if (!pad.connected) return this.showTour();
+    if (!flight || this.touring || this.pauseEl) return;
+    this.touring = true;
+    flight.setPaused(true);
+    this.audio.stopVoice();
+    const pick = await helpChoice(app);
+    if (pick === "pad") await openPadGuide(app, this.controls, this.flight?.walking ? "walk" : "fly");
+    this.touring = false;
+    if (pick === "tour") return this.showTour();
+    if (this.flight === flight && !this.pauseEl) flight.setPaused(false);
   }
 
   /** Interface tour (paused while it runs). */
