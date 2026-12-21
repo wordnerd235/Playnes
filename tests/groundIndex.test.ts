@@ -13,7 +13,7 @@ import { UnloadTilesPlugin } from "3d-tiles-renderer/plugins";
 import { ecefFromLLH, enuAxes, llhFromEcef } from "../src/engine/geo.ts";
 import { TileGround, fixKnown, probeResolution } from "../src/engine/three/groundIndex.ts";
 import { agreedOffset } from "../src/game/groundOffset.ts";
-import { startHeight, START_WAIT_S, touchdownKind, type GroundRead } from "../src/game/ground.ts";
+import { startHeight, START_WAIT_S, strikeCrashes, touchdownKind, type GroundRead } from "../src/game/ground.ts";
 import { groundTargetErr } from "../src/engine/three/groundIndex.ts";
 import { airportByCode, ALL_AIRPORTS, type Airport } from "../src/data/airports.ts";
 import { bearing, destination, distance, type LatLon } from "../src/sim/geo.ts";
@@ -427,10 +427,12 @@ describe("ground under Google's 3D map (Test2)", () => {
         }
         expect(hit).not.toBeNull();
         expect(hit!.kind).toBe("strike");
+        // With crashes on, that's a crash, known ground or not (long after the start).
+        expect(strikeCrashes({ crashes: true, known: hit!.known, sincePlacedS: 60 })).toBe(true);
         // Stopped at the ground: no deeper than the coarse pieces' error allows, and with the
         // fine pieces in, at the real ground.
         expect(hit!.depth).toBeLessThan(hit!.known ? 2 : 20);
-        console.log(`level into a hill at ${speed} m/s, coarse ${coarse > 0 ? "above" : "below"}: stopped ${hit!.depth.toFixed(1)} m ${hit!.depth > 0 ? "inside" : "above"} the real ground (${hit!.known ? "known: crash with crashes on" : "not known yet: bumped up"})`);
+        console.log(`level into a hill at ${speed} m/s, coarse ${coarse > 0 ? "above" : "below"}: stopped ${hit!.depth.toFixed(1)} m ${hit!.depth > 0 ? "inside" : "above"} the real ground (${hit!.known ? "known" : "not known yet"}: a crash with crashes on)`);
         map.tiles.deleteCamera(cam);
         ground.dispose();
         map.dispose();
@@ -650,6 +652,16 @@ describe("contact rules (ground.ts)", () => {
     expect(touchdownKind({ known: false, intent: false, jumpM: -0.2 })).toBe("strike");
     // Ground jumping up past the playne: never a landing.
     expect(touchdownKind({ known: true, intent: true, jumpM: 8 })).toBe("strike");
+  });
+
+  it("with crashes on, flying into the ground crashes; a bump only in the first 8 s of a fresh start on ground not known yet", () => {
+    // Level flight into terrain, not landing: a strike.
+    expect(touchdownKind({ known: false, intent: false, jumpM: 0.5 })).toBe("strike");
+    expect(strikeCrashes({ crashes: true, known: false, sincePlacedS: 60 })).toBe(true);
+    expect(strikeCrashes({ crashes: true, known: true, sincePlacedS: 60 })).toBe(true);
+    expect(strikeCrashes({ crashes: true, known: true, sincePlacedS: 1 })).toBe(true);
+    expect(strikeCrashes({ crashes: true, known: false, sincePlacedS: 3 })).toBe(false);
+    expect(strikeCrashes({ crashes: false, known: true, sincePlacedS: 60 })).toBe(false);
   });
 
   it("the ground camera asks for fine pieces low down and coarse ones high up", () => {

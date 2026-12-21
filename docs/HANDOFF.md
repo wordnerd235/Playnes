@@ -9,6 +9,15 @@ and the model section of `docs/SETUP.md`.
 - **Working across chats.** This branch is shared by more than one chat. Only one works at a
   time: pull first, read this section, push every change, and add what you did and what's queued
   here before stopping.
+- **21 Dec 2026 (12:15): crashes were impossible on 2b4a06c (owner), fixed, not yet flown.**
+  Cause: a strike crashed only on ground "known exactly" (a piece 2 m fine or the finest), and on
+  the iPad the map under a fast playne is rarely that fine in time, so every hit was a bump.
+  Now (ground.ts strikeCrashes): with crashes on, hitting the ground when not landing crashes, at
+  the same height the "above ground" figure shows. The bump is left only for the first 8 s after
+  the playne is put somewhere new (a runway start, a respawn, joining a friend in the air) while
+  the ground there isn't known yet. Known risk: a coarse map piece sitting above the real ground
+  under a very low, fast playne now crashes it (it is what the height figure shows). Test added:
+  level flight into a hill crashes, known ground or not.
 - **21 Dec 2026 (midday): the owner's first flights on the ground system, three fixes, not yet
   flown.** Owner on 8049fd3 (iPad): two starts fine; free look up low: no landing (fixed). But
   (1) landing at Greenville after flying from Asheville, the runway didn't match the "above
@@ -466,7 +475,9 @@ and the model section of `docs/SETUP.md`.
         under the Greenville runway, through rising ground with no crash, and the map got
         blurry. Fixed since (21 Dec midday): fly Asheville to Greenville and land, fly low into
         rising ground (crash with crashes on, or bounced up with them off, never through it), and
-        check the map is as sharp and quick as before.
+        check the map is as sharp and quick as before. Your second try (21 Dec 12:15): crashes
+        impossible. Fixed since: with crashes on, flying into the ground crashes (a bump only in
+        the first 8 s after a start or respawn while that ground is still loading).
   - [ ] Owner: the "moon" is dimmer: fly at Sunset (Free Flight screen) and look at the low
         bright disc in the sky (it's the sun; the game draws no moon). It should be a soft
         orange disc, not glaring, with the light on the map the same as before (owner chose

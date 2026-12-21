@@ -9,10 +9,10 @@
 // - Touching it counts as a LANDING only when the pilot is landing (wheels down, slow, power
 //   back, or lined up low with a runway, slow enough to land; or just lifted off), and the
 //   playne came down onto it (the ground didn't jump up past it). Flying into the ground
-//   level and fast is not a landing (owner, 21 Dec: "I didn't crash"). Anything else is a STRIKE: a crash with
-//   crashes on and the ground known, else the playne is bumped back up (no crash on a coarse
-//   piece that may be metres off the real ground, but no sinking through it either). Never a
-//   "great landing" and the brakes on while flying past (owner, 20 Dec: F-16 low near
+//   level and fast is not a landing (owner, 21 Dec: "I didn't crash"). Anything else is a
+//   STRIKE: a crash with crashes on (else the playne is bumped back up), except in the first
+//   8 s after a start or a respawn while the ground there isn't known yet (a bump then). Never
+//   a "great landing" and the brakes on while flying past (owner, 20 Dec: F-16 low near
 //   Tri-Cities, free look up).
 // - A start (a runway, a respawn) waits until the ground there is known; if it never becomes
 //   known, the playne starts safely above the best guess, never under it.
@@ -45,11 +45,18 @@ export interface GroundRead {
 /**
  * What a touchdown is (see the rules at the top): `intent`: the pilot is landing (or just
  * lifted off); `jumpM`: how far the ground sat above the playne just before (metres). `known`
- * ground decides what a strike does (flight.ts strike: a crash with crashes on, else a bump).
+ * only matters for a strike in the first seconds after a start (flight.ts strike).
  */
 export function touchdownKind(o: { known: boolean; intent: boolean; jumpM: number }): "landing" | "strike" {
   if (o.jumpM > REVEAL_M) return "strike";
   return o.intent ? "landing" : "strike";
+}
+
+/** A strike (touchdownKind) crashes with crashes on, except while a fresh start's ground
+ *  isn't known yet (the first STRIKE_GRACE_S after the playne was put somewhere new). */
+export const STRIKE_GRACE_S = 8;
+export function strikeCrashes(o: { crashes: boolean; known: boolean; sincePlacedS: number }): boolean {
+  return o.crashes && (o.known || o.sincePlacedS >= STRIKE_GRACE_S);
 }
 
 /**

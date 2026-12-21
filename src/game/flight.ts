@@ -33,7 +33,7 @@ import {
 } from "../sim/geo.ts";
 import { hoopGuidance, sTurnCourse } from "../sim/course.ts";
 import { agreedOffset } from "./groundOffset.ts";
-import { fixKnown, startHeight, touchdownKind, type GroundRead } from "./ground.ts";
+import { fixKnown, startHeight, strikeCrashes, touchdownKind, type GroundRead } from "./ground.ts";
 import { Cockpit, PassengerWindow } from "../ui/cockpit.ts";
 import { HudGlass } from "../ui/hudGlass.ts";
 import { createState, densityRatio, indicated, perfFor, speedOfSound, step, type Commands, type FlightState, type Perf } from "../sim/physics.ts";
@@ -248,6 +248,8 @@ export class FlightSession {
   /** Google / ion runways: how far their measured surface sits from the published one, averaged
    *  (`known`: from known readings, or the runway's ends were measured). */
   private runwayOffset: { r: RunwayInUse | null; off: number; target: number; frame: number; eased: number; recent: number[]; known: boolean } = { r: null, off: 0, target: 0, frame: -1, eased: -1, recent: [], known: false };
+  /** When the playne was last put somewhere new (start, respawn, joining a friend), flight time. */
+  private placedAt = -100;
   /** The last touchdown or strike and the ground behind it (for the performance numbers). */
   private lastTouch = "";
   /** A start waiting for known ground under the playne (runway line-up, respawn): see holdGround. */
@@ -636,6 +638,7 @@ export class FlightSession {
       return;
     }
     s.alt = r.h;
+    this.placedAt = this.time;
     this.groundHold = null;
     if (hold.whiteout) void this.d.hud.whiteout(false, 600);
     // The ground here also tells how far this area's heights sit from sea level (for the
@@ -2113,6 +2116,7 @@ export class FlightSession {
     this.autopilot = null;
     // Counts as already flying (no takeoff prompts or first-takeoff bonus).
     this.airborneTime = 30;
+    this.placedAt = this.time;
     this.landedAt = null;
     this.crashAsked = false;
     this.setPhase("free");
@@ -2538,7 +2542,13 @@ export class FlightSession {
    */
   private strike(read: GroundRead): void {
     const s = this.s;
-    if (this.d.crashes && this.phase === "free" && read.known) {
+    // With crashes on, hitting the ground (at the height the "above ground" figure shows) is a
+    // crash. The one exception: the first 8 s after the playne was put somewhere new (a start, a
+    // respawn, joining a friend), while the map there is still loading and the ground isn't known
+    // yet: a bump then, so a coarse map piece can't crash a fresh start. (21 Dec: crashing only on
+    // "known" ground made crashes impossible on the iPad, where the map under a fast playne is
+    // rarely known in time: owner.)
+    if (this.phase === "free" && strikeCrashes({ crashes: !!this.d.crashes, known: read.known, sincePlacedS: this.time - this.placedAt })) {
       this.crash();
       return;
     }
@@ -3675,6 +3685,7 @@ export class FlightSession {
     s.speed = Math.max(fs.spd, this.p.vapp * 1.2);
     s.onGround = false;
     s.gearDown = false;
+    this.placedAt = this.time;
     this.d.controls.reset();
     this.d.world.afterTeleport?.();
     this.view.resetCameraHeading(fs.hd);
