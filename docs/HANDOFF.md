@@ -12,6 +12,17 @@ and the model section of `docs/SETUP.md`.
   20-21 Dec Test2 changes (the entries below marked "Duet" or "not tried in a browser") were
   ever seen running; they were checked only by the deploy's tests, type check and build.
   Last version from this chat before Duet's run: 6284030 (20 Dec 14:02).
+- **22 Dec 2026 (late night, 6): iPad speed test results (version 18a1fde, Test2, Google).**
+  Owner's card (fps / low / frame ms / cpu ms): LGA runway fixed 38/29/26/5, automatic
+  40/36/25/5, no 3D clouds 57/53/18/4, fewer pixels x0.8 51/48/19/4; over New York fixed
+  37/31/27/5, automatic 36/29/28/6; FULL fixed 37/32/27/5, automatic 35/30/28/5, less detail x1.5
+  37/31/27/4. Drawing 1475x1025, detail 14, ~295 MB. Reading: the iPad's graphics chip is the
+  limit (cpu 4-6 ms of a 25-28 ms frame). The 3D clouds cost about 7 ms a frame (40 -> 57 fps
+  without them); 20% fewer pixels gives about +11 fps; the amount of map detail makes almost
+  no difference (New York fixed / automatic / x1.5 all ~36 fps), so loading less map won't
+  help. Every New York and FULL row had the 3D clouds on. Options put to the owner: cheaper 3D
+  clouds on the iPad (lower cloud resolution, fewer steps, updated every other frame), a
+  separate "3D clouds" switch, or slightly fewer pixels.
 - **22 Dec 2026 (late night, 5): pilot picture retry; save files; new long hair.** Owner:
   the captain editor sometimes shows no 3D pilot; wants saves as a file to download and load
   (with the pilot) instead of the code box; the long hair "looks pretty bad", especially from
@@ -665,9 +676,6 @@ and the model section of `docs/SETUP.md`.
   - [ ] You: start at LaGuardia, also right after a long flight somewhere else (Salt Lake City):
         on the runway, never under it, and the loading screen about as quick as other airports
         (fixed 21 Dec evening, see the entry at the top).
-  - [ ] You: New York with the F-16 at Sharper: detail good but laggy (21 Dec). Send a
-        screenshot of the performance numbers there, then run the speed test from the menu and
-        send the results card.
   - [ ] You: the controller on the iPad, in the Home Screen app: flying (the yoke levels out
         when let go; with real controls on it stays put; click to centre; bumpers tap and hold;
         Y brakes / speedbrakes; RT map, LT names), the new stick sensitivity sliders in
@@ -700,6 +708,9 @@ and the model section of `docs/SETUP.md`.
   *Decisions:*
   - [ ] You: how to share the game with the Google map (plan: docs/PLAN-sharing-and-google-costs.md),
         then set Google's daily quota and budget alerts.
+  - [ ] You: iPad speed (speed test 22 Dec: the 3D clouds cost the most, about 57 fps without
+        them against 40 with): cheaper 3D clouds, a separate "3D clouds" switch, and/or slightly
+        fewer pixels.
   *To build:*
   - [ ] Test2 Phase 2 remainder: home screen and hangar on the three.js engine, lighter haze over
         the photo map, screenshot set, speed test on the iPad.
