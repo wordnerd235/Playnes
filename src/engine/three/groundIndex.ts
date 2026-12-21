@@ -68,6 +68,13 @@ interface Piece {
 
 /** A piece the map has held this long (ms) while it stays settled counts as the finest there is. */
 const SETTLED_MS = 2500;
+/**
+ * ...but only a piece this fine (metres of error) or finer. When the map's memory is full it
+ * stops asking for finer pieces, so "nothing loading" doesn't mean nothing finer exists: a coarse
+ * piece spans so much of the curved Earth that its flat middle sits hundreds of metres under the
+ * real ground (owner, 21 Dec: started 1,230 ft under LaGuardia after a long flight at Salt Lake).
+ */
+export const SETTLED_FINAL_MAX_ERR = 40;
 
 const _s = new Sphere();
 /** Ray test for a map piece: a bounds tree is built the first time a ray reaches it. */
@@ -183,7 +190,7 @@ export class TileGround {
       const final =
         !p.tile.children ||
         p.tile.children.length === 0 ||
-        (this.settledSince !== null && now - this.settledSince > SETTLED_MS && now - p.born > SETTLED_MS && this.isWatched(lat, lon));
+        (p.err <= SETTLED_FINAL_MAX_ERR && this.settledSince !== null && now - this.settledSince > SETTLED_MS && now - p.born > SETTLED_MS && this.isWatched(lat, lon));
       return { h: llhFromEcef(best.point).height, err: p.err, final };
     }
     return undefined;

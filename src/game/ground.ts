@@ -31,6 +31,20 @@ export const MEASURED_WAIT_S = 3;
 /** How far above the best guess a start goes when the ground never became known (metres). */
 export const START_ABOVE_M = 4;
 
+/**
+ * A measured runway height (ellipsoid metres) is believable for its published elevation: the
+ * streamed maps measure from the ellipsoid, which in the US sits 8 to 50 m below sea level, and a
+ * reading can be a little high (a parked airplane). Anything else is a bad reading (a coarse map
+ * piece: hundreds of metres under the real runway), not the runway.
+ */
+export function plausibleRunwayHeight(h: number | undefined, elevFt: number): h is number {
+  if (h === undefined || !Number.isFinite(h)) return false;
+  const off = h - elevFt * 0.3048;
+  return off > -60 && off < 20;
+}
+/** How far under its runway's line (metres) a start's reading can be before it isn't believed. */
+export const BELOW_LINE_M = 20;
+
 /** Is this reading good enough to land on, start on, or crash into? */
 export function fixKnown(f: GroundFix | undefined): f is GroundFix {
   return !!f && Number.isFinite(f.h) && (f.final || f.err <= FINE_ERR);
@@ -67,7 +81,9 @@ export function strikeCrashes(o: { crashes: boolean; known: boolean; sincePlaced
  * the readings to come); after START_WAIT_S, safely above the best guess and the runway's line.
  */
 export function startHeight(o: { read: GroundRead; runway: { agreed: boolean; measured: boolean; line: number } | null; waitedS: number }): { ready: boolean; h: number; sure: boolean } {
-  const sure = o.runway ? o.runway.agreed || (o.runway.measured && o.read.known && o.waitedS >= MEASURED_WAIT_S) : o.read.known;
+  // (A reading far under the runway's line is a coarse map piece, not the runway: wait.)
+  const believable = !o.runway || o.read.h > o.runway.line - BELOW_LINE_M;
+  const sure = believable && (o.runway ? o.runway.agreed || (o.runway.measured && o.read.known && o.waitedS >= MEASURED_WAIT_S) : o.read.known);
   if (sure) return { ready: true, h: o.read.h, sure: true };
   if (o.waitedS < START_WAIT_S) return { ready: false, h: o.read.h, sure: false };
   const guess = Math.max(Number.isFinite(o.read.h) ? o.read.h : -Infinity, o.runway ? o.runway.line : -Infinity);

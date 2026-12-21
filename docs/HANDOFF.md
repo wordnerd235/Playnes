@@ -12,6 +12,32 @@ and the model section of `docs/SETUP.md`.
   20-21 Dec Test2 changes (the entries below marked "Duet" or "not tried in a browser") were
   ever seen running; they were checked only by the deploy's tests, type check and build.
   Last version from this chat before Duet's run: 6284030 (20 Dec 14:02).
+- **21 Dec 2026 (night): started 1,230 ft under LaGuardia after a crash at Salt Lake City,
+  and LaGuardia's slow loading, fixed.** Owner (iPad, F-16): after a crash near SLC, a LaGuardia
+  start put the playne about 375 m under the runway; LaGuardia took far longer to load than
+  other airports.
+  *Slow loading (reproduced):* a Free Flight start measured the runways of every airport within
+  30 km before the loading screen ended. LaGuardia has four (LGA, JFK, EWR, TEB: eight runway
+  ends), measured two at a time with up to 15 s each: 57 s in the container against 15 s at
+  Tri-Cities, and the measuring filled the map's memory. Now only the starting airport is
+  measured up front (when resuming away from it, the nearest airport within 30 km);
+  refreshNearbyRunways measures the others as the playne comes near, as it already did past
+  30 km. Container (iPad memory budget): LaGuardia start 33 s (was 73), after the SLC crash 15 s
+  on the loading screen (was 60).
+  *Under the runway (cause found in the code, not reproduced in the container):* 375 m is how
+  far the flat middle of a coarse map piece (~140 km across) sags under the curved Earth. The
+  ground index counted any piece as "the finest the map has" once the map had nothing loading
+  for 2.5 s, and when the map's memory is full (after a long flight, on an iPad's smaller
+  budget) the map library stops asking for finer pieces, so "nothing loading" happened with a
+  1 km-coarse piece under the runway. Fixes: (1) groundIndex.ts: only a piece 40 m fine or finer
+  can count as final that way (SETTLED_FINAL_MAX_ERR); (2) ground.ts plausibleRunwayHeight: a
+  measured runway height must sit -60..+20 m from the published elevation (the ellipsoid
+  offset in the US is -8..-50 m), else it's dropped and the published height is used
+  (flight.ts believableHeights, for the start, missions and nearby runways); (3) startHeight
+  doesn't believe a reading more than 20 m under the runway's line (it waits; after 25 s it
+  starts above the line). Tests: 200 pass (coarse piece never final when loading stops; the
+  LaGuardia numbers). Re-flown in the container with an iPad's memory budget: LGA, DEN fresh;
+  SLC flight, crash, Go home, LGA: on the runway, ground known, 0 ft below the wheels.
 - **21 Dec 2026 (evening): floating past the runway end at Concord-Padgett (USA), fixed.**
   Owner: placed on the runway at Concord, then on the takeoff roll "the runway drops off while
   the playne stays straight", no takeoff registered. Reproduced in the container (Google mode,
@@ -512,28 +538,13 @@ and the model section of `docs/SETUP.md`.
   words, "You:" for the owner's own checks) at the end of every report. Details for each are in
   the dated entries above.
   *Test2 on the iPad (Google mode unless said):*
-  - [ ] You: the new ground system: fly low with free look looking up (no false landing); start
-        at several airports incl. Denver / Salt Lake City and the Chinook (on the runway, never
-        under the map or in the air); Asheville to Greenville and land; fly into rising ground
-        (crash with crashes on, bounce with them off, never through it); map as sharp and quick
-        as before (Duet, 8049fd3 / 2b4a06c / af900e5).
-  - [ ] You: long flight around New York at Sharper with performance numbers on: no map
-        blackouts; if it happens, the sky comes back and a screenshot shows "GL lost" or
-        "map emptied" (Duet, 0bb9f1a / 29f53d8 / 2647d54).
-  - [ ] You: the look: playne-shaped shadow and clouds at the start (6284030); no blotchy
-        shadows on the F-16 at LGA; daytime sky bright and blue (and stays blue after Boulder);
-        Sunset's low sun a soft orange disc; clouds don't pulse; playne shadow steady.
-  - [ ] You: speed test from the menu: starts on the runway, results card with tile numbers;
-        send the results (expect a few fps more, fewer hitches).
-  - [ ] You: Sharper / Sharpest look sharper and stay smooth; F-16 fast and low: map keeps up;
-        performance numbers fit on screen.
+  - [ ] You: start at LaGuardia, also right after a long flight somewhere else (Salt Lake City):
+        on the runway, never under it, and the loading screen about as quick as other airports
+        (fixed 21 Dec evening, see the entry at the top).
+  - [ ] You: New York with the F-16 at Sharper: detail good but laggy (21 Dec). Send a
+        screenshot of the performance numbers there, then run the speed test from the menu and
+        send the results card.
   - [ ] You: climb to the ceiling (F-16 ~50,000 ft, Cessna 14,000); hangar "Flies up to" matches.
-  - [ ] You: menus: home screen says "At" the airport you last flew from; "Near you" matches;
-        still picture behind the menus (setting to turn the spin back on); Time of day buttons
-        on the Free Flight screen; hangar paging (arrows, swipe, keys); the voice stops when you
-        leave a screen.
-  - [ ] You: recorded voices only in the hangar and on charters.
-  - [ ] You: 3D clouds and Sunset: does the iPad stay smooth?
   - [ ] You: avatars (Cessna door, Phenom door / steps / cabin, Stand up in flight); walk the
         Falcon 8X, HondaJet and PC-12 cabins.
   *Test2 on the iPhone:*
@@ -727,6 +738,11 @@ and the model section of `docs/SETUP.md`.
         bright to look at: an open item for the owner to decide.
   - Daytime flights in Test2: the sky between the clouds stays blue, never black, no dark
         patches in the clouds (20 Dec, 395fcae). Owner confirmed 21 Dec.
+  - Owner's iPad checks of 21 Dec 2026 (Test2, Google mode): runways at Concord and other
+        airports (on the runway, takeoffs register); free look low causes no false landings;
+        crashes register; no map blackouts; shadows right (no blotches, playne-shaped);
+        clouds don't pulse; Day and Sunset look good; menus good (home screen, Near you, Time
+        of day, hangar paging, voice stopping); recorded voices and 3D clouds good.
 - **Multiplayer M1 (12 Dec 2026): "Fly with friends".**
   - *Relay* (`worker/`, Cloudflare Worker `relay` + Durable Object `Room` per code, SQLite
     class, free plan): https://relay.playnes-relay.workers.dev. `/room/<CODE>?mode=host|join

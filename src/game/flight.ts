@@ -33,7 +33,7 @@ import {
 } from "../sim/geo.ts";
 import { hoopGuidance, sTurnCourse } from "../sim/course.ts";
 import { agreedOffset } from "./groundOffset.ts";
-import { fixKnown, startHeight, strikeCrashes, touchdownKind, type GroundRead } from "./ground.ts";
+import { fixKnown, plausibleRunwayHeight, startHeight, strikeCrashes, touchdownKind, type GroundRead } from "./ground.ts";
 import { Cockpit, PassengerWindow } from "../ui/cockpit.ts";
 import { HudGlass } from "../ui/hudGlass.ts";
 import { createState, densityRatio, indicated, perfFor, speedOfSound, step, type Commands, type FlightState, type Perf } from "../sim/physics.ts";
@@ -375,6 +375,16 @@ export class FlightSession {
   }
   /** Measured runway end heights minus their published elevations (the local ellipsoid offset). */
   private geoidSeen: (LatLon & { off: number })[] = [];
+  /**
+   * Measured runway-end heights, with bad readings dropped (undefined): in the streamed maps a
+   * reading far from the end's published elevation is a coarse map piece, not the runway
+   * (ground.ts plausibleRunwayHeight; owner, 21 Dec: started 1,230 ft under LaGuardia).
+   */
+  private believableHeights(ends: { elevFt: number }[], hs: (number | undefined)[]): (number | undefined)[] {
+    const k = this.d.world.kind;
+    if (k !== "google" && k !== "ion") return hs;
+    return hs.map((h, i) => (plausibleRunwayHeight(h, ends[i].elevFt) ? h : undefined));
+  }
   private learnGeoid(end: { lat: number; lon: number; elevFt: number }, h: number | undefined): void {
     if (h === undefined || !Number.isFinite(h)) return;
     const off = h - end.elevFt * FT;
@@ -402,9 +412,11 @@ export class FlightSession {
     if (!todo.length) return;
     this.runwayRefreshing = true;
     for (const r of todo) this.runwayMeasured.add(r.airport.code);
+    const todoEnds = todo.flatMap((r) => r.airport.runway.ends);
     void this.d.world
-      .sampleHeights(todo.flatMap((r) => r.airport.runway.ends))
-      .then((hs) => {
+      .sampleHeights(todoEnds)
+      .then((raw) => {
+        const hs = this.believableHeights(todoEnds, raw);
         if (this.destroyed) return;
         todo.forEach((old, i) => {
           const a = old.airport;
@@ -522,9 +534,9 @@ export class FlightSession {
     const needArr = m.kind === "charter" || m.lesson === "l5";
     const arrPick = needArr ? pickEnd(toAp, m.kind === "charter" ? course : bearing(depPick.end, depPick.other)) : null;
 
-    const pts: LatLon[] = [depPick.end, depPick.other];
+    const pts: (LatLon & { elevFt: number })[] = [depPick.end, depPick.other];
     if (arrPick) pts.push(arrPick.end, arrPick.other);
-    const hs = await this.d.world.sampleHeights(pts);
+    const hs = this.believableHeights(pts, await this.d.world.sampleHeights(pts));
     const fallback = (ft: number) => (this.d.world.kind === "basic" ? 0 : ft * FT + GEOID_GUESS);
     const h = (i: number, ft: number) => hs[i] ?? fallback(ft);
     this.dep = makeRunway(fromAp, depPick.end, depPick.other, h(0, depPick.end.elevFt), h(1, depPick.other.elevFt), hs[0] !== undefined && hs[1] !== undefined);
@@ -1237,16 +1249,19 @@ export class FlightSession {
   // ------------------------------------------------------------------ free flight
 
   private async startSandbox(code: string, resume?: FreeSnapshot): Promise<void> {
-    // Runway heights: measured in the live world for airports near the start (in Google's 3D
-    // world each measurement loads the map there, so not for hundreds of airports across the
-    // country; within 30 km: each one loads map pieces, and on a phone 80 km of airports held up
-    // the map at the start); the others start from their published elevation and are measured as the playne
-    // comes near them (refreshNearbyRunways).
+    // Runway heights: in the streamed maps only the starting airport is measured here (each
+    // measurement loads the finest map pieces at the runway's ends, behind the loading screen;
+    // all airports within 30 km took a minute at LaGuardia, four airports, and filled the map's
+    // memory: owner, 21 Dec); the others start from their published elevation and are measured
+    // as the playne comes near them (refreshNearbyRunways). Resuming away from the airport: the
+    // nearest one within 30 km too. The offline maps know every runway's height at once.
     const startAp = AIRPORTS.find((a) => a.code === code);
     const startPos: LatLon = resume ? { lat: resume.lat, lon: resume.lon } : startAp ?? AIRPORTS[0];
     const streaming = this.d.world.kind === "google" || this.d.world.kind === "ion";
-    const nearStart = AIRPORTS.filter((a) => !streaming || a.code === code || distance(startPos, a) < 30_000);
-    const hs = await this.d.world.sampleHeights(nearStart.flatMap((a) => a.runway.ends));
+    const nearest = resume ? AIRPORTS.filter((a) => distance(startPos, a) < 30_000).sort((a, b) => distance(startPos, a) - distance(startPos, b))[0] : undefined;
+    const nearStart = AIRPORTS.filter((a) => !streaming || a.code === code || a === nearest);
+    const startEnds = nearStart.flatMap((a) => a.runway.ends);
+    const hs = this.believableHeights(startEnds, await this.d.world.sampleHeights(startEnds));
     if (this.destroyed) return;
     const measured = new Map(nearStart.map((a, i) => [a.code, [hs[2 * i], hs[2 * i + 1]] as const]));
     for (const a of nearStart) this.runwayMeasured.add(a.code);

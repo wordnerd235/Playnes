@@ -13,8 +13,8 @@ import { UnloadTilesPlugin } from "3d-tiles-renderer/plugins";
 import { ecefFromLLH, enuAxes, llhFromEcef } from "../src/engine/geo.ts";
 import { TileGround, fixKnown, probeResolution } from "../src/engine/three/groundIndex.ts";
 import { agreedOffset } from "../src/game/groundOffset.ts";
-import { startHeight, START_WAIT_S, strikeCrashes, touchdownKind, type GroundRead } from "../src/game/ground.ts";
-import { groundTargetErr } from "../src/engine/three/groundIndex.ts";
+import { plausibleRunwayHeight, startHeight, START_WAIT_S, strikeCrashes, touchdownKind, type GroundRead } from "../src/game/ground.ts";
+import { groundTargetErr, SETTLED_FINAL_MAX_ERR } from "../src/engine/three/groundIndex.ts";
 import { airportByCode, ALL_AIRPORTS, type Airport } from "../src/data/airports.ts";
 import { bearing, destination, distance, type LatLon } from "../src/sim/geo.ts";
 
@@ -510,6 +510,23 @@ describe("ground under Google's 3D map (Test2)", () => {
     map.dispose();
   }, 60_000);
 
+  it("a coarse piece never counts as the finest just because the map stopped loading (memory full)", async () => {
+    const site = tri();
+    const map = new SyntheticMap(site);
+    map.failBelow = 1;
+    const ground = new TileGround(map.tiles, () => simTime * 1000);
+    const spot = destination(site.ap, 300, 2500);
+    for (let t = 0; t < 12; t += FRAME) {
+      ground.follow(spot.lat, spot.lon);
+      await map.frame();
+    }
+    const f = ground.fix(spot.lat, spot.lon);
+    expect(f!.err).toBeGreaterThan(SETTLED_FINAL_MAX_ERR);
+    expect(fixKnown(f)).toBe(false);
+    ground.dispose();
+    map.dispose();
+  }, 60_000);
+
   it("the ground camera keeps the map's memory small", async () => {
     const site = tri();
     const map = new SyntheticMap(site);
@@ -632,6 +649,22 @@ describe("runway starts: never under the map", () => {
       map.dispose();
     }, 120_000);
   }
+
+  it("a start never believes a reading far under its runway's line (a coarse piece), and runway heights must fit the published elevation", () => {
+    const deep: GroundRead = { h: -404, known: true };
+    const lga = { agreed: true, measured: true, line: -29 };
+    expect(startHeight({ read: deep, runway: lga, waitedS: 5 }).ready).toBe(false);
+    const late = startHeight({ read: deep, runway: lga, waitedS: START_WAIT_S });
+    expect(late.sure).toBe(false);
+    expect(late.h).toBeGreaterThan(-29);
+    expect(startHeight({ read: { h: -29.4, known: true }, runway: lga, waitedS: 1 }).ready).toBe(true);
+    // LaGuardia, 21 ft: the map's ellipsoid heights there are about -29 m.
+    expect(plausibleRunwayHeight(-29.5, 21)).toBe(true);
+    expect(plausibleRunwayHeight(-404, 21)).toBe(false);
+    expect(plausibleRunwayHeight(undefined, 21)).toBe(false);
+    // Denver, 5,434 ft: about 1,640 m.
+    expect(plausibleRunwayHeight(1640, 5434)).toBe(true);
+  });
 
   it("a start whose ground never becomes known waits, then starts above the guess, not under", () => {
     const coarse: GroundRead = { h: 300, known: false };
