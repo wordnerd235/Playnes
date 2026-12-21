@@ -3,7 +3,7 @@
 // yellow ring to the nearest button that way, A presses it, B goes back. Range sliders (volume)
 // move with left / right while ringed.
 
-import { pad, PB } from "../input/pad.ts";
+import { onPageFocus, pad, PB } from "../input/pad.ts";
 
 /** What can be on top, top first: each one takes the controller while it shows. */
 const LAYERS = [".pad-layer", ".tour", ".chat-picker", ".plane-sheet", ".bigmap:not([hidden])", ".pause-overlay", ".screens:not([hidden])"];
@@ -40,6 +40,35 @@ function items(layer: HTMLElement): HTMLElement[] {
 const PRESS = ".meet-spot, .chat-picker button, .watch-stop, [data-pad-hold]";
 
 const BACK = ['[aria-label="Back"]', '[aria-label="Close"]', '[data-t="back"]', '[data-a="back"]', '[data-a="go"]', '[data-a="done"]', '[data-a="close"]', ".bigmap-close", '[data-t="skip"]'];
+
+/** A short note under a button, gone after a few seconds. */
+function tipNear(el: HTMLElement, text: string): void {
+  document.querySelector(".pad-tip")?.remove();
+  const r = el.getBoundingClientRect();
+  const tip = document.createElement("div");
+  tip.className = "pad-tip";
+  tip.textContent = text;
+  tip.style.top = `${Math.round(r.bottom + 12)}px`;
+  const w = Math.min(320, window.innerWidth - 32);
+  tip.style.left = `${Math.round(Math.max(16, Math.min(window.innerWidth - 16 - w, r.left + r.width / 2 - w / 2)))}px`;
+  document.body.append(tip);
+  setTimeout(() => tip.remove(), 4000);
+}
+
+// The iPad took the focus away from the game (a controller press it kept for itself): say so,
+// if the controller was in use lately; gone when the game has it back.
+if (typeof window !== "undefined") {
+  let note: HTMLElement | null = null;
+  onPageFocus((focused) => {
+    note?.remove();
+    note = null;
+    if (focused || performance.now() - pad.lastUsed > 60_000) return;
+    note = document.createElement("div");
+    note.className = "pad-tip pad-lost";
+    note.textContent = "🎮 The iPad took the controller away from the game. Tap the screen once to give it back.";
+    document.body.append(note);
+  });
+}
 
 class PadNav {
   private cur: HTMLElement | null = null;
@@ -122,7 +151,17 @@ class PadNav {
         const r = this.cur.getBoundingClientRect();
         this.cur.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, pointerId: 77, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
         this.held = this.cur;
-      } else this.cur.click();
+      } else {
+        const b = this.cur;
+        b.click();
+        // Browsers only allow full screen from a real tap or key: a controller press is refused.
+        if (b.matches(".fs-btn")) {
+          const doc = document as Document & { webkitFullscreenElement?: Element | null };
+          setTimeout(() => {
+            if (!doc.fullscreenElement && !doc.webkitFullscreenElement) tipNear(b, "Tap this with your finger for full screen (the browser doesn't let a controller do it).");
+          }, 350);
+        }
+      }
     } else if (i === PB.LB || i === PB.RB) {
       // A playne's card: the bumpers page to the previous / next playne.
       const b = layer.querySelector<HTMLElement>(i === PB.LB ? ".sheet-page.prev" : ".sheet-page.next");

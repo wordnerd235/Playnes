@@ -48,6 +48,10 @@ export class Controls {
   private touchRoll = 0;
   private touchPitch = 0;
   private touchActive = false;
+  /** The on-screen yoke is being touched (it wins over the controller). */
+  get touching(): boolean {
+    return this.touchActive;
+  }
   /** Slide buttons on screen (helicopter). */
   touchSlide = 0;
   private keys = new Set<string>();

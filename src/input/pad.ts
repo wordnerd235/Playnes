@@ -35,7 +35,10 @@ export class Pad {
   private connectFns: ((on: boolean) => void)[] = [];
   private last = 0;
   /** For the performance numbers: reads in the last second, the slowest handling (ms), errors. */
-  stats = { reads: 0, perSec: 0, slowMs: 0, errors: 0, lastError: "" };
+  stats = { reads: 0, perSec: 0, slowMs: 0, errors: 0, lastError: "", focused: true, lostFocus: 0, seenMs: 0 };
+  /** When the controller's own clock last moved (it ticks when anything on it changes). */
+  private stampAt = 0;
+  private stamp = -1;
   private statsAt = 0;
   private readsSince = 0;
   private slowSince = 0;
@@ -94,6 +97,11 @@ export class Pad {
       if (down !== !!this.pressed[i]) this.set(i, down, now);
     }
     for (let k = 0; k < 4; k++) this.axes[k] = gp.axes[k] ?? 0;
+    if (gp.timestamp !== this.stamp) {
+      this.stamp = gp.timestamp;
+      this.stampAt = now;
+    }
+    this.stats.seenMs = now - this.stampAt;
     if (Math.hypot(this.axes[0], this.axes[1]) > 0.5 || Math.hypot(this.axes[2], this.axes[3]) > 0.5) this.lastUsed = now;
     for (const f of this.tickFns) this.safe(() => f(now, dt));
     const took = performance.now() - t0;
@@ -133,6 +141,12 @@ export class Pad {
 /** The one controller reader (polled every screen frame in the browser). */
 export const pad = new Pad();
 
+const focusFns: ((focused: boolean) => void)[] = [];
+/** The page lost (false) or got back (true) the keyboard focus, which the controller needs. */
+export function onPageFocus(fn: (focused: boolean) => void): void {
+  focusFns.push(fn);
+}
+
 if (typeof window !== "undefined" && typeof requestAnimationFrame === "function") {
   const loop = (t: number) => {
     // (Next frame asked for first: nothing in a read can stop the reading.)
@@ -145,6 +159,20 @@ if (typeof window !== "undefined" && typeof requestAnimationFrame === "function"
     }
   };
   requestAnimationFrame(loop);
+  // iPadOS can take the keyboard focus away from the page when some controller buttons are
+  // pressed (reported since iPadOS 26): the page then stops getting the controller at all. Watch
+  // for it, so the game can say "tap the screen" (padNav.ts) and the numbers show it.
+  const focusCheck = () => {
+    const f = document.hasFocus() && document.visibilityState === "visible";
+    if (f === pad.stats.focused) return;
+    pad.stats.focused = f;
+    if (!f) pad.stats.lostFocus++;
+    for (const fn of focusFns) fn(f);
+  };
+  window.addEventListener("blur", focusCheck);
+  window.addEventListener("focus", focusCheck);
+  document.addEventListener("visibilitychange", focusCheck);
+  setInterval(focusCheck, 500);
   // (Some browsers only list a controller after a button press: the poll finds it then.)
   window.addEventListener("gamepadconnected", () => pad.poll(performance.now()));
 }

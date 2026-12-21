@@ -314,11 +314,25 @@ class Game implements ScreenHost {
       ...(this.audio.misses.length ? [`device voice ${this.audio.misses.length}x, last: ${this.audio.misses[this.audio.misses.length - 1].why}: "${this.audio.misses[this.audio.misses.length - 1].text.slice(0, 40)}"`] : []),
       // The game controller: reads a second (should be about the frame rate), the slowest
       // handling, where its presses go, and any errors.
-      ...(pad.connected ? [`controller ${pad.stats.perSec}/s  slowest ${pad.stats.slowMs.toFixed(1)} ms  ${this.controls.padMode}${pad.stats.errors ? `  errors ${pad.stats.errors}: ${pad.stats.lastError}` : ""}`] : []),
+      ...(pad.connected ? [this.padLine()] : []),
       // Which version is running (the offline cache can keep an older one for a launch).
       `version ${typeof __BUILD__ === "string" ? __BUILD__.split(" ")[0] : "?"}`,
     ];
     this.perfEl.textContent = lines.join("\n");
+  }
+
+  /** The performance numbers' controller line: is it read, where presses go, what it sees. */
+  private padLine(): string {
+    const NAMES = ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "View", "Menu", "LS", "RS", "Up", "Down", "Left", "Right", "Home"];
+    const held = pad.pressed.map((d, i) => (d ? NAMES[i] ?? String(i) : "")).filter(Boolean).join("+") || "none";
+    const a = pad.axes.map((v) => v.toFixed(2));
+    const c = this.controls;
+    const y = c.padYoke;
+    return [
+      `controller ${pad.stats.perSec}/s  slowest ${pad.stats.slowMs.toFixed(1)} ms  to: ${c.padMode}${c.touching ? "  TOUCH ON" : ""}${pad.stats.errors ? `  errors ${pad.stats.errors}: ${pad.stats.lastError}` : ""}`,
+      `  page focus ${pad.stats.focused ? "yes" : "NO"} (lost ${pad.stats.lostFocus}x)  last input ${(pad.stats.seenMs / 1000).toFixed(1)} s ago`,
+      `  held ${held}  L ${a[0]},${a[1]}  R ${a[2]},${a[3]}  yoke ${y.x.toFixed(2)},${y.y.toFixed(2)}  power ${c.state.throttle.toFixed(2)}`,
+    ].join("\n");
   }
 
   /** One game frame; a bug in game code must never stop the 3D view from rendering. */

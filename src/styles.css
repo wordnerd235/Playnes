@@ -879,6 +879,8 @@ svg { display: block; }
 /* ---- Game controller (src/ui/padNav.ts, padGuide.ts) ---- */
 .pad-focus { outline: 5px solid #ffd23f !important; outline-offset: 3px; box-shadow: 0 0 0 9px rgba(255, 210, 63, .35) !important; }
 .pad-layer { z-index: 70; }
+.pad-lost { left: 50%; top: 18%; transform: translateX(-50%); font-size: 18px; text-align: center; }
+.pad-tip { position: fixed; z-index: 200; width: min(320px, calc(100vw - 32px)); padding: 10px 14px; border-radius: 14px; background: #10233f; color: #fff; font: 600 15px/1.3 system-ui, sans-serif; box-shadow: 0 6px 18px rgba(0,0,0,.35); pointer-events: none; }
 .pause-overlay.pad-layer { position: fixed; }
 .bigmap-cross { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); pointer-events: none; z-index: 1; }
 .bigmap-cross::before, .bigmap-cross::after { content: ""; position: absolute; background: #ffd23f; box-shadow: 0 0 0 2px rgba(16, 35, 58, .8); border-radius: 2px; }

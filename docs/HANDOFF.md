@@ -12,6 +12,18 @@ and the model section of `docs/SETUP.md`.
   20-21 Dec Test2 changes (the entries below marked "Duet" or "not tried in a browser") were
   ever seen running; they were checked only by the deploy's tests, type check and build.
   Last version from this chat before Duet's run: 6284030 (20 Dec 14:02).
+- **22 Dec 2026 (night): controller still going dead on the iPad after using the bumpers.** Not
+  reproduced in Chrome (full takeoff roll with a pretend controller: input fine throughout).
+  Lead: since iPadOS 26, people report some Xbox controller presses make iPadOS take keyboard
+  focus away from Safari's page (e.g. B), after which the page gets no controller input while
+  touch still works. Added: pad.ts watches page focus (blur / focus / visibility, plus a 0.5 s
+  check) and the controller's own timestamp; padNav.ts shows "The iPad took the controller away
+  from the game. Tap the screen once to give it back." when focus goes while the controller
+  was used in the last minute. The performance numbers' controller lines now show page focus
+  (and how often it was lost), seconds since the controller last sent anything, held buttons,
+  raw sticks, the yoke, power, and TOUCH ON if the on-screen yoke is held. Full screen from the
+  controller: browsers only allow it from a real tap or key, so A on that button shows a note
+  to tap it instead. Waiting on the owner's iPad screenshot to confirm the cause.
 - **22 Dec 2026 (evening): iPad slowing down more and more after the throttle moved (owner,
   with a controller).** Cause found in src/audio/audio.ts EngineSound.update: every frame it
   scheduled 5 new setTargetAtTime glides (pitch, loudness, wind) and never cleared them. Chrome
