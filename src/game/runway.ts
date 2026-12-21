@@ -15,6 +15,8 @@ export interface RunwayInUse {
   hOther: number;
   /** MSL meters minus ellipsoid height here (for the altimeter). */
   mslOffset: number;
+  /** hEnd/hOther come from known readings of the drawn ground (not the published elevation). */
+  measured: boolean;
 }
 
 /** Pick the runway direction closest to the wanted heading (ties -> preferred end). */
@@ -30,7 +32,7 @@ export function pickEnd(airport: Airport, wantHeading: number): { end: RunwayEnd
   return da < db ? { end: a, other: b } : { end: b, other: a };
 }
 
-export function makeRunway(airport: Airport, end: RunwayEnd, other: RunwayEnd, hEnd: number, hOther: number): RunwayInUse {
+export function makeRunway(airport: Airport, end: RunwayEnd, other: RunwayEnd, hEnd: number, hOther: number, measured = false): RunwayInUse {
   const msl = (end.elevFt * 0.3048 + other.elevFt * 0.3048) / 2;
   return {
     airport,
@@ -41,6 +43,7 @@ export function makeRunway(airport: Airport, end: RunwayEnd, other: RunwayEnd, h
     hEnd,
     hOther,
     mslOffset: msl - (hEnd + hOther) / 2,
+    measured,
   };
 }
 

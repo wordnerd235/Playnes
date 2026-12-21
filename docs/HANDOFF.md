@@ -4,11 +4,61 @@ Written at the end of the first stage of the "make the graphics excellent" work.
 first, then `docs/AUDIT.md` (what is and isn't realistic in the game, with a suggested order)
 and the model section of `docs/SETUP.md`.
 
-## Start here (state on 20 Dec 2026)
+## Start here (state on 21 Dec 2026)
 
 - **Working across chats.** This branch is shared by more than one chat. Only one works at a
   time: pull first, read this section, push every change, and add what you did and what's queued
   here before stopping.
+- **21 Dec 2026: one ground system for Google mode in Test2 (src/engine/three/groundIndex.ts,
+  src/game/ground.ts), not yet flown on the iPad.** Owner, on 972e888: F-16 low near Tri-Cities,
+  free look up: "great landing", the playne held on the ground with the brakes on; then a takeoff
+  from another airport started under the map. Wants it solved once and for all.
+  *Every place that decided the ground before:* googleWorld3 groundAt (a ray down through
+  `tiles.group`, first hit, i.e. whatever pieces were drawn, coarse or fading ones included,
+  shared 150 ms); flight.ts groundHeightAt (that reading every 6-60 frames, held when missing,
+  over runways the middle of five readings within 40 m of the runway's line); sampleHeights
+  (probe cameras, a reading taken once "settled" or still for 1.5 s, coarse or not, used for
+  runway heights, the geoid guess and the runway lights); settleGround / seedRunwayOffset /
+  checkStartGround (start placement from those readings); the physics, crash, landing, hold and
+  height-figure code all took groundHeightAt. They disagreed because each read whatever pieces
+  were loaded at that moment: looking up, the fine pieces under the playne left the view and a
+  coarse one (tens of metres above the real ground) became "the ground": the physics put the
+  playne on it (sink rate ~0, "great landing") and held it there. After a jump to another
+  airport the line-up set the height at once from the runway's published height or a coarse
+  reading, then waited for three agreeing readings: under the map until then.
+  The altimeter's "above ground" figure used the same reading (it only looked right while the
+  camera looked ahead).
+  *Now:* (1) groundIndex.ts TileGround indexes every map piece that has loaded (load-model /
+  dispose-model events), drawn or not, with its 3D Tiles geometric error; a reading is a ray
+  against the finest piece covering the spot (pieces sorted finest first). It is KNOWN when that
+  piece's error is at most 2 m (FINE_ERR in ground.ts) or it is the finest the map has (no finer
+  pieces, or held 2.5 s under a ground camera with the map settled). Hidden pieces keep their
+  shapes in ordinary memory (UnloadTilesPlugin only frees the graphics copy), so camera
+  direction and graphics resets don't matter. (2) A ground camera (follow) looks straight down
+  at a strip from 150 m behind the playne to 3 s ahead (at most 1 km) and 300 m wide, asking for
+  ~1.5 m pieces whatever the detail setting (its pretend screen grows with the detail target).
+  (3) game/ground.ts: the wheels only touch known ground (GroundContact: unknown in the air =
+  nothing to touch; parked = stays put); known ground that appears above a playne in the air is a
+  crash with crashes on, else a lift, never a landing; starts (lineUp: runway starts, respawns,
+  "fly from nearest", joining a friend on the ground, the flight's first start) wait for known
+  ground under a white fade with "Getting the runway ready…", up to 25 s, then start 4 m above
+  the best guess, never under. (4) Runway heights (sampleHeights) count only known readings;
+  runways get a `measured` flag; runway lights and the geoid guess use known readings only.
+  (5) The height figure says "about" while the ground under the playne isn't known; the
+  performance line shows "ground known ±N m" or "about". Cesium (/test/) and the offline maps
+  take their readings as known, as before. Proved in tests/groundIndex.test.ts: the real
+  3d-tiles-renderer (0.5.5, UnloadTilesPlugin) loading a made-up map (quadtree, coarse pieces
+  0.8 of their error above the real ground, 0.5-0.8 s downloads): F-16 15 m up at 300 m/s
+  looking straight up, the old reading made 63 false landings, the new none; six runs with the
+  camera up, down, ahead and sideways from 70 to 350 m/s and 5 to 60 m up: none, known readings
+  within 0.3 m (0.8 in the first); a landing with the camera looking up touches down within
+  0.6 m of the real runway; a graphics reset changes no reading; where finer pieces fail to load
+  the drawn coarse piece counts once settled; runway starts at TRI, LGA, DEN, SLC and Boulder
+  (measured ends, and straight after a jump with nothing measured: placed after 7-9 s) within
+  0.6 m above the real runway, never under. Not tried in a browser or on real Google pieces (no
+  browser here; Google's real piece errors are unknown, which is why "finest there is" also
+  counts). Memory: the index holds no graphics memory; the strip asks for more fine pieces at
+  jet speed than the old 220 m square (an estimate: a few dozen pieces).
 - **20 Dec 2026 (late night): "the game keeps crashing" (0bb9f1a), not yet tried on the
   iPad.** Owner, on 668a688: the map blacks out, reloads very slowly, and the sky stays dark
   after; also the Chinook started in the air once, on the runway the next time.
@@ -368,9 +418,15 @@ and the model section of `docs/SETUP.md`.
   `claude plugin marketplace add cloudflare/skills && claude plugin install cloudflare@cloudflare`),
   and its MCP server needs a browser sign-in, so it does not work in the cloud (the token above
   is what we use). The optional `cf` CLI was skipped.
-- **Open items (owner-facing checklist; updated 20 Dec 2026, evening).** Only open items live here;
+- **Open items (owner-facing checklist; updated 21 Dec 2026).** Only open items live here;
   finished ones move to "Done" right after, with their details. This is the list the owner gets
   at the end of every report (open items only, plain words, "You:" for the owner's own checks).
+  - [ ] Owner: Google mode in Test2, the new ground system: fly the F-16 low near Tri-Cities
+        and look up and all around with free look: no landing, no brakes, the playne keeps
+        flying. Then start from another airport (and land, respawn, "fly from nearest"): a
+        short white "Getting the runway ready…" and the playne on the runway, never under the
+        map. While the map under the playne is still coarse, the height figure says "about"
+        (21 Dec, groundIndex.ts).
   - [ ] Owner: the "moon" is dimmer: fly at Sunset (Free Flight screen) and look at the low
         bright disc in the sky (it's the sun; the game draws no moon). It should be a soft
         orange disc, not glaring, with the light on the map the same as before (owner chose
@@ -390,7 +446,8 @@ and the model section of `docs/SETUP.md`.
         and stops at its ceiling (F-16 about 50,000 ft, the big jets 51,000, the Cessna
         14,000); the hangar's "Flies up to" shows the same number (20 Dec, 47bd9bd).
   - [ ] Owner: in Test2, fly low (near an airport too) and use free look to look up and
-        around: the playne stays in the air, no sudden "Butter!" landing (20 Dec, 5236365).
+        around: the playne stays in the air, no sudden "Butter!" landing (20 Dec, 5236365;
+        21 Dec: now handled by the new ground system in the first item).
   - [ ] Owner: in Test2, leave a screen while the co-pilot is talking (the hangar in the
         middle of a playne's description, back to home): the voice stops. Closing a
         playne's card stops its description too (20 Dec, 29f53d8).

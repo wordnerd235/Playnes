@@ -49,6 +49,9 @@ export interface HudData {
   cruiseAltFt: number;
   /** Height above the ground right below, feet (null = don't show: on the ground or high up). */
   aglFt: number | null;
+  /** False while the ground under the playne isn't known yet (the map there is still coarse):
+   *  the figure is shown as "about", and the game won't land or crash on that ground. */
+  aglSure?: boolean;
   /** Speedbrakes: null = this playne has none, else whether they're out. */
   airbrake: boolean | null;
   /** Fastest indicated airspeed (kt) allowed for flap notches 1, 2 and FULL. */
@@ -741,7 +744,7 @@ export class Hud {
     this.altAgl.hidden = agl === null;
     if (agl !== null) {
       const shown = agl < 100 ? Math.max(0, Math.round(agl / 5) * 5) : Math.round(agl / 10) * 10;
-      setText(this.altAgl, `↓ ${shown.toLocaleString()} ft above ground`);
+      setText(this.altAgl, d.aglSure === false ? `↓ about ${shown.toLocaleString()} ft above ground` : `↓ ${shown.toLocaleString()} ft above ground`);
       this.altAgl.classList.toggle("low", agl < 500 && agl >= 150);
       this.altAgl.classList.toggle("danger", agl < 150);
     }

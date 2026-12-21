@@ -35,6 +35,16 @@ export interface WorldDebug {
   terrainZoom?(lat: number, lon: number): number;
 }
 
+/**
+ * A ground reading with how sure it is (Test2's Google map): `h` ellipsoid metres, `err` how far
+ * the map piece it came from may be off (metres), `final` true when no finer piece exists there.
+ */
+export interface GroundFix {
+  h: number;
+  err: number;
+  final: boolean;
+}
+
 export interface World {
   kind: WorldKind;
   debug: WorldDebug;
@@ -48,6 +58,12 @@ export interface World {
   /** Best-effort ellipsoid ground height under a point, from data already loaded. */
   /** `precise`: don't reuse a reading from a few metres away (walking needs the exact spot). */
   groundHeight(p: LatLon, precise?: boolean): number | undefined;
+  /**
+   * Test2's Google map: the ground with how sure it is (see GroundFix). The game lands, starts
+   * and crashes only on known readings (fine, or the finest the map has). Worlds without it
+   * draw their own ground, and their readings are taken as known.
+   */
+  groundFix?(p: LatLon): GroundFix | undefined;
   /**
    * The ground exactly as drawn up close (Google's 3D world: its most detailed version; the quick
    * groundHeight can read a coarser one, a metre off). For walking. Doesn't hide anything while

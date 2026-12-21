@@ -33,6 +33,7 @@ import {
 } from "../sim/geo.ts";
 import { hoopGuidance, sTurnCourse } from "../sim/course.ts";
 import { agreedOffset } from "./groundOffset.ts";
+import { fixKnown, GroundContact, startHeight, type GroundRead } from "./ground.ts";
 import { Cockpit, PassengerWindow } from "../ui/cockpit.ts";
 import { HudGlass } from "../ui/hudGlass.ts";
 import { createState, densityRatio, indicated, perfFor, speedOfSound, step, type Commands, type FlightState, type Perf } from "../sim/physics.ts";
@@ -242,9 +243,15 @@ export class FlightSession {
   private timed: TimedPrompt | null = null;
   private said = new Set<string>();
   private unsub: () => void;
-  private groundCache = { h: 0, valid: false, frame: 0, lat: 0, lon: 0 };
-  /** Google / ion runways: how far their measured surface sits from the published one, averaged. */
-  private runwayOffset: { r: RunwayInUse | null; off: number; target: number; frame: number; eased: number; recent: number[] } = { r: null, off: 0, target: 0, frame: -1, eased: -1, recent: [] };
+  /** The last ground reading under the playne (`known`: see ground.ts). */
+  private groundCache = { h: 0, valid: false, known: false, frame: 0, lat: 0, lon: 0 };
+  /** Google / ion runways: how far their measured surface sits from the published one, averaged
+   *  (`known`: from known readings, or the runway's ends were measured). */
+  private runwayOffset: { r: RunwayInUse | null; off: number; target: number; frame: number; eased: number; recent: number[]; known: boolean } = { r: null, off: 0, target: 0, frame: -1, eased: -1, recent: [], known: false };
+  /** What the physics may touch (ground.ts): only known ground. */
+  private contact = new GroundContact();
+  /** A start waiting for known ground under the playne (runway line-up, respawn): see holdGround. */
+  private groundHold: { since: number; whiteout: boolean } | null = null;
   private frame = 0;
   /** Walking around as the avatar (null while in the seat). */
   private walker: Walker | null = null;
@@ -405,7 +412,7 @@ export class FlightSession {
             this.runwayMeasured.delete(a.code); // try again later
             return;
           }
-          const fresh = makeRunway(a, a.runway.ends[0], a.runway.ends[1], h0 ?? h1 ?? old.hEnd, h1 ?? h0 ?? old.hOther);
+          const fresh = makeRunway(a, a.runway.ends[0], a.runway.ends[1], h0 ?? h1 ?? old.hEnd, h1 ?? h0 ?? old.hOther, true);
           const k = this.allRunways.indexOf(old);
           if (k >= 0) this.allRunways[k] = fresh;
         });
@@ -513,8 +520,8 @@ export class FlightSession {
     const hs = await this.d.world.sampleHeights(pts);
     const fallback = (ft: number) => (this.d.world.kind === "basic" ? 0 : ft * FT + GEOID_GUESS);
     const h = (i: number, ft: number) => hs[i] ?? fallback(ft);
-    this.dep = makeRunway(fromAp, depPick.end, depPick.other, h(0, depPick.end.elevFt), h(1, depPick.other.elevFt));
-    if (arrPick) this.arr = makeRunway(toAp, arrPick.end, arrPick.other, h(2, arrPick.end.elevFt), h(3, arrPick.other.elevFt));
+    this.dep = makeRunway(fromAp, depPick.end, depPick.other, h(0, depPick.end.elevFt), h(1, depPick.other.elevFt), hs[0] !== undefined && hs[1] !== undefined);
+    if (arrPick) this.arr = makeRunway(toAp, arrPick.end, arrPick.other, h(2, arrPick.end.elevFt), h(3, arrPick.other.elevFt), hs[2] !== undefined && hs[3] !== undefined);
     if (this.destroyed) return;
     this.addRunwayVisuals(this.dep);
     this.addRunwayLights(this.dep);
@@ -545,45 +552,92 @@ export class FlightSession {
    */
   async settleGround(maxMs = 9000): Promise<void> {
     if (!this.s) return;
-    // Google / Cesium ion on an iPad can take longer than 9 s to bring in the fine map under the
-    // playne (owner, 20 Dec: the Chinook started up in the air, then on the runway the next
-    // time): wait up to 20 s there, behind the loading screen, rather than start on coarse map.
-    if (!this.d.world.drawnGround && maxMs === 9000) maxMs = 20000;
     const was = this.paused;
     this.paused = true;
     const t0 = performance.now();
     const drawn = this.d.world.drawnGround;
+    if (!drawn) {
+      // Google's 3D map / Cesium ion: the start waits for known ground (holdGround), behind the
+      // loading screen. (The map keeps loading the ground under the playne meanwhile.)
+      if (!this.groundHold && this.s.onGround) this.startGroundHold();
+      await new Promise<void>((resolve) => {
+        const check = () => {
+          if (this.destroyed || !this.groundHold) return resolve();
+          this.d.world.updateScenery(this.s, this.s.alt, this.s.alt - this.groundHeightAt(this.s));
+          this.holdGround();
+          setTimeout(check, 100);
+        };
+        check();
+      });
+      this.paused = was;
+      return;
+    }
     await new Promise<void>((resolve) => {
       const check = () => {
         if (this.destroyed || performance.now() - t0 > maxMs) return resolve();
         const s = this.s;
-        // Google's 3D world has no globe: wait for its tiles instead.
-        const gh = drawn ? drawn(s.lat, s.lon) : undefined;
-        // Google's 3D world: also wait until the ground right under the playne can be read.
-        const under = drawn ? 0 : this.d.world.groundHeight(s);
-        const settled = gh === undefined ? this.d.world.groundReady() && under !== undefined : s.onGround ? Math.abs(gh - this.groundHeightAt(s)) < 1.5 : s.alt > gh + 10;
+        const gh = drawn(s.lat, s.lon);
+        const settled = gh === undefined ? this.d.world.groundReady() : s.onGround ? Math.abs(gh - this.groundHeightAt(s)) < 1.5 : s.alt > gh + 10;
         if (settled && performance.now() - t0 > 300) resolve();
         else setTimeout(check, 100);
       };
       check();
     });
-    if (this.destroyed) return;
-    // Google's 3D world: sit right on the ground that's drawn now (the runway heights measured
-    // while loading can be a few metres off on a phone, which eases the map's detail). Without
-    // this the playne started above the runway, or sank below it.
-    if (!drawn && this.s.onGround) {
-      this.groundCache.valid = false;
-      this.runwayOffset.r = null;
-      // Several readings along the runway, not just the one under the wheels: that one can hit a
-      // parked airplane, a hangar roof or a patch of coarse map, and the playne then started
-      // high in the air (owner's report, 18 Dec).
-      const seen = this.seedRunwayOffset(this.s);
-      this.s.alt = this.groundHeightAt(this.s);
-      // The ground here also tells how far this area's heights sit from sea level (for the
-      // runways around that couldn't be measured).
-      if (this.dep && seen !== null && distance(this.s, this.dep.end) < 600) this.learnGeoid(this.dep.end, seen);
-    }
     this.paused = was;
+  }
+
+  /** A start on the ground somewhere new (line-up, respawn on a runway): wait for known ground. */
+  private startGroundHold(): void {
+    // (A start that replaces one still waiting keeps its white fade, to take it away later.)
+    this.groundHold = { since: performance.now(), whiteout: this.groundHold?.whiteout ?? false };
+    this.groundCache.valid = false;
+    this.runwayOffset.r = null;
+    this.contact.reset();
+    this.holdGround();
+  }
+
+  /**
+   * While a start waits: put the playne on the ground once the ground there is known (on a
+   * runway: three or more known readings along it agree, or its measured ends after a moment).
+   * If it never becomes known (START_WAIT_S), the playne starts safely above the best guess,
+   * never under it, and settles down when the ground becomes known. Meanwhile the screen is
+   * faded to white (after half a second), and nothing moves.
+   */
+  private holdGround(): void {
+    const hold = this.groundHold;
+    if (!hold) return;
+    const s = this.s;
+    // Resumed in the air: nothing to wait for.
+    if (!s.onGround) {
+      this.groundHold = null;
+      return;
+    }
+    const waited = (performance.now() - hold.since) / 1000;
+    const under = this.runwayUnder(s);
+    let runway: { agreed: boolean; measured: boolean; line: number } | null = null;
+    let agreedAt: number | null = null;
+    if (under && !this.drawsRunwaysAt(s)) {
+      agreedAt = this.seedRunwayOffset(s, true);
+      runway = { agreed: agreedAt !== null, measured: under.r.measured, line: under.plane };
+    }
+    const read = this.groundAt(s);
+    const r = startHeight({ read, runway, waitedS: waited });
+    if (!r.ready) {
+      s.speed = 0;
+      if (!hold.whiteout && waited > 0.5 && !this.paused) {
+        hold.whiteout = true;
+        void this.d.hud.whiteout(true, 300);
+        this.d.hud.toast("Getting the runway ready…", "info");
+      }
+      return;
+    }
+    s.alt = r.h;
+    this.groundHold = null;
+    this.contact.reset();
+    if (hold.whiteout) void this.d.hud.whiteout(false, 600);
+    // The ground here also tells how far this area's heights sit from sea level (for the
+    // runways around that couldn't be measured).
+    if (this.dep && agreedAt !== null && distance(s, this.dep.end) < 600) this.learnGeoid(this.dep.end, agreedAt);
   }
 
   /**
@@ -606,7 +660,7 @@ export class FlightSession {
     for (const [ds, x] of spots) {
       const s = clamp(s0 + ds, 0, r.length);
       const q = runwayPoint(r, s, x);
-      const h = this.d.world.groundHeight(q, true);
+      const h = this.knownGroundAt(q);
       const line = runwayHeight(r, s) + lift;
       // (Up to 150 m: a runway line measured from coarse map pieces, or guessed from its
       // published height, can be further off than the 40 m the moment-to-moment readings allow;
@@ -620,10 +674,22 @@ export class FlightSession {
     ro.frame = -1;
     ro.off = ro.target = pick.off;
     ro.recent = pick.recent;
+    ro.known = pick.agreed;
     return pick.agreed ? runwayHeight(r, s0) + lift + pick.off : null;
   }
 
-  /** See startCheck: while parked after lining up, every 3 s for the first 16 s. */
+  /** A known reading of the ground at a point (undefined when not known: see ground.ts). */
+  private knownGroundAt(p: LatLon): number | undefined {
+    const w = this.d.world;
+    if (w.groundFix) {
+      const f = w.groundFix(p);
+      return fixKnown(f) ? f.h : undefined;
+    }
+    const h = w.groundHeight(p, true);
+    return h !== undefined && Number.isFinite(h) ? h : undefined;
+  }
+
+  /** See startCheck: while parked after lining up, every 3 s for the first 30 s. */
   private checkStartGround(): void {
     const sc = this.startCheck;
     if (!sc || this.time < sc.next) return;
@@ -768,7 +834,6 @@ export class FlightSession {
    * up in an arch). Every 2 s.
    */
   private settleRunwayLights(): void {
-    const w = this.d.world;
     for (const l of this.lightSpots.values()) {
       if (this.time - l.placedAt < 2 || distance(this.s, l.at) > 15_000) continue;
       l.placedAt = this.time;
@@ -776,7 +841,8 @@ export class FlightSession {
       // ground, a few metres off): read about a dozen lights and take the middle reading, so
       // the far lights sit on the drawn runway instead of floating in a hump above it.
       const read = (sp: { lat: number; lon: number; h: number }): number | null => {
-        const g = w.groundHeight({ lat: sp.lat, lon: sp.lon });
+        // (Known readings only: a coarse map piece can sit tens of metres off.)
+        const g = this.knownGroundAt({ lat: sp.lat, lon: sp.lon });
         return g !== undefined && Number.isFinite(g) && Math.abs(g + 0.6 - sp.h) < 40 ? g + 0.6 - sp.h : null;
       };
       const step = Math.max(1, Math.floor(l.spots.length / 12));
@@ -1180,7 +1246,7 @@ export class FlightSession {
       // One end measured: the other from it and the published difference between the two.
       const h0 = m?.[0] ?? (m?.[1] !== undefined ? m[1] + (e0.elevFt - e1.elevFt) * FT : this.fallbackHeight(e0.elevFt, e0));
       const h1 = m?.[1] ?? (m?.[0] !== undefined ? m[0] + (e1.elevFt - e0.elevFt) * FT : this.fallbackHeight(e1.elevFt, e1));
-      return makeRunway(a, e0, e1, h0, h1);
+      return makeRunway(a, e0, e1, h0, h1, m?.[0] !== undefined || m?.[1] !== undefined);
     });
     // The departure runway first (the loading screen waits for it), then all the others.
     const startRwy = this.allRunways.find((r) => r.airport.code === code);
@@ -1275,7 +1341,7 @@ export class FlightSession {
   /** Line up on the airport's preferred runway, ready to go. */
   private startFreeAt(ap: Airport, slot = 0): void {
     const base = this.allRunways.find((r) => r.airport.code === ap.code)!;
-    const pref = base.end.id === ap.runway.preferred ? base : makeRunway(ap, base.other, base.end, base.hOther, base.hEnd);
+    const pref = base.end.id === ap.runway.preferred ? base : makeRunway(ap, base.other, base.end, base.hOther, base.hEnd, base.measured);
     // Flying with friends: each player a little further along (up to a third of the runway).
     this.lineUp(pref, Math.min(60 + slot * 110, Math.max(60, pref.length / 3)));
   }
@@ -1300,6 +1366,8 @@ export class FlightSession {
     this.autopilot = null;
     // (30 s: on a slow iPad the fine map under the playne can still be arriving after 16 s.)
     this.startCheck = { next: this.time + 2, until: this.time + 30 };
+    // Streaming maps: wait for known ground under the playne before it's put down (ground.ts).
+    if (!this.d.world.drawnGround) this.startGroundHold();
     this.setPhase("free");
     this.hudPrompt(null);
   }
@@ -1398,6 +1466,11 @@ export class FlightSession {
   }
 
   private updateFree(dt: number): void {
+    // A start waiting for known ground under the playne: nothing moves until it's placed.
+    if (this.groundHold) {
+      this.holdGround();
+      return;
+    }
     this.refreshNearbyRunways();
     this.checkStartGround();
     this.followRoute(dt);
@@ -1417,7 +1490,8 @@ export class FlightSession {
     this.lastMach = mach;
     const c = this.d.controls.state;
     const p = this.p;
-    const ground = this.groundHeightAt(s);
+    const read = this.groundAt(s);
+    const ground = read.h;
     const agl = s.alt - ground;
     const crashes = this.d.crashes;
     const ap = this.autopilot;
@@ -1534,7 +1608,10 @@ export class FlightSession {
     this.lastCmd = { targetBank: cmd.targetBank, targetVs: cmd.targetVs };
     const wasGround = s.onGround;
     this.spoilersOut = cmd.spoilers ?? 0;
-    const events = step(s, cmd, p, { groundHeight: ground, surface: overRunway || !s.onGround ? "runway" : "grass", real: !!this.d.realControls, realStall: !!this.d.realStalls && !p.protectedEnvelope, realism: !!this.d.realism }, dt);
+    // Only known ground can be touched (ground.ts).
+    const touch = this.contactGround(read, true);
+    if (touch === null) return;
+    const events = step(s, cmd, p, { groundHeight: touch, surface: overRunway || !s.onGround ? "runway" : "grass", real: !!this.d.realControls, realStall: !!this.d.realStalls && !p.protectedEnvelope, realism: !!this.d.realism }, dt);
     this.blowWind(dt);
 
     for (const e of events) {
@@ -1622,7 +1699,11 @@ export class FlightSession {
     const s = this.s;
     const c = this.d.controls.state;
     const crashes = this.d.crashes;
-    let ground = this.groundHeightAt(s);
+    const read = this.groundAt(s);
+    const ground = read.h;
+    // Only known ground can be touched (ground.ts).
+    let touch = this.contactGround(read, true);
+    if (touch === null) return;
     // Roofs and treetops count as the ground once you're above them (land on a big building!).
     // With crashes on, flying into the side of one is a crash.
     const top = this.d.world.obstacleTop(s, 8);
@@ -1633,7 +1714,7 @@ export class FlightSession {
         return;
       }
       if (s.alt >= top - 2.5) {
-        ground = top;
+        touch = top;
         onTop = true;
       }
     }
@@ -1651,7 +1732,7 @@ export class FlightSession {
     if (edgeErr !== null) turn = clamp(edgeErr / 20, -1, 1);
     const wasGround = s.onGround;
     const slide = ap || edgeErr !== null ? 0 : c.slide;
-    const events = stepHeli(s, { collective, fwd, turn, slide }, CHINOOK_PERF, { groundHeight: ground, cushion: !crashes, taxi: !!this.d.realism }, dt);
+    const events = stepHeli(s, { collective, fwd, turn, slide }, CHINOOK_PERF, { groundHeight: touch, cushion: !crashes, taxi: !!this.d.realism }, dt);
     this.blowWind(dt);
     for (const e of events) {
       if (e.type === "liftoff") {
@@ -1934,7 +2015,7 @@ export class FlightSession {
     this.freeFrom = null;
     // Which way did we land? Line up the same way for the next takeoff.
     const landedHdg = Math.abs(angleDiff(s.heading, near.r.heading)) < 90;
-    this.arrival = { airport: near.r.airport, runway: landedHdg ? near.r : makeRunway(near.r.airport, near.r.other, near.r.end, near.r.hOther, near.r.hEnd) };
+    this.arrival = { airport: near.r.airport, runway: landedHdg ? near.r : makeRunway(near.r.airport, near.r.other, near.r.end, near.r.hOther, near.r.hEnd, near.r.measured) };
     this.onLanded({ airport: near.r.airport, stars, landing, from, distanceNm: from ? distance(from, near.r.airport) / NM : 0 });
   }
 
@@ -2324,65 +2405,81 @@ export class FlightSession {
     this.updateRunwayLights();
   }
 
+  /** The ground at a point: the best height (for the height figure, the co-pilot and the camera). */
   private groundHeightAt(p: LatLon): number {
+    return this.groundAt(p).h;
+  }
+
+  /**
+   * The ground at a point, and whether it is known (ground.ts): the game lands, starts and
+   * crashes only on known ground. Every use of the ground in a flight comes through here.
+   */
+  private groundAt(p: LatLon): GroundRead {
     // On a runway: the offline worlds draw their own flat runway, so use its exact height.
     // Google / Cesium ion show the real runway in their own data: sit on what's really there
     // (measured below), unless that measurement is way off (e.g. it hit a parked airplane).
     const under = this.runwayUnder(p);
     const runwayPlane: number | null = under ? under.plane : null;
     const onRunway: RunwayInUse | null = under ? under.r : null;
-    if (runwayPlane !== null && this.drawsRunwaysAt(p)) return runwayPlane;
+    if (runwayPlane !== null && this.drawsRunwaysAt(p)) return { h: runwayPlane, known: true };
     // Re-read every few frames, or right away if the playne has jumped (resume, respawn, line-up):
     // a stale height from somewhere else could put the ground above the playne.
     const gc = this.groundCache;
     const moved = gc.valid ? Math.abs(p.lat - gc.lat) * 111320 + Math.abs(p.lon - gc.lon) * 91000 : Infinity;
-    // How often to re-read: often near the ground, rarely high up (in Google's 3D world every
-    // reading is an extra render of the tiles below, which adds up on an iPad).
+    // How often to re-read: often near the ground, rarely high up. Parked or barely moving: the
+    // ground under the wheels hasn't changed (until it's known: then every few frames).
     const agl = gc.valid && this.s ? this.s.alt - gc.h : 0;
-    // Parked or barely moving: the ground under the wheels hasn't changed (each reading makes an
-    // iPad wait for its graphics chip; parked on the runway it was reading every 6 frames).
-    const every = moved < 1.5 ? 45 : agl < 80 ? 6 : agl < 400 ? 12 : 60;
+    const every = moved < 1.5 && gc.known ? 45 : agl < 80 ? 6 : agl < 400 ? 12 : 60;
     if (this.frame - gc.frame >= every || !gc.valid || moved > (agl < 400 ? 200 : 2500)) {
-      const h = this.d.world.groundHeight(p);
-      this.groundCache.frame = this.frame;
+      const w = this.d.world;
+      let h: number | undefined;
+      let known: boolean;
+      if (w.groundFix) {
+        // Test2's Google map: the reading says how sure it is.
+        const f = w.groundFix(p);
+        h = f?.h;
+        known = fixKnown(f);
+      } else {
+        h = w.groundHeight(p);
+        known = h !== undefined && Number.isFinite(h);
+      }
+      gc.frame = this.frame;
       gc.lat = p.lat;
       gc.lon = p.lon;
+      gc.known = known;
       if (h !== undefined && Number.isFinite(h)) {
-        this.groundCache.h = h;
-        this.groundCache.valid = true;
+        gc.h = h;
+        gc.valid = true;
       }
     }
     if (runwayPlane !== null) {
       // The 3D scan of a runway is lumpy (patches, paint, scanning noise: readings jump by half a
       // metre), and following each one made the playne hop on the takeoff roll. Follow the
       // runway's surveyed slope instead, plus how far the scan sits from it: the middle of the
-      // last five readings (which throws out the spikes), followed briskly, because along a
-      // runway the scan can drift a metre or more away from the published slope.
+      // last five KNOWN readings (which throws out the spikes), followed briskly, because along
+      // a runway the scan can drift a metre or more away from the published slope.
       const ro = this.runwayOffset;
-      // (Up to 40 m: a runway measured while the map was still coarse, or not measured at all and
-      // guessed from its published height, can be more than 12 m off what's drawn, and the
-      // playne then sat underground or floated. One-off spikes, like a parked airplane, are
-      // thrown out by the middle-of-five below.)
-      // (Measured from where the runway is now taken to be, so a big offset found at the start
-      // keeps following the readings along the runway.)
+      // (Up to 40 m: a runway not measured, guessed from its published height, can be more than
+      // 12 m off what's drawn. One-off spikes, like a parked airplane, are thrown out by the
+      // middle-of-five below.)
       const ref = ro.r === onRunway ? runwayPlane + ro.off : runwayPlane;
-      let raw = this.groundCache.valid && Math.abs(this.groundCache.h - ref) < 40 ? this.groundCache.h - runwayPlane : null;
-      // In the air over a runway, a reading well above the runway as known isn't taken: it comes
-      // from coarse map pieces (looking away from the ground), and following it raised the
-      // runway into a playne flying low past it, a "landing" (owner, 20 Dec). Readings on the
-      // ground, and ones that lower it, are taken as before.
-      if (raw !== null && this.s && !this.s.onGround && ro.r === onRunway && raw > ro.target + 6) raw = null;
+      let raw = gc.valid && gc.known && Math.abs(gc.h - ref) < 40 ? gc.h - runwayPlane : null;
+      // In the air over a runway, a reading well above the runway as known isn't taken (a parked
+      // airplane, a hangar). Readings on the ground, and ones that lower it, are taken as before.
+      if (raw !== null && this.s && !this.s.onGround && ro.r === onRunway && ro.known && raw > ro.target + 6) raw = null;
       if (ro.r !== onRunway) {
         ro.r = onRunway;
         ro.off = ro.target = raw ?? 0;
         ro.recent = raw === null ? [] : [raw];
-        ro.frame = this.groundCache.frame;
-      } else if (raw !== null && ro.frame !== this.groundCache.frame) {
+        ro.known = raw !== null;
+        ro.frame = gc.frame;
+      } else if (raw !== null && ro.frame !== gc.frame) {
         ro.recent.push(raw);
         if (ro.recent.length > 5) ro.recent.shift();
         const sorted = [...ro.recent].sort((a, b) => a - b);
         ro.target = sorted[sorted.length >> 1];
-        ro.frame = this.groundCache.frame;
+        ro.known = true;
+        ro.frame = gc.frame;
       }
       // Glide toward it a little every frame (readings only come every few frames; moving only
       // then would be a small step each time).
@@ -2390,11 +2487,33 @@ export class FlightSession {
         ro.off += (ro.target - ro.off) * 0.1;
         ro.eased = this.frame;
       }
-      return runwayPlane + ro.off;
+      // Known: the runway's ends were measured from known readings, or known readings here
+      // agree where it sits.
+      return { h: runwayPlane + ro.off, known: ro.known || onRunway!.measured };
     }
-    if (this.groundCache.valid) return this.groundCache.h;
+    if (gc.valid) return { h: gc.h, known: gc.known };
     const near = this.arr && distance(p, this.arr.end) < distance(p, this.dep.end) ? this.arr : this.dep;
-    return runwayHeight(near, 0);
+    return { h: runwayHeight(near, 0), known: false };
+  }
+
+  /**
+   * The ground the physics may touch this step (ground.ts): known ground only. Known ground that
+   * just appeared above the playne in the air (it flew into a hill while the map there was
+   * coarse) is a crash with crashes on, else the playne is lifted clear: never a landing.
+   * Returns null when the step should be skipped (crashed).
+   */
+  private contactGround(read: GroundRead, crashOk: boolean): number | null {
+    const s = this.s;
+    const c = this.contact.step(read, s.alt, s.onGround);
+    if (!c.revealed) return c.ground;
+    if (crashOk && this.d.crashes && this.phase === "free") {
+      this.crash();
+      return null;
+    }
+    s.alt = read.h + 15;
+    s.vs = Math.max(s.vs, 2);
+    s.gamma = Math.max(s.gamma, 3);
+    return read.h;
   }
 
   private updatePhysics(dt: number): void {
@@ -2403,7 +2522,8 @@ export class FlightSession {
     const p = this.p;
     // Solo: the player flies up and down too (no co-pilot holding the climb or glide path).
     const level = this.solo ? Math.max(2, this.d.assistLevel) : this.d.assistLevel;
-    const ground = this.groundHeightAt(s);
+    const read = this.groundAt(s);
+    const ground = read.h;
     const agl = s.alt - ground;
     const landing = this.phase === "approach" || this.phase === "rollout";
     const g: Guidance = {
@@ -2534,7 +2654,9 @@ export class FlightSession {
     }
     this.lastCmd = { targetBank: cmd.targetBank, targetVs: cmd.targetVs };
     this.spoilersOut = cmd.spoilers ?? 0;
-    const events = step(s, cmd, p, { groundHeight: ground }, dt);
+    // Only known ground can be touched (ground.ts).
+    const touch = this.contactGround(read, false) ?? ground;
+    const events = step(s, cmd, p, { groundHeight: touch }, dt);
 
     for (const e of events) {
       if (e.type === "liftoff") this.onLiftoff();
@@ -2833,7 +2955,8 @@ export class FlightSession {
     const inCruise = this.phase === "cruise";
     // Above the ground right below: shown in the air within 2,500 ft of it (not in the
     // charter's fast-forwarded cruise, which flies at a pretend height).
-    const aglFt = (s.alt - this.groundHeightAt(s)) / FT;
+    const gr = this.groundAt(s);
+    const aglFt = (s.alt - gr.h) / FT;
     const showAgl = !s.onGround && !inCruise && this.phase !== "crashed" && aglFt < 2500;
     return {
       speedKt: indicated(s.speed, s.alt) / KT,
@@ -2841,6 +2964,8 @@ export class FlightSession {
       windText: this.mission.kind === "sandbox" ? this.windText() : null,
       altFt: inCruise ? this.ac.cruiseAltFt + this.cruise.altOffset / FT : altFt,
       aglFt: showAgl ? Math.max(0, aglFt) : null,
+      // The map under the playne is still coarse: the figure is a guess (shown as "about").
+      aglSure: gr.known,
       heading: s.heading,
       bank: s.bank,
       pitch: s.pitch,
@@ -3827,6 +3952,9 @@ export class FlightSession {
 
   destroy(): void {
     this.destroyed = true;
+    // Leaving while a start waited for the ground: take the white fade away.
+    if (this.groundHold?.whiteout) void this.d.hud.whiteout(false, 300);
+    this.groundHold = null;
     this.walker?.destroy();
     this.walker = null;
     this.walkPad?.destroy();
