@@ -3,14 +3,17 @@
 //
 // The map says how high the ground is and whether that is KNOWN (see GroundFix in
 // world/types.ts; Test2's Google map: groundIndex.ts). The rules here:
-// - The wheels only ever touch known ground. In the air over ground that isn't known yet, there
-//   is nothing to touch: no landing is called, the playne isn't put down, the brakes don't come
-//   on. (Before 21 Dec a coarse map piece above a low playne was taken as the ground: "great
-//   landing", and the playne was held on it.)
-// - Parked or rolling while the ground isn't known: the playne stays at the height it has.
-// - Ground that becomes known ABOVE a playne in the air (it flew into a hill while the map there
-//   was still coarse) isn't a landing: it's a crash with crashes on, else the playne is lifted
-//   clear.
+// - The ground is always solid: the wheels touch the best height the map has, known or not,
+//   so the playne never sinks through the drawn ground or a runway (owner, 21 Dec: clipped under
+//   the runway at Greenville, and through rising ground with "0 ft above ground" showing).
+// - Touching it counts as a LANDING only when the pilot is landing (wheels down, slow, power
+//   back, or lined up low with a runway, slow enough to land; or just lifted off), and the
+//   playne came down onto it (the ground didn't jump up past it). Flying into the ground
+//   level and fast is not a landing (owner, 21 Dec: "I didn't crash"). Anything else is a STRIKE: a crash with
+//   crashes on and the ground known, else the playne is bumped back up (no crash on a coarse
+//   piece that may be metres off the real ground, but no sinking through it either). Never a
+//   "great landing" and the brakes on while flying past (owner, 20 Dec: F-16 low near
+//   Tri-Cities, free look up).
 // - A start (a runway, a respawn) waits until the ground there is known; if it never becomes
 //   known, the playne starts safely above the best guess, never under it.
 
@@ -18,9 +21,8 @@ import type { GroundFix } from "../world/types.ts";
 
 /** A reading from a map piece this fine (metres of error) or finer is known. */
 export const FINE_ERR = 2;
-/** "Nothing to touch here": far below any ground. */
-export const NO_GROUND = -1e6;
-/** Known ground found this far (metres) above a playne in the air is "flew into it", not a landing. */
+/** Ground found this far (metres) above a playne in the air at touchdown: it jumped up past
+ *  the playne (a piece loading in, a hill), not a landing. */
 export const REVEAL_M = 3;
 /** How long a start waits for known ground (seconds) before starting safely above the guess. */
 export const START_WAIT_S = 25;
@@ -41,35 +43,13 @@ export interface GroundRead {
 }
 
 /**
- * Turns the ground reading into what the physics may touch, one physics step at a time.
+ * What a touchdown is (see the rules at the top): `intent`: the pilot is landing (or just
+ * lifted off); `jumpM`: how far the ground sat above the playne just before (metres). `known`
+ * ground decides what a strike does (flight.ts strike: a crash with crashes on, else a bump).
  */
-export class GroundContact {
-  private wasKnown = true;
-  /** Steps in a row with the ground unknown in the air (for the performance readout). */
-  unknownSteps = 0;
-
-  /**
-   * `ground`: the height the wheels may touch this step (NO_GROUND: nothing to touch).
-   * `revealed`: known ground just appeared above the playne in the air (not a landing).
-   */
-  step(r: GroundRead, alt: number, onGround: boolean): { ground: number; revealed: boolean } {
-    if (r.known && Number.isFinite(r.h)) {
-      const revealed = !onGround && !this.wasKnown && r.h - alt > REVEAL_M;
-      this.wasKnown = true;
-      this.unknownSteps = 0;
-      return { ground: r.h, revealed };
-    }
-    if (onGround) return { ground: alt, revealed: false };
-    this.wasKnown = false;
-    this.unknownSteps++;
-    return { ground: NO_GROUND, revealed: false };
-  }
-
-  /** After a teleport or a start: forget the past. */
-  reset(): void {
-    this.wasKnown = true;
-    this.unknownSteps = 0;
-  }
+export function touchdownKind(o: { known: boolean; intent: boolean; jumpM: number }): "landing" | "strike" {
+  if (o.jumpM > REVEAL_M) return "strike";
+  return o.intent ? "landing" : "strike";
 }
 
 /**

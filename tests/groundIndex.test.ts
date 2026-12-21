@@ -13,7 +13,8 @@ import { UnloadTilesPlugin } from "3d-tiles-renderer/plugins";
 import { ecefFromLLH, enuAxes, llhFromEcef } from "../src/engine/geo.ts";
 import { TileGround, fixKnown, probeResolution } from "../src/engine/three/groundIndex.ts";
 import { agreedOffset } from "../src/game/groundOffset.ts";
-import { GroundContact, NO_GROUND, startHeight, START_WAIT_S, type GroundRead } from "../src/game/ground.ts";
+import { startHeight, START_WAIT_S, touchdownKind, type GroundRead } from "../src/game/ground.ts";
+import { groundTargetErr } from "../src/engine/three/groundIndex.ts";
 import { airportByCode, ALL_AIRPORTS, type Airport } from "../src/data/airports.ts";
 import { bearing, destination, distance, type LatLon } from "../src/sim/geo.ts";
 
@@ -42,6 +43,8 @@ const COARSE_HIGH = 0.8;
 
 interface Site {
   ap: Airport;
+  /** Coarse pieces sit this much of their error above (or, negative, below) the real ground. */
+  coarse: number;
   base: number;
   /** Real ground (ellipsoid metres). */
   truth(lat: number, lon: number): number;
@@ -51,7 +54,7 @@ interface Site {
   north: number;
 }
 
-function makeSite(ap: Airport, hills: number): Site {
+function makeSite(ap: Airport, hills: number, coarse = COARSE_HIGH): Site {
   const geoid = -30;
   const base = ap.elevFt * 0.3048 + geoid;
   const [a, b] = ap.runway.ends;
@@ -74,7 +77,7 @@ function makeSite(ap: Airport, hills: number): Site {
   };
   // About 14.7 km square around the airport.
   const half = 7350 / 111320;
-  return { ap, base, truth, south: ap.lat - half, north: ap.lat + half, west: ap.lon - half / Math.cos(ap.lat * DEG), east: ap.lon + half / Math.cos(ap.lat * DEG) };
+  return { ap, coarse, base, truth, south: ap.lat - half, north: ap.lat + half, west: ap.lon - half / Math.cos(ap.lat * DEG), east: ap.lon + half / Math.cos(ap.lat * DEG) };
 }
 
 function tileBounds(site: Site, l: number, i: number, j: number) {
@@ -89,8 +92,17 @@ function tileBounds(site: Site, l: number, i: number, j: number) {
 function tileJson(site: Site, l: number, i: number, j: number): unknown {
   const bb = tileBounds(site, l, i, j);
   const children = l < LEVELS ? [0, 1].flatMap((di) => [0, 1].map((dj) => tileJson(site, l + 1, i * 2 + di, j * 2 + dj))) : [];
+  // The box hugs the piece's own ground (as Google's do), with its lift and 20 m to spare.
+  let lo = Infinity, hi = -Infinity;
+  for (let y = 0; y <= 8; y++)
+    for (let x = 0; x <= 8; x++) {
+      const h = site.truth(bb.s + ((bb.n - bb.s) * y) / 8, bb.w + ((bb.e - bb.w) * x) / 8);
+      lo = Math.min(lo, h);
+      hi = Math.max(hi, h);
+    }
+  const lift = l === LEVELS ? 0 : site.coarse * errAt(l);
   return {
-    boundingVolume: { region: [bb.w * DEG, bb.s * DEG, bb.e * DEG, bb.n * DEG, site.base - 400, site.base + 600] },
+    boundingVolume: { region: [bb.w * DEG, bb.s * DEG, bb.e * DEG, bb.n * DEG, lo + Math.min(0, lift) - 20 - errAt(l), hi + Math.max(0, lift) + 20 + errAt(l)] },
     geometricError: errAt(l),
     refine: "REPLACE",
     content: { uri: `t/${l}/${i}/${j}.syn` },
@@ -102,7 +114,7 @@ function tileJson(site: Site, l: number, i: number, j: number): unknown {
 function tileMesh(site: Site, l: number, i: number, j: number): Object3D {
   const bb = tileBounds(site, l, i, j);
   const N = 17;
-  const lift = l === LEVELS ? 0 : COARSE_HIGH * errAt(l);
+  const lift = l === LEVELS ? 0 : site.coarse * errAt(l);
   const centre = ecefFromLLH((bb.s + bb.n) / 2, (bb.w + bb.e) / 2, site.base);
   const pos = new Float32Array(N * N * 3);
   const v = new Vector3();
@@ -222,17 +234,27 @@ function oldReading(tiles: TilesRenderer, p: LatLon): number | undefined {
 
 const sites: Site[] = [];
 
+/**
+ * What the game does with the ground this frame (flight.ts + ground.ts): the ground is solid at
+ * the reading; touching it is a landing or a strike (touchdownKind).
+ */
+function touchAt(read: GroundRead | null, alt: number, preAlt: number, intent: boolean): "none" | "landing" | "strike" {
+  if (!read || alt > read.h) return "none";
+  return touchdownKind({ known: read.known, intent, jumpM: read.h - preAlt });
+}
+
 interface FlightLog {
-  /** Frames where the game would have touched ground above the real ground under the playne. */
-  falseContacts: number;
-  /** The same, with the old reading. */
+  /** Frames the game would call a landing while the real ground is more than 0.5 m below. */
+  falseLandings: number;
+  /** Frames it would crash (a strike on known ground) with the real ground more than 0.5 m below. */
+  falseCrashes: number;
+  /** Strikes on ground not known yet: bumped up, no crash. */
+  bumps: number;
+  /** The old reading (until 21 Dec): ground above the playne with the real ground below. */
   oldFalseContacts: number;
-  /** Frames where the real ground came within 1 m of the wheels and the game had nothing to touch. */
-  missedContacts: number;
   known: number;
   frames: number;
   worstKnownErr: number;
-  revealed: number;
 }
 
 /**
@@ -244,29 +266,31 @@ async function fly(map: SyntheticMap, ground: TileGround, from: LatLon, heading:
   map.tiles.setCamera(cam);
   map.tiles.setResolution(cam, 1024, 768);
   map.tiles.errorTarget = opts.errorTarget ?? 14;
-  const contact = new GroundContact();
-  const log: FlightLog = { falseContacts: 0, oldFalseContacts: 0, missedContacts: 0, known: 0, frames: 0, worstKnownErr: 0, revealed: 0 };
+  const log: FlightLog = { falseLandings: 0, falseCrashes: 0, bumps: 0, oldFalseContacts: 0, known: 0, frames: 0, worstKnownErr: 0 };
   const east = speed * Math.sin(heading * DEG);
   const north = speed * Math.cos(heading * DEG);
+  let preAlt = NaN;
   for (let t = 0; t < seconds; t += FRAME) {
     const p = destination(from, heading, speed * t);
     const real = map.site.truth(p.lat, p.lon);
     const alt = real + agl;
     aim(cam, p, alt, heading, pitch);
-    if (opts.follow !== false) ground.follow(p.lat, p.lon, east, north);
+    const f0 = ground.fix(p.lat, p.lon);
+    if (opts.follow !== false) ground.follow(p.lat, p.lon, east, north, f0 ? alt - f0.h : agl);
     await map.frame();
     const f = ground.fix(p.lat, p.lon);
-    const read: GroundRead = { h: f?.h ?? real, known: fixKnown(f) };
-    const c = contact.step(read, alt, false);
+    const read: GroundRead | null = f ? { h: f.h, known: fixKnown(f) } : null;
     log.frames++;
-    if (read.known) {
+    if (read?.known) {
       log.known++;
       log.worstKnownErr = Math.max(log.worstKnownErr, Math.abs(read.h - real));
     }
-    if (c.revealed) log.revealed++;
-    // Touching ground while the real ground is more than 0.5 m below the wheels: a false landing.
-    if (c.ground >= alt && real < alt - 0.5) log.falseContacts++;
-    if (c.ground === NO_GROUND && agl < 1) log.missedContacts++;
+    // Flying past at speed: not landing.
+    const k = touchAt(read, alt, Number.isFinite(preAlt) ? preAlt : alt, false);
+    if (k === "landing" && real < alt - 0.5) log.falseLandings++;
+    if (k === "strike" && read!.known && real < alt - 0.5) log.falseCrashes++;
+    if (k === "strike" && !read!.known) log.bumps++;
+    preAlt = alt;
     const old = oldReading(map.tiles, p);
     if (old !== undefined && old >= alt && real < alt - 0.5) log.oldFalseContacts++;
   }
@@ -295,9 +319,9 @@ describe("ground under Google's 3D map (Test2)", () => {
     const log = await fly(map, ground, start, 20, 300, 15, 90, 30);
     // The old way: a coarse piece above the playne, read as the ground (the "great landing").
     expect(log.oldFalseContacts).toBeGreaterThan(0);
-    // The new way: never.
-    expect(log.falseContacts).toBe(0);
-    expect(log.revealed).toBe(0);
+    // The new way: never a landing, never a crash (a coarse piece above may bump it up).
+    expect(log.falseLandings).toBe(0);
+    expect(log.falseCrashes).toBe(0);
     // Known readings are within the fine pieces' error of the real ground.
     expect(log.worstKnownErr).toBeLessThan(4);
     console.log("TRI F-16 50 ft looking up:", log);
@@ -323,10 +347,10 @@ describe("ground under Google's 3D map (Test2)", () => {
     let p = start;
     for (const [speed, agl, pitch, hdg] of runs) {
       const log = await fly(map, ground, p, hdg, speed, agl, pitch, 8, { errorTarget: speed > 250 ? 36 : 14 });
-      expect(log.falseContacts, `${speed} m/s, ${agl} m, pitch ${pitch}`).toBe(0);
-      expect(log.revealed).toBe(0);
+      expect(log.falseLandings, `${speed} m/s, ${agl} m, pitch ${pitch}`).toBe(0);
+      expect(log.falseCrashes, `${speed} m/s, ${agl} m, pitch ${pitch}`).toBe(0);
       if (log.known) expect(log.worstKnownErr).toBeLessThan(4);
-      console.log(`run ${speed} m/s ${agl} m pitch ${pitch}:`, { known: `${log.known}/${log.frames}`, old: log.oldFalseContacts, worstKnownErr: log.worstKnownErr.toFixed(2) });
+      console.log(`run ${speed} m/s ${agl} m pitch ${pitch}:`, { known: `${log.known}/${log.frames}`, bumps: log.bumps, old: log.oldFalseContacts, worstKnownErr: log.worstKnownErr.toFixed(2) });
       p = destination(p, hdg, speed * 8);
     }
     ground.dispose();
@@ -345,25 +369,93 @@ describe("ground under Google's 3D map (Test2)", () => {
     const cam = mainCamera();
     map.tiles.setCamera(cam);
     map.tiles.setResolution(cam, 1024, 768);
-    const contact = new GroundContact();
-    let touched: { alt: number; real: number } | null = null;
+    let touched: { alt: number; real: number; kind: string } | null = null;
+    let preAlt = NaN;
     for (let t = 0; t < 40 && !touched; t += FRAME) {
       const p = destination(from, hdg, 70 * t);
       const realAtTd = site.truth(a.lat, a.lon);
       const alt = Math.max(site.truth(p.lat, p.lon) - 0.2, realAtTd + (1500 + 300 - 70 * t) * Math.tan(3 * DEG));
       aim(cam, p, alt, hdg, 90);
-      ground.follow(p.lat, p.lon, 70 * Math.sin(hdg * DEG), 70 * Math.cos(hdg * DEG));
+      const f0 = ground.fix(p.lat, p.lon);
+      ground.follow(p.lat, p.lon, 70 * Math.sin(hdg * DEG), 70 * Math.cos(hdg * DEG), f0 ? alt - f0.h : 100);
       await map.frame();
       const f = ground.fix(p.lat, p.lon);
-      const c = contact.step({ h: f?.h ?? NaN, known: fixKnown(f) }, alt, false);
-      if (c.ground >= alt) touched = { alt, real: site.truth(p.lat, p.lon) };
+      const k = touchAt(f ? { h: f.h, known: fixKnown(f) } : null, alt, Number.isFinite(preAlt) ? preAlt : alt, true);
+      if (k !== "none") touched = { alt, real: site.truth(p.lat, p.lon), kind: k };
+      preAlt = alt;
     }
     expect(touched).not.toBeNull();
+    expect(touched!.kind).toBe("landing");
     // Touched down at the real runway (not on a coarse piece above it, not after sinking in).
     expect(Math.abs(touched!.alt - touched!.real)).toBeLessThan(0.6);
     map.tiles.deleteCamera(cam);
     ground.dispose();
     map.dispose();
+  }, 120_000);
+
+  for (const coarse of [COARSE_HIGH, -COARSE_HIGH]) {
+    it(`flying level into rising ground (coarse pieces ${coarse > 0 ? "above" : "below"} the real ground): the playne stops at the ground, never sinks through it`, async () => {
+      const site = makeSite(airportByCode("TRI"), 120, coarse);
+      for (const speed of [120, 250]) {
+        const map = new SyntheticMap(site);
+        const ground = new TileGround(map.tiles, () => simTime * 1000);
+        // Find a heading from a low spot that climbs: 30 m up, level, until the ground comes up.
+        const start = destination(site.ap, 160, 4500);
+        let hdg = 0;
+        for (let h = 0; h < 360; h += 15) {
+          const d = site.truth(...(Object.values(destination(start, h, 1500)) as [number, number])) - site.truth(start.lat, start.lon);
+          if (d > 60) {
+            hdg = h;
+            break;
+          }
+        }
+        await warm(map, start, site.truth(start.lat, start.lon) + 30);
+        const cam = mainCamera();
+        map.tiles.setCamera(cam);
+        map.tiles.setResolution(cam, 1024, 768);
+        const alt = site.truth(start.lat, start.lon) + 30;
+        let hit: { depth: number; kind: string; known: boolean } | null = null;
+        for (let t = 0; t < 30 && !hit; t += FRAME) {
+          const p = destination(start, hdg, speed * t);
+          aim(cam, p, alt, hdg, 90);
+          const f0 = ground.fix(p.lat, p.lon);
+          ground.follow(p.lat, p.lon, speed * Math.sin(hdg * DEG), speed * Math.cos(hdg * DEG), f0 ? alt - f0.h : 30);
+          await map.frame();
+          const f = ground.fix(p.lat, p.lon);
+          const k = touchAt(f ? { h: f.h, known: fixKnown(f) } : null, alt, alt, false);
+          if (k !== "none") hit = { depth: site.truth(p.lat, p.lon) - alt, kind: k, known: fixKnown(f) };
+        }
+        expect(hit).not.toBeNull();
+        expect(hit!.kind).toBe("strike");
+        // Stopped at the ground: no deeper than the coarse pieces' error allows, and with the
+        // fine pieces in, at the real ground.
+        expect(hit!.depth).toBeLessThan(hit!.known ? 2 : 20);
+        console.log(`level into a hill at ${speed} m/s, coarse ${coarse > 0 ? "above" : "below"}: stopped ${hit!.depth.toFixed(1)} m ${hit!.depth > 0 ? "inside" : "above"} the real ground (${hit!.known ? "known: crash with crashes on" : "not known yet: bumped up"})`);
+        map.tiles.deleteCamera(cam);
+        ground.dispose();
+        map.dispose();
+      }
+    }, 120_000);
+  }
+
+  it("high up, the ground camera loads far less than low down", async () => {
+    const site = tri();
+    const counts: number[] = [];
+    for (const agl of [20, 1000]) {
+      const map = new SyntheticMap(site);
+      const ground = new TileGround(map.tiles, () => simTime * 1000);
+      const start = destination(site.ap, 200, 3000);
+      for (let t = 0; t < 10; t += FRAME) {
+        const p = destination(start, 20, 250 * t);
+        ground.follow(p.lat, p.lon, 250 * Math.sin(20 * DEG), 250 * Math.cos(20 * DEG), agl);
+        await map.frame();
+      }
+      counts.push(map.downloads);
+      ground.dispose();
+      map.dispose();
+    }
+    console.log(`ground camera downloads in 10 s at 250 m/s: ${counts[0]} at 20 m up, ${counts[1]} at 1,000 m up`);
+    expect(counts[1]).toBeLessThan(counts[0] / 3);
   }, 120_000);
 
   it("graphics reset: the shapes stay readable (no reading changes)", async () => {
@@ -427,7 +519,7 @@ describe("ground under Google's 3D map (Test2)", () => {
     const mb = map.tiles.lruCache.cachedBytes / 1e6;
     console.log(`after 10 s at 300 m/s looking up: ${pieces} pieces indexed, ${mb.toFixed(1)} MB, ${map.downloads} downloads`, { known: `${log.known}/${log.frames}` });
     expect(pieces).toBeLessThan(400);
-    expect(log.falseContacts).toBe(0);
+    expect(log.falseLandings).toBe(0);
     ground.dispose();
     map.dispose();
   }, 120_000);
@@ -550,21 +642,20 @@ describe("runway starts: never under the map", () => {
 });
 
 describe("contact rules (ground.ts)", () => {
-  it("unknown ground in the air: nothing to touch; parked: stays put", () => {
-    const c = new GroundContact();
-    expect(c.step({ h: 500, known: false }, 480, false).ground).toBe(NO_GROUND);
-    expect(c.step({ h: 500, known: false }, 480, true).ground).toBe(480);
+  it("touching the ground while landing is a landing; anything else is a strike", () => {
+    expect(touchdownKind({ known: true, intent: true, jumpM: -0.2 })).toBe("landing");
+    expect(touchdownKind({ known: false, intent: true, jumpM: -0.2 })).toBe("landing");
+    // Flying into the ground (known or not) without landing: a strike.
+    expect(touchdownKind({ known: true, intent: false, jumpM: -0.2 })).toBe("strike");
+    expect(touchdownKind({ known: false, intent: false, jumpM: -0.2 })).toBe("strike");
+    // Ground jumping up past the playne: never a landing.
+    expect(touchdownKind({ known: true, intent: true, jumpM: 8 })).toBe("strike");
   });
 
-  it("known ground appearing above a playne in the air is flagged (not a landing)", () => {
-    const c = new GroundContact();
-    c.step({ h: 400, known: false }, 380, false);
-    const r = c.step({ h: 395, known: true }, 380, false);
-    expect(r.revealed).toBe(true);
-    // A normal touchdown on known ground isn't.
-    const d = new GroundContact();
-    d.step({ h: 380, known: true }, 382, false);
-    expect(d.step({ h: 380, known: true }, 379.9, false).revealed).toBe(false);
+  it("the ground camera asks for fine pieces low down and coarse ones high up", () => {
+    expect(groundTargetErr(10)).toBe(1.5);
+    expect(groundTargetErr(100)).toBe(5);
+    expect(groundTargetErr(3000)).toBe(40);
   });
 
   it("probe cameras ask for about 1.5 m pieces at any detail setting", () => {

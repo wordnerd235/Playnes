@@ -196,12 +196,12 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
     }
   };
 
-  // ---- The ground under the playne, always loaded in detail ----
-  // A small camera looks down at the ground under the playne (and ahead at speed), so the fine
-  // pieces there load whatever the main camera looks at (groundIndex.ts). Its speed comes from
-  // how far the playne moved since the last frame.
+  // ---- The ground under the playne, loaded fine enough for its height ----
+  // A small camera looks down at the ground under the playne (and ahead at speed, low down), so
+  // the pieces there load whatever the main camera looks at, finer the lower the playne is
+  // (groundIndex.ts). Its speed comes from how far the playne moved since the last frame.
   let follow: { lat: number; lon: number; t: number; e: number; n: number } | null = null;
-  const followGround = (lat: number, lon: number) => {
+  const followGround = (lat: number, lon: number, agl: number) => {
     const t = performance.now();
     let e = 0, n = 0;
     if (follow) {
@@ -216,7 +216,7 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
       }
     }
     follow = { lat, lon, t, e, n };
-    gi.follow(lat, lon, e, n);
+    gi.follow(lat, lon, e, n, Math.max(0, agl));
   };
 
   // What the map held when the graphics chip's memory was taken away (kept with the reset log).
@@ -269,7 +269,7 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
     exclude: [],
     cartoon,
     updateScenery(p, alt, agl) {
-      if (groundShown) followGround(p.lat, p.lon);
+      if (groundShown) followGround(p.lat, p.lon, agl);
       scenery.setPaintedClouds(!engine.volumetricClouds);
       scenery.update(p, alt, agl);
       places.update(p);

@@ -304,6 +304,8 @@ class Game implements ScreenHost {
       `frame ${avg.toFixed(0)} ms  slowest ${Math.round(slowest)}  cpu ${cpuAvg.toFixed(0)} (max ${Math.round(cpuMax)}, game ${gameAvg.toFixed(0)})`,
       ...(this.world.perfStats ? [this.world.perfStats()] : []),
       ...(heap ? [`js ${Math.round(heap / 1048576)} MB`] : []),
+      // Google mode: the ground under the playne (known or "about") and the last touchdown.
+      ...(this.flight?.groundDiag() ? [this.flight.groundDiag()!] : []),
       // Lines that fell back to the device's voice, and why (to track down the rest).
       ...(this.audio.misses.length ? [`device voice ${this.audio.misses.length}x, last: ${this.audio.misses[this.audio.misses.length - 1].why}: "${this.audio.misses[this.audio.misses.length - 1].text.slice(0, 40)}"`] : []),
       // Which version is running (the offline cache can keep an older one for a launch).

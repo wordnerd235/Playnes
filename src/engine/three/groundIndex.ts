@@ -30,8 +30,20 @@ import type { GroundFix } from "../../world/types.ts";
 import { ecefFromLLH, enuAxes, llhFromEcef } from "../geo.ts";
 
 export { fixKnown };
-/** The ground camera asks for pieces this fine (inside the game's FINE_ERR, 2 m). */
+/** Near the ground, the ground camera asks for pieces this fine (inside the game's FINE_ERR, 2 m). */
 const TARGET_ERR = 1.5;
+/**
+ * How fine the ground camera's pieces need to be at a height above the ground (metres): fine
+ * near the ground, where a landing or a strike can happen soon; coarser higher up (each piece
+ * level halves the error and quadruples the pieces). Asking for 1.5 m pieces under the playne at
+ * any height, and far ahead of it at jet speed, crowded the map's loading: the view went blurry
+ * and slow to sharpen (owner, 21 Dec).
+ */
+export function groundTargetErr(agl: number): number {
+  return agl < 40 ? TARGET_ERR : Math.min(40, Math.max(TARGET_ERR, agl / 20));
+}
+/** Above this height over the ground, the ground camera is off. */
+const FOLLOW_MAX_AGL = 1500;
 /** Rays start this high (ellipsoid metres): above any ground in the playable area. */
 const RAY_TOP = 9000;
 /** The ground camera's height above the ground, and its field of view. */
@@ -185,20 +197,25 @@ export class TileGround {
   }
 
   /**
-   * Keep fine map pieces loading under the playne (and ahead of it at speed), whatever the main
-   * camera looks at: a small camera looks straight down from 400 m or more above the ground. `east` and
-   * `north` are the playne's ground speed (m/s). `errorTarget` is the map's current detail
-   * target (pixels): the camera's pretend screen size grows with it, so the pieces it asks for
-   * stay about TARGET_ERR metres fine at any detail setting.
+   * Keep fine enough map pieces loading under the playne (and, low down, ahead of it at speed),
+   * whatever the main camera looks at: a small camera looks straight down at the ground.
+   * `east` and `north` are the playne's ground speed (m/s), `agl` its height above the ground
+   * (metres): the pieces asked for are finer the lower it is (groundTargetErr), and the camera
+   * is off high up. `errorTarget` is the map's current detail target (pixels): the camera's
+   * pretend screen size follows it, so the pieces it asks for stay that many metres fine at any
+   * detail setting.
    */
-  follow(lat: number, lon: number, east = 0, north = 0, errorTarget = this.tiles.errorTarget): void {
-    const speed = Math.hypot(east, north);
-    // Up to three seconds ahead at speed (at most 1 km): the pieces there start loading before
-    // the playne arrives (each finer piece waits for the one above it). The piece directly
-    // under the playne stays in the index after the camera moves on, so the reading there
-    // doesn't depend on this camera still seeing it.
-    const lead = Math.min(1000, speed * 3);
+  follow(lat: number, lon: number, east = 0, north = 0, agl = 0, errorTarget = this.tiles.errorTarget): void {
     this.tick();
+    if (agl > FOLLOW_MAX_AGL) {
+      this.stopFollowing();
+      return;
+    }
+    const speed = Math.hypot(east, north);
+    // Low down: up to two seconds ahead at speed (at most 600 m), so the pieces there start
+    // loading before the playne arrives. The piece directly under the playne stays in the index
+    // after the camera moves on, so the reading there doesn't depend on this camera seeing it.
+    const lead = agl < 300 ? Math.min(600, speed * 2) : 0;
     this.followSpot.lat = lat;
     this.followSpot.lon = lon;
     this.followSpot.r = 150;
@@ -213,10 +230,12 @@ export class TileGround {
     if (g === undefined || !Number.isFinite(g)) g = Number.isFinite(this.lastGround) ? this.lastGround : RAY_TOP - CAM_UP;
     else this.lastGround = g;
     // A strip along the way the playne goes: from 150 m behind it to 150 m past the lead,
-    // 300 m wide (a square that long would load far more of the map, for nothing).
+    // 300 m wide.
     const along = lead + 300;
     const across = 300;
-    const up = Math.max(CAM_UP, along / 2 / Math.tan(((CAM_FOV / 2) * Math.PI) / 180));
+    // (At least as high as the playne: a camera low down sits inside the tall boxes of coarse
+    // pieces, and the map then loads every level under it to the finest.)
+    const up = Math.max(CAM_UP, agl, along / 2 / Math.tan(((CAM_FOV / 2) * Math.PI) / 180));
     const cam = this.cam;
     enuAxes(la, lo, this.camE, this.camN, this.camU);
     ecefFromLLH(la, lo, g + up, cam.position);
@@ -231,7 +250,7 @@ export class TileGround {
       this.tiles.setCamera(cam);
       this.camOn = true;
     }
-    const [, h] = probeResolution(up, errorTarget);
+    const [, h] = probeResolution(up, errorTarget, groundTargetErr(agl));
     this.tiles.setResolution(cam, Math.max(64, Math.round(h * cam.aspect)), h);
   }
 
@@ -321,10 +340,10 @@ export class TileGround {
 /**
  * The pretend screen size for a camera `up` metres above the ground, so that the map (which
  * refines a piece while its error, in pixels, is over `errorTarget`) loads pieces about
- * TARGET_ERR metres fine under it. Nothing is drawn with it: it only chooses pieces.
+ * `targetErr` metres fine under it. Nothing is drawn with it: it only chooses pieces.
  */
-export function probeResolution(up: number, errorTarget: number): [number, number] {
-  const px = Math.round((Math.max(1, errorTarget) * up * 2 * Math.tan(((CAM_FOV / 2) * Math.PI) / 180)) / TARGET_ERR);
-  const r = Math.max(256, Math.min(16384, px));
+export function probeResolution(up: number, errorTarget: number, targetErr = TARGET_ERR): [number, number] {
+  const px = Math.round((Math.max(1, errorTarget) * up * 2 * Math.tan(((CAM_FOV / 2) * Math.PI) / 180)) / targetErr);
+  const r = Math.max(64, Math.min(16384, px));
   return [r, r];
 }

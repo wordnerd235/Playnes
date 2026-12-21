@@ -9,6 +9,38 @@ and the model section of `docs/SETUP.md`.
 - **Working across chats.** This branch is shared by more than one chat. Only one works at a
   time: pull first, read this section, push every change, and add what you did and what's queued
   here before stopping.
+- **21 Dec 2026 (midday): the owner's first flights on the ground system, three fixes, not yet
+  flown.** Owner on 8049fd3 (iPad): two starts fine; free look up low: no landing (fixed). But
+  (1) landing at Greenville after flying from Asheville, the runway didn't match the "above
+  ground" figure and the playne clipped under the map; (2) flying low into rising ground, no
+  crash: it clipped through the ground with "0 ft above ground" showing; (3) most of the Google
+  map blurry, sharp detail slow to load. Also: item 6 (daytime sky blue) confirmed, moved to Done.
+  *Causes (from the code; not seen):* (1)+(2) the first version gave the physics nothing to
+  touch while the ground wasn't "known" (a fine piece not loaded yet), so the playne sank through
+  the drawn ground and through unmeasured runways (Greenville wasn't measured: its line comes
+  from its published height and readings that weren't known were thrown away). (3) the ground
+  camera asked for ~1.5 m pieces under the playne at every height (cruise included), a strip up
+  to 1.3 km ahead at speed, and its pretend screen grew with the detail target, so it undid the
+  frame governor's easing; and a runway whose measuring didn't finish was measured again every
+  3 s. All of that loads the finest pieces and crowds the map's loading line.
+  *Now:* (a) ground.ts: the ground is always solid at the best height the map has (known or
+  not). Touching it is a landing only when landing (lined up low with a runway or wheels down
+  with power back, slower than 1.6x approach speed, or a hop within 8 s of lifting off) and the
+  ground didn't jump up past the playne; otherwise a strike: a crash with crashes on if the ground
+  is known, else a bump up (no crash on a piece that may be metres off, no sinking through it).
+  Level flight into a hill is a strike, not a "Safe landing". (b) Runways: until known readings
+  come, readings that aren't known yet stand in for them (the runway as drawn), so the "above
+  ground" figure and the wheels use the same height. (c) groundIndex.ts follow(): pieces asked
+  for by height above the ground (groundTargetErr: 1.5 m under 40 m, height/20 above, 40 m at
+  most), the camera at least as high as the playne, ahead only below 300 m (2 s, at most 600 m),
+  off above 1,500 m. (d) A runway that couldn't be measured waits a minute before trying again.
+  (e) The performance numbers gain a line: "ground known/about, N ft below the wheels; last:
+  landing/strike hh:mm ground known/about runway XXX measured off N seen, sink N fpm", for the
+  next screenshot. Tests (tests/groundIndex.test.ts, 24): as before plus level flight into a hill
+  at 120 and 250 m/s with the coarse pieces above and below the real ground (stops at the
+  ground: 0.3 m in with fine pieces, crash; 3.6 m in at most while still coarse, bump), and the
+  ground camera loading a fifth as much at 1,000 m up as at 20 m. Not tried on real Google pieces
+  or in a browser.
 - **21 Dec 2026: one ground system for Google mode in Test2 (src/engine/three/groundIndex.ts,
   src/game/ground.ts), not yet flown on the iPad.** Owner, on 972e888: F-16 low near Tri-Cities,
   free look up: "great landing", the playne held on the ground with the brakes on; then a takeoff
@@ -428,7 +460,11 @@ and the model section of `docs/SETUP.md`.
         flying. Then start from another airport (and land, respawn, "fly from nearest"): a
         short white "Getting the runway ready…" and the playne on the runway, never under the
         map. While the map under the playne is still coarse, the height figure says "about"
-        (21 Dec, groundIndex.ts).
+        (21 Dec, groundIndex.ts). Your first try (21 Dec): starts and free look fine; clipped
+        under the Greenville runway, through rising ground with no crash, and the map got
+        blurry. Fixed since (21 Dec midday): fly Asheville to Greenville and land, fly low into
+        rising ground (crash with crashes on, or bounced up with them off, never through it), and
+        check the map is as sharp and quick as before.
   - [ ] Owner: the "moon" is dimmer: fly at Sunset (Free Flight screen) and look at the low
         bright disc in the sky (it's the sun; the game draws no moon). It should be a soft
         orange disc, not glaring, with the light on the map the same as before (owner chose
@@ -441,9 +477,6 @@ and the model section of `docs/SETUP.md`.
   - [ ] Owner: turn on the performance numbers on the iPad and phone: every line fits on the
         screen (long ones wrap). Fly the F-16 fast and low: the map keeps up better; if it
         still empties, a screenshot now shows the whole "map emptied" line (20 Dec, 2647d54).
-  - [ ] Owner: daytime flights in Test2 (Day on the Free Flight screen, Philadelphia and
-        elsewhere): the sky between the clouds stays blue, never black, and the clouds have
-        no dark patches (20 Dec, 395fcae).
   - [ ] Owner: climb the F-16 (and another playne or two) as high as it goes: the climb fades
         and stops at its ceiling (F-16 about 50,000 ft, the big jets 51,000, the Cessna
         14,000); the hangar's "Flies up to" shows the same number (20 Dec, 47bd9bd).
@@ -729,6 +762,8 @@ and the model section of `docs/SETUP.md`.
         (19 Dec, bb4c229: red left wingtip and green right, checked on a few playnes),
         runway lights, and the moon's light on the map all good. The moon itself looks
         bright to look at: an open item for the owner to decide.
+  - Daytime flights in Test2: the sky between the clouds stays blue, never black, no dark
+        patches in the clouds (20 Dec, 395fcae). Owner confirmed 21 Dec.
 - **Multiplayer M1 (12 Dec 2026): "Fly with friends".**
   - *Relay* (`worker/`, Cloudflare Worker `relay` + Durable Object `Room` per code, SQLite
     class, free plan): https://relay.playnes-relay.workers.dev. `/room/<CODE>?mode=host|join
