@@ -68,3 +68,15 @@ export function onRunwayArea(r: RunwayInUse, p: LatLon): boolean {
   const { s, x } = runwayCoords(r, p);
   return s > -400 && s < r.length + 400 && Math.abs(x) < 120;
 }
+
+/**
+ * On the paved runway itself (with a little over the ends and the edges: overruns, shoulders).
+ * The streaming 3D maps (Google, Cesium ion) show the real ground around it, which can fall
+ * away past the ends: Concord-Padgett's ground drops about 18 m past runway 2, and the playne
+ * rolled on at the runway end's height, floating, still "on the ground" (owner, 21 Dec).
+ */
+export function onPavedRunway(r: RunwayInUse, p: LatLon): boolean {
+  const { s, x } = runwayCoords(r, p);
+  const half = (r.airport.runway.widthFt * 0.3048) / 2;
+  return s > -60 && s < r.length + 60 && Math.abs(x) < half + 20;
+}

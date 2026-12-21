@@ -12,6 +12,20 @@ and the model section of `docs/SETUP.md`.
   20-21 Dec Test2 changes (the entries below marked "Duet" or "not tried in a browser") were
   ever seen running; they were checked only by the deploy's tests, type check and build.
   Last version from this chat before Duet's run: 6284030 (20 Dec 14:02).
+- **21 Dec 2026 (evening): floating past the runway end at Concord-Padgett (USA), fixed.**
+  Owner: placed on the runway at Concord, then on the takeoff roll "the runway drops off while
+  the playne stays straight", no takeoff registered. Reproduced in the container (Google mode,
+  Cessna, full power, no pull): along the runway the playne followed the ground within 0.5 m;
+  past the end of runway 2 the real ground drops ~18 m, but runwayUnder() still counted the
+  playne as on the runway (onRunwayArea: 400 m past each end, 120 m each side, since Nov) at the
+  end's height, so it rolled on 15-18 m above the ground, "on the ground", then dropped 16 m
+  at once. Not Duet's. Fix: on the streaming 3D maps (Google, ion) runwayUnder uses
+  onPavedRunway (runway.ts: 60 m past each end, half width + 20 m to the sides); the offline
+  maps keep the big area (they flatten the ground there). Re-flown: past the end the playne
+  follows the real ground down; a pulled takeoff lifts off at 36 m/s and says "First takeoff
+  from USA!"; side pictures on the runway all the way. Test: tests/runwayArea.test.ts.
+  Note: the game lifts off only when the stick is pulled (rotate); without it a playne keeps
+  rolling to the end.
 - **21 Dec 2026 (afternoon): side-by-side check of Duet's work (this chat, with a browser).**
   Built 6284030 (this chat's last before Duet) and af900e5 (Duet's last) and flew the same
   flights in Google mode in the container's browser (look low, 860x480; scripts in the

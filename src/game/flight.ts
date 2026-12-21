@@ -49,7 +49,7 @@ import { FriendsView } from "../net/friends.ts";
 import { loadLook } from "../avatar/look.ts";
 import { playneFootprint, type Footprint } from "../avatar/footprint.ts";
 import { WalkPad } from "../ui/walkPad.ts";
-import { makeRunway, onRunwayArea, pickEnd, runwayCoords, runwayHeight, runwayPoint, type RunwayInUse } from "./runway.ts";
+import { makeRunway, onPavedRunway, onRunwayArea, pickEnd, runwayCoords, runwayHeight, runwayPoint, type RunwayInUse } from "./runway.ts";
 
 /** Instruction lines the co-pilot keeps to itself on a solo charter. */
 const SOLO_QUIET = new Set<Line>([
@@ -709,11 +709,16 @@ export class FlightSession {
     if (h !== null && Math.abs(h - s.alt) > 0.5) s.alt = this.groundHeightAt(s);
   }
 
-  /** The runway under a point (any known runway), with its line's height there. */
+  /**
+   * The runway under a point (any known runway), with its line's height there. The offline maps
+   * flatten the ground well around their runways (the big area); on the streaming 3D maps only
+   * the paved runway counts, and past it the real ground (which can drop away) takes over.
+   */
   private runwayUnder(p: LatLon): { r: RunwayInUse; plane: number } | null {
+    const offline = this.drawsRunwaysAt(p);
     for (const r of [this.dep, this.arr, ...this.allRunways]) {
       // (Quick skip of runways far away: there can be hundreds.)
-      if (r && Math.abs(r.end.lat - p.lat) < 0.06 && Math.abs(r.end.lon - p.lon) < 0.1 && onRunwayArea(r, p)) {
+      if (r && Math.abs(r.end.lat - p.lat) < 0.06 && Math.abs(r.end.lon - p.lon) < 0.1 && (offline ? onRunwayArea(r, p) : onPavedRunway(r, p))) {
         return { r, plane: runwayHeight(r, runwayCoords(r, p).s) + (this.runwayPrims.length ? RUNWAY_LIFT : 0) };
       }
     }
