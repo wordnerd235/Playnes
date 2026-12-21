@@ -12,6 +12,15 @@ and the model section of `docs/SETUP.md`.
   20-21 Dec Test2 changes (the entries below marked "Duet" or "not tried in a browser") were
   ever seen running; they were checked only by the deploy's tests, type check and build.
   Last version from this chat before Duet's run: 6284030 (20 Dec 14:02).
+- **22 Dec 2026 (later): controller running + menu gaps.** On foot, pushing the left stick
+  nearly all the way (past 0.9) runs, like the touch pad (Controls.walkInput). Menus (padNav.ts):
+  B closes a playne's card (clicks its backdrop), LB / RB page the card to the previous / next
+  playne, holding A holds a press-to-hold button (the grown-ups button: holdToOpen marks it
+  data-pad-hold; A down / up send pointerdown / pointerup; the "Meet your playne" spots and the
+  chat picker work on press too: PRESS list), left / right change a drop-down (Free Flight's
+  state list), the hangar opens with the ring on your playne, and going back to a menu rings
+  the button you were on. The focus ring no longer sets position / z-index (it could move
+  absolutely-placed buttons). Checked with a pretend controller (scratchpad padmenu.cjs).
 - **22 Dec 2026: game controller (Xbox-style) button map, menus, big map and a Controller guide
   (owner's map), on /test/ and Test2.** All controller reading is in src/input/pad.ts (one
   reader polled every screen frame; a press is seen once) and routed in src/input/controls.ts
@@ -570,7 +579,9 @@ and the model section of `docs/SETUP.md`.
         send the results card.
   - [ ] You: the controller on the iPad: flying (yoke stays put, click to centre; bumpers;
         Y brakes / speedbrakes; RT map, LT names), walking, menus (yellow ring, A / B), big
-        map (cross, A / X / Y), "?" then Controller guide. Say if any button should change.
+        map (cross, A / X / Y), "?" then Controller guide; running (push the stick all the
+        way); hangar (A opens a card, LB / RB pages, B closes). First check the version line in
+        the performance numbers is 3c... or later (close and reopen the tab if not).
   - [ ] You: avatars (Cessna door, Phenom door / steps / cabin, Stand up in flight); walk the
         Falcon 8X, HondaJet and PC-12 cabins.
   *Test2 on the iPhone:*

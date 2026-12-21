@@ -877,7 +877,7 @@ svg { display: block; }
 }
 
 /* ---- Game controller (src/ui/padNav.ts, padGuide.ts) ---- */
-.pad-focus { outline: 5px solid #ffd23f !important; outline-offset: 3px; box-shadow: 0 0 0 9px rgba(255, 210, 63, .35) !important; position: relative; z-index: 1; }
+.pad-focus { outline: 5px solid #ffd23f !important; outline-offset: 3px; box-shadow: 0 0 0 9px rgba(255, 210, 63, .35) !important; }
 .pad-layer { z-index: 70; }
 .pause-overlay.pad-layer { position: fixed; }
 .bigmap-cross { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); pointer-events: none; z-index: 1; }

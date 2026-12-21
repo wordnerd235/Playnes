@@ -36,6 +36,9 @@ function items(layer: HTMLElement): HTMLElement[] {
   });
 }
 
+/** Buttons that work on a press (pointerdown), not a click: A presses them, and holds them while held. */
+const PRESS = ".meet-spot, .chat-picker button, .watch-stop, [data-pad-hold]";
+
 const BACK = ['[aria-label="Back"]', '[aria-label="Close"]', '[data-t="back"]', '[data-a="back"]', '[data-a="go"]', '[data-a="done"]', '[data-a="close"]', ".bigmap-close", '[data-t="skip"]'];
 
 class PadNav {
@@ -44,14 +47,22 @@ class PadNav {
   private dir: string | null = null;
   private nextAt = 0;
   private lastTry = 0;
+  private held: HTMLElement | null = null;
+  private last = new WeakMap<HTMLElement, HTMLElement>();
 
   /** Each screen frame while a menu is up: stick / D-pad moves (repeating while held). */
   tick(layer: HTMLElement, now: number): void {
     if (layer !== this.layer) {
+      if (this.layer && this.cur) this.last.set(this.layer, this.cur);
       this.layer = layer;
       this.clear();
-      // A new menu: ring its main button, if the controller was used lately.
-      if (now - pad.lastUsed < 120_000) this.focusDefault(layer);
+      // A new menu: ring its main button, if the controller was used lately; back on a menu
+      // (a playne's card closed): the button you were on.
+      if (now - pad.lastUsed < 120_000) {
+        const was = this.last.get(layer);
+        if (was && was.isConnected && layer.contains(was) && shown(was)) this.focus(was);
+        else this.focusDefault(layer);
+      }
     }
     // The ringed button went (the menu changed under it): ring the new menu's main button.
     if (this.cur && (!this.cur.isConnected || !layer.contains(this.cur) || !shown(this.cur))) {
@@ -85,21 +96,43 @@ class PadNav {
 
   /** No menu up any more. */
   leave(): void {
+    this.held = null;
     if (!this.layer) return;
     this.layer = null;
     this.clear();
   }
 
-  button(i: number): void {
+  button(i: number, down = true): void {
     const layer = this.layer;
     if (!layer) return;
+    if (!down) {
+      // Letting go of A: lets go of a held button (the grown-ups button opens after a 1.5 s hold).
+      if (i === PB.A && this.held) {
+        this.held.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 77 }));
+        this.held = null;
+      }
+      return;
+    }
     if (i === PB.A) {
       if (!this.cur) {
         this.focusDefault(layer);
         return;
       }
-      this.cur.click();
+      if (this.cur.matches(PRESS)) {
+        const r = this.cur.getBoundingClientRect();
+        this.cur.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, pointerId: 77, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
+        this.held = this.cur;
+      } else this.cur.click();
+    } else if (i === PB.LB || i === PB.RB) {
+      // A playne's card: the bumpers page to the previous / next playne.
+      const b = layer.querySelector<HTMLElement>(i === PB.LB ? ".sheet-page.prev" : ".sheet-page.next");
+      if (b && shown(b)) b.click();
     } else if (i === PB.B) {
+      // A playne's card closes when its backdrop is tapped.
+      if (layer.matches(".plane-sheet")) {
+        layer.click();
+        return;
+      }
       for (const sel of BACK) {
         const b = [...layer.querySelectorAll<HTMLElement>(sel)].find((e) => shown(e) && !(e as HTMLButtonElement).disabled);
         if (b) {
@@ -107,7 +140,7 @@ class PadNav {
           return;
         }
       }
-      const byText = items(layer).find((e) => /^(back|close|cancel|done|not now|keep flying|back to flying)\b/i.test(e.textContent?.trim() ?? ""));
+      const byText = items(layer).find((e) => /^(back|close|cancel|done|not now|maybe later|ok|keep flying|back to flying)\b/i.test(e.textContent?.trim() ?? ""));
       byText?.click();
     }
   }
@@ -116,7 +149,7 @@ class PadNav {
   private focusDefault(layer: HTMLElement): void {
     const list = items(layer);
     let pick: HTMLElement | undefined;
-    for (const sel of [".big-go", ".btn.primary", ".home-grid button, .home-grid [role=button]", ".btn"]) {
+    for (const sel of [".big-go", ".plane-card.selected", ".btn.primary", ".home-grid button, .home-grid [role=button]", ".btn"]) {
       pick = list.find((e) => e.matches(sel));
       if (pick) break;
     }
@@ -145,6 +178,16 @@ class PadNav {
     const cur = this.cur;
     if (!cur) {
       this.focusDefault(layer);
+      return;
+    }
+    // A drop-down list: left / right picks the previous / next choice.
+    if ((d === "left" || d === "right") && cur instanceof HTMLSelectElement) {
+      const i = Math.min(cur.options.length - 1, Math.max(0, cur.selectedIndex + (d === "right" ? 1 : -1)));
+      if (i !== cur.selectedIndex) {
+        cur.selectedIndex = i;
+        cur.dispatchEvent(new Event("input", { bubbles: true }));
+        cur.dispatchEvent(new Event("change", { bubbles: true }));
+      }
       return;
     }
     // A slider: left / right moves it.

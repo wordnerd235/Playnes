@@ -233,8 +233,11 @@ export class Controls {
     let jump = k.has(" ");
     let act = k.has("e") || k.has("Enter");
     let view = false;
+    let padRun = false;
     if (pad.connected && this.padMode === "game") {
       const l = pad.stick(0), r = pad.stick(1);
+      // Like the touch pad: push the stick nearly all the way to run.
+      padRun = Math.hypot(l.x, l.y) > 0.9;
       side += l.x;
       fwd -= l.y;
       turn += r.x;
@@ -250,7 +253,7 @@ export class Controls {
       side: clamp(side, -1, 1),
       turn: clamp(turn, -1, 1) * dt,
       lookUp: clamp(lookUp, -1, 1) * dt,
-      run: k.has("Shift"),
+      run: k.has("Shift") || padRun,
       jump: jump && !p.jump,
       act: act && !p.act,
       view: view && !p.view,
@@ -290,7 +293,10 @@ export class Controls {
       this.guide(i, down);
       return;
     }
-    if (!down) return;
+    if (!down) {
+      if (this.padMode === "menu") padNav.button(i, false);
+      return;
+    }
     // Menu pauses (and resumes) everywhere.
     if (i === PB.MENU) {
       this.emit("pause");

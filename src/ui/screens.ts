@@ -1124,6 +1124,7 @@ function shuffle<T>(a: T[]): T[] {
 /** Press and hold for 1.5 s to activate (keeps small hands out of settings). */
 function holdToOpen(btn: HTMLElement, fn: () => void): void {
   let t: number | undefined;
+  btn.dataset.padHold = "1"; // (a controller's A holds it too: padNav.ts)
   const start = (e: Event) => {
     e.preventDefault();
     btn.classList.add("holding");
