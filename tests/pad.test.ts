@@ -79,11 +79,12 @@ describe("game controller (pad.ts)", () => {
   });
 
   it("stick sensitivity: 10 is straight through; 5 (normal) is gentle near the middle, still strong at full push", () => {
-    expect(shapeYoke({ x: 0.5, y: 0 }, 10).x).toBeCloseTo(0.5);
+    expect(shapeYoke({ x: 0.5, y: 0 }, 10).x).toBeCloseTo(0.5 / 0.95);
     const half = shapeYoke({ x: 0.5, y: 0 }, 5).x;
-    expect(half).toBeLessThan(0.32);
-    expect(half).toBeGreaterThan(0.2);
-    expect(shapeYoke({ x: 1, y: 0 }, 5).x).toBeCloseTo(0.85);
+    expect(half).toBeLessThan(0.4);
+    expect(half).toBeGreaterThan(0.25);
+    // A full push is full control at every setting (the tightest turn).
+    for (const l of [1, 5, 10]) expect(shapeYoke({ x: 0.96, y: 0 }, l).x).toBeCloseTo(1);
     expect(shapeYoke({ x: 0.3, y: 0 }, 1).x).toBeLessThan(shapeYoke({ x: 0.3, y: 0 }, 5).x);
     expect(shapeYoke({ x: 0, y: 0 }, 5)).toEqual({ x: 0, y: 0 });
     expect(lookScale(1)).toBeCloseTo(0.4);

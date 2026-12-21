@@ -28,8 +28,10 @@ and the model section of `docs/SETUP.md`.
   Then: pause silences the game (audio.ts engineBus: engines, wind and friends' engines fade
   to 0 in Flight.setPaused, the co-pilot stops; menu clicks still play). Settings "Controller:
   left stick (flying)" and "right stick (looking)", 1 to 10, default 5 (settings.leftStick /
-  rightStick; Controls.stickLevel; pad.ts shapeYoke: a curve, level 10 = straight through as
-  before, 5 = about 0.27 at half push and 0.85 at full; lookScale 0.4 to 1.6x for looking, on
+  rightStick; Controls.stickLevel; pad.ts shapeYoke: a curve, level 10 = about straight through
+  as before, 5 = about 0.33 at half push; a full push (95% of the stick or more) is always full
+  control at every level, owner: the first version capped the default at 0.85 and the playne
+  couldn't turn as tightly as with touch; lookScale 0.4 to 1.6x for looking, on
   foot too). The controller's yoke springs back to level with the stick unless real controls
   are on in Free Flight (Controls.ctx.holdYoke, set by Flight); the guide text says so. Screen
   wake lock (navigator.wakeLock) held while the game is open, asked again after a tap, a

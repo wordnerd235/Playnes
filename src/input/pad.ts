@@ -18,17 +18,18 @@ export function deadzone(x: number, y: number, dz = STICK_DZ): { x: number; y: n
 
 /**
  * Stick sensitivity, 1 (gentle) to 10 (sharp), set by a grown-up in the settings. The left
- * stick (the yoke) gets a curve: small pushes do little, a full push is still nearly full (level
- * 10 = straight through, as before; 5, the default, gives about half as much at half a push). The right
- * stick (looking round) just turns slower or faster.
+ * stick (the yoke) gets a curve: small pushes do little, a full push is always full (level
+ * 10 = about straight through, as before; 5, the default, gives about two thirds as much at
+ * half a push). The right stick (looking round) just turns slower or faster.
  */
 export function shapeYoke(v: { x: number; y: number }, level: number): { x: number; y: number } {
   const m = Math.hypot(v.x, v.y);
   if (m < 1e-6) return { x: 0, y: 0 };
   const L = Math.min(10, Math.max(1, level));
   const k = 1 + (10 - L) * 0.13;
-  const top = 0.7 + L * 0.03;
-  const out = Math.pow(Math.min(1, m), k) * top;
+  // A full push is always full control (the tightest turn the playne can make): sticks often
+  // stop just short of 1, so 95% counts as all the way (owner, 22 Dec 2026).
+  const out = Math.pow(Math.min(1, m / 0.95), k);
   return { x: (v.x / m) * out, y: (v.y / m) * out };
 }
 
