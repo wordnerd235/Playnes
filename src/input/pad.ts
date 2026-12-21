@@ -16,6 +16,27 @@ export function deadzone(x: number, y: number, dz = STICK_DZ): { x: number; y: n
   return { x: x * k, y: y * k };
 }
 
+/**
+ * Stick sensitivity, 1 (gentle) to 10 (sharp), set by a grown-up in the settings. The left
+ * stick (the yoke) gets a curve: small pushes do little, a full push is still nearly full (level
+ * 10 = straight through, as before; 5, the default, gives about half as much at half a push). The right
+ * stick (looking round) just turns slower or faster.
+ */
+export function shapeYoke(v: { x: number; y: number }, level: number): { x: number; y: number } {
+  const m = Math.hypot(v.x, v.y);
+  if (m < 1e-6) return { x: 0, y: 0 };
+  const L = Math.min(10, Math.max(1, level));
+  const k = 1 + (10 - L) * 0.13;
+  const top = 0.7 + L * 0.03;
+  const out = Math.pow(Math.min(1, m), k) * top;
+  return { x: (v.x / m) * out, y: (v.y / m) * out };
+}
+
+export function lookScale(level: number): number {
+  const L = Math.min(10, Math.max(1, level));
+  return 0.4 + ((L - 1) * 1.2) / 9;
+}
+
 type ButtonFn = (i: number, down: boolean, heldMs: number) => void;
 type TickFn = (now: number, dt: number) => void;
 

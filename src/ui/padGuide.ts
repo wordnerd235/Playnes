@@ -12,7 +12,7 @@ const TEXT: Record<Tab, Partial<Record<Key, [string, string]>>> = {
   fly: {
     LT: ["LT", "Town names on / off"],
     LB: ["LB", "Less power: tap for a bit, hold to slide"],
-    LSTICK: ["Left stick", "Fly. The yoke stays where you leave it"],
+    LSTICK: ["Left stick", "Fly. Let go to level out (stays put with real controls)"],
     LS: ["Click left stick", "Fly straight again"],
     DPAD: ["D-pad up / down", "Flaps up / down"],
     DPADLR: ["D-pad left / right", "Rudder (Chinook: slide)"],

@@ -74,6 +74,9 @@ document.addEventListener("touchmove", (e) => {
 }, { passive: false });
 const worldEl = document.getElementById("world") as HTMLElement;
 
+/** A held screen wake lock (navigator.wakeLock). */
+type WakeLockLike = { released: boolean; addEventListener(t: "release", f: () => void): void };
+
 class Game implements ScreenHost {
   progress: Progress = loadProgress();
   settings: Settings = loadSettings();
@@ -138,17 +141,43 @@ class Game implements ScreenHost {
     this.screens.title(() => void this.begin());
     document.addEventListener("visibilitychange", () => {
       if (document.hidden && this.flight && !this.flight.paused) this.togglePause();
+      // iPadOS lets go of the screen wake lock when the game is hidden: ask again on return.
+      if (!document.hidden) this.keepAwake();
     });
+    // Keep the screen on while the game is open (owner, 22 Dec 2026: flying with a controller,
+    // the iPad dimmed and slept). Asked again after any tap, in case it was let go.
+    window.addEventListener("pointerdown", () => this.keepAwake(), { passive: true });
+    pad.onButton((_, down) => down && this.keepAwake());
+  }
+
+  private wakeLock: WakeLockLike | null = null;
+  private wakeAsking = false;
+  /** The screen wake lock (Safari 16.4+; Home Screen apps on recent iPadOS). */
+  private keepAwake(): void {
+    const wl = (navigator as Navigator & { wakeLock?: { request(t: "screen"): Promise<WakeLockLike> } }).wakeLock;
+    if (!wl || document.hidden || this.wakeAsking || (this.wakeLock && !this.wakeLock.released)) return;
+    this.wakeAsking = true;
+    wl.request("screen")
+      .then((l) => {
+        this.wakeLock = l;
+        l.addEventListener("release", () => {
+          if (this.wakeLock === l) this.wakeLock = null;
+        });
+      })
+      .catch(() => {})
+      .finally(() => (this.wakeAsking = false));
   }
 
   private applyControlSettings(): void {
     this.controls.tiltEnabled = this.settings.tilt;
     this.controls.invertPitch = this.settings.invertPitch;
     this.controls.tiltFlipPitch = this.settings.tiltFlipPitch;
+    this.controls.stickLevel = { left: this.settings.leftStick ?? 5, right: this.settings.rightStick ?? 5 };
   }
 
   async begin(): Promise<void> {
     this.audio.unlock();
+    this.keepAwake();
     if (this.settings.tilt) await Controls.requestMotionPermission();
     void requestPersistence();
     this.screens.loading("Getting the airport ready...");
@@ -327,11 +356,11 @@ class Game implements ScreenHost {
     const held = pad.pressed.map((d, i) => (d ? NAMES[i] ?? String(i) : "")).filter(Boolean).join("+") || "none";
     const a = pad.axes.map((v) => v.toFixed(2));
     const c = this.controls;
-    const y = c.padYoke;
+    const y = c.padYokeOut;
     return [
       `controller ${pad.stats.perSec}/s  slowest ${pad.stats.slowMs.toFixed(1)} ms  to: ${c.padMode}${c.touching ? "  TOUCH ON" : ""}${pad.stats.errors ? `  errors ${pad.stats.errors}: ${pad.stats.lastError}` : ""}`,
       `  page focus ${pad.stats.focused ? "yes" : "NO"} (lost ${pad.stats.lostFocus}x, grabbed back ${pad.stats.grabbedBack}x)  full screen ${document.fullscreenElement || (document as Document & { webkitFullscreenElement?: Element | null }).webkitFullscreenElement ? "yes" : "no"}  home-screen app ${matchMedia("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone ? "yes" : "no"}`,
-      `  last input ${(pad.stats.seenMs / 1000).toFixed(1)} s ago  keys ${pad.stats.keys.join(" ") || "none"}`,
+      `  screen kept awake ${this.wakeLock && !this.wakeLock.released ? "yes" : "no"}  last input ${(pad.stats.seenMs / 1000).toFixed(1)} s ago  keys ${pad.stats.keys.join(" ") || "none"}`,
       `  held ${held}  L ${a[0]},${a[1]}  R ${a[2]},${a[3]}  yoke ${y.x.toFixed(2)},${y.y.toFixed(2)}  power ${c.state.throttle.toFixed(2)}`,
     ].join("\n");
   }

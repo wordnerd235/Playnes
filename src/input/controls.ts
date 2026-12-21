@@ -2,7 +2,7 @@
 // tilt (device motion), keyboard and game controller. Taps on buttons arrive as events.
 
 import { clamp } from "../sim/geo.ts";
-import { HeldStick, pad, PB } from "./pad.ts";
+import { HeldStick, lookScale, pad, PB, shapeYoke } from "./pad.ts";
 import { padNav, topLayer } from "../ui/padNav.ts";
 
 /** "flaps" lowers the flaps one notch, "flaps-up" raises them one notch. "look-reset": point the
@@ -62,7 +62,17 @@ export class Controls {
   private lastTiltRaw: { roll: number; pitch: number } | null = null;
 
   /** Set by the flight each frame: on foot (the buttons walk), and the wheels on the ground (Y is the brakes). */
-  ctx = { walking: false, onGround: false };
+  /** holdYoke: Free Flight with real controls on: the controller's yoke stays where it's left
+   *  (otherwise it springs back to level with the stick, owner 22 Dec 2026). */
+  ctx = { walking: false, onGround: false, holdYoke: false };
+  /** Stick sensitivity, 1 to 10 (settings): left = the yoke, right = looking round. */
+  stickLevel = { left: 5, right: 5 };
+
+  /** The controller's yoke as the playne gets it: held or springing back, then the sensitivity. */
+  get padYokeOut(): { x: number; y: number } {
+    const raw = this.ctx.holdYoke ? { x: this.padYoke.x, y: this.padYoke.y } : pad.stick(0);
+    return shapeYoke(raw, this.stickLevel.left);
+  }
   /** The big map, when it's open (set by the HUD). */
   mapPad: MapPad | null = null;
   /** The "Controller guide" open: it gets every button (src/ui/padGuide.ts). */
@@ -194,8 +204,9 @@ export class Controls {
     // on the ground: brakes.
     if (pad.connected && this.padMode === "game" && !this.ctx.walking && !this.touchActive) {
       // (The yoke follows the stick in onPadTick, every screen frame.)
-      roll += this.padYoke.x;
-      pitch += this.padYoke.y;
+      const y = this.padYokeOut;
+      roll += y.x;
+      pitch += y.y;
       const now = performance.now();
       if (pad.heldMs(PB.RB, now) > 250) this.setThrottle(this.state.throttle + dt * 0.5);
       if (pad.heldMs(PB.LB, now) > 250) this.setThrottle(this.state.throttle - dt * 0.5);
@@ -244,8 +255,9 @@ export class Controls {
       padRun = Math.hypot(l.x, l.y) > 0.9;
       side += l.x;
       fwd -= l.y;
-      turn += r.x;
-      lookUp -= r.y;
+      const k = lookScale(this.stickLevel.right);
+      turn += r.x * k;
+      lookUp -= r.y * k;
       // (A and X arrive as presses: onPadButton.)
       jump ||= this.padJump;
       act ||= this.padAct;
@@ -268,7 +280,9 @@ export class Controls {
 
   /** The right stick, for looking around while flying (0 in the menus, the map, or on foot). */
   get padLook(): { x: number; y: number } {
-    return pad.connected && this.padMode === "game" && !this.ctx.walking ? pad.stick(1) : { x: 0, y: 0 };
+    if (!(pad.connected && this.padMode === "game" && !this.ctx.walking)) return { x: 0, y: 0 };
+    const r = pad.stick(1), k = lookScale(this.stickLevel.right);
+    return { x: r.x * k, y: r.y * k };
   }
 
   /** Each screen frame: where the buttons go, and the menus / big map moved by the sticks. */

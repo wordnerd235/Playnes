@@ -926,6 +926,15 @@ export class Screens {
     const mapDetail = h("input", { id: "set-detail", type: "range", min: "1", max: "5", step: "1", value: String(s.mapDetail ?? 3) }) as HTMLInputElement;
     const detailName = h("span.field-value", {}, detailNames[(s.mapDetail ?? 3) - 1]);
     mapDetail.addEventListener("input", () => (detailName.textContent = detailNames[Number(mapDetail.value) - 1]));
+    // Game controller sticks: 1 (gentle) to 10 (sharp).
+    const stickRow = (id: string, v: number) => {
+      const r = h("input", { id, type: "range", min: "1", max: "10", step: "1", value: String(v) }) as HTMLInputElement;
+      const name = h("span.field-value", {}, String(v));
+      r.addEventListener("input", () => (name.textContent = r.value));
+      return { r, el: h("div.range-row", {}, [r, name]) };
+    };
+    const leftStick = stickRow("set-left-stick", s.leftStick ?? 5);
+    const rightStick = stickRow("set-right-stick", s.rightStick ?? 5);
     const homeCartoon = check("set-home-cartoon", s.homeCartoon !== false);
     const menuStill = check("set-menu-still", s.menuStill !== false);
     const freeTips = check("set-freetips", s.freeTips === true);
@@ -961,6 +970,8 @@ export class Screens {
       if (__ENGINE__ === "three") s.mapDetail = Number(mapDetail.value);
       s.freeTips = freeTips.checked;
       s.perfStats = perf.checked;
+      s.leftStick = Number(leftStick.r.value);
+      s.rightStick = Number(rightStick.r.value);
       s.volume = Number(volume.value);
       s.sessionMinutes = Number(minutes.value);
       p.unlockAll = unlock.checked;
@@ -1065,6 +1076,8 @@ export class Screens {
             field("Free Flight wind", wind, "Blows the playne sideways over the ground (point into it to fly straight), with bumps when it's strong. From a new direction each flight."),
             h("label.check", {}, [freeHelp, "Free Flight: co-pilot helps land and take off: lines up, holds the glide path, flares, keeps the takeoff straight (off = you fly it; the brakes still stop you after touchdown)"]),
             h("label.check", {}, [solo, "Charters to an airport you've landed at before are solo: no rings, tips or co-pilot help (off = the co-pilot always helps)"]),
+            field("Controller: left stick (flying)", leftStick.el, "1 = gentle, 10 = sharp (5 is normal). Lower it if small pushes turn the playne too much. Let go and the playne levels out; with real controls on it stays where you leave it."),
+            field("Controller: right stick (looking)", rightStick.el, "1 = slow, 10 = fast (5 is normal)."),
             field("Volume", volume),
             field("Break reminder", minutes),
           ]),

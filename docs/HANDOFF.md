@@ -12,6 +12,22 @@ and the model section of `docs/SETUP.md`.
   20-21 Dec Test2 changes (the entries below marked "Duet" or "not tried in a browser") were
   ever seen running; they were checked only by the deploy's tests, type check and build.
   Last version from this chat before Duet's run: 6284030 (20 Dec 14:02).
+- **22 Dec 2026 (late night, 3): Home Screen app fixes the controller; pause quiet; stick
+  settings; yoke springs back; screen stays awake.** Owner: in the Home Screen app (no Safari
+  UI) the bumpers and triggers work and it runs smoothly; nothing else helped (full screen,
+  grabbing focus back). So on iPad the controller needs the Home Screen app (tell players).
+  Then: pause silences the game (audio.ts engineBus: engines, wind and friends' engines fade
+  to 0 in Flight.setPaused, the co-pilot stops; menu clicks still play). Settings "Controller:
+  left stick (flying)" and "right stick (looking)", 1 to 10, default 5 (settings.leftStick /
+  rightStick; Controls.stickLevel; pad.ts shapeYoke: a curve, level 10 = straight through as
+  before, 5 = about 0.27 at half push and 0.85 at full; lookScale 0.4 to 1.6x for looking, on
+  foot too). The controller's yoke springs back to level with the stick unless real controls
+  are on in Free Flight (Controls.ctx.holdYoke, set by Flight); the guide text says so. Screen
+  wake lock (navigator.wakeLock) held while the game is open, asked again after a tap, a
+  controller press or coming back to the game; "screen kept awake yes/no" in the numbers. The
+  blurred strip at the top of the Home Screen app: the page already draws under the status
+  bar (black-translucent, viewport-fit=cover); the blur is iPadOS's, no web setting removes it
+  (asked the owner for a screenshot).
 - **22 Dec 2026 (late night, 2): owner's iPad numbers.** "keys none" (the shoulder presses are
   not sent as keys, so blocking Tab can't help) and "page focus NO (lost 64x)": each LB / RB /
   LT / RT press toggles the focus out of the page and the next one brings it back, so a held

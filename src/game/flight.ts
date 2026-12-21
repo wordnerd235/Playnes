@@ -2381,11 +2381,12 @@ export class FlightSession {
     const ctl = this.d.controls;
     ctl.ctx.walking = !!this.walker;
     ctl.ctx.onGround = this.s.onGround;
+    ctl.ctx.holdYoke = !!this.d.realControls && this.phase === "free";
     if (!this.paused && !this.walker) {
       const lk = ctl.padLook;
       if (lk.x || lk.y) this.view.addLook(lk.x * dt * 130, -lk.y * dt * 90);
     }
-    this.d.hud.showPadYoke(pad.connected && ctl.padMode === "game" && !this.walker ? ctl.padYoke : null);
+    this.d.hud.showPadYoke(pad.connected && ctl.padMode === "game" && !this.walker ? ctl.padYokeOut : null);
     if (this.paused) {
       // A flight can start paused (the tour, a resumed Free Flight): put the playne in place
       // so it's on screen, not waiting for the first unpaused frame.
@@ -4053,6 +4054,7 @@ export class FlightSession {
 
   setPaused(p: boolean): void {
     this.paused = p;
+    this.d.audio.setGamePaused(p);
   }
 
   destroy(): void {

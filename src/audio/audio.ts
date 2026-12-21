@@ -410,10 +410,33 @@ export class Audio {
 
   // ----- Engine -----
 
+  /**
+   * Engines, wind and friends' engines go through this, so a pause silences them all at once
+   * (owner, 22 Dec 2026: no engine whine while paused); the menu clicks still play.
+   */
+  private engineBus: GainNode | null = null;
+  private bus(): GainNode | null {
+    if (!this.ctx || !this.master) return null;
+    if (!this.engineBus) {
+      this.engineBus = this.ctx.createGain();
+      this.engineBus.connect(this.master);
+    }
+    return this.engineBus;
+  }
+
+  /** Paused (true): fade the engines and wind out, and stop the co-pilot; false: back on. */
+  setGamePaused(p: boolean): void {
+    const b = this.bus();
+    if (b && this.ctx) glide(b.gain, p ? 0 : 1, this.ctx.currentTime, 0.05);
+    if (p) this.stopVoice();
+  }
+
   startEngine(kind: "piston" | "turboprop" | "jet" | "fighter" | "helicopter"): void {
     if (!this.ctx || !this.master) return;
     this.stopEngine();
-    this.engine = new EngineSound(this.ctx, this.master, kind === "fighter" ? "jet" : kind === "helicopter" ? "heli" : kind);
+    const b = this.bus()!;
+    glide(b.gain, 1, this.ctx.currentTime, 0.05);
+    this.engine = new EngineSound(this.ctx, b, kind === "fighter" ? "jet" : kind === "helicopter" ? "heli" : kind);
   }
 
   updateEngine(throttle: number, speed: number): void {
@@ -431,7 +454,7 @@ export class Audio {
     if (!ctx || !this.master) return null;
     const level = ctx.createGain();
     level.gain.value = 0;
-    level.connect(this.master);
+    level.connect(this.bus() ?? this.master);
     const e = new EngineSound(ctx, level, kind === "fighter" ? "jet" : kind === "helicopter" ? "heli" : kind);
     return {
       update: (throttle, lvl) => {

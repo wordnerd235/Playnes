@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deadzone, HeldStick, Pad, PB } from "../src/input/pad.ts";
+import { deadzone, HeldStick, lookScale, Pad, PB, shapeYoke } from "../src/input/pad.ts";
 
 describe("game controller (pad.ts)", () => {
   it("the yoke stays where the stick was let go, and comes back when brought back slowly", () => {
@@ -76,5 +76,17 @@ describe("game controller (pad.ts)", () => {
     buttons[PB.RB].pressed = true;
     p.poll(2064);
     expect(seen).toEqual(["5+", "5-", "5+"]);
+  });
+
+  it("stick sensitivity: 10 is straight through; 5 (normal) is gentle near the middle, still strong at full push", () => {
+    expect(shapeYoke({ x: 0.5, y: 0 }, 10).x).toBeCloseTo(0.5);
+    const half = shapeYoke({ x: 0.5, y: 0 }, 5).x;
+    expect(half).toBeLessThan(0.32);
+    expect(half).toBeGreaterThan(0.2);
+    expect(shapeYoke({ x: 1, y: 0 }, 5).x).toBeCloseTo(0.85);
+    expect(shapeYoke({ x: 0.3, y: 0 }, 1).x).toBeLessThan(shapeYoke({ x: 0.3, y: 0 }, 5).x);
+    expect(shapeYoke({ x: 0, y: 0 }, 5)).toEqual({ x: 0, y: 0 });
+    expect(lookScale(1)).toBeCloseTo(0.4);
+    expect(lookScale(10)).toBeCloseTo(1.6);
   });
 });

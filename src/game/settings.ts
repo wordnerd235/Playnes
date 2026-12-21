@@ -53,6 +53,10 @@ export interface Settings {
   walkStart: boolean;
   /** Test2: the sun's time (midday as the main game, sunset, or now by the device clock). */
   timeOfDay?: "midday" | "sunset" | "now";
+  /** Game controller stick sensitivity, 1 (gentle) to 10 (sharp); unset = 5. Left = the yoke,
+   *  right = looking round. */
+  leftStick?: number;
+  rightStick?: number;
   /** Test2: map detail 1 (smoothest) to 5 (sharpest); 3 is the default. */
   mapDetail?: number;
 }
