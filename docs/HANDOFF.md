@@ -59,6 +59,8 @@ and the model section of `docs/SETUP.md`.
   browser here; Google's real piece errors are unknown, which is why "finest there is" also
   counts). Memory: the index holds no graphics memory; the strip asks for more fine pieces at
   jet speed than the old 220 m square (an estimate: a few dozen pieces).
+  Deployed 21 Dec: Test2 and /test/ live at 8049fd3 (run 50714272042: tests, type check and
+  builds passed). Main game still on `.stable-ref`.
 - **20 Dec 2026 (late night): "the game keeps crashing" (0bb9f1a), not yet tried on the
   iPad.** Owner, on 668a688: the map blacks out, reloads very slowly, and the sky stays dark
   after; also the Chinook started in the air once, on the runway the next time.
