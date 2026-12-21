@@ -30,6 +30,20 @@ export function mountPlaneSpinner(host: HTMLElement, model: string | THREE.Objec
     onError?.(e);
     return null;
   }
+  // iPad Safari can hand out a 3D context that is already lost (too much graphics memory in
+  // use, e.g. the map behind the menus), or take it back a moment later: say so, so the caller
+  // can try again (an empty box otherwise).
+  if (renderer.getContext().isContextLost()) {
+    renderer.dispose();
+    onError?.(new Error("3D context lost at start"));
+    return null;
+  }
+  canvas.addEventListener("webglcontextlost", (e) => {
+    e.preventDefault();
+    if (disposed) return;
+    cleanup();
+    onError?.(new Error("3D context lost"));
+  });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.setClearColor(0x000000, 0);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -235,6 +249,7 @@ export function mountPlaneSpinner(host: HTMLElement, model: string | THREE.Objec
     // iPad Safari allows only a few live WebGL canvases: give this one back right away.
     renderer.forceContextLoss();
     canvas.remove();
+    host.classList.remove("spinning");
   }
   return { setModel };
 }

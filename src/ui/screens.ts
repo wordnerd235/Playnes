@@ -6,7 +6,8 @@ import { AIRCRAFT, aircraftById, carriesPassengers, isHelicopter, type AircraftD
 import { AIRPORTS, CORE_AIRPORTS, airportByCode, sameArea, type Airport } from "../data/airports.ts";
 import { LINES, PASSENGERS, tpl, type Line, type Passenger } from "../data/lines.ts";
 import type { FlightResult, FreeSnapshot, LessonId, Mission } from "../game/flight.ts";
-import { buy, canBuy, charterKey, charterPlaneId, charterRewards, exportCode, REWARDS, importCode, landedBefore, owns, waitingForOthers, type Progress, type Reward } from "../game/progress.ts";
+import { deliverSave, makeSave, readSave } from "../game/saveFile.ts";
+import { buy, canBuy, charterKey, charterPlaneId, charterRewards, REWARDS, landedBefore, owns, waitingForOthers, type Progress, type Reward } from "../game/progress.ts";
 import type { Settings } from "../game/settings.ts";
 import type { TimeOfDay } from "../engine/types.ts";
 import { distance, NM } from "../sim/geo.ts";
@@ -282,13 +283,30 @@ export class Screens {
     const redraw = () => {
       if (spinner && build) spinner.setModel(build(look));
     };
-    void Promise.all([import("../avatar/build.ts"), import("./planeSpin.ts")])
-      .then(([b, sp]) => {
-        if (!stage.isConnected) return;
-        build = b.buildAvatar as (l: AvatarLook) => unknown;
-        spinner = sp.mountPlaneSpinner(stage, b.buildAvatar(look), (e) => console.warn("3D viewer unavailable", e), { yaw: -0.45, pitch: 0.12 }) as typeof spinner;
-      })
-      .catch((e) => console.warn("3D viewer unavailable", e));
+    // The 3D figure: the iPad sometimes refuses or takes back the 3D view (graphics memory in use
+    // by the map behind the menus; owner, 22 Dec 2026: sometimes no figure). Try again a few
+    // times, then offer a button instead of an empty box.
+    const mount = (attempt: number): void => {
+      stage.querySelector(".pilot-retry")?.remove();
+      void Promise.all([import("../avatar/build.ts"), import("./planeSpin.ts")])
+        .then(([b, sp]) => {
+          if (!stage.isConnected) return;
+          build = b.buildAvatar as (l: AvatarLook) => unknown;
+          let failed = false;
+          const fail = (e: unknown) => {
+            if (failed || !stage.isConnected) return;
+            failed = true;
+            spinner = null;
+            console.warn("3D viewer unavailable", e);
+            if (attempt < 3) setTimeout(() => stage.isConnected && mount(attempt + 1), [400, 1000, 2000][attempt]);
+            else stage.append(h("button.btn.pilot-retry", { type: "button", onclick: () => mount(0) }, "Tap to show your pilot"));
+          };
+          spinner = sp.mountPlaneSpinner(stage, b.buildAvatar(look), fail, { yaw: -0.45, pitch: 0.12 }) as typeof spinner;
+          if (!spinner) fail(new Error("no 3D view"));
+        })
+        .catch((e) => console.warn("3D viewer unavailable", e));
+    };
+    mount(0);
     const set = <K extends keyof AvatarLook>(k: K, v: AvatarLook[K]) => {
       look = { ...look, [k]: v };
       saveLook(look);
@@ -942,8 +960,26 @@ export class Screens {
     const unlock = check("set-unlock", p.unlockAll);
     const volume = h("input", { id: "set-volume", type: "range", min: "0", max: "1", step: "0.05", value: String(s.volume) });
     const minutes = sel("set-minutes", String(s.sessionMinutes), [["0", "Off"], ["15", "15 minutes"], ["20", "20 minutes"], ["30", "30 minutes"], ["45", "45 minutes"]]);
-    const code = h("textarea", { id: "set-code", rows: 3, spellcheck: false, placeholder: "Backup code" });
     const msg = h("p.field-msg", { role: "status" });
+    // Load a save file (or a text file holding an old backup code).
+    const fileIn = h("input", { type: "file", accept: ".json,application/json,.txt,text/plain", hidden: true }) as HTMLInputElement;
+    fileIn.addEventListener("change", async () => {
+      const f = fileIn.files?.[0];
+      fileIn.value = "";
+      if (!f) return;
+      const got = readSave(await f.text().catch(() => ""));
+      if (!got) {
+        msg.textContent = "That file isn't a Playnes save.";
+        return;
+      }
+      const g = got.progress;
+      if (!confirm(`Load this save? ${g.wings} Wings, ${g.planes.length} playnes, ${g.flights} flights${got.pilot ? `, pilot ${got.pilot.name}` : ""}. It replaces the progress on this device.`)) return;
+      Object.assign(p, g);
+      unlock.checked = p.unlockAll;
+      this.host.saveProgress();
+      if (got.pilot) saveLook(got.pilot);
+      msg.textContent = "Save loaded.";
+    });
     const offlineMsg = h("p.field-msg", { role: "status" }, "Downloads about 25 MB so the cartoon world works in the car or on a playne. Install to the Home Screen first.");
 
     const save = () => {
@@ -1089,31 +1125,15 @@ export class Screens {
               h("button.btn.secondary", {
                 type: "button",
                 onclick: async () => {
-                  code.value = exportCode(p);
-                  try {
-                    await navigator.clipboard.writeText(code.value);
-                    msg.textContent = "Backup code copied. Keep it somewhere safe.";
-                  } catch {
-                    code.select();
-                    msg.textContent = "Backup code shown below. Copy it somewhere safe.";
-                  }
+                  const how = await deliverSave(makeSave(p, loadLook()));
+                  msg.textContent =
+                    how === "cancelled" ? "Not saved." : how === "shared" ? "Save file made. Keep it somewhere safe (Files is a good place)." : "Save file downloaded. Keep it somewhere safe.";
                 },
-              }, "Make backup code"),
-              h("button.btn.secondary", {
-                type: "button",
-                onclick: () => {
-                  const restored = importCode(code.value);
-                  if (!restored) {
-                    msg.textContent = "That code didn't work. Check that it was copied completely.";
-                    return;
-                  }
-                  Object.assign(p, restored);
-                  this.host.saveProgress();
-                  msg.textContent = "Progress restored.";
-                },
-              }, "Restore from code"),
+              }, "Save to a file"),
+              h("button.btn.secondary", { type: "button", onclick: () => fileIn.click() }, "Load a save file"),
             ]),
-            code,
+            h("p.field-help", {}, "The file holds Wings, playnes, lessons, flights and your pilot. Use it to move to another iPad, or between Safari and the Home Screen app (they keep separate progress). Old backup codes in a text file work too."),
+            fileIn,
             msg,
             resetBtn,
           ]),

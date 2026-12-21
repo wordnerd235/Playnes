@@ -765,6 +765,7 @@ svg { display: block; }
 .pilot-icon svg { width: 100%; height: 100%; }
 .pilot-body { flex: 1; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 18px; min-height: 0; padding-top: 14px; }
 .pilot-stage { position: relative; border-radius: 28px; background: radial-gradient(circle at 50% 35%, #f4f8ff, #cfe0f5); min-height: 360px; box-shadow: 0 8px 0 rgba(0,0,0,.15); }
+.pilot-retry { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
 .pilot-stage.spinning .spin-hint { opacity: 1; animation: spin-hint-out .6s ease 4s forwards; }
 .pilot-panel { display: flex; flex-direction: column; gap: 12px; background: var(--card); border-radius: 28px; padding: 18px 20px; box-shadow: 0 8px 0 rgba(0,0,0,.15); overflow-y: auto; max-height: calc(100dvh - 140px - var(--safe-t) - var(--safe-b)); }
 .pilot-row { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: center; gap: 12px; }

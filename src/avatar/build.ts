@@ -138,8 +138,7 @@ export function buildAvatar(look: AvatarLook): THREE.Group {
       break;
     case "long":
       hairCap(0.158, Math.PI * 0.45);
-      add("head", box(0.3, 0.3, 0.07, 0.03), hc, [0, 0.05, -0.1]);
-      for (const s of [1, -1]) add("head", box(0.05, 0.22, 0.13, 0.02), hc, [s * 0.14, 0.08, -0.03]);
+      add("head", longHair(), hc);
       break;
     case "ponytail":
       hairCap(0.157, Math.PI * 0.43);
@@ -240,6 +239,71 @@ export async function avatarGlb(look: AvatarLook): Promise<Uint8Array> {
     if (m.isMesh) m.geometry.dispose();
   });
   return new Uint8Array(out);
+}
+
+/**
+ * Long hair: a curved sheet that wraps from one cheek round the back to the
+ * other, starting under the top cap and falling to the shoulders. It has an
+ * inside and an outside (so it is solid from every side), soft grooves
+ * like clumps of strands, and an uneven, wavy bottom edge. Longest at the
+ * back, shorter beside the face. Head space: centre (0, 0.14, 0), face +Z.
+ */
+function longHair(): THREE.BufferGeometry {
+  const NA = 40, NT = 12, aMin = 0.95, aMax = Math.PI * 2 - aMin;
+  const yTop = 0.2;
+  const bottom = (a: number) => {
+    const back = (1 - Math.cos(a)) / 2; // 0 at the face, 1 at the back
+    const len = -0.02 - 0.11 * back; // shorter by the face
+    return len - 0.014 * Math.abs(Math.sin(a * 7)) + 0.006 * Math.sin(a * 13);
+  };
+  // Outer radius by height: hugs the crown, fullest just below the ears, then falls almost straight.
+  const outer = (y: number, a: number) => {
+    const d = y - 0.14;
+    const f = Math.min(1, Math.max(0, 1 - d / 0.06)); // tucks under the top cap, then swells over the ears
+    const base = d > 0 ? Math.sqrt(Math.max(0, 0.158 * 0.158 - d * d)) + 0.004 + 0.014 * f * f : 0.176 + Math.min(0.004, -d * 0.04) - Math.max(0, -d - 0.12) * 0.15;
+    return base + 0.007 * Math.cos(a * 14) * Math.min(1, (yTop - y) / 0.08);
+  };
+  const pos: number[] = [];
+  const idx: number[] = [];
+  const P = (a: number, y: number, r: number) => [Math.sin(a) * r, y, Math.cos(a) * r * 0.97];
+  const grid = (surface: (i: number, j: number) => number[], ni: number, nj: number, hint: (p: number[], q: number[]) => number[]) => {
+    const start = pos.length / 3;
+    for (let i = 0; i <= ni; i++) for (let j = 0; j <= nj; j++) pos.push(...surface(i, j));
+    const at = (i: number, j: number) => start + i * (nj + 1) + j;
+    const v = (k: number) => [pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]];
+    const tri = (a: number, b: number, c: number) => {
+      const A = v(a), B = v(b), C = v(c);
+      const u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], w = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+      const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+      const mid = [(A[0] + B[0] + C[0]) / 3, (A[1] + B[1] + C[1]) / 3, (A[2] + B[2] + C[2]) / 3];
+      const h = hint(mid, n);
+      if (n[0] * h[0] + n[1] * h[1] + n[2] * h[2] < 0) idx.push(a, c, b);
+      else idx.push(a, b, c);
+    };
+    for (let i = 0; i < ni; i++)
+      for (let j = 0; j < nj; j++) {
+        tri(at(i, j), at(i + 1, j), at(i + 1, j + 1));
+        tri(at(i, j), at(i + 1, j + 1), at(i, j + 1));
+      }
+  };
+  const A = (i: number) => aMin + ((aMax - aMin) * i) / NA;
+  const Y = (a: number, j: number) => yTop + (bottom(a) - yTop) * Math.pow(j / NT, 0.9);
+  const thick = (y: number) => 0.02 + 0.012 * Math.min(1, (yTop - y) / 0.2);
+  const radial = (p: number[]) => [p[0], 0, p[2]];
+  const inward = (p: number[]) => [-p[0], 0, -p[2]];
+  // Outside, inside, the bottom edge, and the two edges beside the face.
+  grid((i, j) => { const a = A(i), y = Y(a, j); return P(a, y, outer(y, a)); }, NA, NT, radial);
+  grid((i, j) => { const a = A(i), y = Y(a, j); return P(a, y, outer(y, a) - thick(y)); }, NA, NT, inward);
+  grid((i, k) => { const a = A(i), y = bottom(a); return P(a, y, outer(y, a) - thick(y) * k); }, NA, 1, () => [0, -1, 0]);
+  for (const [i, sgn] of [[0, -1], [NA, 1]] as const) {
+    const a = A(i);
+    grid((j, k) => { const y = Y(a, j); return P(a, y, outer(y, a) - thick(y) * k); }, NT, 1, () => [Math.cos(a) * sgn, 0, -Math.sin(a) * sgn]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
 }
 
 /** Lighten (k > 0) or darken (k < 0) a colour; `warm` adds red (cheeks). */

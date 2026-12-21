@@ -12,6 +12,21 @@ and the model section of `docs/SETUP.md`.
   20-21 Dec Test2 changes (the entries below marked "Duet" or "not tried in a browser") were
   ever seen running; they were checked only by the deploy's tests, type check and build.
   Last version from this chat before Duet's run: 6284030 (20 Dec 14:02).
+- **22 Dec 2026 (late night, 5): pilot picture retry; save files; new long hair.** Owner:
+  the captain editor sometimes shows no 3D pilot; wants saves as a file to download and load
+  (with the pilot) instead of the code box; the long hair "looks pretty bad", especially from
+  behind. (1) src/ui/planeSpin.ts gives up cleanly if the iPad hands it a lost 3D context (or
+  loses it later); the pilot screen (screens.ts pilot(), mount) tries again after 0.4, 1 and 2
+  s, then shows a "Tap to show your pilot" button. (2) New src/game/saveFile.ts: a JSON file
+  `playnes-save-YYYY-MM-DD.json` ({game:"Playnes", version:1, saved, progress, pilot}); no
+  settings or map keys in it. Grown-up settings > Progress: "Save to a file" (iPad share sheet,
+  so Save to Files; a plain download elsewhere) and "Load a save file" (also takes an old
+  PLAYNES- code in a text file; asks first, showing Wings / playnes / flights / pilot name).
+  The code box is gone. Checked in Chromium: downloads, holds the pilot, loads back.
+  tests/saveFile.test.ts. (3) src/avatar/build.ts `longHair()`: a solid curved sheet from cheek
+  round the back to cheek, tucked under the top cap, covering the ears, soft strand grooves,
+  a wavy uneven bottom, longest at the back. Looked at front / side / back / three-quarter,
+  with and without the pilot cap.
 - **22 Dec 2026 (late night, 4): Home Screen app top blur and bottom band.** Owner's
   screenshots: the blur at the top was the TEST2 badge sitting under the status bar (iPadOS
   blurs what's under it): t2.css puts it below the safe area. A plain blue band along the
@@ -667,6 +682,11 @@ and the model section of `docs/SETUP.md`.
         performance numbers, including the new "controller" line.
   - [ ] You: avatars (Cessna door, Phenom door / steps / cabin, Stand up in flight); walk the
         Falcon 8X, HondaJet and PC-12 cabins.
+  - [ ] You: My pilot screen: the 3D pilot always shows (or a "Tap to show your pilot" button
+        that brings it back); the new long hair, front and back.
+  - [ ] You: Grown-up settings > Progress: "Save to a file" (Save to Files), then "Load a save
+        file" in the other one (Safari and the Home Screen app keep separate progress): Wings,
+        playnes and your pilot come across.
   *Test2 on the iPhone:*
   - [ ] You: F-16 takeoff (chase camera jumping?); photo map around LaGuardia; big map button;
         F-16 cockpit view; general feel and any UI bugs.

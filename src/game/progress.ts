@@ -144,6 +144,16 @@ export function exportCode(p: Progress): string {
   return `PLAYNES-${checksum(b64)}-${b64}`;
 }
 
+/** Progress read from a save file (checked and filled in like a stored one), or null. */
+export function restoreProgress(raw: unknown): Progress | null {
+  if (!raw || typeof raw !== "object") return null;
+  try {
+    return sanitize(raw as Partial<Progress>);
+  } catch {
+    return null;
+  }
+}
+
 export function importCode(code: string): Progress | null {
   const m = code.trim().match(/^PLAYNES-([0-9a-z]{4})-([A-Za-z0-9+/=]+)$/);
   if (!m || checksum(m[2]) !== m[1]) return null;
