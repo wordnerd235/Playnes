@@ -12,6 +12,17 @@ and the model section of `docs/SETUP.md`.
   20-21 Dec Test2 changes (the entries below marked "Duet" or "not tried in a browser") were
   ever seen running; they were checked only by the deploy's tests, type check and build.
   Last version from this chat before Duet's run: 6284030 (20 Dec 14:02).
+- **22 Dec 2026 (late night): cause found: iPadOS keeps LB / RB / LT / RT presses.** Owner:
+  every bumper or trigger press showed the "took the controller away" note; pressing the same
+  button again (sometimes a few times) gave the controller back; RB slid the power to full.
+  So each shoulder press moves the focus out of Safari's page, and while it's out the page sees
+  the controller frozen as it was (RB still held: the hold-to-slide ran to 100%). Pad.poll now
+  checks document.hasFocus() every read: no focus = every button let go, sticks centred, and
+  nothing read; when it's back, buttons already down (the press that brought it back) are
+  ignored until let go (test in tests/pad.test.ts). Experiment: keydown is logged (performance
+  numbers "keys ...") and Tab is stopped while the controller is in use, in case iPadOS sends
+  the shoulder presses as Tab-style focus keys. If the shoulders can't be kept, the iPad needs a
+  map without LB / RB / LT / RT (asked the owner).
 - **22 Dec 2026 (night): controller still going dead on the iPad after using the bumpers.** Not
   reproduced in Chrome (full takeoff roll with a pretend controller: input fine throughout).
   Lead: since iPadOS 26, people report some Xbox controller presses make iPadOS take keyboard

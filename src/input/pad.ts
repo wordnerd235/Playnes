@@ -35,7 +35,7 @@ export class Pad {
   private connectFns: ((on: boolean) => void)[] = [];
   private last = 0;
   /** For the performance numbers: reads in the last second, the slowest handling (ms), errors. */
-  stats = { reads: 0, perSec: 0, slowMs: 0, errors: 0, lastError: "", focused: true, lostFocus: 0, seenMs: 0 };
+  stats = { reads: 0, perSec: 0, slowMs: 0, errors: 0, lastError: "", focused: true, lostFocus: 0, seenMs: 0, keys: [] as string[] };
   /** When the controller's own clock last moved (it ticks when anything on it changes). */
   private stampAt = 0;
   private stamp = -1;
@@ -43,7 +43,15 @@ export class Pad {
   private readsSince = 0;
   private slowSince = 0;
 
-  constructor(private readonly source: () => (Gamepad | null)[] = () => (typeof navigator !== "undefined" && typeof navigator.getGamepads === "function" ? [...navigator.getGamepads()] : [])) {}
+  /** The page has lost the focus: what the controller shows is frozen, not the player. */
+  private away = false;
+  /** Buttons held when the focus came back (the press that brought it back): ignored until let go. */
+  private muted: boolean[] = [];
+
+  constructor(
+    private readonly source: () => (Gamepad | null)[] = () => (typeof navigator !== "undefined" && typeof navigator.getGamepads === "function" ? [...navigator.getGamepads()] : []),
+    private readonly hasFocus: () => boolean = () => typeof document === "undefined" || document.hasFocus(),
+  ) {}
 
   onButton(fn: ButtonFn): () => void {
     this.buttonFns.push(fn);
@@ -88,12 +96,32 @@ export class Pad {
       this.axes = [0, 0, 0, 0];
       return;
     }
+    // iPadOS keeps the bumper and trigger presses for itself (owner, 22 Dec 2026): a press moves
+    // the focus out of the page, and until it comes back the page sees the controller frozen as
+    // it was, that button still held (the power then slid to full). So with no focus: let go of
+    // everything and wait; when it's back, the press that brought it back doesn't count.
+    if (!this.hasFocus()) {
+      if (!this.away) {
+        this.away = true;
+        for (let i = 0; i < this.pressed.length; i++) if (this.pressed[i]) this.set(i, false, now);
+        this.axes = [0, 0, 0, 0];
+      }
+      for (const f of this.tickFns) this.safe(() => f(now, dt));
+      return;
+    }
+    const back = this.away;
+    this.away = false;
     for (let i = 0; i < 17; i++) {
       const b = gp.buttons[i];
       const v = b ? (typeof b === "number" ? b : b.value) : 0;
       // (Triggers count as pressed past half way; on some controllers `pressed` comes early.)
       const down = b ? (i === PB.LT || i === PB.RT ? v > 0.5 : (b as GamepadButton).pressed || v > 0.5) : false;
       this.values[i] = v;
+      if (back && down) this.muted[i] = true;
+      if (this.muted[i]) {
+        if (!down) this.muted[i] = false;
+        continue;
+      }
       if (down !== !!this.pressed[i]) this.set(i, down, now);
     }
     for (let k = 0; k < 4; k++) this.axes[k] = gp.axes[k] ?? 0;
@@ -169,6 +197,19 @@ if (typeof window !== "undefined" && typeof requestAnimationFrame === "function"
     if (!f) pad.stats.lostFocus++;
     for (const fn of focusFns) fn(f);
   };
+  // Keys the iPad sends (does a controller press arrive as a key, e.g. Tab?): listed in the
+  // performance numbers. Tab while the controller is in use and no menu or text box is up is
+  // stopped: it would move the focus off the game.
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      pad.stats.keys = [...pad.stats.keys.slice(-4), e.key === " " ? "Space" : e.key];
+      const t = e.target as HTMLElement | null;
+      const typing = !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
+      if (e.key === "Tab" && !typing && performance.now() - pad.lastUsed < 15_000) e.preventDefault();
+    },
+    true,
+  );
   window.addEventListener("blur", focusCheck);
   window.addEventListener("focus", focusCheck);
   document.addEventListener("visibilitychange", focusCheck);

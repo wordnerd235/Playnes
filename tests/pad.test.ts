@@ -48,4 +48,33 @@ describe("game controller (pad.ts)", () => {
     expect(seen).toEqual(["0+", "0-300", "7+"]);
     expect(p.connected).toBe(true);
   });
+
+  it("iPad took the focus (a bumper press it kept): nothing stays held, and the press that brings it back doesn't count", () => {
+    const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0, touched: false }));
+    const gp = { connected: true, buttons, axes: [0, 0, 0, 0] } as unknown as Gamepad;
+    let focus = true;
+    const p = new Pad(() => [gp], () => focus);
+    const seen: string[] = [];
+    p.onButton((i, down) => seen.push(`${i}${down ? "+" : "-"}`));
+    p.poll(0);
+    // RB pressed; the iPad takes the focus and the page sees RB frozen "held".
+    buttons[PB.RB].pressed = true;
+    p.poll(16);
+    focus = false;
+    p.poll(32);
+    p.poll(2000);
+    expect(p.pressed[PB.RB]).toBe(false);
+    expect(p.heldMs(PB.RB, 2000)).toBe(0);
+    // Pressed again: the focus comes back with RB down. That press is ignored until let go.
+    focus = true;
+    p.poll(2016);
+    p.poll(2032);
+    expect(p.pressed[PB.RB]).toBe(false);
+    buttons[PB.RB].pressed = false;
+    p.poll(2048);
+    // A normal press after that works.
+    buttons[PB.RB].pressed = true;
+    p.poll(2064);
+    expect(seen).toEqual(["5+", "5-", "5+"]);
+  });
 });
