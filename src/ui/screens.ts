@@ -279,19 +279,25 @@ export class Screens {
     let look: AvatarLook = loadLook();
     const stage = h("div.pilot-stage", {}, [h("div.spin-hint", { "aria-hidden": "true" }, "👆 Drag to spin")]);
     let spinner: { setModel(m: unknown): void } | null = null;
-    let build: ((l: AvatarLook) => unknown) | null = null;
+    let build: ((l: AvatarLook) => Promise<unknown>) | null = null;
+    let asked = 0;
     const redraw = () => {
-      if (spinner && build) spinner.setModel(build(look));
+      const me = ++asked;
+      // (only the newest choice is shown, however fast they are tapped)
+      void build?.(look).then((f) => {
+        if (me === asked) spinner?.setModel(f);
+      });
     };
     // The 3D figure: the iPad sometimes refuses or takes back the 3D view (graphics memory in use
     // by the map behind the menus; owner, 22 Dec 2026: sometimes no figure). Try again a few
     // times, then offer a button instead of an empty box.
     const mount = (attempt: number): void => {
       stage.querySelector(".pilot-retry")?.remove();
-      void Promise.all([import("../avatar/build.ts"), import("./planeSpin.ts")])
-        .then(([b, sp]) => {
+      void Promise.all([import("../avatar/figure.ts"), import("./planeSpin.ts")])
+        .then(async ([b, sp]) => {
+          const first = await b.figureOf(look);
           if (!stage.isConnected) return;
-          build = b.buildAvatar as (l: AvatarLook) => unknown;
+          build = b.figureOf;
           let failed = false;
           const fail = (e: unknown) => {
             if (failed || !stage.isConnected) return;
@@ -301,7 +307,7 @@ export class Screens {
             if (attempt < 3) setTimeout(() => stage.isConnected && mount(attempt + 1), [400, 1000, 2000][attempt]);
             else stage.append(h("button.btn.pilot-retry", { type: "button", onclick: () => mount(0) }, "Tap to show your pilot"));
           };
-          spinner = sp.mountPlaneSpinner(stage, b.buildAvatar(look), fail, { yaw: -0.45, pitch: 0.12 }) as typeof spinner;
+          spinner = sp.mountPlaneSpinner(stage, first, fail, { yaw: -0.45, pitch: 0.12 }) as typeof spinner;
           if (!spinner) fail(new Error("no 3D view"));
         })
         .catch((e) => console.warn("3D viewer unavailable", e));

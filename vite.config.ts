@@ -1,6 +1,6 @@
 import { defineConfig, type Plugin } from "vite";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 // Content fingerprints for the playne models and pictures, so a changed file gets a new
@@ -24,11 +24,23 @@ const date = new Date().toISOString().slice(0, 16).replace("T", " ");
 // The test copy (PLAYNES_TEST=1, published at .../Playnes/test/): its own saved progress
 // (see src/testCopy.ts) and a service worker that caches nothing, so every reload shows the
 // newest test version and the stable game's offline cache is never involved.
-const testCopy = process.env.PLAYNES_TEST === "1" || process.env.PLAYNES_TEST === "2";
+const testCopy = ["1", "2", "3"].includes(process.env.PLAYNES_TEST ?? "");
 // Test2 (PLAYNES_TEST=2, published at .../Playnes/test2/): the three.js engine
 // (docs/PLAN-test2-threejs.md). PLAYNES_ENGINE=three swaps the entry point, so that build
 // carries no Cesium at all.
 const test2 = process.env.PLAYNES_TEST === "2";
+// Test3 (PLAYNES_TEST=3, published at .../Playnes/test3/): Test2's engine plus the new playne
+// models and the new pilot. Its own modules (src/next/) and files (public-next/) replace the
+// others' in this build only, so Test2, the test copy and the game keep theirs.
+const test3 = process.env.PLAYNES_TEST === "3";
+const NEXT_FILES = "public-next";
+const NEXT_MODULES: Record<string, string> = {
+  "/src/data/rigs.ts": "/src/next/rigs.ts",
+  "/src/avatar/rig.ts": "/src/next/rig.ts",
+  "/src/avatar/actor.ts": "/src/next/actor.ts",
+  "/src/avatar/glbCache.ts": "/src/next/glbCache.ts",
+  "/src/avatar/figure.ts": "/src/next/figure.ts",
+};
 const engine = process.env.PLAYNES_ENGINE === "three" ? "three" : "cesium";
 function engineEntry(): Plugin {
   return {
@@ -53,7 +65,19 @@ function engineEntry(): Plugin {
       const id = r.id.replace(/\\/g, "/");
       if (id.endsWith("/src/world/world.ts")) return this.resolve("/src/engine/three/world3.ts", importer, { ...options, skipSelf: true });
       if (id.endsWith("/src/cesium-base.ts")) return "\0playnes-empty.js";
+      if (test3 && !importer.replace(/\\/g, "/").includes("/src/next/")) {
+        for (const [from, to] of Object.entries(NEXT_MODULES)) if (id.endsWith(from)) return this.resolve(to, importer, { ...options, skipSelf: true });
+      }
       return null;
+    },
+    // The development server: Test3's own files first, then the usual ones.
+    configureServer(server) {
+      if (!test3) return;
+      server.middlewares.use((req, res, next) => {
+        const f = join(NEXT_FILES, decodeURIComponent((req.url ?? "").split("?")[0]));
+        if (existsSync(f) && statSync(f).isFile()) res.setHeader("content-type", "application/octet-stream").end(readFileSync(f));
+        else next();
+      });
     },
     load(id) {
       if (id === "\0playnes-empty.css" || id === "\0playnes-empty.js") return "";
@@ -79,7 +103,7 @@ function testServiceWorker(): Plugin {
   };
 }
 
-const ASSET_V = { ...assetVersions(), ...assetVersions("public/sprites", "sprites") };
+const ASSET_V = { ...assetVersions(), ...assetVersions("public/sprites", "sprites"), ...(test3 ? assetVersions(`${NEXT_FILES}/models`) : {}) };
 
 /** Write a copy of every fingerprinted file under its fingerprinted name. */
 function fingerprintedCopies(): Plugin {
@@ -91,6 +115,7 @@ function fingerprintedCopies(): Plugin {
       outDir = c.build.outDir;
     },
     closeBundle() {
+      if (test3) cpSync(NEXT_FILES, outDir, { recursive: true });
       for (const [key, v] of Object.entries(ASSET_V)) {
         const from = join(outDir, key);
         if (existsSync(from)) copyFileSync(from, join(outDir, key.replace(/(\.[a-z0-9]+)$/i, `.${v}$1`)));
@@ -105,6 +130,7 @@ export default defineConfig({
   define: {
     __TEST__: JSON.stringify(testCopy),
     __TEST2__: JSON.stringify(test2),
+    __TEST3__: JSON.stringify(test3),
     __ENGINE__: JSON.stringify(engine),
     __BUILD__: JSON.stringify(`${sha} · ${date} UTC`),
     __ASSET_V__: JSON.stringify(ASSET_V),

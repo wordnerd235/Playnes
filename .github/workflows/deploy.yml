@@ -44,6 +44,14 @@ jobs:
           PLAYNES_TEST: "2"
           PLAYNES_ENGINE: "three"
           VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+      # Test3 (.../Playnes/test3/): Test2 plus the new playne models and the new pilot
+      # (src/next/, public-next/). Own saved progress, no offline cache.
+      - name: Build Test3 (new models)
+        run: npm run build -- --outDir dist-test3
+        env:
+          PLAYNES_TEST: "3"
+          PLAYNES_ENGINE: "three"
+          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
       - id: stable
         run: echo "ref=$(cat .stable-ref)" >> "$GITHUB_OUTPUT"
       - name: Check out the stable version
@@ -66,8 +74,9 @@ jobs:
           rm -rf dist/test/atmosphere dist/test/draco dist/test/clouds
           # GitHub Pages allows 1 GB in all: Test2 leaves out Cesium's files (it doesn't use
           # Cesium) and the 130 MB of voice recordings (Phase 0 has no co-pilot).
-          rm -rf dist-test2/cesium dist-test2/audio
+          rm -rf dist-test2/cesium dist-test2/audio dist-test3/cesium dist-test3/audio
           mv dist-test2 dist/test2
+          mv dist-test3 dist/test3
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

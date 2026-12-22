@@ -25,3 +25,16 @@ export const EYE_IN_HEAD = [0, 0.165 * HEAD_K, 0.18 * HEAD_K] as const;
 /** Eye height above the feet, standing (scale 1). */
 export const EYE_HEIGHT = 0.9 + 0.06 + 0.51 + EYE_IN_HEAD[1];
 
+
+/** Knee to ankle, and elbow to the middle of the hand. */
+export const SHIN_LEN = 0.41;
+export const FORE_LEN = 0.28;
+/** How far the arms hang out from the body, standing (degrees). */
+export const ARM_OUT = 4;
+/** How far the top of the head (with the pilot's cap, the least of the hats) drops when the torso
+ *  leans forward by 0, 10, 20 ... 80 degrees, with the head turned back by 0.7 of the lean to keep
+ *  looking ahead: measured on the built model (scale 1). */
+export const LEAN_DROP = [0, 0, 0.01, 0.039, 0.083, 0.139, 0.207, 0.283, 0.366];
+/** Standing height to the top of the head (scale 1) with each hat, measured on the built model:
+ *  the beanie's bobble is the tallest. */
+export const HAT_TOP: Record<string, number> = { none: 1.82, pilotCap: 1.86, headset: 1.853, helmet: 1.85, baseball: 1.832, beanie: 1.92 };

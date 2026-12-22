@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><base href="/"><title>…</title><body style="margin:0;background:#9cc4e6;overflow:hidden">
+<script type="module">
+// Pictures of Test3's pilot. Needs the Test3 development server:
+//   PLAYNES_TEST=3 PLAYNES_ENGINE=three npx vite --port 5199
+// then /tools/preview-pilot.html?looks=[{...},...]&view=body|head|back|side|backhead (one picture per look)
+import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { figureOf } from "/src/avatar/figure.ts";
+import { DEFAULT_LOOK } from "/src/avatar/look.ts";
+const q = new URLSearchParams(location.search), looks = JSON.parse(q.get("looks") ?? "[{}]"), views = (q.get("view") ?? "body").split(","), cols = +(q.get("cols") ?? 6);
+const W = +(q.get("w") ?? 300), H = +(q.get("h") ?? 420), n = looks.length * views.length, rows = Math.ceil(n / cols);
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W * cols, H * rows); document.body.append(r.domElement); r.setClearColor(0x9cc4e6); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05; r.autoClear = false; r.setScissorTest(true);
+const env = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture; const t0 = performance.now(); let i = 0;
+for (const l of looks) {
+  const f = await figureOf({ ...DEFAULT_LOOK, ...l }), s = new THREE.Scene(); s.environment = env; s.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.1), f); const sun = new THREE.DirectionalLight(0xffffff, 2.4); sun.position.set(-6, 12, 8); s.add(sun);
+  for (const v of views) {
+    const k = f.scale.x, [y, d, a, up] = { body: [0.88, 4.6, -0.45, 0.12], head: [1.61, 1.15, -0.5, 0.05], front: [1.61, 1.15, 0, 0.0], back: [0.88, 4.6, 2.7, 0.12], side: [1.6, 1.3, -1.57, 0.03], backhead: [1.55, 1.5, 2.6, 0.12], chest: [1.35, 1.8, -.3, .05] }[v];
+    const c = new THREE.PerspectiveCamera(24, W / H, 0.05, 50); c.position.set(Math.sin(a) * d * Math.cos(up), y * k + d * Math.sin(up), Math.cos(a) * d * Math.cos(up)); c.lookAt(0, y * k, 0);
+    const x = (i % cols) * W, yy = (rows - 1 - Math.floor(i / cols)) * H; r.setViewport(x, yy, W, H); r.setScissor(x, yy, W, H); r.clear(); r.render(s, c); i++;
+  }
+}
+document.title = `ready ${Math.round(performance.now() - t0)} ms, ${r.info.render.triangles} triangles`;
+</script>

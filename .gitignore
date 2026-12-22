@@ -11,3 +11,4 @@ __pycache__/
 *.mp3.part
 dist-test/
 dist-test2/
+dist-test3/

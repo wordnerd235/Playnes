@@ -10,7 +10,7 @@
 // Avatar frame: x to its left, y up, z forward, metres at scale 1, origin at the feet. Targets
 // given in metres are divided by the avatar's scale first (the model is built at scale 1).
 
-import { JOINTS, type JointName } from "./rig.ts";
+import { ARM_OUT, FORE_LEN, HAT_TOP, JOINTS, LEAN_DROP, SHIN_LEN, type JointName } from "./rig.ts";
 
 export type Turn = [number, number];
 export interface Pose {
@@ -23,16 +23,12 @@ export type V3 = [number, number, number];
 
 const DEG = Math.PI / 180;
 const THIGH = -JOINTS.shinL[1]; // 0.41
-const SHIN = 0.41; // knee to ankle
+const SHIN = SHIN_LEN; // knee to ankle
 const UPPER = -JOINTS.foreL[1]; // 0.29
-const FORE = 0.28; // elbow to the middle of the hand
+const FORE = FORE_LEN; // elbow to the middle of the hand
 const HIP_Y = JOINTS.hips[1];
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
-/** How far the top of the head (with the pilot's cap, the least of the hats) drops when the torso
- *  leans forward by 0, 10, 20 ... 80 degrees, with the head turned back by 0.7 of the lean to keep
- *  looking ahead: measured on the built model (scale 1). */
-const LEAN_DROP = [0, 0, 0.01, 0.039, 0.083, 0.139, 0.207, 0.283, 0.366];
 export function leanDrop(lean: number): number {
   const k = clamp(lean / (10 * DEG), 0, 8), i = Math.min(7, Math.floor(k));
   return LEAN_DROP[i] + (LEAN_DROP[i + 1] - LEAN_DROP[i]) * (k - i);
@@ -79,8 +75,8 @@ export function standPose(o: { speed: number; phase: number; airborne: boolean; 
   turns.shinL = [(Math.max(0, c) * (25 + 40 * runK) + 4) * DEG * walkK + 2 * bend, 0];
   turns.shinR = [(Math.max(0, -c) * (25 + 40 * runK) + 4) * DEG * walkK + 2 * bend, 0];
   const arm = (18 + 30 * runK) * DEG * walkK;
-  turns.armL = [arm * s, 4 * DEG];
-  turns.armR = [-arm * s, -4 * DEG];
+  turns.armL = [arm * s, ARM_OUT * DEG];
+  turns.armR = [-arm * s, -ARM_OUT * DEG];
   turns.foreL = [-(10 + 70 * runK) * DEG * walkK - 6 * DEG, 0];
   turns.foreR = [-(10 + 70 * runK) * DEG * walkK - 6 * DEG, 0];
   turns.torso = [8 * DEG * runK + lean, 0];
@@ -160,9 +156,7 @@ export function blendPose(a: Pose, b: Pose, t: number): Pose {
 }
 
 /** Standing height to the top of the head (scale 1), with the pilot's cap. */
-export const HEAD_TOP = 1.86;
-/** ... and with each hat (measured on the built model): the beanie's bobble is the tallest. */
-const HAT_TOP: Record<string, number> = { none: 1.82, pilotCap: 1.86, headset: 1.853, helmet: 1.85, baseball: 1.832, beanie: 1.92 };
+export const HEAD_TOP = HAT_TOP.pilotCap;
 export function headTop(hat: string): number {
   return HAT_TOP[hat] ?? HEAD_TOP;
 }

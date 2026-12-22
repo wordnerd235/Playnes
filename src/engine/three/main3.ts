@@ -8,7 +8,7 @@ import "./t2.css";
 const root = document.getElementById("app") ?? document.body;
 const badge = document.createElement("div");
 badge.className = "t2-badge";
-badge.textContent = "TEST2 · three.js";
+badge.textContent = __TEST3__ ? "TEST3 · new models" : "TEST2 · three.js";
 document.body.append(badge);
 
 const q = new URLSearchParams(location.search);

@@ -8,15 +8,17 @@
 const REAL = "playnes.";
 // Test2 (the three.js engine) keeps its own progress too: "playnes-test2.*".
 const TEST2 = typeof __TEST2__ !== "undefined" && __TEST2__;
-const TEST = TEST2 ? "playnes-test2." : "playnes-test.";
+// Test3 (Test2 plus the new playne models and pilot): "playnes-test3.*".
+const TEST3 = typeof __TEST3__ !== "undefined" && __TEST3__;
+const TEST = TEST3 ? "playnes-test3." : TEST2 ? "playnes-test2." : "playnes-test.";
 
 if (typeof __TEST__ !== "undefined" && __TEST__ && typeof Storage !== "undefined") {
   try {
     if (!localStorage.getItem(`${TEST}seeded`)) {
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k && k.startsWith(REAL)) localStorage.setItem(TEST + k.slice(REAL.length), localStorage.getItem(k) ?? "");
-      }
+      // Test3 carries on from Test2's progress, if this device has flown Test2.
+      const from = TEST3 && localStorage.getItem("playnes-test2.seeded") ? "playnes-test2." : REAL;
+      const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+      for (const k of keys) if (k?.startsWith(from)) localStorage.setItem(TEST + k.slice(from.length), localStorage.getItem(k) ?? "");
       localStorage.setItem(`${TEST}seeded`, "1");
     }
     const map = (k: string) => (k.startsWith(REAL) ? TEST + k.slice(REAL.length) : k);
@@ -34,7 +36,7 @@ if (typeof __TEST__ !== "undefined" && __TEST__ && typeof Storage !== "undefined
   } catch {
     /* storage unavailable */
   }
-  document.title = TEST2 ? "Playnes TEST2" : "Playnes TEST";
+  document.title = TEST3 ? "Playnes TEST3" : TEST2 ? "Playnes TEST2" : "Playnes TEST";
 }
 
 export const isTestCopy = typeof __TEST__ !== "undefined" && __TEST__;

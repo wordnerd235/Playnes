@@ -3,7 +3,7 @@
 
 import { Cartesian3, Matrix3, Matrix4 } from "cesium";
 import type { CabinSeat, SeatRig } from "../data/rigTypes.ts";
-import { JOINTS } from "./rig.ts";
+import { EYE_IN_HEAD, JOINTS } from "./rig.ts";
 import { headTop, sitPose, type Pose, type V3 } from "./pose.ts";
 
 const DEG = Math.PI / 180;
@@ -75,7 +75,7 @@ export function seatMatrix(seat: { hip: number[]; rec: number; facing?: number; 
 /** Eye position of a seated avatar (playne frame), roughly: above the hips, leaning back with the seat. */
 export function seatedEye(seat: { hip: number[]; rec: number; facing?: number; headroom?: number }, scale0: number, hat?: string): V3 {
   const scale = scale0 * seatFit(seat, scale0, hat);
-  const up = (JOINTS.torso[1] + JOINTS.head[1] + 0.19) * scale;
+  const up = (JOINTS.torso[1] + JOINTS.head[1] + EYE_IN_HEAD[1]) * scale;
   const a = (seat.facing ?? 0) * DEG, fwd = 0.2 * scale - up * Math.sin(seat.rec * 0.4);
   return [seat.hip[0] - Math.sin(a) * fwd, seat.hip[1] + up * Math.cos(seat.rec * 0.4), seat.hip[2] + Math.cos(a) * fwd];
 }

@@ -6,5 +6,7 @@ declare const __ASSET_V__: Record<string, string>;
 declare const __TEST__: boolean;
 /** True in Test2 (published at .../Playnes/test2/, the three.js engine). */
 declare const __TEST2__: boolean;
+/** True in Test3 (published at .../Playnes/test3/: Test2 plus the new playne models and pilot). */
+declare const __TEST3__: boolean;
 /** Which 3D engine this build draws with: "cesium" (the game, the test copy) or "three" (Test2). */
 declare const __ENGINE__: "cesium" | "three";
