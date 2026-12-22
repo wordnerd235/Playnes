@@ -1139,7 +1139,7 @@ function writeGlb(nodes, file, extraMaterials = [], picture = null) {
       const aNor = accessors.push({ bufferView: addView(nor, 34962), componentType: 5126, count, type: "VEC3" }) - 1;
       const aCol = accessors.push({ bufferView: addView(col, 34962), componentType: 5121, normalized: true, count, type: "VEC4" }) - 1;
       const prim = { attributes: { POSITION: aPos, NORMAL: aNor, COLOR_0: aCol }, material };
-      if (g.attributes.uv && allMaterials[material].pbrMetallicRoughness.baseColorTexture) prim.attributes.TEXCOORD_0 = accessors.push({ bufferView: addView(new Float32Array(g.attributes.uv.array), 34962), componentType: 5126, count, type: "VEC2" }) - 1;
+      if (g.attributes.uv && (process.env.NEXT || allMaterials[material].pbrMetallicRoughness.baseColorTexture)) prim.attributes.TEXCOORD_0 = accessors.push({ bufferView: addView(new Float32Array(g.attributes.uv.array), 34962), componentType: 5126, count, type: "VEC2" }) - 1;
       if (g.index) {
         const big = count > 65535;
         const idx = big ? new Uint32Array(g.index.array) : new Uint16Array(g.index.array);
@@ -1258,11 +1258,13 @@ for (const [id, spec] of Object.entries(KIT)) DETAILED[id] = (ac, k) => buildJet
 if (process.env.KIT_CHECK) DETAILED.phenom300 = (ac, k) => buildJet(ac, k, PHENOM300);
 const rigs = {};
 const only = process.argv[2];
-// NEXT=1 with OUT_DIR and one id: the sample version in scripts/next/ instead (not in the game).
+// NEXT=1 with OUT_DIR and one id: Test3's version, from scripts/next/ (unpainted; see there).
 if (process.env.NEXT) {
-  if (!process.env.OUT_DIR) throw new Error("NEXT needs OUT_DIR: samples never go into public/models");
-  const sample = await import(`./next/${only}.mjs`);
-  DETAILED[only] = Object.values(sample)[0];
+  if (!process.env.OUT_DIR) throw new Error("NEXT needs OUT_DIR: Test3's models never go into public/models");
+  if (KIT[only] || only === "phenom300") {
+    const { buildJet: next } = await import("./next/jet-kit.mjs");
+    DETAILED[only] = (ac, k) => next(ac, k, only === "phenom300" ? PHENOM300 : KIT[only]);
+  } else DETAILED[only] = Object.values(await import(`./next/${only}.mjs`))[0];
   process.env.NO_RIGS = "1"; // and never into the game's src/data/rigs.ts
 }
 for (const ac of AIRCRAFT) {
