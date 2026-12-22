@@ -1,5 +1,7 @@
 # Quality check, playne models and avatars (22 December 2026)
 
+> 22 Dec 2026: samples approved. The new Cessna 172 and pilot are in Test3 (docs/HANDOFF.md, "Test3").
+
 A read-only review of Test2 at 4c90ebf. Since then (22 Dec, morning): problems 1 to 3 below are
 fixed, the rest are on the checklist in `docs/HANDOFF.md`, and the owner asked for the better
 playnes and avatars to be started as samples outside the game. The owner added: include the

@@ -20,23 +20,38 @@ and the model section of `docs/SETUP.md`.
   grey patch. The close pass also starts further away when nothing is close (finer depth). Seen
   in Test2 and the Cesium copy. Not yet seen on a real iPad. `NO_RIGS=1` bakes one model by
   itself, so all 15 take about 4 minutes, 3 or 4 at a time.
-- **Better playnes and pilot: samples, NOT in the game (waiting for the owner's yes or changes).**
-  Made by `scripts/next/`, output in `models-next/` (outside `public/`, never published; its
-  README says how to rebuild). Pilot: one smooth body (MakeHuman's CC0 art), about 11,000
-  triangles, 2 draws, 19 joints, one 1024 px picture. Cessna 172, outside and in: about 48,800
-  triangles, 22 draws (one for all solid parts of each moving piece), one 2048 px picture with
-  stripes, callsign, panel lines, instruments and leather painted in; shape in c172.mjs, paint in
-  paint_c172.py. Same node names, hinges, door and eye position as the game's.
-  - The game's Cessna floor is 14 cm too high (0.96 m floor to ceiling; the real one is about
-    1.2 m), so a full-size person's head went through the ceiling. In the sample the floor and
-    seats are lower and the control wheels nearer (rig.seat, seats and hands changed in c172.mjs).
-  - `seat_check.py` tests every edge of a posed pilot against every surface of the cabin. Pilot
-    (with and without the cap) and back-seat passenger: nothing pokes through. NOT checked: the
-    co-pilot's seat, climbing in, the door swinging, walking poses, other playnes.
-  - Before it can go in the game: recolouring (the paint is one picture now), the 11-joint
-    movement mapped to 19 joints, choices (hair, skin, clothes), a smaller picture for phones,
-    frame cost on a real iPad. Known leftovers: cap visor corner is ragged, hair is plain.
-  - `NEXT=1` builds a sample; it refuses to run without OUT_DIR and never writes rigs.ts.
+- **Test3 (22 Dec 2026): .../Playnes/test3/, the copy for the big model update.** The owner said
+  yes to the sample Cessna and pilot: "Finish them, but create a Test3 going forward since this
+  will be a big feature update." New big-feature work goes to Test3; Test2, /test/ and the main
+  game keep their models. Test3 = Test2 (three.js) + new files, own saved progress
+  (`playnes-test3.`; first start copies Test2's, or the main game's). Build:
+  `PLAYNES_TEST=3 PLAYNES_ENGINE=three npx vite build --outDir dist-test3`. vite.config.ts swaps
+  src/data/rigs.ts and src/avatar/{rig,actor,glbCache,figure}.ts for the ones in `src/next/`, and
+  copies `public-next/` over the built files. Voices come from /test/, as in Test2.
+  - **Pilot** (`scripts/pilot/kit.py`, then `slim.mjs` -> public-next/models/pilot-kit.glb, 1.8
+    MB): MakeHuman's CC0 body (its data folder is an argument; none of its AGPL code), our own
+    clothes, hair, hats and paint. The browser (src/next/pilot.ts) picks the pieces of a look,
+    dyes one picture and joins them: about 0.1 s, 11,000 to 15,000 triangles, 1 mesh. Every choice
+    on "My pilot" works. `spread()` in src/next/rig.ts shares the game's 11 joints over 19. Long
+    hair is one draped sheet. `tools/preview-pilot.html` shows looks (development server).
+  - **Cessna 172** (`scripts/next/c172.mjs`, `paint_c172.py`; rig src/next/rig-c172.ts; hangar
+    pictures `NEXT=1 node tools/render-planes.cjs c172`). Full-size cabin: floor and seats lower
+    than the old one, which was 14 cm short of head room.
+  - **Clipping check**: `node scripts/pilot/pose.mjs <out> seats|stand|climb [ids]` poses the
+    pilot with the game's own code, `python3 scripts/pilot/check.py <out>` tests every edge
+    against every surface (MODELS=<folder of unpainted builds> to name the materials). Cessna:
+    12 of 12 seated people clean (4 seats, 3 sizes); climbing out, 8 of 30 moments have a hand or
+    foot brushing the wheel, door sill or carpet, never the head or body. walker.ts: the size
+    change for low roofs now follows how far sat down (it popped when climbing out; all copies).
+  - **New pilot in the playnes not rebuilt yet**: 57 of 483 seated people touch something. For
+    each one's turn: HondaJet co-pilot partly inside a cabinet; Falcon 8X co-pilot's arm and
+    chest in a wood panel; F-16 legs and hips in the seat and console; PC-12 heads in the
+    headrests; Praetor 600 tall people's hand on the table and feet in the seat opposite; CH-47
+    co-pilot's feet; some jets' thighs at the cushion's front edge and shins at the pedals.
+  - Cost against Test2, same flight (software drawing, so counts only): 168 draws against 221,
+    287,000 triangles against 241,000. Real speed: the owner's iPad.
+  - Known leftovers: tiny tags at the T-shirt's inner sleeve and neck corners; a tuft of long
+    hair can show beside the helmet.
 
 - **One chat only (from 21 Dec 2026).** The owner stopped using the second chat ("Duet");
   this Claude Code chat is the only one working on the branch. Still: pull first, push every
@@ -719,6 +734,11 @@ and the model section of `docs/SETUP.md`.
   stands, same headings and wording (not rewritten from memory: the owner noticed when it
   drifted after a chat summary, 22 Dec 2026). Details for each are in
   the dated entries above.
+  *Test3 on the iPad (new models):*
+  - [ ] You: the new Cessna 172: outside, cockpit, get out and back in, passenger seats.
+  - [ ] You: the new pilot: My pilot screen (try every hair, hat and colour), walking and running,
+        and in the other playnes' cabins.
+  - [ ] You: run the speed test in Test3 and in Test2 and send both results cards.
   *Test2 on the iPad (Google mode unless said):*
   - [ ] You: start at LaGuardia, also right after a long flight somewhere else (Salt Lake City):
         on the runway, never under it, and the loading screen about as quick as other airports
@@ -764,8 +784,6 @@ and the model section of `docs/SETUP.md`.
   - [ ] Is the game suitable for commercial use? Go through everything it is made of and used
         with: map data and Google's terms, playne names and shapes, voices, sounds, fonts,
         models and code licences, children's privacy rules, app stores, running costs.
-  - [ ] You: look at the sample playne and sample pilot (pictures) and say yes, no or what to
-        change. They are not in the game.
   *To build:*
   - [ ] Test2 Phase 2 remainder: home screen and hangar on the three.js engine, lighter haze over
         the photo map, screenshot set, speed test on the iPad.
@@ -774,13 +792,11 @@ and the model section of `docs/SETUP.md`.
   - [ ] UI touch-up (owner to point out the worst spots).
   - [ ] Photo map realism steps if wanted (sharper photos, real roofs, laser-scan trees).
   - [ ] Offline cartoon map for the whole country; 3D buildings at more airports.
-  - [ ] Better playnes, inside and out (after the sample is approved): shared work first (painted
-        surfaces, panel lines, glass, landing gear, smoother joins), then type by type against
-        real photos, cockpits and cabins included.
-  - [ ] Better pilots (after the sample is approved): body, face, hair and clothes, movement, and
-        a light version for far away. Every present choice keeps working.
+  - [ ] Better playnes in Test3, inside and out, one at a time against real photos (Cessna 172
+        done; 14 to go).
+  - [ ] Better pilots: a light version for far away (friends and passengers).
   - [ ] Pilots inside the playnes: walking, sitting, doors and steps checked in every cabin and
-        cockpit so nothing pokes through a surface (hats, hands, knees, seats, walls, ceilings).
+        cockpit so nothing pokes through a surface (Cessna 172 done; the others with their turn).
   - [ ] Smaller playne files (about a fifth of the size), checked by eye and in the game first.
   - [ ] Safety update for one library the main game and /test/ use (dompurify, through Cesium):
         check whether the game touches it, then update.

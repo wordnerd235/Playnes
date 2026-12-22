@@ -579,12 +579,13 @@ above = P0[:, 1] - hairline(deg_of(P0)); edge = sm(-0.004, 0.030, above); top_ =
 unit = lambda a: a / np.maximum(np.linalg.norm(a, axis=-1, keepdims=True), 1e-9)
 BAND = EY + 0.082     # what a hat covers starts here
 
-def shell(thick, pole, hat, shade=None, turns=1.0, uvs=None):
+def shell(thick, pole, hat, shade=None, turns=1.0, uvs=None, only=None):
     """The hair close to the head: the scalp moved out, combed away from (or toward) `pole`."""
     d = P0 - pole; th = np.arctan2(d[:, 0], d[:, 2] if abs(pole[2] - hz) < .06 else d[:, 1]); r = np.linalg.norm(d, axis=1)
     lumps = streak(th, r, 34, 1) * .6 + streak(th, r * 1.4, 81, 2) * .4
     P1 = P0 + N0 * ((thick(P0) * (.70 + .60 * lumps)) * edge - 0.0015 * (1 - edge))[:, None]
     kf = (above[t0] > -0.006).all(1)
+    if only is not None: kf &= only[t0].any(1)
     if hat: kf &= (P0[t0][:, :, 1] < BAND + .012).any(1)
     t1 = t0[kf]; uu, ii = np.unique(t1, return_inverse=True); t1 = ii.reshape(-1, 3); a_ = th[uu] / np.pi
     tq = a_[t1]; tq = np.where(tq - tq[:, :1] > 1, tq - 2, np.where(tq - tq[:, :1] < -1, tq + 2, tq)); ids_ = np.arange(t1.size)
@@ -670,21 +671,84 @@ def hair_curly(hat):
     if hat: kf &= (P0[t0][:, :, 1] < BAND + .012).any(1)
     t1 = t0[kf]; uu, ii2 = np.unique(t1, return_inverse=True); uv = np.stack([u0[ii[:, 0]] + .20 * np.minimum(r, 1.4), .30 + .4 * ((P0 * 40) % 1)[:, 0] * 0], 1)[uu]
     add("hair", P1[uu], ii2.reshape(-1, 3), place("hair", uv[:, 0], uv[:, 1]), rigid(len(uu), "head"), vc=np.clip(.34 + .78 * lump[uu], 0, 1), dense=True)
-def long_flow(p, t, n):
-    f = sm(-.03, .05, p[:, 2] - hz); s_ = np.where(p[:, 0] > PART * sm(EY + .06, EY + .11, p[:, 1]), 1.0, -1.0); high = sm(EY + .045, EY + .105, p[:, 1]); side_ = sm(.045, .080, np.abs(p[:, 0]))
-    d = np.stack([s_ * (.25 + .9 * f) * high * (1 - .6 * side_), -.25 - 1.0 * (1 - high) - .5 * side_, (-.30 * f - .80 * (1 - f) * (p[:, 2] > hz - .07)) * high], 1)
-    # beside the face hair falls outside the cheeks, just ahead of the ears
-    face = (p[:, 2] > hz + .020) & (p[:, 1] < EY + .070); d[:, 0] += face * np.sign(p[:, 0]) * .8 * (np.abs(p[:, 0]) < .080); d[:, 2] -= face * .55
-    low_ = p[:, 1] < NECK_Y + .05; d[low_] = [0, -1.0, 0]; return d
 def hair_long(hat):
-    shell(lambda P: .0060 + top_ * (0 if hat else .006), np.array([PART, hy1 + .004, hz + .01]), hat, shade=np.full(len(P0), .85))
-    r_ = roots(125, lambda P: ((P[:, 1] < BAND + .004) if hat else (P[:, 1] > EY - .02)) & ((P[:, 2] < hz + .050) | (P[:, 1] > EY + .050)), 21)
-    r_ = r_[(r_[:, 1] > EY - .03)]; g = np.random.default_rng(4)
-    L_ = (r_[:, 1] - (NECK_Y - .075)) * 1.10 + .55 * np.maximum(0, .085 - np.abs(r_[:, 0])) * (r_[:, 1] > EY + .06) + .035 * g.random(len(r_)) - .060 * sm(.05, .09, np.abs(r_[:, 0]))
-    up2 = lambda t: (.006 if hat else .0095) + .007 * np.sin(np.pi * min(1, t * 1.1))
-    locks(r_, long_flow, L_, .0165, up2, 14, seed=22, stiff=.40, tip=.30, dark=(.72, 1.0), cling=lambda t: up2(t) + .004)
-    under = roots(40, lambda P: (P[:, 1] < EY + .03) & (P[:, 2] < hz + .012), 23)
-    locks(under, lambda p, t, n: grav(p, t, n), (under[:, 1] - (NECK_Y - .050)) * 1.06 + .02 - .035 * sm(.05, .08, np.abs(under[:, 0])), .0165, lambda t: .005, 8, seed=24, dark=(.42, .62), stiff=.3, cling=lambda t: .008)
+    """One smooth sheet of hair: combed from the crown, parted at the front, falling beside the face
+    and down the back, with strands sculpted in it. (Loose locks looked ragged from behind.)"""
+    NC, NT, ND = 46, 13, 20                                   # columns a side, rows over the top, rows hanging
+    C = np.array([0, EY + .030, hz - .012]); hem0 = NECK_Y - .085; lift_ = .0045 if hat else .0110
+    skull = trimesh.Trimesh(P0, t0, process=False); face_ = trimesh.Trimesh(*[(q_["v"], q_["tri"]) for q_ in parts if q_["piece"] == "head" and q_["zone"] == "skin"][0], process=False)
+    def reach(o, d):
+        """How far out from o the head goes, along d."""
+        out = np.zeros(len(o))
+        for m_ in (skull, face_):
+            loc, ray, _ = m_.ray.intersects_location(o, d, multiple_hits=True); np.maximum.at(out, ray, np.linalg.norm(loc - o[ray], axis=1))
+        return out
+    coat = [(q_["v"], q_["tri"]) for q_ in parts if q_["piece"] == "jacket" and q_["zone"] in ("jacket", "lapel")]
+    coat = trimesh.util.concatenate([trimesh.Trimesh(*q_, process=False) for q_ in coat])
+    def reach_coat(o, d):
+        out = np.zeros(len(o)); loc, ray, _ = coat.ray.intersects_location(o, d, multiple_hits=True); np.maximum.at(out, ray, np.linalg.norm(loc - o[ray], axis=1)); return out
+    def opening(y): return np.interp(y, [NECK_Y - .10, NECK_Y, EY - .075, EY - .02, EY + .022, EY + .046, EY + .058, EY + .067, EY + .072], [42, 50, 64, 68, 60, 44, 26, 8, 0])   # degrees from straight ahead
+    U = np.linspace(0, 1, NC + 1) ** 1.15; sides = []
+    ph = np.linspace(.04, np.pi / 2, NT); down = np.linspace(0, 1, ND + 1)[1:]
+    for s_ in (1, -1):
+        rows = []; R_prev = None; part_ = 14 * s_ * 0
+        for k in range(NT + ND):
+            top = k < NT
+            if top:
+                y_ = np.full(NC + 1, C[1])
+                a_ = np.radians(180 * U)
+                for it_ in range(24):                               # (where the edge is depends on the height, and the height on where the edge is)
+                    d_ = np.stack([s_ * np.sin(a_) * np.sin(ph[k]), np.full(NC + 1, np.cos(ph[k])), np.cos(a_) * np.sin(ph[k])], 1); r_ = reach(np.tile(C, (NC + 1, 1)), d_)
+                    y_ = C[1] + d_[:, 1] * r_; e_ = np.where(d_[:, 1] * 0 + np.sin(ph[k]) > .55, opening(y_), 0); a_ = a_ * .6 + .4 * np.radians(e_ + (180 - e_) * U)
+                r_ = r_ + lift_ * (.55 + .45 * np.sin(ph[k])); pt = C + d_ * r_[:, None]; R_prev = r_ * np.sin(ph[k]); y_ = pt[:, 1]
+                if k == NT - 1:
+                    # How far out the collar and shoulders are below: the hair widens to fall over them, and ends where it comes to rest on a shoulder.
+                    y0_ = y_; ys_ = np.arange(EY - .06, hem0 - .03, -.006); jr = np.zeros((len(ys_), NC + 1))
+                    for j_, yy in enumerate(ys_):
+                        e_ = opening(np.full(NC + 1, yy)); aj = np.radians(e_ + (180 - e_) * U); jr[j_] = reach_coat(np.tile([0, yy, C[2]], (NC + 1, 1)), np.stack([s_ * np.sin(aj), 0 * aj, np.cos(aj)], 1))
+                    rest = np.array([next((ys_[j_] for j_ in range(len(ys_)) if jr[j_, c_] > R_prev[c_] + .030), -9) for c_ in range(NC + 1)])
+                    rest = np.convolve(np.pad(np.maximum(rest, hem0 - .02), 4, "edge"), np.ones(9) / 9, "valid")
+            else:
+                t = down[k - NT]; a180 = 180 * U; hem = hem0 + .030 * np.interp(a180, [0, 60, 110, 180], [.2, 1.0, .6, 0]) + .020 * (streak(np.radians(a180) * s_ + 4, 0 * U, 40, 41) - .5) + .014 * (streak(np.radians(a180) * s_ + 4, 0 * U, 97, 42) - .5)
+                hem = np.maximum(hem, rest + (hem - hem0) * .5 - .012); y_ = y0_ + (hem - y0_) * t; e_ = opening(y_); a_ = np.radians(e_ + (180 - e_) * U); d_ = np.stack([s_ * np.sin(a_), 0 * a_, np.cos(a_)], 1); o_ = np.stack([0 * y_, y_, 0 * y_ + C[2]], 1)
+                r_ = reach(o_, d_) * (y_ > EY - .09); R_prev = np.maximum(r_ + lift_, R_prev - .0016 * (1 + 1.2 * sm(.3, .8, t)))
+                R_prev = np.maximum(R_prev, np.where(ys_[:, None] >= hem - .012, jr + .010 - .45 * np.maximum(0, y_ - ys_[:, None]) - 9 * (ys_[:, None] > y_ + .006), 0).max(0)); pt = o_ + d_ * R_prev[:, None]
+            rows.append(pt)
+        sides.append(np.stack(rows))                             # rows, columns, 3
+    full = np.concatenate([sides[0], sides[1][:, -2::-1]], 1); nr, nc = full.shape[:2]      # left edge, round the back, right edge
+    uu_ = np.concatenate([U, 2 - U[-2::-1]]) / 2; tt = np.concatenate([np.linspace(0, .34, NT), .34 + .66 * down])
+    # Smooth across, then lay it on the neck, collar and shoulders.
+    def smooth(q, n_):
+        for _ in range(n_):
+            m_ = q.copy(); m_[:, 1:-1] += .5 * (q[:, :-2] + q[:, 2:]) - q[:, 1:-1] * 1; m_[:, 1:-1] = q[:, 1:-1] * .5 + .25 * (q[:, :-2] + q[:, 2:]); q = m_; m_ = q.copy(); m_[2:-1] = q[2:-1] * .5 + .25 * (q[1:-2] + q[3:]); q = m_
+        return q
+    def clear(q, by):
+        f = q.reshape(-1, 3).copy(); lowq = f[:, 1] < EY + .02; s1, n1 = off_surface(f); f += n1 * np.clip(by - s1, 0, .03)[:, None] * lowq[:, None]; return f.reshape(q.shape)
+    full = smooth(full, 3)
+    for _ in range(8): full = smooth(clear(full, .012), 1)
+    full = clear(full, .009)
+    # Strands: grooves that run down the sheet, deeper toward the ends.
+    th = uu_ * 2 * np.pi; G = np.stack([streak(th, 0 * th + .05 * t_, 26, 43) * .62 + streak(th, 0 * th + .09 * t_, 61, 44) * .38 for t_ in tt]); G = (G - G.mean()) / (G.std() + 1e-9); G = np.clip(G, -1.8, 1.8)
+    idx = np.arange(nr * nc).reshape(nr, nc); q = np.stack([idx[:-1, :-1], idx[1:, :-1], idx[1:, 1:], idx[:-1, 1:]], -1).reshape(-1, 4); tri = quads_to_tris(q); flat = full.reshape(-1, 3); n_ = normals(flat, tri)
+    if (n_.reshape(nr, nc, 3)[NT + 3, nc // 2, 2]) > 0: tri = tri[:, ::-1]; n_ = -n_
+    amp = (.0010 + .0030 * sm(.10, .75, tt))[:, None]; edge_ = np.minimum(uu_, 1 - uu_); part = np.exp(-(edge_ / .012) ** 2)[None] * (1 - sm(.18, .30, tt))[:, None]
+    N3 = n_.reshape(nr, nc, 3); outer = full + N3 * (G * amp - part * (.30 * lift_))[..., None]
+    inner = full - N3 * (.0045 + .0030 * sm(.25, .5, tt))[:, None, None]; inner = np.where((tt > .5)[:, None, None], clear(inner, .0025), inner)
+    vc = np.clip((.86 + .17 * G) * (1 - .35 * part) * (1 - .10 * sm(.8, 1, tt))[:, None], .30, 1)
+    ww = lambda P: (lambda f: np.stack([np.where(np.arange(len(RN)) == RN.index("head"), f_, np.where(np.arange(len(RN)) == RN.index("chest"), 1 - f_, 0)) for f_ in f]))(sm(NECK_Y - .02, NECK_Y + .06, P[:, 1]) * .5 + .5)
+    uv = np.stack([np.tile(.03 + .94 * uu_, (nr, 1)), np.tile(tt[:, None], (1, nc))], -1).reshape(-1, 2)
+    def keep_(t_, P): return t_[(P[t_][:, :, 1] < BAND + .012).any(1)] if hat else t_
+    def put(P, t_, shade, uv_):
+        t_ = keep_(t_, P); k_, i_ = np.unique(t_, return_inverse=True); add("hair", P[k_], i_.reshape(-1, 3), place("hair", uv_[k_, 0], uv_[k_, 1]), ww(P[k_]), vc=shade[k_])
+    put(outer.reshape(-1, 3), tri, vc.reshape(-1), uv)
+    # The inside, darker, joined to the outside round the face and along the ends.
+    lo_ = NT - 3; I = inner[lo_:]; ni = len(I); id2 = np.arange(ni * nc).reshape(ni, nc); q2 = np.stack([id2[:-1, :-1], id2[1:, :-1], id2[1:, 1:], id2[:-1, 1:]], -1).reshape(-1, 4); t2 = quads_to_tris(q2)
+    if not np.array_equal(tri[0], quads_to_tris(q)[0]): t2 = t2[:, ::-1]
+    put(I.reshape(-1, 3), t2[:, ::-1], np.full(ni * nc, .42), uv.reshape(nr, nc, 2)[lo_:].reshape(-1, 2))
+    for A_, B_, uvA in ((outer[-1], inner[-1], uv.reshape(nr, nc, 2)[-1]), (outer[lo_:, 0], inner[lo_:, 0], uv.reshape(nr, nc, 2)[lo_:, 0]), (outer[lo_:, -1], inner[lo_:, -1], uv.reshape(nr, nc, 2)[lo_:, -1])):
+        m_ = len(A_); P_ = np.concatenate([A_, B_]); a0 = np.arange(m_ - 1); t3 = np.concatenate([np.stack([a0, a0 + 1, a0 + m_ + 1], 1), np.stack([a0, a0 + m_ + 1, a0 + m_], 1)]); put(np.concatenate([P_, P_]), np.concatenate([t3, t3[:, ::-1] + 2 * m_]), np.full(4 * m_, .6), np.concatenate([uvA] * 4))
+    # The scalp under it, so the parting shows hair and no gap opens.
+    shell(lambda P: .0022 + 0 * P[:, 0], np.array([0, hy1 + .004, hz + .01]), hat, shade=np.full(len(P0), .98), only=(deg_of(P0) < 60) & (P0[:, 1] > EY + .02) & (P0[:, 1] < hy1 - .012) & (P0[:, 2] > hz + .02))
 def tail(at, out, L, count, spread, seed, w0=.0115):
     g = np.random.default_rng(seed); a = 2 * np.pi * np.arange(count) / count; rr = .010 * np.sqrt(g.random(count) * .8 + .2); r0 = at + np.stack([np.cos(a) * rr, np.sin(a) * rr, 0 * a], 1)
     sway = np.stack([np.cos(a) * spread, np.sin(a) * spread * .4, np.sin(a) * spread], 1)
@@ -1016,7 +1080,7 @@ g.j["skins"] = [dict(joints=[ids[n] for n in RN], inverseBindMatrices=g.acc(ibm,
 mat = g.material(name="pilot", doubleSided=True); g.j["scenes"][0]["nodes"] = [ids["hips"]]
 
 # ------------------------------------------------------------------ the pieces
-TRIS = {"head": 2900, "eyes": 760, "jacket": 4300, "tee": 3300, "legs": 1900, "glasses": 700, "hat.pilotCap": 1300, "hat.baseball": 1000, "hat.beanie": 1000, "hat.helmet": 1500, "hat.headset": 1100, "hair.curly": 3000, "hair.curly.hat": 1800}
+TRIS = {"hair.long": 4600, "hair.long.hat": 3800, "head": 2900, "eyes": 760, "jacket": 4300, "tee": 3300, "legs": 1900, "glasses": 700, "hat.pilotCap": 1300, "hat.baseball": 1000, "hat.beanie": 1000, "hat.helmet": 1500, "hat.headset": 1100, "hair.curly": 3000, "hair.curly.hat": 1800}
 info = {}
 for pc_ in dict.fromkeys(d["piece"] for d in parts):
     d_ = [d for d in parts if d["piece"] == pc_ and len(d["tri"])]; o = np.cumsum([0] + [len(d["v"]) for d in d_]); cat = lambda k: np.concatenate([d[k] for d in d_])

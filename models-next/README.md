@@ -1,5 +1,8 @@
 # Sample models (NOT in the game)
 
+The owner said yes on 22 Dec 2026: the finished ones are in `public-next/` and used by Test3 only.
+The pilot is now made by `scripts/pilot/` (see docs/HANDOFF.md, "Test3"); these are the first samples.
+
 Better playnes and pilots, for the owner to look at first. Nothing here is loaded by the game or
 published with it: this folder is outside `public/`.
 
