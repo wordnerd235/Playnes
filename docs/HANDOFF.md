@@ -6,6 +6,10 @@ and the model section of `docs/SETUP.md`.
 
 ## Start here (state on 21 Dec 2026)
 
+**22 Dec 2026:** the quality check, playne model review and avatar plan the owner asked for are in
+`docs/PLAN-quality-models-avatars.md`. Review only: no game code changed since 4c90ebf. Waiting
+for the owner to choose what to act on.
+
 - **One chat only (from 21 Dec 2026).** The owner stopped using the second chat ("Duet");
   this Claude Code chat is the only one working on the branch. Still: pull first, push every
   change, and update this section before stopping. Note: Duet had no browser, so none of its
