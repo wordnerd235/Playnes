@@ -48,83 +48,96 @@ export const PRAETOR600: Rig = {
   "cabin": {
     "floors": [
       [
-        -0.221,
-        0.221,
-        -0.75,
+        -0.081,
+        0.081,
+        -0.65,
         6.65,
         1.53,
-        3.298
+        3.298,
+        1
       ],
       [
-        -0.221,
-        0.553,
-        5.7,
-        6.36,
+        -0.081,
+        0.353,
+        5.89,
+        6.17,
         1.53,
-        3.298
+        3.298,
+        0
       ],
       [
-        -0.22,
-        0.22,
+        -0.09,
+        0.09,
         6.5,
-        6.89,
+        6.63,
         1.5,
-        3.3
+        3.301,
+        1
+      ],
+      [
+        0.303,
+        0.553,
+        5.92,
+        6.14,
+        1.53,
+        3.298,
+        2
       ],
       [
         0.503,
         0.698,
-        5.76,
-        6.3,
+        5.92,
+        6.14,
         1.43,
-        3.13
+        3.13,
+        2
       ]
     ],
     "stairs": {
       "z": [
-        5.76,
-        6.3
+        5.99,
+        6.07
       ],
       "steps": [
         {
           "x": [
-            0.704,
-            0.904
+            0.822,
+            1.062
           ],
           "y": 1.247
         },
         {
           "x": [
-            0.717,
-            0.917
+            0.997,
+            1.237
           ],
           "y": 1.039
         },
         {
           "x": [
-            0.777,
-            0.977
+            1.171,
+            1.411
           ],
           "y": 0.831
         },
         {
           "x": [
-            0.888,
-            1.088
+            1.345,
+            1.585
           ],
           "y": 0.623
         },
         {
           "x": [
-            1.049,
-            1.249
+            1.52,
+            1.76
           ],
           "y": 0.416
         },
         {
           "x": [
-            1.315,
-            1.515
+            1.694,
+            1.934
           ],
           "y": 0.208
         }
@@ -132,7 +145,21 @@ export const PRAETOR600: Rig = {
       "sill": [
         0.698,
         1.43
-      ]
+      ],
+      "rail": {
+        "z": [
+          5.672,
+          6.388
+        ],
+        "from": [
+          1.17,
+          1.792
+        ],
+        "to": [
+          1.904,
+          0.917
+        ]
+      }
     },
     "door": {
       "kind": "airstair",
@@ -140,50 +167,21 @@ export const PRAETOR600: Rig = {
         {
           "node": "door",
           "axis": "z",
-          "deg": -144.2
+          "deg": -140.8
         },
         {
-          "node": "doorStep1",
+          "node": "doorStair",
           "axis": "z",
-          "deg": -86.6
-        },
-        {
-          "node": "doorStep2",
-          "axis": "z",
-          "deg": -99.6
-        },
-        {
-          "node": "doorStep3",
-          "axis": "z",
-          "deg": -112
-        },
-        {
-          "node": "doorStep4",
-          "axis": "z",
-          "deg": -123.2
-        },
-        {
-          "node": "doorStep5",
-          "axis": "z",
-          "deg": -132.9
-        },
-        {
-          "node": "doorStep6",
-          "axis": "z",
-          "deg": -151.2
-        },
-        {
-          "node": "doorRail",
-          "axis": "y",
-          "deg": -90
+          "deg": 0,
+          "grow": true
         }
       ],
       "outside": [
-        1.965,
+        2.384,
         6.03
       ],
       "inside": [
-        0.353,
+        0.513,
         6.03
       ]
     },
@@ -198,8 +196,8 @@ export const PRAETOR600: Rig = {
         "facing": 0,
         "rec": 0.2,
         "stand": [
-          0.12,
-          6.79
+          0.07,
+          6.6
         ],
         "headroom": 3.2
       },
@@ -213,8 +211,8 @@ export const PRAETOR600: Rig = {
         "facing": 0,
         "rec": 0.2,
         "stand": [
-          -0.12,
-          6.79
+          -0.07,
+          6.6
         ],
         "headroom": 3.2
       },
@@ -228,7 +226,7 @@ export const PRAETOR600: Rig = {
         "facing": 180,
         "rec": 0.22,
         "stand": [
-          0.08,
+          0.049,
           4.88
         ],
         "headroom": 3.066
@@ -243,7 +241,7 @@ export const PRAETOR600: Rig = {
         "facing": 180,
         "rec": 0.22,
         "stand": [
-          -0.08,
+          -0.049,
           4.88
         ],
         "headroom": 3.066
@@ -258,7 +256,7 @@ export const PRAETOR600: Rig = {
         "facing": 0,
         "rec": 0.22,
         "stand": [
-          0.08,
+          0.049,
           3.68
         ],
         "headroom": 3.067
@@ -273,7 +271,7 @@ export const PRAETOR600: Rig = {
         "facing": 0,
         "rec": 0.22,
         "stand": [
-          -0.08,
+          -0.049,
           3.68
         ],
         "headroom": 3.067
@@ -288,7 +286,7 @@ export const PRAETOR600: Rig = {
         "facing": 180,
         "rec": 0.22,
         "stand": [
-          0.08,
+          0.049,
           2.3
         ],
         "headroom": 3.066
@@ -303,7 +301,7 @@ export const PRAETOR600: Rig = {
         "facing": 180,
         "rec": 0.22,
         "stand": [
-          -0.08,
+          -0.049,
           2.3
         ],
         "headroom": 3.066
@@ -318,7 +316,7 @@ export const PRAETOR600: Rig = {
         "facing": 0,
         "rec": 0.22,
         "stand": [
-          0.08,
+          0.049,
           1.4
         ],
         "headroom": 3.065
@@ -333,7 +331,7 @@ export const PRAETOR600: Rig = {
         "facing": 0,
         "rec": 0.22,
         "stand": [
-          -0.08,
+          -0.049,
           1.4
         ],
         "headroom": 3.065

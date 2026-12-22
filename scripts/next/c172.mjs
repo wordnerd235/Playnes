@@ -732,6 +732,8 @@ export function buildC172(ac, kit) {
       // seat itself), with how far you've sat down at each.
       // (Low and sideways, turning out as you go, so your head clears the roof and the wing:
       // checked with scripts/pilot/pose.mjs climb.)
+      // (Test3's movement: near foot, sill, floor, the step on the gear leg, the front post and the rear edge of the doorway.)
+      entry: { foot: [0.86, 0, 0.46], sill: 0.54, floor: 0.71, step: [0.8, 0.57, 0.02], post: [0.53, 1.42, 0.93], rear: [0.55, 1.45, 0.06] },
       path: [[1.3, 0, 0.6, 0], [1.05, 0.05, 0.55, 0.35], [0.8, 0.14, 0.45, 0.9]],
     },
     seats: [

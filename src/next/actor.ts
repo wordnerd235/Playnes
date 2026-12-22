@@ -87,7 +87,7 @@ export class AvatarActor {
       return;
     }
     this.last = p;
-    const turns = spread(p.turns);
+    const turns = spread(p.turns, p.feet);
     for (const j of ALL_JOINTS) {
       const node = this.nodes[j], orig = this.originals[j];
       if (!node || !orig) continue;

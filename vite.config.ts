@@ -40,6 +40,7 @@ const NEXT_MODULES: Record<string, string> = {
   "/src/avatar/actor.ts": "/src/next/actor.ts",
   "/src/avatar/glbCache.ts": "/src/next/glbCache.ts",
   "/src/avatar/figure.ts": "/src/next/figure.ts",
+  "/src/avatar/moves.ts": "/src/next/moves.ts",
 };
 const engine = process.env.PLAYNES_ENGINE === "three" ? "three" : "cesium";
 function engineEntry(): Plugin {

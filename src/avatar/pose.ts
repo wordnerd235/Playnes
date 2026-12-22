@@ -17,6 +17,8 @@ export interface Pose {
   turns: Partial<Record<JointName, Turn>>;
   /** How far the hips sink (metres at scale 1): bent knees. */
   drop: number;
+  /** How far each foot's toes point down from level (radians), if the pose says. */
+  feet?: [number, number];
 }
 
 export type V3 = [number, number, number];
@@ -152,7 +154,8 @@ export function blendPose(a: Pose, b: Pose, t: number): Pose {
     const p = a.turns[j] ?? [0, 0], q = b.turns[j] ?? [0, 0];
     turns[j] = [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k];
   }
-  return { turns, drop: a.drop + (b.drop - a.drop) * k };
+  const feet: Pose["feet"] = a.feet || b.feet ? [0, 1].map((i) => (a.feet?.[i] ?? 0) * (1 - k) + (b.feet?.[i] ?? 0) * k) as [number, number] : undefined;
+  return { turns, drop: a.drop + (b.drop - a.drop) * k, feet };
 }
 
 /** Standing height to the top of the head (scale 1), with the pilot's cap. */

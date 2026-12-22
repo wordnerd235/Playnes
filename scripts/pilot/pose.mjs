@@ -1,6 +1,8 @@
 // Test3's pilot, posed by the game's own code, written out as plain shapes for check.py.
 //   node scripts/pilot/pose.mjs <out folder> seats [playne ids...]     every seat of every playne
 //   node scripts/pilot/pose.mjs <out folder> climb <playne id>        getting out through a car-style door
+//   node scripts/pilot/pose.mjs <out folder> walk [playne ids...]      up the steps, through the cabin and
+//     back out, sitting in every seat on the way, driven by the game's own walker (walk.py checks it)
 //   OLD=1 ...                                                         the other copies' avatar, to compare
 //   node scripts/pilot/pose.mjs <out folder> stand                     standing, walking, ducking
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -84,6 +86,8 @@ if (what === "seats") {
       }
     }
   }
+} else if (what === "walk") {
+  await (await import("./walk.mjs")).walkAll({ load, RIGS, only, put, L, bodySize, cabin });
 } else {
   for (const hat of ["none", "pilotCap", "headset", "helmet", "baseball", "beanie"]) for (const hairStyle of ["short", "spiky", "curly", "long", "bun"]) put({ hat, hairStyle, lean: 0 }, L({ hat, hairStyle }), pose.standPose({ speed: 0, phase: 0, airborne: false }), [0, 0, 0], 0, 1);
   for (let a = 0; a <= 80; a += 10) { const t = (a * Math.PI) / 180, p = pose.standPose({ speed: 0, phase: 0, airborne: false }); p.turns.torso = [t, 0]; p.turns.head = [-0.7 * t, 0]; put({ hat: "pilotCap", lean: a }, L({}), p, [0, 0, 0], 0, 1); }

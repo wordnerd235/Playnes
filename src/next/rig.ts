@@ -48,13 +48,15 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
  * a body does it: leaning forward curls the whole back, a nod is half neck, and feet stay level.
  * (Leaning back in a seat keeps the back straight, so hands still reach what they were aimed at.)
  */
-export function spread(turns: Partial<Record<JointName, [number, number]>>): Record<AnyJoint, [number, number]> {
+export function spread(turns: Partial<Record<JointName, [number, number]>>, feet?: [number, number]): Record<AnyJoint, [number, number]> {
   const t = (j: JointName): [number, number] => turns[j] ?? [0, 0];
   const lean = t("torso"), curl = lean[0] > 0 ? lean[0] * 0.4 : 0, nod = t("head");
   const out = { torso: [lean[0] - curl, lean[1]], chest: [curl, 0], neck: [nod[0] * 0.45, nod[1] * 0.45], head: [nod[0] * 0.55, nod[1] * 0.55] } as Record<AnyJoint, [number, number]>;
   for (const j of ["hips", "armL", "armR", "foreL", "foreR", "legL", "legR", "shinL", "shinR"] as const) out[j] = t(j);
-  for (const s of ["L", "R"] as const) {
-    out[`foot${s}`] = [clamp(-(t(`leg${s}`)[0] + t(`shin${s}`)[0]) * 0.8, -0.55, 0.75), 0];
+  for (const [i, s] of [[0, "L"], [1, "R"]] as const) {
+    // (A pose that places the feet says how they sit; otherwise they stay about level.)
+    const flat = -(t(`leg${s}`)[0] + t(`shin${s}`)[0]);
+    out[`foot${s}`] = feet ? [clamp(flat + feet[i], -0.95, 0.95), clamp(-t(`leg${s}`)[1], -0.4, 0.4)] : [clamp(flat * 0.8, -0.55, 0.75), 0];
     out[`hand${s}`] = [0, 0];
   }
   return out;

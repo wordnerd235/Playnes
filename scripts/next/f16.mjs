@@ -457,6 +457,7 @@ const wall = spotAt(OUT, SPOTS, "ink"), sunk = (p) => p.z > TUB0 - 0.02 && p.z <
       kind: "car",
       parts: [{ node: "canopy", axis: "x", deg: -30 }, { node: "ladder", axis: "y", deg: 0, grow: true }],
       outside: [1.75, 3.7],
+      ladder: { z: 3.7, rail: [0.47, 2.27], rungs: [...[7, 6, 5, 4, 3, 2, 1].map((k) => [+(0.88 + (0.52 * k) / 8).toFixed(3), +(1.97 * (1 - k / 8) + 0.016).toFixed(3)]), [0.82, 2.016]] },
       path: [[1.62, 0, 3.7, 0], [1.16, 0.95, 3.7, 0], [1.0, 1.98, 3.7, 0], [0.56, 2.3, 3.62, 0.1], [0.22, 2.12, 3.55, 0.5]],
     },
     seats: [{ kind: "pilot", hip: rig.seat.hip, facing: 0, rec: rig.seat.rec }],

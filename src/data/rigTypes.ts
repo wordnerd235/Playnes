@@ -58,12 +58,17 @@ export interface CabinRig {
     inside?: number[];
     /** "car": feet positions from outside to just before the seat: [x, y, z, how far sat down]. */
     path?: number[][];
+    /** A ladder: its rungs from the bottom up [x, y], where it is along the playne, and the rail it hooks over. */
+    ladder?: { rungs: number[][]; z: number; rail: number[] };
+    /** "car" without one: where the near foot stands, the sill, the cabin floor, a step on the way up, and what the hands hold. */
+    entry?: { foot: number[]; sill: number; floor: number; step: number[]; post: number[]; rear: number[] };
   };
   seats: CabinSeat[];
-  /** Areas you can walk in: [x0, x1, z0, z1, floor y, ceiling y]. */
+  /** Areas you can walk in: [x0, x1, z0, z1, floor y, ceiling y, and where it is tight: 1 you go
+   *  through it along the playne, 2 across it]. */
   floors?: number[][];
   /** The door's steps when open: each with its x range and height; z range across them. */
-  stairs?: { z: number[]; steps: { x: number[]; y: number }[]; sill: number[] };
+  stairs?: { z: number[]; steps: { x: number[]; y: number }[]; sill: number[]; rail?: { z: number[]; from: number[]; to: number[] } };
   /** A ramp at the back, when open: across x[0]..x[1], from its top [z, y] down to its foot [z, y]. */
   ramp?: { x: number[]; top: number[]; foot: number[] };
 }
