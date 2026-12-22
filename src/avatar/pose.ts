@@ -10,7 +10,7 @@
 // Avatar frame: x to its left, y up, z forward, metres at scale 1, origin at the feet. Targets
 // given in metres are divided by the avatar's scale first (the model is built at scale 1).
 
-import { ARM_OUT, FORE_LEN, HAT_TOP, JOINTS, LEAN_DROP, SHIN_LEN, type JointName } from "./rig.ts";
+import { ARM_OUT, FORE_LEN, HAT_TOP, JOINTS, LEAN_DROP, SHIN_LEN, type JointName, LAP } from "./rig.ts";
 
 export type Turn = [number, number];
 export interface Pose {
@@ -134,7 +134,7 @@ export function sitPose(o: { rec: number; hands?: V3[]; feet?: V3[]; floor?: num
     turns[`shin${side}`] = low;
     // Arms: in the torso's frame (it leans back), shoulder to the hand's target.
     const aj = side === "L" ? JOINTS.armL : JOINTS.armR;
-    const target = o.hands?.[i] ?? [aj[0] * 0.6, HIP_Y + 0.13, 0.3];
+    const target = o.hands?.[i] ?? [aj[0] * LAP[0], HIP_Y + LAP[1], LAP[2]];
     const rel: V3 = rotX([target[0] - torso[0], target[1] - torso[1], target[2] - torso[2]], -lean);
     const [a1, a2] = reach([aj[0], aj[1], aj[2]], rel, UPPER, FORE, false);
     turns[`arm${side}`] = a1;

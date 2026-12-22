@@ -14,7 +14,7 @@ const env = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).t
 for (const l of looks) {
   const f = await figureOf({ ...DEFAULT_LOOK, ...l }), s = new THREE.Scene(); s.environment = env; s.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.1), f); const sun = new THREE.DirectionalLight(0xffffff, 2.4); sun.position.set(-6, 12, 8); s.add(sun);
   for (const v of views) {
-    const k = f.scale.x, [y, d, a, up] = { body: [0.88, 4.6, -0.45, 0.12], head: [1.61, 1.15, -0.5, 0.05], front: [1.61, 1.15, 0, 0.0], back: [0.88, 4.6, 2.7, 0.12], side: [1.6, 1.3, -1.57, 0.03], backhead: [1.55, 1.5, 2.6, 0.12], chest: [1.35, 1.8, -.3, .05] }[v];
+    const k = f.scale.x, [y, d, a, up] = { body: [0.88, 4.6, -0.45, 0.12], head: [1.61, 1.15, -0.5, 0.05], front: [1.61, 1.15, 0, 0.0], back: [0.88, 4.6, 2.7, 0.12], side: [1.6, 1.3, -1.57, 0.03], backhead: [1.55, 1.5, 2.6, 0.12], chest: [1.35, 1.8, -.3, .05], sleeve: [1.17, 1.0, -1.1, .0], nape: [1.42, .9, 2.8, .45] }[v];
     const c = new THREE.PerspectiveCamera(24, W / H, 0.05, 50); c.position.set(Math.sin(a) * d * Math.cos(up), y * k + d * Math.sin(up), Math.cos(a) * d * Math.cos(up)); c.lookAt(0, y * k, 0);
     const x = (i % cols) * W, yy = (rows - 1 - Math.floor(i / cols)) * H; r.setViewport(x, yy, W, H); r.setScissor(x, yy, W, H); r.clear(); r.render(s, c); i++;
   }

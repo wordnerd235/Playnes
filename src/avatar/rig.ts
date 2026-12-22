@@ -38,3 +38,7 @@ export const LEAN_DROP = [0, 0, 0.01, 0.039, 0.083, 0.139, 0.207, 0.283, 0.366];
 /** Standing height to the top of the head (scale 1) with each hat, measured on the built model:
  *  the beanie's bobble is the tallest. */
 export const HAT_TOP: Record<string, number> = { none: 1.82, pilotCap: 1.86, headset: 1.853, helmet: 1.85, baseball: 1.832, beanie: 1.92 };
+/** How much higher than simple geometry the top of the head is when the back leans: metres per sine, and per sine squared. */
+export const CROWN_LEAN = [0, 0] as const;
+/** Hands resting in the lap: how far apart (share of the shoulders' width), above the hips and ahead, metres. */
+export const LAP = [0.6, 0.13, 0.3] as const;

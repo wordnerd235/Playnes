@@ -722,7 +722,7 @@ export function buildC172(ac, kit) {
   // the pilot's door: stand beside it to open it, then step up onto the step on the main gear
   // leg and slide into the seat. Playne frame: x left, y up, z forward (metres).
   // headroom: the highest the top of a head can be (under the headliner).
-  rig.seat = { hip: [0.27, 1.0, 0.37], rec: 0.3, headroom: 1.79, hands: [[0.485, 1.225, 0.70], [0.115, 1.225, 0.70]], feet: [[0.36, 0.81, 1.02], [0.18, 0.81, 1.02]] };
+  rig.seat = { hip: [0.27, 1.0, 0.37], rec: 0.3, headroom: 1.79, hands: [[0.42, 1.255, 0.765], [0.12, 1.255, 0.765]], feet: [[0.36, 0.81, 1.02], [0.18, 0.81, 1.02]] };
   rig.cabin = {
     door: {
       kind: "car",
@@ -733,10 +733,10 @@ export function buildC172(ac, kit) {
       path: [[1.15, 0, 0.3, 0], [0.86, 0.32, 0.36, 0.1], [0.6, 0.62, 0.42, 0.65]],
     },
     seats: [
-      { kind: "pilot", hip: [0.27, 1.0, 0.37], facing: 0, rec: 0.3, headroom: 1.79 },
-      { kind: "copilot", hip: [-0.27, 1.0, 0.37], facing: 0, rec: 0.3, headroom: 1.79 },
-      { kind: "pax", hip: [0.245, 0.95, -0.45], facing: 0, rec: 0.18, headroom: 1.79 },
-      { kind: "pax", hip: [-0.245, 0.95, -0.45], facing: 0, rec: 0.18, headroom: 1.79 },
+      { kind: "pilot", hip: [0.27, 1.0, 0.37], facing: 0, rec: 0.3, headroom: 1.79, floor: 0.3 },
+      { kind: "copilot", hip: [-0.27, 1.0, 0.37], facing: 0, rec: 0.3, headroom: 1.79, floor: 0.3, feet: [[-0.18, 0.81, 1.02], [-0.36, 0.81, 1.02]] },
+      { kind: "pax", hip: [0.245, 0.95, -0.45], facing: 0, rec: 0.18, headroom: 1.79, floor: 0.25 },
+      { kind: "pax", hip: [-0.245, 0.95, -0.45], facing: 0, rec: 0.18, headroom: 1.79, floor: 0.25 },
     ],
   };
   return { nodes, extraMaterials, rig };

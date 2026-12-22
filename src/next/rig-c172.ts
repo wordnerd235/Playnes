@@ -31,14 +31,14 @@ export const C172: Rig = {
     "headroom": 1.79,
     "hands": [
       [
-        0.485,
-        1.225,
-        0.7
+        0.42,
+        1.255,
+        0.765
       ],
       [
-        0.115,
-        1.225,
-        0.7
+        0.12,
+        1.255,
+        0.765
       ]
     ],
     "feet": [
@@ -99,7 +99,8 @@ export const C172: Rig = {
         ],
         "facing": 0,
         "rec": 0.3,
-        "headroom": 1.79
+        "headroom": 1.79,
+        "floor": 0.3
       },
       {
         "kind": "copilot",
@@ -110,7 +111,20 @@ export const C172: Rig = {
         ],
         "facing": 0,
         "rec": 0.3,
-        "headroom": 1.79
+        "headroom": 1.79,
+        "floor": 0.3,
+        "feet": [
+          [
+            -0.18,
+            0.81,
+            1.02
+          ],
+          [
+            -0.36,
+            0.81,
+            1.02
+          ]
+        ]
       },
       {
         "kind": "pax",
@@ -121,7 +135,8 @@ export const C172: Rig = {
         ],
         "facing": 0,
         "rec": 0.18,
-        "headroom": 1.79
+        "headroom": 1.79,
+        "floor": 0.25
       },
       {
         "kind": "pax",
@@ -132,7 +147,8 @@ export const C172: Rig = {
         ],
         "facing": 0,
         "rec": 0.18,
-        "headroom": 1.79
+        "headroom": 1.79,
+        "floor": 0.25
       }
     ]
   }

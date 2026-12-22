@@ -3,7 +3,7 @@
 
 import { Cartesian3, Matrix3, Matrix4 } from "cesium";
 import type { CabinSeat, SeatRig } from "../data/rigTypes.ts";
-import { EYE_IN_HEAD, JOINTS } from "./rig.ts";
+import { CROWN_LEAN, EYE_IN_HEAD, JOINTS } from "./rig.ts";
 import { headTop, sitPose, type Pose, type V3 } from "./pose.ts";
 
 const DEG = Math.PI / 180;
@@ -39,16 +39,17 @@ function inAvatar(p: ArrayLike<number>, root: V3, facing: number, scale: number)
 export function seatFit(seat: { hip: number[]; rec: number; headroom?: number }, scale: number, hat = "pilotCap"): number {
   if (!seat.headroom) return 1;
   const neck = JOINTS.hips[1] + JOINTS.torso[1] + JOINTS.head[1]; // head joint height, standing
-  const crown = ((JOINTS.torso[1] + JOINTS.head[1]) * Math.cos(seat.rec) + headTop(hat) - neck) * scale;
+  const s = Math.sin(seat.rec), lift = CROWN_LEAN[0] * s + CROWN_LEAN[1] * s * s;
+  const crown = ((JOINTS.torso[1] + JOINTS.head[1]) * Math.cos(seat.rec) + headTop(hat) - neck + lift) * scale;
   return Math.max(0.6, Math.min(1, (seat.headroom - seat.hip[1]) / crown));
 }
 
 /** Sitting in a seat: hands on the controls and feet on the pedals in the pilot's seat. */
-export function seatPose(seat: { hip: number[]; rec: number; facing?: number; headroom?: number }, scale0: number, pilot?: SeatRig, lookPitch = 0, hat?: string): Pose {
+export function seatPose(seat: { hip: number[]; rec: number; facing?: number; headroom?: number; floor?: number; feet?: number[][] }, scale0: number, pilot?: SeatRig, lookPitch = 0, hat?: string): Pose {
   const scale = scale0 * seatFit(seat, scale0, hat);
   const root = seatRoot(seat.hip, scale);
   const facing = seat.facing ?? 0;
-  const floor = 0.5 / scale; // seats are built with the hip point half a metre above the floor
+  const floor = (seat.floor ?? 0.5) / scale; // most seats are built with the hip point half a metre above the floor
   if (pilot) {
     return sitPose({
       rec: seat.rec,
@@ -57,7 +58,7 @@ export function seatPose(seat: { hip: number[]; rec: number; facing?: number; he
       lookPitch,
     });
   }
-  return sitPose({ rec: seat.rec, floor, lookPitch });
+  return sitPose({ rec: seat.rec, floor, feet: seat.feet?.map((f) => inAvatar(f, root, facing, scale)), lookPitch });
 }
 
 /** The pilot's seat as a cabin seat (playnes without a cabin layout have only this). */

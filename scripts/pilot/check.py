@@ -34,7 +34,8 @@ for l in LIST:
     rows = []
     for (part, what), pts in sorted(bad.items(), key=lambda x: -len(x[1])):
         pts = np.array(pts); w = what.lower(); up = part in ("head", "neck"); arm = part.startswith(("fore", "arm", "hand")); leg = part.startswith(("leg", "shin", "foot")) or part == "hips"
-        ok = ("seat" in w or "leather" in w or "fabric" in w or "cloth" in w or "belt" in w) and not up or part.startswith("hand") and not any(s in w for s in ("wall", "glass", "skin", "headliner")) and l["kind"] == "pilot" or part.startswith("foot") and l["kind"] == "pilot"
+        ok = ("seat" in w or "leather" in w or "fabric" in w or "cloth" in w or "belt" in w) and not up or part.startswith("hand") and not any(s in w for s in ("wall", "glass", "skin", "headliner")) and l["kind"] == "pilot" or part.startswith("foot") and l["kind"] != "pax" and "metal" in w
+        if (leg or part in ("torso", "chest", "hips")) and pts[:, 1].max() < l["hip"][1] - .02 and np.hypot(*(pts[:, [0, 2]] - np.array(l["hip"])[[0, 2]]).T).max() < .43: ok = True   # sat on the cushion and its belts
         if not ok: rows.append(f"{part}>{what} x{len(pts)} {pts.min(0).round(2).tolist()}..{pts.max(0).round(2).tolist()}")
     if rows: faults += 1; print(f"{l['id']} seat {l['seat']} {l['kind']} ({l['who']}, fit {l['fit']:.2f}, top {q[:, 1].max():.2f}): " + "; ".join(rows[:5]))
 print(f"{len(LIST)} pilots checked, {faults} with something to look at")

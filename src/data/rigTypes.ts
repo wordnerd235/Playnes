@@ -10,6 +10,8 @@ export interface SeatRig {
   rec: number;
   /** The highest the top of a seated head can be (a low cabin roof); a tall avatar sits smaller. */
   headroom?: number;
+  /** How high the hip joint is above the floor (half a metre unless given). */
+  floor?: number;
   /** Where the hands go (left, right): the control wheel or stick and throttle. */
   hands: number[][];
   /** Where the feet go (left, right): the rudder pedals. */
@@ -34,6 +36,10 @@ export interface CabinSeat {
   facing: number;
   rec: number;
   headroom?: number;
+  /** How high the hip joint is above the floor (half a metre unless given). */
+  floor?: number;
+  /** Where the feet go (left, right), if not simply on the floor ahead. */
+  feet?: number[][];
   /** Where to stand beside it (x, z), in a cabin you can walk in. */
   stand?: number[];
 }

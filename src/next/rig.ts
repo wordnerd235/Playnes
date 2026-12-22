@@ -32,6 +32,10 @@ export const FORE_LEN = 0.2512 + 0.07;
 export const ARM_OUT = 11;
 export const LEAN_DROP = [0, 0.023, 0.058, 0.106, 0.164, 0.228, 0.293, 0.365, 0.442];
 export const HAT_TOP: Record<string, number> = { none: 1.756, pilotCap: 1.767, headset: 1.756, helmet: 1.731, baseball: 1.73, beanie: 1.775 };
+/** Measured with scripts/pilot/pose.mjs (the neck sits ahead of the spine, so leaning back lifts the head). */
+export const CROWN_LEAN = [0.07, 0.08] as const;
+/** Hands resting on the thighs: closer in than the old avatar's, clear of the cabin tables. */
+export const LAP = [0.6, 0.115, 0.18] as const;
 
 /** Every joint of the model that turns. */
 export const ALL_JOINTS = ["hips", "torso", "chest", "neck", "head", "armL", "foreL", "handL", "armR", "foreR", "handR", "legL", "shinL", "footL", "legR", "shinR", "footR"] as const;

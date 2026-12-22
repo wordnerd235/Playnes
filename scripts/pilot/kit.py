@@ -225,6 +225,14 @@ jacket = top_of(jk, False)
 # The T-shirt: the same body, thinner cloth, sleeves to just above the elbow.
 arm_all = is_(("upperarm", "lowerarm", "wrist")) & torso_chart
 tee = top_of(jk & ~(arm_all & (along_arm(c) > SLEEVE)), True)
+# (the sleeves end in a clean line: their last ring slides along the arm to it)
+_e = np.sort(np.stack([tee["q"], np.roll(tee["q"], -1, 1)], -1).reshape(-1, 2), 1); _w = tee["i"][_e]; _w = np.sort(_w, 1); _u, _n = np.unique(_w, axis=0, return_counts=True)
+_rim = np.isin(tee["i"], _u[(_n == 1) & (_u[:, 0] != _u[:, 1])]) & (np.abs(tee["v"][:, 0]) > .2) & (tee["v"][:, 1] > HEM + .06)
+for s_, k_ in (("L", 1), ("R", -1)):
+    ax_ = J["foreArm" + s_] - J["upperArm" + s_]; m_ = _rim & (np.sign(tee["v"][:, 0]) == k_); tee["v"][m_] += ax_ * (SLEEVE - along_arm(tee["v"][m_]))[:, None]
+    # (and stand off the arm a little)
+    al_ = along_arm(tee["v"]); m_ = (np.sign(tee["v"][:, 0]) == k_) & (al_ > .25) & (al_ < SLEEVE + .01) & (tee["v"][:, 1] > HEM + .06); on_ = J["upperArm" + s_] + al_[:, None] * ax_; r_ = np.linalg.norm(tee["v"] - on_, axis=1); m_ &= r_ < .085
+    tee["v"][m_] += ((tee["v"] - on_) / r_[:, None] * (.011 * sm(.25, SLEEVE, al_))[:, None])[m_]
 
 tr = torso_chart & (legs | (is_(("pelvis", "root", "spine05", "spine04")))) & (c[:, 1] < HEM + 0.05) & (c[:, 1] > J["footL"][1] - 0.03)
 i, uv, q = region(tr)
@@ -289,13 +297,21 @@ def rolled(P, i, q, inward, depth):
 def weld(d):
     u, inv = np.unique(d["i"], return_inverse=True); P = np.zeros((len(u), 3)); P[inv] = d["v"]
     return P, u, inv[d["q"]]
+def hem_at(s_):
+    """Where a T-shirt's sleeve ends in the arm's picture."""
+    a, f = np.linalg.norm(J["foreArm" + s_] - J["upperArm" + s_]), np.linalg.norm(J["hand" + s_] - J["foreArm" + s_]); return (.22 + SLEEVE) * a / (1.22 * a + 1.10 * f)
 def cloth(d, zone, depth, charts):
     P, ii, q = weld(d); P, ii, q, own = rolled(P, ii, q, 0.010, depth)
+    if zone == "tee":   # nothing hangs below the sleeves' hems
+        al_ = along_arm(P)
+        for s_, k_ in (("L", 1), ("R", -1)):
+            ax_ = J["foreArm" + s_] - J["upperArm" + s_]; m_ = (np.sign(P[:, 0]) == k_) & (al_ > SLEEVE + .002) & (np.linalg.norm(P - J["upperArm" + s_] - al_[:, None] * ax_, axis=1) < .11) & (np.arange(len(P)) >= len(np.unique(d["i"]))); P[m_] += ax_ * (SLEEVE - .05 - al_[m_])[:, None]; print("sleeve lip", s_, m_.sum())
     w = W[ii]; fc = P[q].mean(1); grp = charts["of"](w[q].mean(1), fc)
     for name, (a0, a1, ref, bias) in charts["list"].items():
         f = q[grp == name]
         if not len(f): continue
         uv_ = wrap(P, f, a0, a1, ref, name, bias)
+        if zone == "tee" and name.startswith("arm"): uv_[..., 1] = np.minimum(uv_[..., 1], hem_at(name[-1]) - .004)   # (below that line the picture is bare arm)
         k, uvv, qq = split(f, uv_)
         add(zone, P[k], quads_to_tris(qq), place(name, uvv[:, 0], uvv[:, 1]), W[ii[k]], chart=name, weld=ii[k], lipped=k >= len(np.unique(d["i"])))
 ai = lambda n: RN.index(n)
@@ -315,11 +331,12 @@ cloth(tee, "tee", lambda p_: np.array([0, 0.010, 0]) if p_[1] < HEM + 0.05 and a
 for s_, k_ in (("L", 1), ("R", -1)):
     f_ = arm_all & (along_arm(c) > SLEEVE - .28) & (np.sign(c[:, 0]) == k_)
     a_uv = wrap(v, b.fv[body[f_]], arm_axis[s_][0], arm_axis[s_][1], np.array([0.6 * k_, 0.6, 0.5]), "arm" + s_)
+    a_uv[..., 1] = np.maximum(a_uv[..., 1], hem_at(s_) + .004)
     i, uv, q = split(b.fv[body[f_]], a_uv)
     add("skin", v[i], quads_to_tris(q), place("arm" + s_, uv[:, 0], uv[:, 1]), W[i], src=i, bare=True)
-nk2 = torso_chart & ~neck & (np.hypot(c[:, 0], (c[:, 2] - J["neck"][2]) * .9) < .100) & (c[:, 1] > NECK_Y - .072) & (c[:, 1] < NECK_Y + .02) & (c[:, 2] > J["neck"][2] - .035)
+nk2 = torso_chart & ~neck & (np.hypot(c[:, 0], (c[:, 2] - J["neck"][2]) * .9) < .088) & (c[:, 1] > NECK_Y - .072) & (c[:, 1] < NECK_Y + .02) & (c[:, 2] > J["neck"][2] - .012)
 t2, h2 = head_uv(v[b.fv[body[nk2]]]); t2 = np.where(t2 - t2[:, :1] > 1, t2 - 2, np.where(t2 - t2[:, :1] < -1, t2 + 2, t2))
-i, uv, q = split(b.fv[body[nk2]], np.stack([np.where(np.abs(t2) <= 1, HU(t2), .5 + np.sign(t2) * (.485 + .097 * (np.abs(t2) - 1))), h2], -1)); add("skin", v[i] - outward(v[i].copy(), i, q) * (.007 * (1 - sm(NECK_Y - .050, NECK_Y - .022, v[i][:, 1])))[:, None], quads_to_tris(q), place("head", uv[:, 0], uv[:, 1]), W[i], src=i, mh=np.array([b.vt[t] for t in FIRST_VT[i]]))
+i, uv, q = split(b.fv[body[nk2]], np.stack([np.where(np.abs(t2) <= 1, HU(t2), .5 + np.sign(t2) * (.485 + .097 * (np.abs(t2) - 1))), h2], -1)); add("skin", v[i] - outward(v[i].copy(), i, q) * (.014 * (1 - sm(NECK_Y - .050, NECK_Y - .018, v[i][:, 1])))[:, None], quads_to_tris(q), place("head", uv[:, 0], uv[:, 1]), W[i], src=i, mh=np.array([b.vt[t] for t in FIRST_VT[i]]))
 PIECE = "legs"
 cloth(trousers, "trousers", lambda p_: np.array([0, 0.012, 0]),
       dict(of=lambda w, fc: np.where(fc[:, 0] > 0, "legL", "legR"), list={"leg" + s_: (np.array([k_ * .1, HEM + .06, 0.0]), np.array([J["foot" + s_][0], J["foot" + s_][1] - 0.035, 0.0]), F, 0.0) for s_, k_ in (("L", 1), ("R", -1))}))
@@ -503,15 +520,19 @@ band("lapel", [(K(.014), K(-.025)), (K(.012), K(.0)), (K(.014), lambda k: .020 -
 
 PIECE = "tee"
 over_ray = RayMeshIntersector(solid(("tee",)))
-band("teeband", [(K(.034), K(-.044)), (K(.0240), K(-.0210)), (K(.0200), K(-.0145)), (K(.0165), K(-.0150)), (K(.0140), K(-.0230)), (K(.0120), K(-.034))], np.pi, 41, (0, .52, 1, .48), drop=0.026, lay=.0035)
+band("teeband", [(K(.036), K(-.046)), (K(.0240), K(-.0210)), (K(.0200), K(-.0145)), (K(.0165), K(-.0150)), (K(.0140), K(-.0230)), (K(.0120), K(-.034))], np.pi, 41, (0, .52, 1, .48), drop=0.026, lay=.0050)
 PIECE = "jacket"
 # The jacket is open at the front and round the neck: take away what the shirt and collar cover.
 for d in parts:
     if d["zone"] == "tee" and d["chart"] == "torso":   # the T-shirt's neck opening
-        x_, y_, z_ = d["v"].T; under = (np.hypot(x_ / (NRX + .015), (z_ - NZ) / (NRZ + .015)) < 1) & (y_ > NECK_Y - .07); d["tri"] = d["tri"][~under[d["tri"]].all(1)]
+        x_, y_, z_ = d["v"].T; r_ = np.hypot(x_ / (NRX + .017), (z_ - NZ) / (NRZ + .017)); under = (r_ < 1) & (y_ > NECK_Y - .056); d["tri"] = d["tri"][~under[d["tri"]].all(1)]
+        d["v"][under, 0] /= r_[under]; d["v"][under, 2] = NZ + (z_[under] - NZ) / r_[under]; d["v"][under, 1] -= .004   # (its edge follows the neckband, under it)
     if d["zone"] != "jacket" or d["chart"] != "torso": continue
     x_, y_, z_ = d["v"].T; under = ((z_ > 0) & (np.abs(x_) < np.maximum(v_half(y_) - .004, 0)) & (y_ > V_BOT + .02)) | ((np.hypot(x_ / (NRX + .016), (z_ - NZ) / (NRZ + .016)) < 1) & (y_ > NECK_Y - .05))
     d["tri"] = d["tri"][~under[d["tri"]].any(1)]
+for d in parts:   # the skin round the neck dips under the clothes, never up through them
+    if d["piece"] == "head" and d["zone"] == "skin":
+        x_, y_, z_ = d["v"].T; r_ = np.hypot(x_ / NRX, (z_ - NZ) / NRZ); d["v"][:, 1] -= .022 * sm(1.10, 1.45, r_) * (1 - sm(NECK_Y - .012, NECK_Y + .02, y_))
 # --- eyes
 PIECE = "eyes"
 EYES = []
@@ -886,6 +907,7 @@ def paint(pieces):
                 else: al = along_arm(P); line += .55 * seam((al - SLEEVE + .075) * .25, .0010)
                 # soft folds from the arms and across the belly
                 fold = np.sin((P[:, 1] * 46 + ax * 30) + 2.5 * soft[m]) * sm(.06, .15, ax) * .035; col = col * (1 + fold)[:, None]
+            if z == "tee": A = np.maximum(A, np.where(P[:, 1] > NECK_Y - .10, .80, .45))
             if z == "teeband": col = col * (.94 + .06 * np.sin(np.arctan2(P[:, 0], P[:, 2]) * 170))[:, None]
             if z == "jacket" and d["chart"] != "torso":
                 s_ = d["chart"][-1]; a0, a1 = J["foreArm" + s_], J["hand" + s_]; al = (P - a0) @ (a1 - a0) / np.linalg.norm(a1 - a0) ** 2; gk = np.zeros(len(P))

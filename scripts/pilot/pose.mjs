@@ -1,15 +1,18 @@
 // Test3's pilot, posed by the game's own code, written out as plain shapes for check.py.
 //   node scripts/pilot/pose.mjs <out folder> seats [playne ids...]     every seat of every playne
+//   OLD=1 ...                                                         the other copies' avatar, to compare
 //   node scripts/pilot/pose.mjs <out folder> stand                     standing, walking, ducking
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "vite";
-process.env.PLAYNES_TEST = "3";
+const OLD = !!process.env.OLD;
+process.env.PLAYNES_TEST = OLD ? "2" : "3";
 process.env.PLAYNES_ENGINE = "three";
 const [out, what, ...only] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
 const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: "custom", logLevel: "error" });
 const load = (f) => server.ssrLoadModule(f);
-const [{ readKit, joinPieces, piecesOf }, { DEFAULT_LOOK, bodySize }, rig, pose, cabin, { RIGS }] = await Promise.all(["/src/next/pilot.ts", "/src/avatar/look.ts", "/src/next/rig.ts", "/src/avatar/pose.ts", "/src/avatar/cabin.ts", "/src/next/rigs.ts"].map(load));
+const [{ readKit, joinPieces, piecesOf }, { DEFAULT_LOOK, bodySize }, rig, pose, cabin, { RIGS }] = await Promise.all(["/src/next/pilot.ts", "/src/avatar/look.ts", OLD ? "/src/avatar/rig.ts" : "/src/next/rig.ts", "/src/avatar/pose.ts", "/src/avatar/cabin.ts", OLD ? "/src/data/rigs.ts" : "/src/next/rigs.ts"].map(load));
+const build = OLD && (await load("/src/avatar/build.ts"));
 const file = readFileSync("public-next/models/pilot-kit.glb"), kit = readKit(file.buffer.slice(file.byteOffset, file.byteOffset + file.length));
 
 const mul = (a, b) => { const o = new Array(16).fill(0); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
@@ -28,6 +31,7 @@ function model(look) {
 }
 /** The posed body: points in the avatar's frame, and the joint each belongs to. */
 function posed(look, p) {
+  if (OLD) return posedOld(look, p);
   const m = model(look), turns = rig.spread(p.turns), world = {}, { nodes, skins } = m.j;
   const walk = (i, parent) => { const n = nodes[i], [x, y, z] = n.translation; const l = mul(move(x, y - (n.name === "hips" ? p.drop : 0), z), turns[n.name] ? turn(turns[n.name]) : move(0, 0, 0)); world[i] = parent ? mul(parent, l) : l; for (const c of n.children ?? []) walk(c, world[i]); };
   walk(skins[0].skeleton, null);
@@ -37,6 +41,14 @@ function posed(look, p) {
     for (let k = 0; k < 4; k++) { const w = m.we[i * 4 + k] / 255, q = M[m.jo[i * 4 + k]]; if (m.we[i * 4 + k] > best) { best = m.we[i * 4 + k]; who[i] = m.jo[i * 4 + k]; } if (w) for (let r = 0; r < 3; r++) v[i * 3 + r] += w * (q[r] * m.pos[i * 3] + q[4 + r] * m.pos[i * 3 + 1] + q[8 + r] * m.pos[i * 3 + 2] + q[12 + r]); }
   }
   return { v, who, idx: m.idx, names: skins[0].joints.map((n) => nodes[n].name) };
+}
+/** The same for the old avatar: rigid parts on 11 joints. */
+function posedOld(look, p) {
+  const root = build.buildAvatar(look), names = rig.JOINT_NAMES, v = [], who = [], idx = [];
+  root.traverse((o) => { if (names.includes(o.name)) { o.matrixAutoUpdate = false; const q = o.position; o.matrix.fromArray(mul(move(q.x, q.y - (o.name === "hips" ? p.drop : 0), q.z), p.turns[o.name] ? turn(p.turns[o.name]) : move(0, 0, 0))); } });
+  root.updateMatrixWorld(true);
+  root.traverse((o) => { if (!o.isMesh) return; const g = o.geometry.clone().applyMatrix4(o.matrixWorld), a = g.attributes.position, b = v.length / 3; v.push(...a.array); const j = names.indexOf(o.parent.name); for (let i = 0; i < a.count; i++) who.push(j); for (const i of g.index?.array ?? [...Array(a.count).keys()]) idx.push(b + i); });
+  return { v: new Float32Array(v), who: new Uint8Array(who), idx: new Uint16Array(idx), names };
 }
 const list = []; let count = 0;
 /** Writes one pilot placed in a playne: `at` = feet, facing degrees right of the nose, size. */
@@ -54,7 +66,7 @@ if (what === "seats") {
     seats.forEach((s, n) => {
       for (const [who, look] of [["cap", L({})], ["tall beanie", L({ build: "tall", hat: "beanie", hairStyle: "long", jacket: false })], ["small", L({ build: "small", hat: "none", hairStyle: "spiky" })]]) {
         const k0 = bodySize(look.build).scale, seat = s.kind === "pilot" ? r.seat : s, k = k0 * cabin.seatFit(seat, k0, look.hat);
-        put({ id, seat: n, kind: s.kind, who, fit: k / k0 }, look, cabin.seatPose(seat, k0, s.kind === "pilot" ? r.seat : undefined, 0, look.hat), cabin.seatRoot(seat.hip, k), s.facing ?? 0, k);
+        put({ id, hip: seat.hip, seat: n, kind: s.kind, who, fit: k / k0 }, look, cabin.seatPose(seat, k0, s.kind === "pilot" ? r.seat : undefined, 0, look.hat), cabin.seatRoot(seat.hip, k), s.facing ?? 0, k);
       }
     });
   }
