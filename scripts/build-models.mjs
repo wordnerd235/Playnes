@@ -1258,6 +1258,13 @@ for (const [id, spec] of Object.entries(KIT)) DETAILED[id] = (ac, k) => buildJet
 if (process.env.KIT_CHECK) DETAILED.phenom300 = (ac, k) => buildJet(ac, k, PHENOM300);
 const rigs = {};
 const only = process.argv[2];
+// NEXT=1 with OUT_DIR and one id: the sample version in scripts/next/ instead (not in the game).
+if (process.env.NEXT) {
+  if (!process.env.OUT_DIR) throw new Error("NEXT needs OUT_DIR: samples never go into public/models");
+  const sample = await import(`./next/${only}.mjs`);
+  DETAILED[only] = Object.values(sample)[0];
+  process.env.NO_RIGS = "1"; // and never into the game's src/data/rigs.ts
+}
 for (const ac of AIRCRAFT) {
   if (only && ac.id !== only) {
     if (DETAILED[ac.id] && !process.env.FAST && !process.env.NO_RIGS) rigs[ac.id] = DETAILED[ac.id](ac, kit).rig;

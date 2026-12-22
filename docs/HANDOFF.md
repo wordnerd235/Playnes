@@ -20,8 +20,23 @@ and the model section of `docs/SETUP.md`.
   grey patch. The close pass also starts further away when nothing is close (finer depth). Seen
   in Test2 and the Cesium copy. Not yet seen on a real iPad. `NO_RIGS=1` bakes one model by
   itself, so all 15 take about 4 minutes, 3 or 4 at a time.
-- **Better playnes and pilot: samples, NOT in the game.** Being built in `scripts/next/` (output
-  in `models-next/`, outside `public/`). Nothing goes into the game until the owner says so.
+- **Better playnes and pilot: samples, NOT in the game (waiting for the owner's yes or changes).**
+  Made by `scripts/next/`, output in `models-next/` (outside `public/`, never published; its
+  README says how to rebuild). Pilot: one smooth body (MakeHuman's CC0 art), about 11,000
+  triangles, 2 draws, 19 joints, one 1024 px picture. Cessna 172, outside and in: about 48,800
+  triangles, 22 draws (one for all solid parts of each moving piece), one 2048 px picture with
+  stripes, callsign, panel lines, instruments and leather painted in; shape in c172.mjs, paint in
+  paint_c172.py. Same node names, hinges, door and eye position as the game's.
+  - The game's Cessna floor is 14 cm too high (0.96 m floor to ceiling; the real one is about
+    1.2 m), so a full-size person's head went through the ceiling. In the sample the floor and
+    seats are lower and the control wheels nearer (rig.seat, seats and hands changed in c172.mjs).
+  - `seat_check.py` tests every edge of a posed pilot against every surface of the cabin. Pilot
+    (with and without the cap) and back-seat passenger: nothing pokes through. NOT checked: the
+    co-pilot's seat, climbing in, the door swinging, walking poses, other playnes.
+  - Before it can go in the game: recolouring (the paint is one picture now), the 11-joint
+    movement mapped to 19 joints, choices (hair, skin, clothes), a smaller picture for phones,
+    frame cost on a real iPad. Known leftovers: cap visor corner is ragged, hair is plain.
+  - `NEXT=1` builds a sample; it refuses to run without OUT_DIR and never writes rigs.ts.
 
 - **One chat only (from 21 Dec 2026).** The owner stopped using the second chat ("Duet");
   this Claude Code chat is the only one working on the branch. Still: pull first, push every

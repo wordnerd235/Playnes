@@ -48,6 +48,7 @@ HEADK = 1.07
 wh = sm(J["neck"][1] + 0.02, J["head"][1] + 0.03, v[:, 1]) * (np.abs(v[:, 0]) < 0.13)
 v += (J["head"] + (v - J["head"]) * HEADK - v) * wh[:, None]
 
+CURL = 42
 # The joints the game would move (it has 11 rigid ones today).
 RIG = [("hips", None), ("spine", "hips"), ("chest", "spine"), ("neck", "chest"), ("head", "neck"),
        ("shoulderL", "chest"), ("upperArmL", "shoulderL"), ("foreArmL", "upperArmL"), ("handL", "foreArmL"),
@@ -69,6 +70,19 @@ def rig_of(bone):
     if n.startswith("lowerleg"): return "shin" + s
     if n.startswith(("foot", "toe")): return "foot" + s
     return "head"
+# Fingers at rest: gently curled, as hands hang and as they hold a control wheel. (Built in:
+# the game moves whole hands only.)
+_shape = v.copy()
+for s_ in "LR":
+    for f_ in range(1, 6):
+        bones = [f"finger{f_}-{k}.{s_}" for k in (1, 2, 3)]; T_ = np.eye(4)
+        for k, bn in enumerate(bones):
+            o_, e_ = b.joint(bn), b.joint(bn, "tail"); d_ = e_ - o_; d_ /= np.linalg.norm(d_)
+            ax = np.cross(d_, [0, -1.0, 0] if f_ > 1 else [0, -.6, -.6]); ax /= np.linalg.norm(ax); a_ = np.radians(CURL * ((.95, 1.0, .7)[k] if f_ > 1 else (.25, .35, .4)[k]))
+            K = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]]); R_ = np.eye(3) + np.sin(a_) * K + (1 - np.cos(a_)) * K @ K
+            L_ = np.eye(4); L_[:3, :3] = R_; L_[:3, 3] = o_ - R_ @ o_; T_ = T_ @ L_
+            i_ = b.bone_names.index(bn); _shape += b.w[:, i_:i_ + 1] * (v @ T_[:3, :3].T + T_[:3, 3] - v)
+v[:] = _shape
 W = np.zeros((len(v), len(RN)))
 for i, n in enumerate(b.bone_names): W[:, RN.index(rig_of(n))] += b.w[:, i]
 W /= np.maximum(W.sum(1, keepdims=True), 1e-9)
@@ -724,15 +738,43 @@ def quat(a_, b_):
 def qmul(a_, b_): return np.r_[a_[3] * b_[:3] + b_[3] * a_[:3] + np.cross(a_[:3], b_[:3]), a_[3] * b_[3] - a_[:3] @ b_[:3]]
 qinv = lambda q_: q_ * [-1, -1, -1, 1]
 world = {n: np.array([0, 0, 0, 1.0]) for n in RN}
-if "tpose" not in sys.argv:
+seat_ = next((a[5:] for a in sys.argv if a.startswith("seat=")), None)
+hips_at, fit = J["hips"], 1.0
+if seat_:
+    # Sitting: seat= a file with the seat's hip point, lean, hands and feet (playne metres).
+    st = json.load(open(seat_)); hip = np.array(st["hip"], float); fit = st.get("fit", 1.0)
+    def turn(ax, a): ax = np.array(ax, float) / np.linalg.norm(ax); return np.r_[ax * np.sin(a / 2), np.cos(a / 2)]
+    def rot(q, p): u_ = q[:3]; return p + 2 * np.cross(u_, np.cross(u_, p) + q[3] * p)
+    rec = st["rec"]; X_ = np.array([1.0, 0, 0])
+    # hips, belly and chest lean back with the seat; the neck brings the head upright again
+    world["hips"] = turn(X_, -rec); world["spine"] = turn(X_, -rec * 1.0); world["chest"] = turn(X_, -rec * .85); world["neck"] = turn(X_, -rec * .35); world["head"] = turn(X_, st.get("nod", 0.0))
+    for s_ in "LR": world["shoulder" + s_] = world["chest"]
+    def at(n):
+        p_ = dict(RIG)[n]; return hip if p_ is None else at(p_) + rot(world[p_], (J[n] - J[p_]) * fit)
+    def reach(a, b_, c_, end, goal, pole):
+        """Two bones from a to c_ reaching for goal, bending toward pole."""
+        o_ = at(a); l1, l2 = np.linalg.norm(J[b_] - J[a]) * fit, np.linalg.norm(J[c_] - J[b_]) * fit; d_ = np.array(goal, float) - o_; L_ = min(np.linalg.norm(d_), (l1 + l2) * .995); d_ /= np.linalg.norm(d_)
+        ca = np.clip((l1 * l1 + L_ * L_ - l2 * l2) / (2 * l1 * L_), -1, 1); pl = np.array(pole, float); pl -= d_ * (pl @ d_); pl /= np.linalg.norm(pl)
+        mid = o_ + l1 * (d_ * ca + pl * np.sqrt(1 - ca * ca)); tip = o_ + d_ * L_
+        world[a] = quat(J[b_] - J[a], mid - o_); world[b_] = quat(J[c_] - J[b_], tip - mid); return tip, mid
+    for i_, (s_, k) in enumerate((("L", 1), ("R", -1))):
+        tip, mid = reach("upperArm" + s_, "foreArm" + s_, "hand" + s_, None, st["hands"][i_], st.get("elbow", [k * .7, -1, -.1]) if k > 0 else [-.7, -1, -.1])
+        # hands: fingers forward and in, round the control wheel, thumbs up
+        f0 = J["hand" + s_] - J["foreArm" + s_]; aim = quat(f0, np.array([-k * .25, .10, 1.0])); up0 = rot(aim, np.array([0, 1.0, 0])); fd = rot(aim, f0 / np.linalg.norm(f0))
+        want = np.array([-k * .15, 0, 0]) + np.array([k * 1.0, .35, 0]); want -= fd * (want @ fd); want /= np.linalg.norm(want); up0 -= fd * (up0 @ fd); up0 /= np.linalg.norm(up0)
+        world["hand" + s_] = qmul(turn(fd, np.arctan2(np.cross(up0, want) @ fd, up0 @ want)), aim)
+        tip, mid = reach("thigh" + s_, "shin" + s_, "foot" + s_, None, st["feet"][i_], [0, 1, .3])
+        world["foot" + s_] = turn(X_, st.get("toe", -.35))
+    hips_at = hip
+elif "tpose" not in sys.argv:
     for s_, k in (("L", 1), ("R", -1)):
         world["upperArm" + s_] = quat(J["foreArm" + s_] - J["upperArm" + s_], np.array([k * .20, -1, .02])); world["foreArm" + s_] = quat(J["hand" + s_] - J["foreArm" + s_], np.array([k * .06, -1, .22]))
         world["hand" + s_] = qmul(quat(J["hand" + s_] - J["foreArm" + s_], np.array([k * .03, -1, .16])), np.array([0, 0, 0, 1.0]))
         world["thigh" + s_] = quat(J["shin" + s_] - J["thigh" + s_], np.array([k * .035, -1, .03])); world["shin" + s_] = quat(J["foot" + s_] - J["shin" + s_], np.array([k * .035, -1, -.02]))
 ids = {}
 for n, par in RIG:
-    q_ = world[n] if par is None else qmul(qinv(world[par]), world[n]); tr_ = J[n] - (J[par] if par else 0)
-    ids[n] = g.node(name=n, translation=[float(x) for x in tr_], rotation=[float(x) for x in q_])
+    q_ = world[n] if par is None else qmul(qinv(world[par]), world[n]); tr_ = J[n] - J[par] if par else hips_at
+    ids[n] = g.node(name=n, translation=[float(x) for x in tr_], rotation=[float(x) for x in q_], **({} if par or fit == 1 else dict(scale=[fit] * 3)))
     if par: g.j["nodes"][ids[par]].setdefault("children", []).append(ids[n])
 ibm = np.zeros((len(RN), 16), "f4")
 for k, n in enumerate(RN): ibm[k] = np.array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, *(-J[n]), 1])
