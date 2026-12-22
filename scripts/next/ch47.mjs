@@ -74,7 +74,7 @@ export function buildCh47(ac, kit) {
   const cPaint = C(ac.livery.body).lerp(C("#4a4e43"), 0.25), cBody = white, cDark = C(ac.livery.accent), cTip = C(ac.livery.stripe);
   const cBlade = C("#2a2d2e"), cHub = C("#3a3e3f"), cMetal = C("#8b9196"), cTyre = C("#1c1d1f"), cRubber = C("#252822");
   const cQuilt = white, cFrame = C("#666d5e"), cFloor = C("#727670"), cTread = C("#41443f"), cSeatRed = C("#a8322a"), cSeatRedDk = C("#7d2620"), cTube = C("#aab0b4");
-  const cCock = C("#3a3e3b"), cPanel = C("#26292a"), cBlack = C("#121314"), cCrewSeat = C("#4f5547"), cCushion = C("#2e3230"), cExhaust = C("#b39d68");
+  const cCock = C("#5a605b"), cPanel = C("#26292a"), cBlack = C("#121314"), cCrewSeat = C("#4f5547"), cCushion = C("#2e3230"), cExhaust = C("#b39d68");
 
   // ---------------------------------------------------------------- fuselage
   // Cross-sections [z, half width, top, waist, bottom, top squareness, bottom squareness]: a rounded

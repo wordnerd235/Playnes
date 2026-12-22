@@ -57,11 +57,23 @@ and the model section of `docs/SETUP.md`.
     12 of 12 seated people clean (4 seats, 3 sizes); climbing out, 8 of 30 moments have a hand or
     foot brushing the wheel, door sill or carpet, never the head or body. walker.ts: the size
     change for low roofs now follows how far sat down (it popped when climbing out; all copies).
-  - **New pilot in the playnes not rebuilt yet**: 57 of 483 seated people touch something. For
-    each one's turn: HondaJet co-pilot partly inside a cabinet; Falcon 8X co-pilot's arm and
-    chest in a wood panel; F-16 legs and hips in the seat and console; PC-12 heads in the
-    headrests; Praetor 600 tall people's hand on the table and feet in the seat opposite; CH-47
-    co-pilot's feet; some jets' thighs at the cushion's front edge and shins at the pedals.
+  - **All 14 other playnes rebuilt (22 Dec 2026, overnight).** `TMP=<folder> bash
+    scripts/next/build.sh <ids>` = shapes, baked shadows, `src/next/rig-<id>.ts`, painting into
+    public-next/models/ (TMP keeps the unpainted builds; FAST=1 skips the shadows). The 12 jets:
+    `scripts/next/jet-kit.mjs`, `atlas.mjs` (where things are on the two pictures),
+    `liveries.mjs` (made-up paint schemes), `paint_jet.py`, `cabin_paint.py`. F-16 and Chinook:
+    own files (`f16.mjs`, `ch47.mjs`, `paint_*.py`) on `mil.mjs` / `mil_paint.py`. The build
+    function must be a file's only export. Lamps keep the materials navRed / navGreen / white, or
+    the night-light dots go. 1.6 to 4.6 MB and 41,000 to 121,000 triangles each.
+  - Checked: everyone seated in every seat (3 sizes). Chinook 102 of 102 clean; the 12 jets 361 of
+    366 (the other 5: a tall co-pilot's thigh grazes the yoke by 1-2 cm: Global 8000, Challenger
+    3500, Latitude, PC-12, PC-24); F-16: only a tall pilot's shins brush the lower panel by about
+    1 cm. Each loaded in the real Test3 game (ground, cockpit, a spot in the cabin) without errors;
+    Latitude and F-16 also in the air with the gear folding, and at sunset. NOT checked: a real
+    iPad or its speed; walking through every cabin, door and step; the night-light dots by eye.
+  - Climbing the F-16's ladder: shins and feet brush the rungs and canopy rail; the check's canopy
+    hits don't count (it tests it closed). Falcon 8X nose wheel and Phenom 300 main wheels show a
+    little at the very end of folding, then the game hides them.
   - Cost against Test2, same flight (software drawing, so counts only): 168 draws against 221,
     287,000 triangles against 241,000. Real speed: the owner's iPad.
   - Known leftovers: tiny tags at the T-shirt's inner sleeve and neck corners; a tuft of long
@@ -750,6 +762,8 @@ and the model section of `docs/SETUP.md`.
   the dated entries above.
   *Test3 on the iPad (new models):*
   - [ ] You: the new Cessna 172: outside, cockpit, get out and back in, passenger seats.
+  - [ ] You: the 14 other new playnes: outside, cockpit, cabin, wheels up and down. Start with the
+        F-16, the Chinook (walk down its ramp) and your favourite jet; say what looks wrong.
   - [ ] You: the new pilot: My pilot screen (try every hair, hat and colour), walking and running,
         and in the other playnes' cabins.
   - [ ] You: speed test in Test2 on Sharper, Low Power Mode off (and on Normal and in Test3 if you
@@ -808,11 +822,10 @@ and the model section of `docs/SETUP.md`.
   - [ ] UI touch-up (owner to point out the worst spots).
   - [ ] Photo map realism steps if wanted (sharper photos, real roofs, laser-scan trees).
   - [ ] Offline cartoon map for the whole country; 3D buildings at more airports.
-  - [ ] Better playnes in Test3, inside and out, one at a time against real photos (Cessna 172
-        done; 14 to go).
   - [ ] Better pilots: a light version for far away (friends and passengers).
   - [ ] Pilots inside the playnes: walking, sitting, doors and steps checked in every cabin and
-        cockpit so nothing pokes through a surface (Cessna 172 done; the others with their turn).
+        cockpit so nothing pokes through a surface (sitting done in all 15; walking, doors and
+        steps done in the Cessna 172 only).
   - [ ] Smaller playne files (about a fifth of the size), checked by eye and in the game first.
   - [ ] Safety update for one library the main game and /test/ use (dompurify, through Cesium):
         check whether the game touches it, then update.
@@ -821,6 +834,7 @@ and the model section of `docs/SETUP.md`.
   - [ ] Housekeeping: split src/game/flight.ts, a linter, shared test-script helpers, trim the site.
   - [ ] On hold: satellite map mode for iPads near big cities (see "iPad performance options").
 - **Done (moved off the checklist; details kept for reference, oldest first).**
+  - Better playnes in Test3, inside and out: all 15 (22 Dec 2026).
   - "Stand up" also in the Chinook (from 45 m up; the autopilot holds a hover) and while a
         friend flies your playne (no autopilot; they keep flying and keep your instruments; if
         they hand back while you're up, the autopilot flies until you sit). The Get out / Stand
