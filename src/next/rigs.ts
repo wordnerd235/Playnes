@@ -5,6 +5,7 @@ import { RIGS as OLD, type Rig } from "../data/rigs.ts";
 export type { Rig };
 import { C172 } from "./rig-c172.ts";
 import { CHALLENGER3500 } from "./rig-challenger3500.ts";
+import { F16 } from "./rig-f16.ts";
 import { FALCON8X } from "./rig-falcon8x.ts";
 import { G650ER } from "./rig-g650er.ts";
 import { G700 } from "./rig-g700.ts";
@@ -21,6 +22,7 @@ export const RIGS: Record<string, Rig> = {
   ...OLD,
   c172: C172,
   challenger3500: CHALLENGER3500,
+  f16: F16,
   falcon8x: FALCON8X,
   g650er: G650ER,
   g700: G700,

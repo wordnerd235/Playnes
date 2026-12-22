@@ -123,7 +123,9 @@ def outside():
     # --- fin and rudder: slanted bands, ribs
     r_ = OUT["fin"]; X = lambda c: r_["x"] + 1.5 + c * (r_["w"] - 3); Y = lambda t: r_["y"] + 1.5 + (1 - t) * (r_["h"] - 3); F = I["fin"]
     C.rect(r_["x"], r_["y"], r_["w"], r_["h"], colour(L["fin"]["colour"]), 48); sl = .16
+    keep = [(im, im.crop((0, 0, r_["w"] * SS + 40, r_["y"] * SS))) for im in (C.col, C.ro, C.me)]   # (a slanted band runs off the fin's place, onto the wing's)
     for c, a, b in L["fin"].get("bands", []): C.poly([(X(-.02), Y(a - sl / 2)), (X(1.02), Y(a + sl / 2)), (X(1.02), Y(b + sl / 2)), (X(-.02), Y(b - sl / 2))], colour(c), 44)
+    for im, was in keep: im.paste(was, (0, 0))
     C.dc.rectangle([r_["x"] * SS, (r_["y"] + r_["h"]) * SS, (r_["x"] + r_["w"]) * SS, (r_["y"] + r_["h"] + 4) * SS], fill=BODY)
     def soft(pts, w=.8):
         for a, b in zip(pts, pts[1:]):
