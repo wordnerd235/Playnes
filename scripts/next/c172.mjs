@@ -727,10 +727,12 @@ export function buildC172(ac, kit) {
     door: {
       kind: "car",
       parts: [{ node: "door", axis: "y", deg: -75 }],
-      outside: [1.15, 0.3],
+      outside: [1.3, 0.6],
       // Getting in: where your feet go, from standing outside to sitting (the last point is the
       // seat itself), with how far you've sat down at each.
-      path: [[1.15, 0, 0.3, 0], [0.86, 0.32, 0.36, 0.1], [0.6, 0.62, 0.42, 0.65]],
+      // (Low and sideways, turning out as you go, so your head clears the roof and the wing:
+      // checked with scripts/pilot/pose.mjs climb.)
+      path: [[1.3, 0, 0.6, 0], [1.05, 0.05, 0.55, 0.35], [0.8, 0.14, 0.45, 0.9]],
     },
     seats: [
       { kind: "pilot", hip: [0.27, 1.0, 0.37], facing: 0, rec: 0.3, headroom: 1.79, floor: 0.3 },

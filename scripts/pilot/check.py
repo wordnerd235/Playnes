@@ -15,9 +15,12 @@ def tr(nd):
     if "matrix" in nd: return np.array(nd["matrix"]).reshape(4, 4).T
     x, y, z, w = nd.get("rotation", [0, 0, 0, 1]); R = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
     M = np.eye(4); M[:3, :3] = R * np.array(nd.get("scale", [1, 1, 1])); M[:3, 3] = nd.get("translation", [0, 0, 0]); return M
-def playne(id):
+def playne(id, opened=()):
     # (MODELS=<folder>: unpainted builds, whose named materials tell a seat from a wall)
-    f = next(p for p in (os.environ.get("MODELS", "-") + f"/{id}.glb", f"public-next/models/{id}.glb", f"public/models/{id}.glb") if os.path.exists(p)); J, B = load(f); par = {c: i for i, nd in enumerate(J["nodes"]) for c in nd.get("children", [])}
+    f = next(p for p in (os.environ.get("MODELS", "-") + f"/{id}.glb", f"public-next/models/{id}.glb", f"public/models/{id}.glb") if os.path.exists(p)); J, B = load(f); 
+    for q in opened or ():   # the door open
+        a = np.radians(q["deg"]) / 2; nd = next(x for x in J["nodes"] if x.get("name") == q["node"]); nd["rotation"] = [np.sin(a) * (q["axis"] == k) for k in "xyz"] + [np.cos(a)]
+    par = {c: i for i, nd in enumerate(J["nodes"]) for c in nd.get("children", [])}
     W = lambda i: (W(par[i]) if i in par else np.eye(4)) @ tr(J["nodes"][i]); V, F, T, o = [], [], [], 0
     for i, nd in enumerate(J["nodes"]):
         if "mesh" not in nd or nd.get("name") in ("pilot", "propDisc", "prop", "burner"): continue
@@ -26,7 +29,7 @@ def playne(id):
     return trimesh.Trimesh(np.concatenate(V), np.concatenate(F), process=False), np.array(T)
 LIST = [l for l in json.load(open(D + "/list.json")) if not only or l["id"] in only]; faults = 0; cache = {}
 for l in LIST:
-    if l["id"] not in cache: cache = {l["id"]: playne(l["id"])}
+    if l["id"] not in cache: cache = {l["id"]: playne(l["id"], l.get("open"))}
     cab, tag = cache[l["id"]]; q = np.fromfile(f"{D}/{l['file']}.v", "<f4").reshape(-1, 3).astype(float); t = np.fromfile(f"{D}/{l['file']}.i", "<u2").reshape(-1, 3); who = np.array(l["joints"])[np.fromfile(f"{D}/{l['file']}.w", "u1")]
     e = np.unique(np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), 1), axis=0); d = q[e[:, 1]] - q[e[:, 0]]; L = np.linalg.norm(d, axis=1); k = L > 1e-7; e, d, L = e[k], d[k], L[k]
     loc, ri, ti = cab.ray.intersects_location(q[e[:, 0]], d / L[:, None], multiple_hits=False); h = np.linalg.norm(loc - q[e[ri, 0]], axis=1) < L[ri]; bad = {}

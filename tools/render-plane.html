@@ -36,7 +36,7 @@ scene.add(sun);
 const fill = new THREE.DirectionalLight(0xdde8ff, 0.8);
 fill.position.set(8, 4, -6);
 scene.add(fill);
-new GLTFLoader().load(`../public/models/${id}.glb`, (g) => {
+new GLTFLoader().load(`../${new URLSearchParams(location.search).get("dir") === "public-next" ? "public-next" : "public"}/models/${id}.glb`, (g) => {
   const m = g.scene;
   const burner = m.getObjectByName("burner");
   if (burner) burner.visible = false;

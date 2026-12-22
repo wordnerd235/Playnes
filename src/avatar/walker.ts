@@ -128,6 +128,8 @@ export class Walker {
   private duck = 0;
   private headroom = Infinity;
   private move: { keys: Key[]; t: number; dur: number; then: () => void } | null = null;
+  /** How far sat down while moving into or out of a seat (0 standing, 1 sitting). */
+  private moveSit = 0;
   private events: WalkEvent[] = [];
   /** The last ground reading (for tests). */
   lastProbe: number | undefined;
@@ -425,6 +427,7 @@ export class Walker {
   private startMove(keys: Key[], dur: number, then: () => void): void {
     this.where = "move";
     this.move = { keys, t: 0, dur, then };
+    this.moveSit = keys[0].sit;
   }
 
   /** Outside again, standing at a playne-frame spot (on the ground). */
@@ -477,7 +480,7 @@ export class Walker {
     const dy = ((b.yaw - a.yaw + 540) % 360) - 180;
     this.heading = (a.yaw + dy * f + 360) % 360;
     if (this.view === "first") this.yaw = this.heading;
-    const sit = a.sit + (b.sit - a.sit) * f;
+    const sit = (this.moveSit = a.sit + (b.sit - a.sit) * f);
     // Getting up (or sitting down) under a low ceiling: duck as you rise, so your head (and the
     // camera at your eyes) stays inside, rather than going up through the roof and back down.
     const fl = this.link?.cabin?.floors?.length ? this.floorAt(this.local[0], this.local[2]) : null;
@@ -945,7 +948,7 @@ export class Walker {
       const local = this.where === "seat" && this.seat ? seatMatrix(this.seat, this.scale, this.look.hat) : localMatrix(this.local, this.heading + (this.where === "cabin" ? this.crab * 75 : 0));
       // (Moving into a low seat, shrink as you sit, like seatMatrix does.)
       if (this.where === "move" && this.seat && this.move) {
-        const k = 1 + (seatFit(this.seat, this.scale, this.look.hat) - 1) * clamp(this.move.t / this.move.dur, 0, 1);
+        const k = 1 + (seatFit(this.seat, this.scale, this.look.hat) - 1) * this.moveSit;
         if (k < 1) Matrix4.multiplyByUniformScale(local, k, local);
       }
       a.setMatrix(Matrix4.multiply(frame, local, new Matrix4()));
