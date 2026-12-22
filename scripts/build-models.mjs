@@ -36,6 +36,8 @@ import { GLOBAL8000 } from "./spec-global8000.mjs";
 import { PC12 } from "./spec-pc12.mjs";
 import { G650ER } from "./spec-g650er.mjs";
 import { G700 } from "./spec-g700.mjs";
+import { LETTERS } from "./letters.mjs";
+import { crc32, deflateSync } from "node:zlib";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = join(root, "public", "models");
@@ -250,46 +252,161 @@ function cylinderBetween(p0, p1, r, seg = 10) {
 
 // ---------------------------------------------------------------- aircraft
 
-// 5x7 pixel font for the registration painted on the fuselage.
-const FONT = {
-  P: ["11110", "10001", "10001", "11110", "10000", "10000", "10000"],
-  L: ["10000", "10000", "10000", "10000", "10000", "10000", "11111"],
-  A: ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
-  Y: ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
-  N: ["10001", "11001", "10101", "10011", "10001", "10001", "10001"],
-  E: ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
-  1: ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
-  2: ["01110", "10001", "00001", "00010", "00100", "01000", "11111"],
-  3: ["11110", "00001", "00001", "01110", "00001", "00001", "11110"],
-};
 export const REGISTRATION = "PLAYNE123";
 
 /**
- * Raised pixel letters on one side of the fuselage. `side` +1 = left (+X), -1 = right.
- * Text reads left-to-right for someone looking at that side.
+ * The callsign painted on one side. `side` +1 = left (+X), -1 = right; the text reads
+ * left-to-right for someone looking at that side. `xAt(z, y)` says roughly how far out the skin
+ * is there. Returns a placeholder: the letters are cut to fit the skin itself once the whole
+ * playne is built (paintLetters, below).
  */
 function registration(text, side, xAt, y0, zMid, h) {
-  const px = h / 7;
-  const cols = text.length * 6 - 1;
-  const dir = side > 0 ? -1 : 1; // reading direction along Z
-  const boxes = [];
-  [...text].forEach((ch, i) => {
-    const g = FONT[ch];
-    if (!g) return;
-    for (let r = 0; r < 7; r++) for (let c = 0; c < 5; c++) {
-      if (g[r][c] !== "1") continue;
-      const u = i * 6 + c - cols / 2;
-      const z = zMid + dir * u * px;
-      const y = y0 + (3 - r) * px;
-      // Thin as paint, just proud of the skin: thick blocks bunched into a black blotch when
-      // the lettering was seen edge-on (from behind or ahead).
-      const x = side * (xAt(z, y) + 0.004);
-      const b = new THREE.BoxGeometry(0.004, px * 1.01, px * 1.01); // solid letters: gaps between pixels read as dots at an angle
-      b.applyMatrix4(T(x, y, z));
-      boxes.push(b);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0, 0, 0, 0], 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
+  g.setIndex([0, 1, 2]);
+  g.userData = { letters: { text, side, xAt, y0, zMid, h } };
+  return [g];
+}
+
+/** The part of polygon `poly` ([[z, y], ...]) inside the triangle `tri` (either way round). */
+function clipToTriangle(poly, tri) {
+  const area = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const s = Math.sign(area(...tri));
+  let out = poly;
+  for (let e = 0; e < 3 && out.length; e++) {
+    const a = tri[e], b = tri[(e + 1) % 3], next = [];
+    for (let i = 0; i < out.length; i++) {
+      const p = out[i], q = out[(i + 1) % out.length];
+      const dp = s * area(a, b, p), dq = s * area(a, b, q);
+      if (dp >= 0) next.push(p);
+      if (dp * dq < 0) next.push([lerp(p[0], q[0], dp / (dp - dq)), lerp(p[1], q[1], dp / (dp - dq))]);
     }
-  });
-  return boxes;
+    out = next;
+  }
+  return out;
+}
+
+// The callsign's picture: how much room is left around the letters (in letter heights), so the
+// smaller copies the graphics chip makes of it keep clear edges.
+const CALLSIGN_PAD = 0.25;
+const callsignWidth = (text) => [...text].reduce((w, ch) => w + LETTERS[ch].w, 0);
+
+/** The callsign as a small picture (PNG): white, see-through except for the letters. */
+function callsignPng(text) {
+  const H = 128, SS = 4;
+  const w = callsignWidth(text) + 2 * CALLSIGN_PAD, k = H / (1 + 2 * CALLSIGN_PAD);
+  const W = Math.ceil((w * k) / 4) * 4, kx = W / w;
+  // Even-odd scanlines, 4 x 4 samples per pixel.
+  const cover = new Uint16Array(W * H);
+  let u = CALLSIGN_PAD;
+  for (const ch of text) {
+    const edges = LETTERS[ch].c.flatMap((c) => c.map((p, i) => [p, c[(i + 1) % c.length]]));
+    for (let j = 0; j < H * SS; j++) {
+      const y = 1 + CALLSIGN_PAD - (j + 0.5) / SS / k;
+      const xs = edges.filter(([p, q]) => p[1] > y !== q[1] > y).map(([p, q]) => (u + p[0] + ((y - p[1]) / (q[1] - p[1])) * (q[0] - p[0])) * kx * SS).sort((m, n) => m - n);
+      for (let i = 0; i + 1 < xs.length; i += 2) for (let x = Math.ceil(xs[i] - 0.5); x + 0.5 < xs[i + 1]; x++) cover[Math.floor(j / SS) * W + Math.floor(x / SS)]++;
+    }
+    u += LETTERS[ch].w;
+  }
+  const raw = Buffer.alloc(H * (1 + W * 2));
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    raw[y * (1 + W * 2) + 1 + x * 2] = 255;
+    raw[y * (1 + W * 2) + 2 + x * 2] = Math.round((cover[y * W + x] * 255) / (SS * SS));
+  }
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]), out = Buffer.alloc(8);
+    out.writeUInt32BE(data.length, 0);
+    out.writeUInt32BE(crc32(body), 4);
+    return Buffer.concat([out.subarray(0, 4), body, out.subarray(4)]);
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(W, 0);
+  head.writeUInt32BE(H, 4);
+  head.set([8, 4, 0, 0, 0], 8); // 8 bits, grey + alpha
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", deflateSync(raw, { level: 9 })), chunk("IEND", Buffer.alloc(0))]);
+}
+
+/**
+ * Lay the callsigns on the skin: a small picture of the text, cut along the skin's own triangles
+ * and laid 3 mm out, so it follows the skin exactly. (Until 22 Dec the letters were raised pixel
+ * blocks at a worked-out distance; where the skin's flat faces bulged past that they went under
+ * it. And as shapes, however exact, they broke up into specks from behind, where each stroke is
+ * thinner than a pixel: a picture is smoothed by the graphics chip, shapes aren't.)
+ * `material` is the material that carries the picture. Returns the picture, or null if this
+ * playne has no callsign.
+ */
+function paintLetters(id, nodes, material) {
+  let png = null;
+  for (const node of Object.values(nodes)) {
+    const marks = node.parts.filter((pt) => pt.geo.userData.letters);
+    if (!marks.length) continue;
+    const skin = node.parts.filter((pt) => !pt.noOcclude && !pt.noAO && pt.aoStrength === undefined);
+    for (const mark of marks) {
+      const { text, side, h, ...L } = mark.geo.userData.letters;
+      png ??= callsignPng(text);
+      // (Models are moved as a whole at the end; the placeholder, made at 0, says how far.)
+      const moved = V().fromBufferAttribute(mark.geo.attributes.position, 0);
+      const y0 = L.y0 + moved.y, zMid = L.zMid + moved.z;
+      const xAt = (z, y) => L.xAt(z - moved.z, y - moved.y);
+      const dir = side > 0 ? -1 : 1; // reading direction along Z
+      const width = callsignWidth(text);
+      const kx = Math.min(h, (h * 53) / 7 / width); // no longer than the space the old lettering had
+      const halfZ = (width / 2 + CALLSIGN_PAD) * kx, halfY = (0.5 + CALLSIGN_PAD) * h;
+      const z0 = zMid - halfZ, z1 = zMid + halfZ, ya = y0 - halfY, yb = y0 + halfY;
+      const rect = [[z0, ya], [z1, ya], [z1, yb], [z0, yb]];
+      const uvAt = (z, y) => [0.5 + (dir * (z - zMid)) / (2 * halfZ), 0.5 - (y - y0) / (2 * halfY)];
+      const pos = [], nor = [], uv = [];
+      let covered = 0;
+      const areaOf = (q) => Math.abs(q.reduce((a, p, i) => a + p[0] * q[(i + 1) % q.length][1] - p[1] * q[(i + 1) % q.length][0], 0)) / 2;
+      const A = [V(), V(), V()], N = [V(), V(), V()], fn = V(), e1 = V(), e2 = V();
+      for (const pt of skin) {
+        const P = pt.geo.attributes.position, Q = pt.geo.attributes.normal, idx = pt.geo.index;
+        for (let i = 0; i < (idx ? idx.count : P.count); i += 3) {
+          for (let k = 0; k < 3; k++) { const v = idx ? idx.getX(i + k) : i + k; A[k].fromBufferAttribute(P, v); N[k].fromBufferAttribute(Q, v); }
+          if (Math.max(A[0].z, A[1].z, A[2].z) < z0 || Math.min(A[0].z, A[1].z, A[2].z) > z1 || Math.max(A[0].y, A[1].y, A[2].y) < ya || Math.min(A[0].y, A[1].y, A[2].y) > yb) continue;
+          fn.crossVectors(e1.subVectors(A[1], A[0]), e2.subVectors(A[2], A[0])).normalize();
+          if (fn.x * side < 0) fn.negate();
+          // Only skin that faces this side.
+          if (fn.x * side < 0.2) continue;
+          // (Some engine covers have their normals pointing in.)
+          if ((N[0].x + N[1].x + N[2].x) * side < 0) for (const n of N) n.negate();
+          const flat = A.map((a) => [a.z, a.y]);
+          const d = (flat[1][0] - flat[0][0]) * (flat[2][1] - flat[0][1]) - (flat[2][0] - flat[0][0]) * (flat[1][1] - flat[0][1]);
+          if (Math.abs(d) < 1e-10) continue;
+          const q = clipToTriangle(rect, flat);
+          if (q.length < 3 || areaOf(q) < 1e-9) continue;
+          const pts = q.map(([z, y]) => {
+            const b = ((z - flat[0][0]) * (flat[2][1] - flat[0][1]) - (flat[2][0] - flat[0][0]) * (y - flat[0][1])) / d;
+            const c = ((flat[1][0] - flat[0][0]) * (y - flat[0][1]) - (z - flat[0][0]) * (flat[1][1] - flat[0][1])) / d;
+            const mix3 = (M) => V().addScaledVector(M[0], 1 - b - c).addScaledVector(M[1], b).addScaledVector(M[2], c);
+            return { p: mix3(A), n: mix3(N).normalize(), t: uvAt(z, y) };
+          });
+          // The skin meant, not something else at the same height (the body behind an engine).
+          if (Math.abs(pts[0].p.x * side - xAt(q[0][0], q[0][1])) > 0.08) continue;
+          covered += areaOf(q);
+          for (let k = 1; k + 1 < pts.length; k++) {
+            const tri = [pts[0], pts[k], pts[k + 1]];
+            // Wound to face outwards.
+            if (e1.subVectors(tri[1].p, tri[0].p).cross(e2.subVectors(tri[2].p, tri[0].p)).x * side < 0) tri.reverse();
+            for (const { p, n, t } of tri) { pos.push(p.x + fn.x * 0.003, p.y + fn.y * 0.003, p.z + fn.z * 0.003); nor.push(n.x, n.y, n.z); uv.push(...t); }
+          }
+        }
+      }
+      const share = covered / (4 * halfZ * halfY);
+      if (share < 0.97 || share > 1.1) console.warn(`${id}: the ${side > 0 ? "left" : "right"} callsign covers ${(share * 100).toFixed(0)}% of its place`);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+      g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      const c = mark.geo.attributes.color, col = new Float32Array(pos.length);
+      for (let i = 0; i < col.length; i += 3) { col[i] = c.getX(0); col[i + 1] = c.getY(0); col[i + 2] = c.getZ(0); }
+      g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+      mark.geo = mergeVertices(g, 1e-5);
+      mark.material = material;
+    }
+  }
+  return png;
 }
 
 function buildAircraft(ac) {
@@ -973,13 +1090,14 @@ function bakeAO(nodes, { rays = 40, reach = 1.5, strength = 0.72 } = {}) {
   return count;
 }
 
-function writeGlb(nodes, file, extraMaterials = []) {
+function writeGlb(nodes, file, extraMaterials = [], picture = null) {
   const bufferParts = [];
   let offset = 0;
   const bufferViews = [];
   const accessors = [];
   const meshes = [];
   const gltfNodes = [];
+  const allMaterials = [...MATERIALS.map((m) => ({ ...m, doubleSided: true })), ...extraMaterials];
   const addView = (typed, target) => {
     const bytes = new Uint8Array(typed.buffer, typed.byteOffset, typed.byteLength);
     const pad = (4 - (bytes.byteLength % 4)) % 4;
@@ -1021,6 +1139,7 @@ function writeGlb(nodes, file, extraMaterials = []) {
       const aNor = accessors.push({ bufferView: addView(nor, 34962), componentType: 5126, count, type: "VEC3" }) - 1;
       const aCol = accessors.push({ bufferView: addView(col, 34962), componentType: 5121, normalized: true, count, type: "VEC4" }) - 1;
       const prim = { attributes: { POSITION: aPos, NORMAL: aNor, COLOR_0: aCol }, material };
+      if (g.attributes.uv && allMaterials[material].pbrMetallicRoughness.baseColorTexture) prim.attributes.TEXCOORD_0 = accessors.push({ bufferView: addView(new Float32Array(g.attributes.uv.array), 34962), componentType: 5126, count, type: "VEC2" }) - 1;
       if (g.index) {
         const big = count > 65535;
         const idx = big ? new Uint32Array(g.index.array) : new Uint16Array(g.index.array);
@@ -1034,6 +1153,7 @@ function writeGlb(nodes, file, extraMaterials = []) {
     if (node.rotation) n.rotation = node.rotation;
     gltfNodes.push(n);
   }
+  const pictures = picture ? { images: [{ bufferView: addView(picture), mimeType: "image/png" }], samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 33071, wrapT: 33071 }], textures: [{ source: 0, sampler: 0 }] } : {};
   // Hierarchy: a node with `parent` moves with it.
   const names = Object.keys(nodes);
   const roots = [];
@@ -1050,7 +1170,8 @@ function writeGlb(nodes, file, extraMaterials = []) {
     scenes: [{ nodes: roots }],
     nodes: gltfNodes,
     meshes,
-    materials: [...MATERIALS.map((m) => ({ ...m, doubleSided: true })), ...extraMaterials],
+    materials: allMaterials,
+    ...pictures,
     // A material can ask to be shown unlit (screens: their own colours, untouched by the sun).
     ...(extraMaterials.some((m) => m.extensions?.KHR_materials_unlit) ? { extensionsUsed: ["KHR_materials_unlit"] } : {}),
     accessors,
@@ -1139,7 +1260,7 @@ const rigs = {};
 const only = process.argv[2];
 for (const ac of AIRCRAFT) {
   if (only && ac.id !== only) {
-    if (DETAILED[ac.id] && !process.env.FAST) rigs[ac.id] = DETAILED[ac.id](ac, kit).rig;
+    if (DETAILED[ac.id] && !process.env.FAST && !process.env.NO_RIGS) rigs[ac.id] = DETAILED[ac.id](ac, kit).rig;
     continue;
   }
   let bytes;
@@ -1147,18 +1268,21 @@ for (const ac of AIRCRAFT) {
     const { nodes, extraMaterials, rig } = DETAILED[ac.id](ac, kit);
     rigs[ac.id] = rig;
     if (process.env.GEAR_CHECK) { checkGear(ac.id, nodes, rig); continue; }
+    const callsign = paintLetters(ac.id, nodes, MATERIALS.length + extraMaterials.length);
+    if (callsign) extraMaterials.push({ name: "callsign", pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], baseColorTexture: { index: 0 }, metallicFactor: 0.1, roughnessFactor: 0.4 }, alphaMode: "BLEND" });
     const t0 = Date.now();
     // FAST=1 (with one id): skip the baked shadows and rigs.ts, for quick shape checks;
     // OUT_DIR puts the model somewhere else (e.g. to compare variants against photos).
     const verts = process.env.FAST ? 0 : bakeAO(nodes);
-    bytes = writeGlb(nodes, join(process.env.OUT_DIR || outDir, `${ac.id}.glb`), extraMaterials);
+    bytes = writeGlb(nodes, join(process.env.OUT_DIR || outDir, `${ac.id}.glb`), extraMaterials, callsign);
     console.log(`${ac.id}.glb  ${(bytes / 1024).toFixed(0)} KB  (${verts} vertices, shadows baked in ${((Date.now() - t0) / 1000).toFixed(1)} s)`);
     continue;
   }
   bytes = writeGlb(buildAircraft(ac), join(outDir, `${ac.id}.glb`));
   console.log(`${ac.id}.glb  ${(bytes / 1024).toFixed(0)} KB`);
 }
-if (process.env.FAST) process.exit(0);
+// (NO_RIGS=1 with one id: the baked model, without working out rigs.ts, so several can run at once.)
+if (process.env.FAST || process.env.NO_RIGS) process.exit(0);
 // How the game moves the detailed models' parts (generated; see scripts/model-*.mjs).
 writeFileSync(
   join(root, "src", "data", "rigs.ts"),

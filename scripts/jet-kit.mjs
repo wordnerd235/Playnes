@@ -517,7 +517,8 @@ export function buildJet(ac, kit, S) {
     const fs = FLAP[1] - FLAP[0];
     for (const side of [1, -1]) nodes[side > 0 ? "spoilerL" : "spoilerR"] = wingSpoilers(kit, { side, wingY, chordAt, leAt, thickness: WG.thickness ?? 0.12, x0: FLAP[0] + fs * 0.06, x1: FLAP[0] + fs * 0.8, c0: FCUT - 0.17, c1: FCUT - 0.025, panels: XT > 10 ? 3 : 2, mat: XMAT.skin, colour: cWing.clone().multiplyScalar(0.97) });
   } else {
-    // Petals on the sides of the tail cone, hinged at their front edge, opening outward.
+    // Petals on the sides of the tail cone, hinged at their front edge, opening outward. (No
+    // baked shadows: lying on the skin, they came out as a grey patch.)
     const zf = Z_TAIL + (S.tailBrake?.front ?? 1.45), zr = Z_TAIL + (S.tailBrake?.back ?? 0.75);
     for (const side of [1, -1]) {
       const outer = [], inner = [];
@@ -533,7 +534,7 @@ export function buildJet(ac, kit, S) {
         inner.push(ri);
       }
       const yc = (FUS(zf)[1] + FUS(zf)[2]) / 2;
-      nodes[side > 0 ? "brakeLU" : "brakeRU"] = asNode([part(kit.sheet(outer), XMAT.skin, cWhite), part(kit.sheet(inner), XMAT.skin, cWhite)], V(side * halfW(zf, yc), yc, zf), V(0, -side, 0), V(0, 0, 1), { moving: true });
+      nodes[side > 0 ? "brakeLU" : "brakeRU"] = asNode([part(kit.sheet(outer), XMAT.skin, cWhite, { noAO: true }), part(kit.sheet(inner), XMAT.skin, cWhite, { noAO: true })], V(side * halfW(zf, yc), yc, zf), V(0, -side, 0), V(0, 0, 1), { moving: true });
     }
   }
   const superRing = (z, hw, top, bot, e, n = 56) => {

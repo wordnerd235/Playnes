@@ -1,7 +1,9 @@
 # Quality check, playne models and avatars (22 December 2026)
 
-A read-only review of Test2 at 4c90ebf. Nothing in the game was changed. The owner has not yet
-chosen what to act on.
+A read-only review of Test2 at 4c90ebf. Since then (22 Dec, morning): problems 1 to 3 below are
+fixed, the rest are on the checklist in `docs/HANDOFF.md`, and the owner asked for the better
+playnes and avatars to be started as samples outside the game. The owner added: include the
+interiors, and make sure avatars move and sit inside without anything poking through a surface.
 
 ## 1. Quality check
 

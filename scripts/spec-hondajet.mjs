@@ -28,7 +28,7 @@ export const HONDAJET = {
   dorsal: { z0: -1.2, z1: -3.0, ze: -3.4, width: 0.18 }, // the long fillet curving up into the fin
   tailplane: { y: 3.85, rootLE: -4.6, root: 1.2, tipX: 2.4, tipLE: -5.4, tip: 0.55 },
   engines: [{ x: 1.6, y: 1.88, zi: -0.35, len: 2.0, r: 0.37, mount: "wing" }],
-  registration: { on: "fuselage", y: 1.78, z: -2.9, h: 0.17 },
+  registration: { on: "nacelle", h: 0.17 }, // (on the tail it sat behind the engine and under the air brake panels)
   stripe: { y: 1.32, riseFrom: 0.0, rise: 0.06, z0: 5.886, z1: -4.5, width: 0.06 },
   antennas: [[2.2, 0.15], [-1.0, 0.13]],
   pitot: [5.571, 1.25],

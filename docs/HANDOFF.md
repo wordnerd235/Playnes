@@ -6,9 +6,22 @@ and the model section of `docs/SETUP.md`.
 
 ## Start here (state on 21 Dec 2026)
 
-**22 Dec 2026:** the quality check, playne model review and avatar plan the owner asked for are in
-`docs/PLAN-quality-models-avatars.md`. Review only: no game code changed since 4c90ebf. Waiting
-for the owner to choose what to act on.
+- **22 Dec 2026 (morning): memory leak, cloud dots and lettering fixed; better models started.**
+  From the quality check (`docs/PLAN-quality-models-avatars.md`). (1) Leak: engine3.ts
+  `removeModel` frees a one-off avatar's shapes and a playne's light dots; six flights in a row
+  now hold 157, 216, 216, 267, 267, 267 shapes (was 176, 253, 268, 334, 349, 364; what is left
+  is new playne types, kept on purpose). (2) Cloud dots: clouds3.ts `SETTLE_GLSL`: the first 16
+  frames are a running average, then fresh points are mixed in instead of overwriting, and new
+  sky at the screen's edge uses the smooth blend. (3) Lettering: `paintLetters` in
+  build-models.mjs lays the callsign on the skin as a small see-through picture (outlines in
+  scripts/letters.mjs, Inter Bold) instead of raised blocks; all 15 playnes and hangar pictures
+  rebuilt, nothing else in them changed (compared point by point) except the HondaJet, whose
+  callsign moved from behind the engine to the engine covers and whose tail air brakes lost a
+  grey patch. The close pass also starts further away when nothing is close (finer depth). Seen
+  in Test2 and the Cesium copy. Not yet seen on a real iPad. `NO_RIGS=1` bakes one model by
+  itself, so all 15 take about 4 minutes, 3 or 4 at a time.
+- **Better playnes and pilot: samples, NOT in the game.** Being built in `scripts/next/` (output
+  in `models-next/`, outside `public/`). Nothing goes into the game until the owner says so.
 
 - **One chat only (from 21 Dec 2026).** The owner stopped using the second chat ("Duet");
   this Claude Code chat is the only one working on the branch. Still: pull first, push every
@@ -717,6 +730,9 @@ for the owner to choose what to act on.
   - [ ] You: the new "Cloud look" (Grown-up settings): fly with "3D, smoother" (the new default)
         and say if the clouds look worse than before; run the speed test again (it now compares
         smoother, full-detail and painted clouds) and send the results card.
+  - [ ] You: this round's fixes: no dot pattern in the clouds when the view starts or turns; the
+        PLAYNE123 lettering clean from behind and from the side; the HondaJet's is now on its
+        engines.
   *Test2 on the iPhone:*
   - [ ] You: F-16 takeoff (chase camera jumping?); photo map around LaGuardia; big map button;
         F-16 cockpit view; general feel and any UI bugs.
@@ -730,6 +746,11 @@ for the owner to choose what to act on.
   *Decisions:*
   - [ ] You: how to share the game with the Google map (plan: docs/PLAN-sharing-and-google-costs.md),
         then set Google's daily quota and budget alerts.
+  - [ ] Is the game suitable for commercial use? Go through everything it is made of and used
+        with: map data and Google's terms, playne names and shapes, voices, sounds, fonts,
+        models and code licences, children's privacy rules, app stores, running costs.
+  - [ ] You: look at the sample playne and sample pilot (pictures) and say yes, no or what to
+        change. They are not in the game.
   *To build:*
   - [ ] Test2 Phase 2 remainder: home screen and hangar on the three.js engine, lighter haze over
         the photo map, screenshot set, speed test on the iPad.
@@ -738,6 +759,18 @@ for the owner to choose what to act on.
   - [ ] UI touch-up (owner to point out the worst spots).
   - [ ] Photo map realism steps if wanted (sharper photos, real roofs, laser-scan trees).
   - [ ] Offline cartoon map for the whole country; 3D buildings at more airports.
+  - [ ] Better playnes, inside and out (after the sample is approved): shared work first (painted
+        surfaces, panel lines, glass, landing gear, smoother joins), then type by type against
+        real photos, cockpits and cabins included.
+  - [ ] Better pilots (after the sample is approved): body, face, hair and clothes, movement, and
+        a light version for far away. Every present choice keeps working.
+  - [ ] Pilots inside the playnes: walking, sitting, doors and steps checked in every cabin and
+        cockpit so nothing pokes through a surface (hats, hands, knees, seats, walls, ceilings).
+  - [ ] Smaller playne files (about a fifth of the size), checked by eye and in the game first.
+  - [ ] Safety update for one library the main game and /test/ use (dompurify, through Cesium):
+        check whether the game touches it, then update.
+  - [ ] Automatic tests for the biggest untested files, and one command for the browser checks now
+        run by hand.
   - [ ] Housekeeping: split src/game/flight.ts, a linter, shared test-script helpers, trim the site.
   - [ ] On hold: satellite map mode for iPads near big cities (see "iPad performance options").
 - **Done (moved off the checklist; details kept for reference, oldest first).**

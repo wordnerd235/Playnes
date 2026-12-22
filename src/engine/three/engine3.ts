@@ -156,7 +156,7 @@ interface Placed {
 class ThreeModel implements EngineModel {
   private _matrix: CMatrix4 = CMat4.clone(CMat4.IDENTITY);
   private _color: CColor | undefined;
-  private mats: { m: Material; color: Color | null; opacity: number }[] = [];
+  private mats: { m: Material; color: Color | null; opacity: number; seeThrough: boolean }[] = [];
   private nodes = new Map<string, EngineNode | null>();
 
   constructor(
@@ -173,7 +173,7 @@ class ThreeModel implements EngineModel {
       mesh.material = Array.isArray(mesh.material) ? cloned : cloned[0];
       for (const m of cloned) {
         const c = (m as { color?: Color }).color;
-        this.mats.push({ m, color: c ? c.clone() : null, opacity: m.opacity });
+        this.mats.push({ m, color: c ? c.clone() : null, opacity: m.opacity, seeThrough: m.transparent });
       }
     });
     if (color) this.color = color;
@@ -197,7 +197,7 @@ class ThreeModel implements EngineModel {
   }
   set color(c: CColor | undefined) {
     this._color = c;
-    for (const { m, color, opacity } of this.mats) {
+    for (const { m, color, opacity, seeThrough } of this.mats) {
       const mc = (m as { color?: Color }).color;
       if (mc && color) {
         mc.copy(color);
@@ -209,7 +209,7 @@ class ThreeModel implements EngineModel {
       }
       const a = opacity * (c ? c.alpha : 1);
       m.opacity = a;
-      const wantTransparent = a < 0.999;
+      const wantTransparent = seeThrough || a < 0.999;
       if (m.transparent !== wantTransparent) {
         m.transparent = wantTransparent;
         m.depthWrite = !wantTransparent;
@@ -1002,8 +1002,6 @@ export class ThreeEngine implements Engine {
     this.nearScene.position.copy(cam.position).negate();
     this.nearCam.position.set(0, 0, 0);
     this.nearCam.quaternion.copy(cam.quaternion);
-    this.nearCam.near = this.nearWanted;
-    this.nearCam.updateProjectionMatrix();
     this.nearCam.updateMatrixWorld();
 
     // Sky and light at the camera.
@@ -1047,6 +1045,7 @@ export class ThreeEngine implements Engine {
     // Models: close pass or world pass, and the minimum on-screen size.
     const screenH = this.container.clientHeight || innerHeight;
     const pxPerRad = screenH / (2 * Math.tan(vfov / 2));
+    let gap = agl; // the closest anything in the close pass can be (its shadow on the ground too)
     for (const p of this.placed) {
       const o = p.obj;
       _v.setFromMatrixPosition(p.matrix);
@@ -1065,7 +1064,14 @@ export class ThreeEngine implements Engine {
         p.near = near;
         (near ? this.nearScene : this.scene).add(o);
       }
+      if (near && o.visible) gap = Math.min(gap, d - p.radius * k);
     }
+    // The close pass starts a third of the way to the nearest thing in it. Always starting 5 cm
+    // away (right for a cockpit) left too little depth precision for a playne 20 m off: thin
+    // paint and seams flickered in and out of the skin, and the Cessna's callsign seen from
+    // behind broke up into specks (22 Dec).
+    this.nearCam.near = Math.max(this.nearWanted, Math.min(5, gap * 0.33));
+    this.nearCam.updateProjectionMatrix();
     // The player's playne (the nearest big model in the close pass): its shadow.
     let focus: Vector3 | null = null;
     let focusR = 0;
@@ -1194,6 +1200,9 @@ export class ThreeEngine implements Engine {
     obj.traverse((c) => {
       c.frustumCulled = false;
       const m = (c as Mesh).material as Material | undefined;
+      // The callsign's picture: kept sharp seen almost edge-on (it is, from behind).
+      const pic = (m as { map?: Texture | null } | undefined)?.map;
+      if (pic && !url.startsWith("blob:")) pic.anisotropy = 8;
       if (m && !(m as Material).transparent) {
         c.castShadow = true;
         c.receiveShadow = this.shadow.selfShadow;
