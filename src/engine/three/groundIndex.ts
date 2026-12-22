@@ -64,6 +64,8 @@ interface Piece {
   sphere: Sphere;
   /** When it arrived (ms). */
   born: number;
+  /** The map let go of it, but it stands in until the same piece is loaded again (keepWhileReloading). */
+  old?: boolean;
 }
 
 /** A piece the map has held this long (ms) while it stays settled counts as the finest there is. */
@@ -125,8 +127,22 @@ export class TileGround {
     tiles.forEachLoadedModel((scene: Object3D, tile: Piece["tile"]) => this.add(scene, tile));
   }
 
+  private keepUntil = -Infinity;
+  /**
+   * The map is about to load all its pieces again (after a graphics reset): the ground from the
+   * old ones stays until their replacements arrive, or for half a minute, so a playne standing
+   * or flying low meanwhile keeps its ground.
+   */
+  keepWhileReloading(): void {
+    this.keepUntil = this.now() + 30_000;
+  }
+  private dropOld(tile?: Piece["tile"]): void {
+    for (const p of this.pieces.filter((q) => q.old && (!tile || q.tile === tile))) this.forget(p);
+  }
+
   private add(scene: Object3D, tile: Piece["tile"]): void {
     if (this.pieces.some((p) => p.scene === scene)) return;
+    this.dropOld(tile);
     // The piece may not be in the drawn scene yet (or ever): its place in the world is its own
     // matrix (the map's group sits at the world's origin, unmoved).
     if (!scene.parent) scene.updateMatrixWorld(true);
@@ -146,10 +162,15 @@ export class TileGround {
   }
 
   private remove(scene: Object3D): void {
-    const i = this.pieces.findIndex((p) => p.scene === scene);
-    if (i < 0) return;
-    this.pieces.splice(i, 1);
-    scene.traverse((o) => {
+    const p = this.pieces.find((q) => q.scene === scene);
+    if (!p) return;
+    if (this.now() < this.keepUntil) p.old = true;
+    else this.forget(p);
+  }
+
+  private forget(p: Piece): void {
+    this.pieces.splice(this.pieces.indexOf(p), 1);
+    p.scene.traverse((o) => {
       const g = (o as Mesh).geometry as (BufferGeometry & { boundsTree?: MeshBVH }) | undefined;
       if (g?.boundsTree) g.boundsTree = undefined;
     });
@@ -198,6 +219,10 @@ export class TileGround {
 
   /** Note whether the map has anything loading (each frame the ground camera moves). */
   private tick(): void {
+    if (this.keepUntil > 0 && this.now() >= this.keepUntil) {
+      this.keepUntil = -Infinity;
+      this.dropOld();
+    }
     const st = (this.tiles as unknown as { stats?: { downloading?: number; parsing?: number; queued?: number } }).stats;
     const busy = !this.tiles.root || (st?.downloading ?? 0) + (st?.parsing ?? 0) + (st?.queued ?? 0) > 0;
     if (busy) this.settledSince = null;

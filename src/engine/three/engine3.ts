@@ -145,6 +145,8 @@ function v3(c: CCartesian3, out = new Vector3()): Vector3 {
 /** Everything the frame loop needs to know about one model. */
 interface Placed {
   obj: Object3D;
+  /** Where its file is, or the file itself (an avatar's), to load its pictures again. */
+  from: string | Promise<Blob>;
   radius: number;
   minPx: number;
   maxScale: number;
@@ -735,15 +737,57 @@ export class ThreeEngine implements Engine {
     // The graphics chip's memory can be taken away from the page (iPad Safari does it when memory
     // runs short): counted for the performance numbers, and the clouds start afresh after it.
     this.canvas.addEventListener("webglcontextlost", () => {
+      if (this.destroyed) return;
       this.contextLost++;
       noteGlLost(this.glLostDetail());
       console.warn("WebGL context lost");
     });
     this.canvas.addEventListener("webglcontextrestored", () => {
+      if (this.destroyed) return;
       console.warn("WebGL context restored");
+      for (const cb of this.resetCbs) cb();
+      void this.reloadPictures();
       void this.rebuildAfterReset();
     });
     this.resize();
+  }
+
+  private resetCbs = new Set<() => void>();
+  /** Called when the graphics chip's memory came back blank: make again what can't be re-sent. */
+  onGraphicsReset(cb: () => void): void {
+    this.resetCbs.add(cb);
+  }
+
+  /**
+   * Playnes' and pilots' pictures after a graphics reset: iPad Safari keeps decoded pictures in the
+   * same memory it took away, so sending them again gives black ones (owner, 22 Dec: "the jet and
+   * avatar then stayed black"). Their files are read again, and the fresh pictures take over.
+   */
+  private async reloadPictures(): Promise<void> {
+    const cached = [...this.gltfCache.keys()];
+    this.gltfCache.clear();
+    const files = new Map<string | Promise<Blob>, Placed[]>();
+    for (const u of cached) files.set(u, []);
+    for (const p of this.placed) files.set(p.from, [...(files.get(p.from) ?? []), p]);
+    for (const [from, users] of files) {
+      if (typeof from === "string" && !users.length) continue; // (loads again when it's next used)
+      try {
+        let fresh: Object3D;
+        if (typeof from === "string") {
+          fresh = await this.fetchModel(from);
+        } else {
+          const url = URL.createObjectURL(await from);
+          try {
+            fresh = (await this.loader.loadAsync(url)).scene;
+          } finally {
+            URL.revokeObjectURL(url);
+          }
+        }
+        for (const p of users) if (this.placed.has(p)) swapPictures(p.obj, fresh);
+      } catch (e) {
+        console.warn("a model's pictures didn't reload", e);
+      }
+    }
   }
 
   /** Times the page lost the graphics chip's memory (see the constructor). */
@@ -1220,19 +1264,28 @@ export class ThreeEngine implements Engine {
 
   // ------------------------------------------------------------ Engine
 
+  /** A model file, loaded once and kept for next time. */
+  private fetchModel(url: string): Promise<Object3D> {
+    let src = this.gltfCache.get(url);
+    if (!src) {
+      src = this.loader.loadAsync(url).then((g) => g.scene);
+      this.gltfCache.set(url, src);
+      src.catch(() => this.gltfCache.delete(url));
+    }
+    return src;
+  }
+
   async loadModel(url: string, o: ModelOptions = {}): Promise<EngineModel> {
     let obj: Object3D;
+    let from: Placed["from"] = url;
     if (url.startsWith("blob:")) {
-      // Avatars come from one-off blob addresses: used once, not kept.
+      // Avatars come from one-off blob addresses: used once, not kept (but its file is, in case
+      // its pictures must be read again).
+      from = fetch(url).then((r) => r.blob());
+      from.catch(() => {});
       obj = (await this.loader.loadAsync(url)).scene;
     } else {
-      let src = this.gltfCache.get(url);
-      if (!src) {
-        src = this.loader.loadAsync(url).then((g) => g.scene);
-        this.gltfCache.set(url, src);
-        src.catch(() => this.gltfCache.delete(url));
-      }
-      obj = cloneSkinned(await src);
+      obj = cloneSkinned(await this.fetchModel(url));
     }
     obj.matrixAutoUpdate = false;
     obj.traverse((c) => {
@@ -1250,7 +1303,7 @@ export class ThreeEngine implements Engine {
     const radius = boundsRadius(obj);
     // Playnes: glowing dots on their navigation lights, strobes and beacon for dusk and night.
     if (!url.startsWith("blob:")) addPlayneLights(obj, this.playneLights);
-    const placed: Placed = { obj, radius, minPx: o.minimumPixelSize ?? 0, maxScale: o.maximumScale ?? 1, matrix: new Matrix4(), near: false, oneOff: url.startsWith("blob:") };
+    const placed: Placed = { obj, from, radius, minPx: o.minimumPixelSize ?? 0, maxScale: o.maximumScale ?? 1, matrix: new Matrix4(), near: false, oneOff: url.startsWith("blob:") };
     this.scene.add(obj);
     this.placed.add(placed);
     return new ThreeModel(this, placed, o.color, o.colorMix);
@@ -1536,6 +1589,17 @@ export class ThreeEngine implements Engine {
     else this.historyStale = true;
   }
 
+  /** The view now, as a small picture (null if it can't be drawn). */
+  still(): string | null {
+    if (!this.ready || this.destroyed || this.renderer.getContext().isContextLost()) return null;
+    try {
+      this.render();
+      return this.canvas.toDataURL("image/jpeg", 0.8);
+    } catch {
+      return null;
+    }
+  }
+
   /** Compile every material now (Safari compiles shaders slowly; mid-flight that's a hitch). */
   async warmUp(): Promise<void> {
     this.cam.updateMatrixWorld();
@@ -1551,12 +1615,36 @@ export class ThreeEngine implements Engine {
     this.composer.dispose();
     this.renderer.dispose();
     this.sky.dispose();
+    // Give the graphics memory back now; left to itself, Safari may keep it for minutes.
+    this.renderer.forceContextLoss();
     this.canvas.remove();
     this.labelLayer.remove();
   }
 }
 
 const _llh = { lat: 0, lon: 0, height: 0 };
+
+/** Give a model the pictures of a fresh copy of the same file (same meshes, in the same order). */
+function swapPictures(old: Object3D, fresh: Object3D): void {
+  const mats = (o: Object3D): Record<string, unknown>[] => {
+    const l: Record<string, unknown>[] = [];
+    o.traverse((c) => {
+      const m = c as Mesh;
+      if (m.isMesh) l.push(...((Array.isArray(m.material) ? m.material : [m.material]) as unknown as Record<string, unknown>[]));
+    });
+    return l;
+  };
+  const a = mats(old), b = mats(fresh);
+  if (a.length !== b.length) return;
+  a.forEach((m, i) => {
+    for (const k of Object.keys(m)) {
+      const was = m[k] as Texture | null, now = b[i][k] as Texture | null | undefined;
+      if (!was?.isTexture || !now?.isTexture) continue;
+      now.anisotropy = was.anisotropy;
+      m[k] = now;
+    }
+  });
+}
 
 function boundsRadius(o: Object3D): number {
   let r = 1;

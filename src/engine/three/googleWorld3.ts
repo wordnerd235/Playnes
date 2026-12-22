@@ -219,6 +219,12 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
     gi.follow(lat, lon, e, n, Math.max(0, agl));
   };
 
+  // The graphics chip's memory came back blank: the map's pictures have to be loaded again.
+  engine.onGraphicsReset(() => {
+    gi.keepWhileReloading();
+    g.reload();
+  });
+
   // What the map held when the graphics chip's memory was taken away (kept with the reset log).
   engine.glLostDetail = () => {
     const st = g.stats();

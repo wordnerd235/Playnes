@@ -9,6 +9,17 @@ import { TilesRenderer } from "3d-tiles-renderer";
 import { llhFromEcef } from "../geo.ts";
 import { GLTFExtensionsPlugin, GoogleCloudAuthPlugin, TilesFadePlugin, UnloadTilesPlugin } from "3d-tiles-renderer/plugins";
 
+/**
+ * Let go of every loaded map piece, so the ones in view load again. Not the lists of pieces
+ * (tilesets): they hold no pictures, and asking Google for the first one again starts a new paid
+ * session.
+ */
+export function reloadTiles(tiles: TilesRenderer): void {
+  const all: unknown[] = [];
+  tiles.forEachLoadedModel((_scene: Object3D, tile: unknown) => void all.push(tile));
+  for (const t of all) (tiles.lruCache as unknown as { remove(t: unknown): boolean }).remove(t);
+}
+
 export class GoogleTiles {
   readonly tiles: TilesRenderer;
   private materials = new Set<MeshBasicMaterial>();
@@ -18,6 +29,8 @@ export class GoogleTiles {
   private ray = new Raycaster();
   private unload: UnloadTilesPlugin;
   private mobile = false;
+  /** When the map started loading again after a graphics reset (0: it isn't). */
+  private reloading = 0;
 
   /**
    * Map pieces that went off screen keep their copy on the graphics chip up to this many bytes
@@ -94,7 +107,9 @@ export class GoogleTiles {
     if (this.mobile) {
       const st = (t as unknown as { stats?: { parsing?: number; queued?: number } }).stats;
       const waiting = (st?.parsing ?? 0) + (st?.queued ?? 0);
-      const jobs = waiting > 24 ? 2 : 1;
+      // (After a graphics reset the map is gone anyway: as fast as it can until most is back.)
+      if (this.reloading && performance.now() > this.reloading + 1500 && waiting < 12) this.reloading = 0;
+      const jobs = this.reloading ? 8 : waiting > 24 ? 2 : 1;
       if (t.parseQueue.maxJobs !== jobs) t.parseQueue.maxJobs = jobs;
     }
     t.setCamera(camera);
@@ -102,6 +117,12 @@ export class GoogleTiles {
     t.setResolution(camera, cssW, cssH);
     t.update();
     void renderer;
+  }
+
+  /** Load every map piece again (after a graphics reset: their pictures are gone). */
+  reload(): void {
+    this.reloading = performance.now();
+    reloadTiles(this.tiles);
   }
 
   /** Refresh the credits line (once a second is plenty). */

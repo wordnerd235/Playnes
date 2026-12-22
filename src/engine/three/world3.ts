@@ -17,6 +17,7 @@ import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { Vector3, type Mesh, type MeshBasicMaterial, type Object3D } from "three";
 import { TilesRenderer } from "3d-tiles-renderer";
 import { GLTFExtensionsPlugin, TilesFadePlugin } from "3d-tiles-renderer/plugins";
+import { reloadTiles } from "./google.ts";
 import { QuadTerrain } from "./terrain.ts";
 import { enuAxes, llhFromEcef } from "../geo.ts";
 import { ThreeEngine } from "./engine3.ts";
@@ -205,6 +206,13 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
     terrain?.trim();
     for (const t of towers) t.lruCache.unloadUnusedContent?.();
   }, 2000);
+
+  // The graphics chip's memory came back blank: the ground's and buildings' shapes and pictures
+  // were let go of once sent, so they are made again.
+  engine.onGraphicsReset(() => {
+    terrain?.rebuild();
+    for (const t of towers) reloadTiles(t);
+  });
 
   await engine.start();
   await engine.warmUp();

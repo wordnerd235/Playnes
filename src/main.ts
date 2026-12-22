@@ -75,6 +75,9 @@ document.addEventListener("touchmove", (e) => {
 }, { passive: false });
 const worldEl = document.getElementById("world") as HTMLElement;
 
+/** Let go of the menus' world while flying (see freeHomeWorld): iPads and phones, Test2 and Test3. */
+const FREE_HOME_WORLD = __ENGINE__ === "three" && navigator.maxTouchPoints > 1;
+
 /** A held screen wake lock (navigator.wakeLock). */
 type WakeLockLike = { released: boolean; addEventListener(t: "release", f: () => void): void };
 
@@ -200,18 +203,73 @@ class Game implements ScreenHost {
 
   /** Show (and draw) the flying world, or the menu world. */
   private showFlyingWorld(flying: boolean): void {
-    const home = this.homeWorld;
-    if (!home || !this.world || !this.homeEl || !this.flyEl) return;
+    if (!this.world || !this.homeEl || !this.flyEl) return;
     this.flyEl.style.display = flying ? "" : "none";
     this.homeEl.style.display = flying ? "none" : "";
     this.world.engine.rendering = flying;
-    home.engine.rendering = !flying;
+    if (this.homeWorld) this.homeWorld.engine.rendering = !flying;
+    if (!FREE_HOME_WORLD) return;
+    if (flying) this.freeHomeWorld();
+    else if (!this.homeWorld) void this.makeHomeWorld();
+  }
+
+  /** Counts home worlds asked for, so one that finishes too late is thrown away. */
+  private homeAsk = 0;
+  /** The menus' last picture, shown while their world is made again: at which airport. */
+  private homeStillAt = "";
+
+  /**
+   * iPads and phones: the menus' world is let go of during a flight. It is a whole second 3D
+   * engine, about half of all the graphics memory the game held, and iPad Safari takes the
+   * graphics chip away from a page that holds too much (owner, 22 Dec: everything went black
+   * climbing out of the F-16).
+   */
+  private freeHomeWorld(): void {
+    this.homeAsk++;
+    const home = this.homeWorld;
+    if (!home) return;
+    const still = (home.engine as { still?: () => string | null }).still?.() ?? null;
+    if (this.homeEl) this.homeEl.style.background = still ? `center / cover no-repeat url(${still})` : "";
+    this.homeStillAt = still ? this.progress.currentAirport : "";
+    this.homeWorld = null;
+    home.destroy();
+  }
+
+  private async makeHomeWorld(): Promise<void> {
+    const el = this.homeEl;
+    if (!el) return;
+    const ask = ++this.homeAsk;
+    // (Flew somewhere else since: the picture is of the wrong airport.)
+    if (this.homeStillAt !== this.progress.currentAirport) el.style.background = "";
+    let home: World | null = null;
+    try {
+      home = await createWorld(el, "basic", { quality: this.settings.quality });
+    } catch (err) {
+      console.warn("Menu map failed; the flying map shows behind the menus", err);
+    }
+    if (ask !== this.homeAsk || this.homeEl !== el) {
+      home?.destroy();
+      return;
+    }
+    if (!home) {
+      el.remove();
+      this.homeEl = null;
+      if (this.flyEl) this.flyEl.style.display = "";
+      if (this.world) this.world.engine.rendering = true;
+      return;
+    }
+    this.homeWorld = home;
+    home.setClouds(this.cloudsOn());
+    home.engine.timeOfDay = this.settings.timeOfDay ?? "midday";
+    home.engine.onPreUpdate(() => this.safeFrame());
+    home.engine.rendering = true;
   }
 
   private async loadWorld(): Promise<void> {
     this.worldNote = "";
     this.world?.destroy();
     this.world = null;
+    this.homeAsk++;
     this.homeWorld?.destroy();
     this.homeWorld = null;
     // Two layers in the world container: the flying world, and the menus' cartoon world.
@@ -246,18 +304,9 @@ class Game implements ScreenHost {
     }
     if (this.world.kind !== "cartoon" && this.world.kind !== "basic" && this.settings.homeCartoon !== false) {
       this.homeEl = layer();
-      try {
-        this.homeWorld = await createWorld(this.homeEl, "basic", { quality: this.settings.quality });
-        this.homeWorld.setClouds(this.cloudsOn());
-        this.homeWorld.engine.timeOfDay = this.settings.timeOfDay ?? "midday";
-        this.homeWorld.engine.onPreUpdate(() => this.safeFrame());
-        this.showFlyingWorld(false);
-      } catch (err) {
-        console.warn("Menu map failed; the flying map shows behind the menus", err);
-        this.homeWorld = null;
-        this.homeEl.remove();
-        this.homeEl = null;
-      }
+      this.homeStillAt = "";
+      await this.makeHomeWorld();
+      if (this.homeWorld) this.showFlyingWorld(false);
     }
     this.worldKind = this.world.kind;
     // Google and Cesium ion cover the whole country; the offline maps only their own area.

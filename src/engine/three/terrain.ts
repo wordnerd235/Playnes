@@ -481,6 +481,11 @@ export class QuadTerrain {
     for (const r of this.roots) r.children = null;
   }
 
+  /** Start again from nothing (after a graphics reset: what was sent to the chip is gone). */
+  rebuild(): void {
+    for (const r of this.roots) this.drop(r);
+  }
+
   private drop(t: Tile): void {
     if (t.children) for (const c of t.children) this.drop(c);
     t.children = null;

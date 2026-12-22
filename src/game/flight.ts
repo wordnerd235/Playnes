@@ -212,6 +212,21 @@ const GLIDE = 3 * DEG;
 const AIM = 305; // aiming point, meters past the threshold (1,000 ft markers)
 const GEOID_GUESS = -32; // eastern US geoid undulation, used only if sampling fails
 
+/**
+ * Free Flight's "Start outside your playne": where you stand (playne frame) and which way you
+ * face from its nose, degrees. A few steps back from the door, on its far side from the playne,
+ * looking at it: right at the door you started with your nose against it, where its steps come
+ * down (owner, 22 Dec 2026). Further from a big playne, so you can see it.
+ */
+export function standOff(door: readonly number[], length: number): { x: number; z: number; turn: number } {
+  const [x, z] = door, out = clamp(2 + length * 0.12, 3.2, 6);
+  // A door at the back (the Chinook's ramp): behind it, looking up the ramp.
+  if (Math.abs(x) < 0.5) return { x, z: z - out - 1, turn: 0 };
+  // At the side: out from it and towards the nose (clear of the wing), turned to the door.
+  const side = Math.sign(x), ahead = out * 0.44;
+  return { x: x + side * out, z: z + ahead, turn: side * (90 + Math.atan2(ahead, out) / DEG) };
+}
+
 export class FlightSession {
   onDone: (r: FlightResult) => void = () => {};
   paused = false;
@@ -3207,7 +3222,9 @@ export class FlightSession {
         s.throttle = 0;
         s.speed = 0;
         const door = link.cabin!.door;
-        const walker = new Walker(this.d.world, loadLook(), { ...this.besidePlayne(door.outside[0], door.outside[1]), h: this.d.world.kind === "google" ? s.alt : (this.walkGround(this.besidePlayne(door.outside[0], door.outside[1])) ?? s.alt), heading: (s.heading + 90) % 360 }, (p) => this.walkGround(p), {
+        const spot = outside ? standOff(door.outside, fp.zMax - fp.zMin) : { x: door.outside[0], z: door.outside[1], turn: 90 };
+        const at = this.besidePlayne(spot.x, spot.z);
+        const walker = new Walker(this.d.world, loadLook(), { ...at, h: this.d.world.kind === "google" ? s.alt : (this.walkGround(at) ?? s.alt), heading: (s.heading + spot.turn + 360) % 360 }, (p) => this.walkGround(p), {
           lat: s.lat, lon: s.lon, alt: s.alt, heading: s.heading, zMin: fp.zMin, zMax: fp.zMax, radius: fp.radius, door: fp.door, wing: fp.wing,
         }, this.d.world.kind === "google" ? (p) => this.d.world.groundHeightDetailed(p) : undefined, link);
         const pilot = link.cabin!.seats.find((x) => x.kind === "pilot")!;

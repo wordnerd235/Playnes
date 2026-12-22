@@ -75,4 +75,6 @@ export interface CabinRig {
   stairs?: { z: number[]; steps: { x: number[]; y: number }[]; sill: number[]; rail?: { z: number[]; from: number[]; to: number[] } };
   /** A ramp at the back, when open: across x[0]..x[1], from its top [z, y] down to its foot [z, y]. */
   ramp?: { x: number[]; top: number[]; foot: number[] };
+  /** Test3: the free space inside (src/next/room.ts). */
+  room?: { x: number; z: number; nx: number; nz: number; y: number; hi: string; lo: string; foot: string };
 }

@@ -6,6 +6,39 @@ and the model section of `docs/SETUP.md`.
 
 ## Start here (state on 22 Dec 2026)
 
+- **22 Dec 2026 (night): black map and jet after a graphics reset, F-16 leg, clipping, fps plan.**
+  (1) *Black map, jet and pilot* (owner: "Climbing out in 3rd person view crashed the map and made the
+  tile, jet, and avatar black"). An iPad drops a page's graphics when it uses too much memory. Two
+  faults: in Google and photo mode the home screen's cartoon world stayed loaded as a second 3D engine
+  (about half of all graphics memory), and after a reset decoded pictures are gone and went back as
+  black. Now `freeHomeWorld()` (main.ts) lets the home world go once a flight's world is up (it loads
+  again on the way home, over a still picture), an engine being destroyed gives its context back, and
+  `onGraphicsReset` (engine3.ts) loads every playne's and pilot's pictures again, Google's pieces again
+  (google.ts `reloadTiles`) and rebuilds the cartoon ground (terrain.ts `rebuild`). Reproduced in a
+  browser with the pictures killed as iOS does; it recovers in Google and cartoon mode. Not yet seen
+  on a real iPad. Shared code: Test2 has it too. (Google's map comes back coarse to fine, far to near;
+  one piece a frame left the ground missing for minutes in the slow test browser, so `GoogleTiles.reloading`
+  prepares up to 8 at once until it's back.)
+  (2) *F-16 leg*: `reach()` flips when a foot passes the hip. The climb is re-staged (src/next/moves.ts)
+  and `steady()` limits how fast limbs turn; `tests/flail.test.ts` keeps every climb and sit in every
+  playne under 1,300 degrees a second (the F-16 was at 2,836 to 6,235).
+  (3) *Head and feet* (Test3): `scripts/pilot/room.py <ids>` bakes a small map of the free space in each
+  walk-in cabin from its finished model (`src/next/rooms/<id>.ts`, 5-9 KB); `src/next/room.ts` uses it
+  as you move to lean the head clear of ceilings and to stand feet on the real floor beside furniture.
+  **If a cabin's model changes, run room.py for it again.** Walking
+  check (`scripts/pilot/walk.*`), moments with 5 cm or more inside something, all 15 playnes, about
+  19,700 moments: heads 142 -> 39 (worst 27 -> 17 cm), feet and shins 317 -> 209 (worst 13 -> 12 cm).
+  What is left: the PC-12 headrest when turning sideways; the last foot under the instrument
+  panel getting in and out of pilots' seats; feet by tables and cabinets (Challenger, Global,
+  Chinook). Tried without gain: other foot paths into the pilot's seat (over the cushion; higher;
+  highest early on).
+  (4) *Start outside* (owner: "places the avatar too close to the playne"): `standOff()` in flight.ts
+  starts you 3.2-6 m out from the door spot (further for longer playnes) and a bit towards the nose,
+  facing the door; behind the ramp for the Chinook. Shared code: all three test copies. The door button
+  now shows once you have walked up to it.
+  (5) *Plan for frame rate and map detail*: `docs/PLAN-fps-and-detail.md`, from the owner's four iPad
+  cards. Not started; waiting for the owner's go-ahead.
+
 - **22 Dec 2026 (evening): the "not perfect yet" list and the inside camera (Test3 only).** The owner
   asked to fix all five leftovers, and to check that pilots are visible from the third-person camera
   inside. All of it is behind `MOVES` (null outside Test3) or in Test3's own files. (1) Narrow cabins:
@@ -807,8 +840,12 @@ and the model section of `docs/SETUP.md`.
         and on the steps, and walking feels natural with it.
   - [ ] You: the PC-12's new front door and steps; with a friend, the Cessna's right-hand door, and
         seeing each other climb, sit, walk and jump.
-  - [ ] You: speed test in Test2 on Sharper, Low Power Mode off (and on Normal and in Test3 if you
-        have time): send the cards. "Automatic" rows should be clearly faster than fixed ones.
+  - [ ] You: Google mode, third-person view: climb in and out of the F-16 several times. The map, jet
+        and pilot stay in colour; if they do go black for a moment, they all come back.
+  - [ ] You: your pilot's head and feet in the Phenoms, HondaJet and PC-12 (try the tallest pilot):
+        walking, the steps, and getting into the pilot's seat.
+  - [ ] You: Free Flight with "Start outside your playne" on: is the distance right, for a small
+        and a big playne?
   *Test2 on the iPad (Google mode unless said):*
   - [ ] You: start at LaGuardia, also right after a long flight somewhere else (Salt Lake City):
         on the runway, never under it, and the loading screen about as quick as other airports
@@ -850,6 +887,8 @@ and the model section of `docs/SETUP.md`.
   - [ ] You: main game: New York (home screen at LGA, LGA takeoff, JFK to LGA) with the
         performance overlay.
   *Decisions:*
+  - [ ] You: go-ahead for the plan for more frames per second and a sharper map
+        (docs/PLAN-fps-and-detail.md). First step: one short speed test that shows where the time goes.
   - [ ] You: how to share the game with the Google map (plan: docs/PLAN-sharing-and-google-costs.md),
         then set Google's daily quota and budget alerts.
   - [ ] Is the game suitable for commercial use? Go through everything it is made of and used
@@ -864,8 +903,8 @@ and the model section of `docs/SETUP.md`.
   - [ ] Photo map realism steps if wanted (sharper photos, real roofs, laser-scan trees).
   - [ ] Offline cartoon map for the whole country; 3D buildings at more airports.
   - [ ] Better pilots: a light version for far away (friends and passengers).
-  - [ ] Pilots inside the playnes, what is left: the head near the ceiling for a moment when turning
-        into the pilot's seat in the smallest jets, and feet close to some steps and seats.
+  - [ ] Pilots inside the playnes, what is left: small touches of feet under the instrument panel and by
+        tables and cabinets, and the PC-12's headrest (up to about 17 cm for a moment).
   - [ ] Smaller playne files (about a fifth of the size), checked by eye and in the game first.
   - [ ] Safety update for one library the main game and /test/ use (dompurify, through Cesium):
         check whether the game touches it, then update.
