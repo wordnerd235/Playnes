@@ -35,6 +35,31 @@ but slow at moving whole pictures in and out of memory, so this is the first sus
 pictures (256 x 256) have smaller copies for distance, but the filter that keeps them sharp at a
 slant is **off** (set to 1; most devices allow 16).
 
+## Where it stands (22 Dec 2026, late)
+
+Built, each behind a switch in `src/engine/three/tuning.ts` (`?tune=slant:4,sharpen:1,edges:fxaa,...`):
+
+| Step | What | On in Test3? |
+|---|---|---|
+| 1 | Speed test by parts (`src/game/speedParts.ts`), Test2 and Test3, about 4 minutes | yes |
+| 2 | Slant filter 4x on Google's pictures | yes |
+| 3 | Cap, glow, tone and colour in one pass; no depth copy after the near pass (same picture) | yes |
+| 3 | 11+11+10 bit colour in the two main buffers (no bands seen by day; check at Sunset) | waits for the iPad |
+| 3 | FXAA (one pass) instead of SMAA (three) | waits for the iPad |
+| 4 | Clouds' inner shadow maps 128 instead of 256 a side | waits for the iPad |
+| 5 | Draw at Normal, enlarge and sharpen (`sharpenPass.ts`) | waits for the iPad |
+| 6 | Detail where you look, load ahead | not built |
+
+Test2 has the same code with every switch off. Full-screen draws in the test browser: 13 a frame
+before, 11 with step 3's joined passes, 8 with everything. Pixels filled by them: 4.32 -> 3.44 -> 2.49 million
+(at 800x550).
+
+The clouds' inner shadow maps (two of 256 x 256, every other frame: about 65,000 rays a frame) are more
+rays than the clouds on screen need; the "smoother" look never touched them, which may be why it
+barely helped. The speed test has a row for it.
+
+**Next:** the owner's card decides which switches go on in Test3, then Test2.
+
 ## The steps, in order
 
 Each is its own version with a switch, compared on the owner's iPad before the next one, and dropped if

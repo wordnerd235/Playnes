@@ -38,13 +38,17 @@ import {
   Vector3,
   WebGLRenderer,
   type Material,
+  RGBAFormat,
+  RGBFormat,
+  UnsignedInt101111Type,
+  type WebGLRenderTarget,
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { Line2 } from "three/examples/jsm/lines/Line2.js";
 import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
-import { BlendFunction, BloomEffect, Effect, EffectComposer, EffectPass, HueSaturationEffect, RenderPass, SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode } from "postprocessing";
+import { BlendFunction, BloomEffect, Effect, EffectComposer, EffectPass, FXAAEffect, HueSaturationEffect, RenderPass, SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode } from "postprocessing";
 import { Uniform } from "three";
 import type { Cartesian3 as CCartesian3, Color as CColor, Matrix4 as CMatrix4 } from "cesium";
 import { Matrix4 as CMat4 } from "cesium";
@@ -77,6 +81,8 @@ import { addPlayneLights, playneLightMaterial } from "./playneLights.ts";
 import { getSunDirectionECEF } from "@takram/three-atmosphere";
 import { cloudPrefs } from "../../world/cloudPrefs.ts";
 import { gfxOn } from "../../world/safety.ts";
+import { ALL_PARTS, defaultTuning, type Parts, type Tuning } from "./tuning.ts";
+import { SharpenPass } from "./sharpenPass.ts";
 
 /** iPads and phones (where the graphics chip, not the processor, sets the frame rate). */
 const TOUCH = typeof navigator !== "undefined" && navigator.maxTouchPoints > 1;
@@ -576,7 +582,9 @@ export class ThreeEngine implements Engine {
   private _rendering = true;
   private hFov = (60 * Math.PI) / 180;
   private nearWanted = 0.05;
+  /** Pixels drawn per point of the page, and pixels on the canvas (more, with tuning.sharpen). */
   private pixelRatio = 1;
+  private outRatio = 1;
   private dprCap: number;
   private bounce = new AmbientLight(0xffffff, 1);
   private nearSun = new DirectionalLight();
@@ -601,6 +609,7 @@ export class ThreeEngine implements Engine {
   onFrameTime: (ms: number) => void = () => {};
   /** Look tier (plan 5.1): low on phones, medium on tablets, high on computers. */
   private _tier: Tier;
+  private startTier: Tier;
   private reflections: SkyReflections;
   private shadow: PlayneShadow;
   private cap = new Effect("Cap", "uniform float uMax;\nvoid mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) { uvec3 bits = floatBitsToUint(inputColor.rgb) & 0x7f800000u; if (any(equal(bits, uvec3(0x7f800000u))) || !all(lessThan(abs(inputColor.rgb), vec3(1e20)))) { outputColor = vec4(0.0, 0.0, 0.0, 1.0); return; } float m = max(max(inputColor.r, inputColor.g), inputColor.b); outputColor = vec4(inputColor.rgb * (m > uMax ? uMax / m : 1.0), inputColor.a); }", { blendFunction: BlendFunction.SET, uniforms: new Map([["uMax", new Uniform(4)]]) });
@@ -611,6 +620,14 @@ export class ThreeEngine implements Engine {
   private tonePass: EffectPass;
   readonly tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
   readonly vivid = new HueSaturationEffect({ saturation: 0.2 });
+  /** Glow, tone mapping and colour in one step (tuning.merged), in place of cap, bloom and tone. */
+  private finishPass: EffectPass;
+  private fxaaPass: EffectPass;
+  private sharpenPass = new SharpenPass();
+  private hazePass: EffectPass;
+  private nearPass: RenderPass;
+  private _tune: Tuning = defaultTuning();
+  private parts: Parts = { ...ALL_PARTS };
   private tierWatch = new TierWatch(() => this.stepDown());
   private focus = new Vector3();
   private tierForced = false;
@@ -632,6 +649,7 @@ export class ThreeEngine implements Engine {
     this.dprCap = opts.quality === "high" ? Math.min(2, devicePixelRatio || 1) : 1;
     this.baseDprCap = this.dprCap;
     this.pixelRatio = Math.min(this.dprCap, devicePixelRatio || 1) * this.pageZoom;
+    this.outRatio = this.pixelRatio;
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.toneMapping = NoToneMapping;
     // ACES at this exposure, plus a little colour (below), matched the Cesium game's vivid look
@@ -655,11 +673,13 @@ export class ThreeEngine implements Engine {
     }
     // Haze first (it reads the world's depth), then the close pass on top with fresh depth,
     // then the tone mapping for both.
-    this.composer.addPass(new EffectPass(this.cam, this.sky.aerial));
+    this.hazePass = new EffectPass(this.cam, this.sky.aerial);
+    this.composer.addPass(this.hazePass);
     const rp = new RenderPass(this.nearScene, this.nearCam);
     rp.clearPass.color = false;
     rp.clearPass.depth = true;
     rp.ignoreBackground = true;
+    this.nearPass = rp;
     this.composer.addPass(rp);
     // Glow around the brightest things (sun glints, lights), then tone mapping, then edge
     // smoothing (SMAA) on the final picture. Medium and high tiers only.
@@ -672,17 +692,26 @@ export class ThreeEngine implements Engine {
     this.composer.addPass(this.bloomPass);
     this.tonePass = new EffectPass(this.cam, this.tone, this.vivid);
     this.composer.addPass(this.tonePass);
+    // The same four effects in one pass. The glow is then worked out from the picture before the
+    // cap, so its first step caps what it reads too (on a capped picture that changes nothing).
+    capGlowInput(this.bloom, this.cap.uniforms.get("uMax")!);
+    this.finishPass = new EffectPass(this.cam, this.cap, this.bloom, this.tone, this.vivid);
+    this.composer.addPass(this.finishPass);
     // Always in the chain and switched on or off (adding or removing passes on the fly upset
     // the haze pass: the sky turned black).
     // iPads and phones: the light edge-smoothing preset (fewer search steps per edge; on the
     // owner's iPad every full-screen step counts, 20 Dec speed test).
     this.smaaPass = new EffectPass(this.cam, new SMAAEffect({ preset: TOUCH ? SMAAPreset.LOW : SMAAPreset.MEDIUM }));
     this.composer.addPass(this.smaaPass);
+    this.fxaaPass = new EffectPass(this.cam, new FXAAEffect());
+    this.composer.addPass(this.fxaaPass);
+    this.composer.addPass(this.sharpenPass);
     this.reflections = new SkyReflections(this.renderer);
     this.shadow = new PlayneShadow(this.renderer, this.nearSun, this.nearScene, opts.ground);
     // ?tier=low|medium|high (test tools and screenshots): that look, no automatic step down.
-    this._tier = startTier;
+    this._tier = this.startTier = startTier;
     this.applyTier();
+    this.applyTune();
     // Same sun as the Cesium game (midday-ish at the airports).
     this.date.setUTCHours(17, 0, 0, 0);
     this.middayT = this.date.getTime();
@@ -909,10 +938,68 @@ export class ThreeEngine implements Engine {
     // medium look (iPads) rebuilds half as often as before.
     this.reflections.every = t === "high" ? 5 : t === "medium" ? 20 : 30;
     this.reflections.moveM = t === "high" ? 3000 : 8000;
-    this.bloomPass.enabled = this.capPass.enabled = t !== "low";
-    const smaa = t !== "low";
-    this.smaaPass.enabled = this.smaaPass.renderToScreen = smaa;
-    this.tonePass.renderToScreen = !smaa;
+    this.wirePasses();
+  }
+
+  /** Which full-screen steps run, from the look tier, the tuning and the speed test's parts. */
+  private wirePasses(): void {
+    const t = this._tune, p = this.parts;
+    const glow = this._tier !== "low" && p.glow;
+    const edges = this._tier !== "low" && p.edges;
+    const merged = t.merged && glow;
+    this.hazePass.enabled = p.haze;
+    this.capPass.enabled = this.bloomPass.enabled = glow && !merged;
+    this.tonePass.enabled = !merged;
+    this.finishPass.enabled = merged;
+    this.smaaPass.enabled = edges && t.edges === "smaa";
+    this.fxaaPass.enabled = edges && t.edges === "fxaa";
+    this.sharpenPass.enabled = this.outRatio > this.pixelRatio + 0.01;
+    // Nothing after the close pass reads its depth: no need to copy it out.
+    this.nearPass.needsDepthBlit = !t.merged;
+    // (Not the sharpen pass: it always draws to the screen.)
+    const chain = [this.tonePass, this.finishPass, this.smaaPass, this.fxaaPass];
+    const last = this.sharpenPass.enabled ? null : chain.filter((c) => c.enabled).pop();
+    for (const c of chain) c.renderToScreen = c === last;
+  }
+
+  get tune(): Readonly<Tuning> {
+    return this._tune;
+  }
+  /** Change how frames are drawn (null: back to this copy's own choices). */
+  setTune(t: Partial<Tuning> | null): void {
+    this._tune = { ...defaultTuning(), ...t };
+    this.applyTune();
+  }
+  private applyTune(): void {
+    this.volumetric?.setLighter(this._tune.lightClouds);
+    this.applyColour(this._tune.smallColour);
+    this.applyPixelRatio();
+    this.wirePasses();
+  }
+  /** The speed test: leave parts of the picture out (null: draw everything). */
+  setParts(p: Partial<Parts> | null): void {
+    // The look this device starts with, in case slow frames had stepped it down before.
+    if (p && !this.testing) this.setTier(this.startTier);
+    this.testing = p !== null;
+    this.parts = { ...ALL_PARTS, ...p };
+    this.nearScene.visible = this.parts.playne;
+    if (this.volumetric) this.volumetric.freezeShadows = !this.parts.cloudShadows;
+    this.wirePasses();
+  }
+
+  /** A speed test is running: slow frames don't step the look down. */
+  private testing = false;
+
+  private smallColour = false;
+  private applyColour(small: boolean): void {
+    if (small && !canDrawSmallColour(this.renderer)) small = false;
+    if (small === this.smallColour) return;
+    this.smallColour = small;
+    for (const b of [this.composer.inputBuffer, this.composer.outputBuffer]) {
+      b.dispose();
+      b.texture.format = small ? RGBFormat : RGBAFormat;
+      b.texture.type = small ? UnsignedInt101111Type : HalfFloatType;
+    }
   }
 
   /** Download the sky tables and start drawing. */
@@ -947,7 +1034,7 @@ export class ThreeEngine implements Engine {
     return { w: (this.container.clientWidth || innerWidth) * k, h: (this.container.clientHeight || innerHeight) * k };
   }
 
-  private sized = { w: -1, h: -1, pr: -1 };
+  private sized = { w: -1, h: -1, pr: -1, out: -1 };
   private resize = (): void => {
     const w = this.container.clientWidth || innerWidth;
     const h = this.container.clientHeight || innerHeight;
@@ -955,11 +1042,12 @@ export class ThreeEngine implements Engine {
     // keep the picture buffers, because resizing them wipes the 3D clouds' memory of earlier
     // frames and they visibly build up again (a pulse).
     const sz = this.sized;
-    if (sz.w === w && sz.h === h && sz.pr === this.pixelRatio) return;
+    if (sz.w === w && sz.h === h && sz.pr === this.pixelRatio && sz.out === this.outRatio) return;
     sz.w = w;
     sz.h = h;
     sz.pr = this.pixelRatio;
-    this.renderer.setPixelRatio(this.pixelRatio);
+    sz.out = this.outRatio;
+    this.renderer.setPixelRatio(this.outRatio);
     this.renderer.setSize(w, h, false);
     // The 3D clouds at one pixel per screen point at most: Sharper and Sharpest draw 1.25 and
     // 1.5 pixels per point for the map, and every full-screen effect costs that much more
@@ -968,6 +1056,13 @@ export class ThreeEngine implements Engine {
     // with the resize, because a change wipes the clouds' memory of earlier frames anyway.
     this.sizeClouds();
     this.composer.setSize(w, h, false);
+    // Drawing smaller than the screen shows (tuning.sharpen): everything but the last step.
+    if (this.outRatio > this.pixelRatio + 0.01) {
+      const iw = Math.max(1, Math.floor(w * this.pixelRatio)), ih = Math.max(1, Math.floor(h * this.pixelRatio));
+      const c = this.composer as unknown as { inputBuffer: WebGLRenderTarget; outputBuffer: WebGLRenderTarget; depthRenderTarget: WebGLRenderTarget | null; passes: { setSize(w: number, h: number): void }[] };
+      for (const b of [c.inputBuffer, c.outputBuffer, c.depthRenderTarget, ...c.passes]) b?.setSize(iw, ih);
+    }
+    this.wirePasses();
     this.cam.aspect = this.nearCam.aspect = w / h;
   };
 
@@ -1013,9 +1108,16 @@ export class ThreeEngine implements Engine {
   private baseDprCap = 1;
 
   private applyPixelRatio(): void {
-    const pr = Math.max(0.6, Math.min(this.dprCap, devicePixelRatio || 1) * this.resK) * this.pageZoom;
-    if (Math.abs(pr - this.pixelRatio) < 0.01) return;
+    const dpr = devicePixelRatio || 1;
+    const full = Math.min(this.dprCap, dpr);
+    // Sharper and Sharpest with tuning.sharpen: a fifth fewer pixels each way (Sharper draws what
+    // Normal does), shown at 1.5 a point. The automatic resolution then only changes the inside.
+    const smaller = this._tune.sharpen && this.dprCap > this.baseDprCap;
+    const pr = Math.max(0.6, full * (smaller ? 0.8 : 1) * this.resK) * this.pageZoom;
+    const out = smaller ? Math.min(dpr, 1.5) * this.pageZoom : pr;
+    if (Math.abs(pr - this.pixelRatio) < 0.01 && Math.abs(out - this.outRatio) < 0.01) return;
     this.pixelRatio = pr;
+    this.outRatio = out;
     this.resChanges++;
     this.askResize();
   }
@@ -1056,7 +1158,7 @@ export class ThreeEngine implements Engine {
     for (const cb of this.post) cb();
     this.onFrameTime(dtMs);
     if (this.autoRes && this.resGov.frame(now, dtMs)) this.applyResolution();
-    if (!this.tierForced) this.tierWatch.frame(dtMs);
+    if (!this.tierForced && !this.testing) this.tierWatch.frame(dtMs);
   };
 
   private render(): void {
@@ -1575,7 +1677,8 @@ export class ThreeEngine implements Engine {
   }
 
   drawingSize(): { width: number; height: number } {
-    return { width: this.canvas.width, height: this.canvas.height };
+    // (What is drawn, not the canvas: it can be bigger, see tuning.sharpen.)
+    return { width: this.composer.inputBuffer.width, height: this.composer.inputBuffer.height };
   }
 
   get rendering(): boolean {
@@ -1697,4 +1800,44 @@ function sunsetTime(lat: number, lon: number, elevDeg: number): number {
   // Polar day or night: keep midday.
   void a;
   return noon;
+}
+
+/**
+ * The glow's first step picks out what's bright from the picture. In the merged finish that is
+ * the picture before the cap (see capPass), so the same cap goes into that step: no glare 50
+ * times brighter than white, and nothing that isn't a finite number.
+ */
+function capGlowInput(bloom: BloomEffect, uMax: Uniform): void {
+  const m = bloom.luminanceMaterial as unknown as ShaderMaterial;
+  const read = "vec4 texel=texture2D(inputBuffer,vUv);";
+  if (!m.fragmentShader.includes(read)) {
+    console.warn("glow: cap patch didn't apply");
+    return;
+  }
+  m.uniforms.uMax = uMax;
+  m.fragmentShader = m.fragmentShader
+    .replace("varying vec2 vUv;", "uniform float uMax;varying vec2 vUv;")
+    .replace(
+      read,
+      `${read}{ uvec3 gb = floatBitsToUint(texel.rgb) & 0x7f800000u; if (any(equal(gb, uvec3(0x7f800000u))) || !all(lessThan(abs(texel.rgb), vec3(1e20)))) texel = vec4(0.0); float gm = max(max(texel.r, texel.g), texel.b); if (gm > uMax) texel.rgb *= uMax / gm; }`,
+    );
+  m.needsUpdate = true;
+}
+
+let smallColourOk: boolean | null = null;
+/** Can this graphics chip draw into the 11+11+10 bit format? (Tried once.) */
+function canDrawSmallColour(renderer: WebGLRenderer): boolean {
+  if (smallColourOk !== null) return smallColourOk;
+  const gl = renderer.getContext() as WebGL2RenderingContext;
+  gl.getExtension("EXT_color_buffer_float");
+  const tex = gl.createTexture(), fb = gl.createFramebuffer();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R11F_G11F_B10F, 4, 4);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  smallColourOk = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  gl.deleteFramebuffer(fb);
+  gl.deleteTexture(tex);
+  renderer.resetState();
+  return smallColourOk;
 }

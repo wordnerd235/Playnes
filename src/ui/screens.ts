@@ -1062,7 +1062,7 @@ export class Screens {
             this.host.worldKind === "google"
               ? h("div.code-row", {}, [
                   h("button.btn.secondary", { type: "button", onclick: () => { save(); this.host.runSpeedTest(); } }, "Run speed test"),
-                  h("p.field-help", {}, "About 5 minutes at LaGuardia and over New York in Google's 3D map, trying a few graphics settings. Take a screenshot of the results."),
+                  h("p.field-help", {}, __ENGINE__ === "three" ? "About 4 minutes over New York in Google's 3D map, with one part of the picture switched off at a time (parts of it will look wrong while it runs). Take a screenshot of the results." : "About 5 minutes at LaGuardia and over New York in Google's 3D map, trying a few graphics settings. Take a screenshot of the results."),
                 ])
               : null,
             h("div.code-row", {}, [

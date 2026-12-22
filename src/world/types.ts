@@ -1,6 +1,7 @@
 // The world the game flies in, whichever engine draws it (Cesium: world.ts; three.js, Test2:
 // engine/three/world3.ts). Kept free of engine code so both can share it.
 
+import type { Parts, Tuning } from "../engine/three/tuning.ts";
 import type { Quality } from "../game/settings.ts";
 import type { Engine } from "../engine/types.ts";
 import type { LatLon } from "../sim/geo.ts";
@@ -96,6 +97,9 @@ export interface World {
   /** The speed test (Google mode): fix detail, resolution and smoothing (null = back to normal,
    *  with the automatic detail governor). */
   benchmark?(o: BenchSettings | null): void;
+  /** The speed test in Test2 and Test3: how frames are drawn, and parts to leave out (null = this
+   *  copy's own choices, everything drawn). */
+  tune?(t: Partial<Tuning> | null, parts: Partial<Parts> | null): void;
   /** Photo map (test): is this point on a public-data photo patch (real ground photos, no
    *  drawn runways)? Undefined in the other maps. */
   photoCovers?(lat: number, lon: number): boolean;

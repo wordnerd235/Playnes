@@ -741,6 +741,14 @@ svg { display: block; }
 .speed-table th:first-child, .speed-table td:first-child { text-align: left; }
 .speed-table th { font-size: 12px; color: #55606e; }
 .speed-info { font-size: 12px; word-break: break-word; }
+/* (Test2 and Test3: the whole card in one screenshot.) */
+.speed-parts .pause-card { max-height: 98vh; overflow-y: auto; padding-top: 12px; padding-bottom: 12px; }
+.speed-parts h1 { margin: 0 0 4px; font-size: 22px; }
+.speed-parts .speed-table { font-size: 13px; margin: 0; }
+.speed-parts .speed-table th, .speed-parts .speed-table td { padding: 2px 6px; }
+.speed-parts tr.group th { text-align: left; font-size: 13px; color: #10233a; padding-top: 7px; }
+.speed-parts tr.ref td { font-weight: 800; }
+.speed-parts .speed-info { margin: 6px 0; }
 
 /* Free Flight airport finder (the whole country in the 3D map) */
 .airport-finder { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; }

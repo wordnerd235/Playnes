@@ -71,6 +71,7 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
   ground = new TileGround(g.tiles);
   const gi = ground;
   engine.scene.add(g.tiles.group);
+  g.setSlant(engine.tune.slant, engine.renderer);
 
   // ---- Clouds, landmark stars and place names (no cartoon trees or houses here) ----
   const scenery = new Scenery(engine, null, q === "high" ? 1 : q === "medium" ? 0.75 : 0.4);
@@ -89,6 +90,7 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
   let govK = 1;
   let speedK = 1;
   let benchSse: number | null = null;
+  let mapLeftOut = false;
   // The owner's map detail setting: sharper loads finer map pieces (and keeps more in memory).
   let userK = 1;
   const applyDetail = () => {
@@ -328,6 +330,14 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
       engine.setResolutionScale(o ? o.res : govK > 1.6 ? 1.6 / govK : 1);
       engine.setAutoResolution(benchSse === null); // (the fixed rows keep every pixel)
       applyDetail();
+    },
+    tune(t, parts) {
+      engine.setTune(t);
+      engine.setParts(parts);
+      g.setSlant(engine.tune.slant, engine.renderer);
+      if (parts) mapLeftOut = parts.map === false;
+      if (parts || mapLeftOut) g.tiles.group.visible = !mapLeftOut || !parts;
+      if (!parts) mapLeftOut = false;
     },
     placeNames: places,
     destroy() {

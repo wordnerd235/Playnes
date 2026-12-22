@@ -74,6 +74,7 @@ export class GoogleTiles {
         if (mb.isMeshBasicMaterial) {
           mb.color.setRGB(this.bright.x, this.bright.y, this.bright.z);
           this.materials.add(mb);
+          if (mb.map) mb.map.anisotropy = this.slant;
         }
       });
     });
@@ -98,6 +99,30 @@ export class GoogleTiles {
     if (v.distanceTo(this.bright) < this.bright.length() * 0.01) return;
     this.bright.copy(v);
     for (const m of this.materials) m.color.setRGB(v.x, v.y, v.z);
+  }
+
+  /** How much the slant filter does (1 = off, 4 is plenty): see setSlant. */
+  private slant = 1;
+  /**
+   * The slant filter: the ground seen at a low angle keeps its detail instead of going soft (each
+   * spot reads the picture a few times along the slant). Also on pictures already on the
+   * graphics chip, without sending them again.
+   */
+  setSlant(n: number, renderer: WebGLRenderer): void {
+    n = Math.min(n, renderer.capabilities.getMaxAnisotropy());
+    if (n === this.slant) return;
+    this.slant = n;
+    const gl = renderer.getContext();
+    const ext = gl.getExtension("EXT_texture_filter_anisotropic");
+    for (const m of this.materials) {
+      if (!m.map) continue;
+      m.map.anisotropy = n;
+      const tex = (renderer.properties.get(m.map) as { __webglTexture?: WebGLTexture }).__webglTexture;
+      if (!ext || !tex) continue;
+      renderer.state.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameterf(gl.TEXTURE_2D, ext.TEXTURE_MAX_ANISOTROPY_EXT, n);
+    }
+    renderer.state.unbindTexture();
   }
 
   update(camera: PerspectiveCamera, renderer: WebGLRenderer, cssW: number, cssH: number): void {

@@ -309,8 +309,20 @@ export class VolumetricClouds {
     const sp = fx.shadowPass as unknown as { update: (r: WebGLRenderer, frame: number, dt: number) => void };
     const shadowUpdate = sp.update.bind(sp);
     let n = 0;
+    let skip = false;
+    // With `lighter`, a quarter of the points (see setLighter), and on the frames between, where
+    // the maps are placed stays put as well, so each map keeps matching its place while the view
+    // turns. (Every frame right after the clouds' memory was emptied, while they build up.)
+    const maps = fx.shadowMaps as unknown as { update: (...a: unknown[]) => void };
+    const placeMaps = maps.update.bind(maps);
+    maps.update = (...a) => {
+      const building = this.since.value < 16;
+      skip = !building && (this.freezeShadows || (this.light && this.lighter && ++n % 2 !== 0));
+      if (!skip) placeMaps(...a);
+    };
     sp.update = (r, frame, dt) => {
-      if (!this.light || (n++ & 1) === 0) shadowUpdate(r, frame, dt);
+      if (this.light && !this.lighter && !this.freezeShadows) skip = (n++ & 1) === 1;
+      if (!skip) shadowUpdate(r, frame, dt);
     };
     guardAgainstNaN(fx);
     // Count the frames since the clouds' memory was emptied (see SETTLE_GLSL).
@@ -335,6 +347,10 @@ export class VolumetricClouds {
   private readonly fullPreset: "low" | "medium" | "high";
   /** The lighter look (owner, 22 Dec: on the iPad the 3D clouds cost ~7 ms of a 25 ms frame). */
   light = false;
+  /** Tuning: smaller inner shadow maps (see setLighter). */
+  private lighter = false;
+  /** The speed test: don't work the inner shadow maps out at all. */
+  freezeShadows = false;
 
   /**
    * Lighter or full detail. Lighter: the "low" settings (shorter, coarser march through the
@@ -358,6 +374,19 @@ export class VolumetricClouds {
     this.overrides();
   }
 
+  /**
+   * The clouds' inner shadow maps at 128 points a side instead of 256 (tuning.lightClouds). Two
+   * maps of 256 x 256 every other frame were about 65,000 rays a frame, against some 20,000 for
+   * the clouds you see: most of the work, for soft shading inside the clouds. A smaller map every
+   * other frame, rather than the same map less often: that would make every so many frames slow.
+   */
+  setLighter(on: boolean): void {
+    if (on === this.lighter) return;
+    this.lighter = on;
+    this.overrides();
+    this.since.value = 0;
+  }
+
   /** Our choices on top of any quality preset (a preset sets these back otherwise). */
   private overrides(): void {
     const fx = this.effect;
@@ -377,6 +406,7 @@ export class VolumetricClouds {
     // brightness with them. A fixed reach keeps the slices still (the camera's far plane never
     // comes nearer than 60 km).
     fx.shadow.maxFar = 60_000;
+    if (this.light) fx.shadow.mapSize.setScalar(this.lighter ? 128 : 256);
   }
 
   async load(tables: PrecomputedTextures): Promise<void> {

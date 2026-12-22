@@ -20,7 +20,8 @@ import { HELI_TOUR, TOUR } from "./ui/tour.ts";
 import { LESSONS, Screens, type RejoinInfo, type ScreenHost } from "./ui/screens.ts";
 import { createWorld, qualityLevel, setGraphicsRecoveredHandler, type World } from "./world/world.ts";
 import { cloudPrefs } from "./world/cloudPrefs.ts";
-import { runSpeedTest, type PhaseResult } from "./game/speedTest.ts";
+import { runSpeedTest, type PhaseResult, type SpeedTestHost } from "./game/speedTest.ts";
+import { runPartsTest, type PartResult } from "./game/speedParts.ts";
 import { NetSession } from "./net/session.ts";
 import { chat } from "./ui/chat.ts";
 import { GroupPanel } from "./ui/group.ts";
@@ -652,18 +653,24 @@ class Game implements ScreenHost {
     status.className = "speed-test-status";
     app.append(status);
     let flight: FlightSession | null = null;
-    const done = (out: { results: PhaseResult[]; info: string } | null) => {
+    const finish = () => {
       status.remove();
       this.speedTestFrame = null;
-      world.setClouds(this.cloudsOn());
+      world.setClouds(this.cloudsOn()); // (also puts the owner's Cloud look back)
       this.endFlight(); // (still marked as testing: the test flight isn't saved)
       this.speedTesting = false;
       this.screens.home();
-      if (out) this.showSpeedTestResults(out.results, out.info);
     };
-    void runSpeedTest(
-      {
+    const failed = (e: unknown) => {
+      console.error("speed test failed", e);
+      finish();
+    };
+    const progress = (msg: string) => {
+      status.textContent = `⏱ ${msg}`;
+    };
+    const host: SpeedTestHost = {
         world,
+        mapDetail: this.settings.mapDetail ?? 3,
         quality: qualityLevel(this.settings.quality),
         startFlight: async (airport) => {
           this.startMission({ kind: "sandbox", airport });
@@ -686,21 +693,41 @@ class Game implements ScreenHost {
           this.speedTestFrame = fn;
         },
         stillFlying: () => this.flight !== null && this.flight === flight,
-      },
-      (msg) => {
-        status.textContent = `⏱ ${msg}`;
-      },
-    ).then(done, (e) => {
-      console.error("speed test failed", e);
-      done(null);
-    });
+    };
+    if (__ENGINE__ === "three") {
+      void runPartsTest(host, progress).then((out) => {
+        finish();
+        if (out) this.showPartsResults(out.results, out.info);
+      }, failed);
+    } else {
+      void runSpeedTest(host, progress).then((out) => {
+        finish();
+        if (out) this.showSpeedTestResults(out.results, out.info);
+      }, failed);
+    }
+  }
+
+  /** The Test2 and Test3 card: what each part of a frame costs (speedParts.ts). */
+  private showPartsResults(results: PartResult[], info: string): void {
+    const copy = __TEST3__ ? "Test3" : __TEST2__ ? "Test2" : __TEST__ ? "Test" : "Playnes";
+    const build = typeof __BUILD__ === "string" ? __BUILD__.split(" ")[0] : "?";
+    const rows = results.map((r) => {
+      const saved = r.reference ? "" : `${r.saved < 0 ? "\u2212" : "+"}${Math.abs(r.saved).toFixed(1)}`;
+      const head = r.group ? `<tr class="group"><th colspan="6">${r.group}</th></tr>` : "";
+      return `${head}<tr${r.reference ? ' class="ref"' : ""}><td>${r.name}</td><td>${r.ms ? (1000 / r.ms).toFixed(0) : "-"}</td><td>${r.ms.toFixed(1)}</td><td>${saved}</td><td>${r.cpuMs.toFixed(0)}</td><td>${r.mpx.toFixed(1)}</td></tr>`;
+    }).join("");
+    const el = document.createElement("div");
+    el.className = "pause-overlay speed-results speed-parts";
+    el.innerHTML = `<div class="pause-card"><h1>${copy} speed test</h1><table class="speed-table"><thead><tr><th>Over New York, Sharper</th><th>fps</th><th>ms</th><th>saves ms</th><th>cpu ms</th><th>Mpixels</th></tr></thead><tbody>${rows}</tbody></table><p class="pause-note speed-info">${copy} version ${build} · ${info}</p><div class="pause-actions"><button type="button" class="btn primary" data-a="ok">Done</button></div></div>`;
+    el.querySelector("[data-a=ok]")!.addEventListener("click", () => el.remove());
+    app.append(el);
   }
 
   private showSpeedTestResults(results: PhaseResult[], info: string): void {
     const el = document.createElement("div");
     el.className = "pause-overlay speed-results";
-    const rows = results.map((r) => `<tr><td>${r.name}</td><td>${r.fps.toFixed(0)}</td><td>${r.low.toFixed(0)}</td><td>${r.hitches}</td><td>${r.frameMs.toFixed(0)}</td><td>${r.cpuMs.toFixed(0)}</td><td>${r.tiles}</td><td>${r.tileMB}</td>${r.mpx === undefined ? "" : `<td>${r.mpx.toFixed(1)}</td>`}</tr>`).join("");
-    el.innerHTML = `<div class="pause-card"><h1>Speed test results</h1><table class="speed-table"><thead><tr><th>Setting</th><th>fps</th><th>low</th><th>hitches</th><th>frame ms</th><th>cpu ms</th><th>tiles</th><th>MB</th>${results[0]?.mpx === undefined ? "" : "<th>Mpixels</th>"}</tr></thead><tbody>${rows}</tbody></table><p class="pause-note speed-info">${info}<br>version ${typeof __BUILD__ === "string" ? __BUILD__.split(" ")[0] : "?"}</p><div class="pause-actions"><button type="button" class="btn primary" data-a="ok">Done</button></div></div>`;
+    const rows = results.map((r) => `<tr><td>${r.name}</td><td>${r.fps.toFixed(0)}</td><td>${r.low.toFixed(0)}</td><td>${r.hitches}</td><td>${r.frameMs.toFixed(0)}</td><td>${r.cpuMs.toFixed(0)}</td><td>${r.tiles}</td><td>${r.tileMB}</td></tr>`).join("");
+    el.innerHTML = `<div class="pause-card"><h1>Speed test results</h1><table class="speed-table"><thead><tr><th>Setting</th><th>fps</th><th>low</th><th>hitches</th><th>frame ms</th><th>cpu ms</th><th>tiles</th><th>MB</th></tr></thead><tbody>${rows}</tbody></table><p class="pause-note speed-info">${info}<br>version ${typeof __BUILD__ === "string" ? __BUILD__.split(" ")[0] : "?"}</p><div class="pause-actions"><button type="button" class="btn primary" data-a="ok">Done</button></div></div>`;
     el.querySelector("[data-a=ok]")!.addEventListener("click", () => el.remove());
     app.append(el);
   }

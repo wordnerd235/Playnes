@@ -6,6 +6,16 @@ and the model section of `docs/SETUP.md`.
 
 ## Start here (state on 22 Dec 2026)
 
+- **22 Dec 2026 (late): speed test by parts, and the first fps / sharper-map steps.** Owner: "Work on that
+  speed test/improvement plan". See the table in `docs/PLAN-fps-and-detail.md`. New: `tuning.ts` (switches;
+  Test2 all off, Test3 joined passes and the 4x slant filter on), `sharpenPass.ts`, `speedParts.ts` (flies the
+  same stretch over New York 19 times, one thing changed each time, and shows the milliseconds
+  saved against "everything on", which is measured three times because an iPad slows as it warms up). It
+  forces Sharper, the "smoother" 3D clouds and the device's starting look, and puts the owner's
+  settings back. The old test (`speedTest.ts`) is now only for the Cesium copies. Compare pictures with
+  `$S/n17/cmp.cjs` (loads the map fully, freezes it, then switches). Seen on the way, older and not fixed: the
+  clear of the clouds' shadow memory in `resetHistory` (clouds3.ts) fails ("All attachments must be
+  unique"), so that memory isn't emptied on a new flight; bad values are caught elsewhere.
 - **22 Dec 2026 (night): black map and jet after a graphics reset, F-16 leg, clipping, fps plan.**
   (1) *Black map, jet and pilot* (owner: "Climbing out in 3rd person view crashed the map and made the
   tile, jet, and avatar black"). An iPad drops a page's graphics when it uses too much memory. Two
@@ -846,6 +856,9 @@ and the model section of `docs/SETUP.md`.
         walking, the steps, and getting into the pilot's seat.
   - [ ] You: Free Flight with "Start outside your playne" on: is the distance right, for a small
         and a big playne?
+  - [ ] You: the new speed test: Grown-up settings > Run speed test, in Google mode (about 4 minutes,
+        parts of the picture disappear while it runs). Send a screenshot of the card.
+  - [ ] You: is the ground ahead crisper in Google mode, and does Test3 still run as well as before?
   *Test2 on the iPad (Google mode unless said):*
   - [ ] You: start at LaGuardia, also right after a long flight somewhere else (Salt Lake City):
         on the runway, never under it, and the loading screen about as quick as other airports
@@ -887,14 +900,14 @@ and the model section of `docs/SETUP.md`.
   - [ ] You: main game: New York (home screen at LGA, LGA takeoff, JFK to LGA) with the
         performance overlay.
   *Decisions:*
-  - [ ] You: go-ahead for the plan for more frames per second and a sharper map
-        (docs/PLAN-fps-and-detail.md). First step: one short speed test that shows where the time goes.
   - [ ] You: how to share the game with the Google map (plan: docs/PLAN-sharing-and-google-costs.md),
         then set Google's daily quota and budget alerts.
   - [ ] Is the game suitable for commercial use? Go through everything it is made of and used
         with: map data and Google's terms, playne names and shapes, voices, sounds, fonts,
         models and code licences, children's privacy rules, app stores, running costs.
   *To build:*
+  - [ ] More frames per second and a sharper map: switch on what the speed test shows is worth it, then
+        load the finest map where you look (docs/PLAN-fps-and-detail.md).
   - [ ] Test2 Phase 2 remainder: home screen and hangar on the three.js engine, lighter haze over
         the photo map, screenshot set, speed test on the iPad.
   - [ ] Invite codes, daily flight counter, "resting" message (after the sharing decision).
