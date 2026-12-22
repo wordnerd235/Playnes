@@ -76,17 +76,17 @@ def outside():
         for cz, ca, s in ((z1 - r, a1 - r, 0), (z0 + r, a1 - r, 1), (z0 + r, a0 + r, 2), (z1 - r, a0 + r, 3)): p += [(cz + r * np.cos((s + t) * np.pi / 2), ca + r * np.sin((s + t) * np.pi / 2)) for t in np.linspace(0, 1, 10)]
         return p
     for w in wins:
-        for g, c, ro, me in {"cabin": [(.034, (188, 192, 197), 70, 150), (.02, (222, 225, 228), 50, 210), (.008, (36, 38, 41), 200, 0)], "cockpit": [(.05, (150, 155, 160), 90, 120), (.042, (40, 42, 46), 170, 0)], "door": []}[w["kind"]]:
+        for g, c, ro, me in {"cabin": [(.034, (188, 192, 197), 70, 150), (.02, (222, 225, 228), 50, 210), (.008, (36, 38, 41), 200, 0)], "cockpit": [(.07, (150, 155, 160), 90, 120), (.062, (40, 42, 46), 170, 0)], "door": []}[w["kind"]]:
             if c: both(lambda k: C.poly(path(rrect(w, g), k, True), c, ro, me))
         if w["kind"] == "door":
             q = rrect(w, 0); both(lambda k: C.line(path(q + q[:1], k, True), (92, 96, 102), 2, 200))
     def grow(p, g):
         q = np.array(p); m = q.mean(0); v = q - m; return (m + v * (1 + g / np.linalg.norm(v, axis=1, keepdims=True))).tolist()
     for p in I["panes"]:
-        both(lambda k: C.poly(path(grow(p, .055), k, True), (150, 155, 160), 90, 120)); 
+        both(lambda k: C.poly(path(grow(p, .085), k, True), (150, 155, 160), 90, 120)); 
     for p in I["panes"]:
-        both(lambda k: C.poly(path(grow(p, .046), k, True), (38, 40, 44), 170, 0))
-        for g in (.03,): both(lambda k: C.dots(path(grow(p, g) + grow(p, g)[:1], k, True), 5, .5, (120, 124, 130)))
+        both(lambda k: C.poly(path(grow(p, .076), k, True), (38, 40, 44), 170, 0))
+        for g in (.045,): both(lambda k: C.dots(path(grow(p, g) + grow(p, g)[:1], k, True), 5, .5, (66, 69, 74)))
     # --- a little dirt low down behind the wing and gear
     def dirt(h, w):
         y = np.linspace(S["S"], -S["S"], h)[:, None]; d = np.clip((-y - .55 * S["S"]) / (.45 * S["S"]), 0, 1) * (.4 + .6 * cloud(rng, h, w, 60)); return 1 - .10 * d[..., None] * np.array([.8, .95, 1.1])
@@ -171,7 +171,7 @@ def materials(g):
     t = [g.image(jpg(im, q), "image/jpeg") for im, q in ((c, 88), (o, 80), (ci, 88), (oi, 78))]
     solid = lambda a, b: dict(doubleSided=True, pbrMetallicRoughness=dict(baseColorTexture=dict(index=a), metallicRoughnessTexture=dict(index=b), metallicFactor=1, roughnessFactor=1))
     plain = lambda c, ro, em=None: dict(pbrMetallicRoughness=dict(baseColorFactor=[*c, 1], metallicFactor=0, roughnessFactor=ro), **({"emissiveFactor": em} if em else {}))
-    return {"playne": solid(t[0], t[1]), "cabin": solid(t[2], t[3]), "display": dict(doubleSided=True, extensions={"KHR_materials_unlit": {}}, pbrMetallicRoughness=dict(baseColorTexture=dict(index=t[2]), metallicFactor=0, roughnessFactor=1)),
+    return {"playne": solid(t[0], t[1]), "cabin": solid(t[2], t[3]), "display": dict(doubleSided=True, extensions={"KHR_materials_unlit": {}}, pbrMetallicRoughness=dict(baseColorTexture=dict(index=t[2]), baseColorFactor=[.4, .4, .4, 1], metallicFactor=0, roughnessFactor=1)),
             "cabinGlass": dict(doubleSided=True, alphaMode="BLEND", pbrMetallicRoughness=dict(baseColorFactor=[.10, .14, .18, .62], metallicFactor=.55, roughnessFactor=.04)),
             "propBlur": dict(doubleSided=True, alphaMode="BLEND", pbrMetallicRoughness=dict(baseColorFactor=[1, 1, 1, .15], metallicFactor=0, roughnessFactor=.6)),
             "navRed": plain([1, .1, .1], .4, [1, .05, .05]), "navGreen": plain([.1, 1, .3], .4, [.1, 1, .3]), "white": plain([1, 1, 1], .4, [1, 1, 1]), "callsign": callsign(g)}

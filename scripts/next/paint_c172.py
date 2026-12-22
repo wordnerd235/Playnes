@@ -276,6 +276,8 @@ T0, T1, T2 = g.image(enc(col, SIZE, 90), "image/jpeg"), g.image(enc(orm, SIZE //
 SOLID = g.material(name="playne", doubleSided=True, pbrMetallicRoughness=dict(baseColorTexture=dict(index=T0), metallicRoughnessTexture=dict(index=T1), metallicFactor=1, roughnessFactor=1), emissiveTexture=dict(index=T2), emissiveFactor=[1, 1, 1])
 GLASS = g.material(name="cabinGlass", doubleSided=True, alphaMode="BLEND", pbrMetallicRoughness=dict(baseColorFactor=[.55, .66, .72, .17], metallicFactor=.0, roughnessFactor=.03))
 BLUR = g.material(name="propBlur", doubleSided=True, alphaMode="BLEND", pbrMetallicRoughness=dict(baseColorFactor=[1, 1, 1, .13], metallicFactor=0, roughnessFactor=.6))
+# (The night lights keep their own materials: the game looks for them by name, src/engine/three/playneLights.ts.)
+LAMP = {k: g.material(name=k, pbrMetallicRoughness=dict(baseColorFactor=[*c, 1], metallicFactor=0, roughnessFactor=.4), emissiveFactor=list(c)) for k, c in (("navRed", (1, .06, .06)), ("navGreen", (.1, 1, .3)), ("white", (1, 1, 1)))}
 PICT = {"skin", "wing", "tailplane", "panel", "seat", "carpet", "headliner", "wall"}
 tris = draws = 0
 for i, nd in enumerate(J["nodes"]):
@@ -284,6 +286,7 @@ for i, nd in enumerate(J["nodes"]):
     for pr in J["meshes"][nd["mesh"]]["primitives"]:
         a = pr["attributes"]; name = J["materials"][pr["material"]]["name"]; p, n, c = acc(a["POSITION"]), acc(a["NORMAL"]), acc(a["COLOR_0"]); t = acc(pr["indices"]).astype(int).reshape(-1, 3); tris += len(t)
         if name in ("cabinGlass", "propBlur"): prims.append(g.prim(p, n, t, GLASS if name == "cabinGlass" else BLUR, col=c)); continue
+        if name in LAMP and ((nd["name"] == "body" and name != "white") or nd["name"] in ("beacon", "strobe")): prims.append(g.prim(p, n, t, LAMP[name], col=c)); continue
         if name in PICT:
             wp = p @ M[:3, :3].T + M[:3, 3]; q = wp[t]; cn = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]); cn /= np.linalg.norm(cn, axis=1, keepdims=True) + 1e-12
             wn = (n @ M[:3, :3].T)[t].mean(1); cn = np.where((cn * wn).sum(1, keepdims=True) < 0, -cn, cn)

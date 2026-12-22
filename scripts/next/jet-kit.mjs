@@ -97,6 +97,12 @@ export function buildJet(ac, kit, S) {
 
   // ---------------------------------------------------------------- fuselage
   // Cross-sections: [z, half width, top, bottom, squareness].
+  // Tail cones that ended in a tall upright edge now run out to a rounded point.
+  const CONE = {
+    latitude: [[-6.2, 0.4, 3.33, 1.6, 2.05], [-6.95, 0.27, 3.22, 1.78, 2], [-7.6, 0.18, 3.1, 2.07, 2], [-8.1, 0.09, 2.96, 2.36, 2], [-8.3, 0.03, 2.8, 2.55, 2]],
+    pc12: [[-7, 0.24, 2.9, 1.86, 2], [-8.0, 0.12, 2.7, 2.06, 2], [-8.35, 0.06, 2.58, 2.2, 2], [-8.45, 0.02, 2.48, 2.32, 2]],
+  }[ac.id];
+  if (CONE) S = { ...S, fus: [...S.fus.filter((q) => q[0] > CONE[0][0] + 0.01), ...CONE] };
   const FUS = curve(S.fus);
   const Z_NOSE = S.fus[0][0], Z_TAIL = S.fus[S.fus.length - 1][0];
   const LIFT = S.lift ?? 0;
@@ -143,7 +149,7 @@ export function buildJet(ac, kit, S) {
     for (let z = Z_TAIL; z < Z_NOSE; z += 0.2) { const t = arcs(z); S_ = Math.max(S_, t[ARC_N][1], -t[0][1]); }
     const L = Z_NOSE - Z_TAIL, k = Math.min((2 * 2040 - 80) / (L + 0.2), 504 / (2 * S_ + 0.04));
     const len = 2040 / k, mid = Z_NOSE + 0.1 - len + 0.5;
-    return { k, S: S_, split: mid, strips: [{ y: 2, z0: Z_NOSE + 0.1 }, { y: 512, z0: L + 0.2 > len ? Math.min(mid + 0.5, Z_TAIL - 0.1 + len) : -1e3 }] };
+    return { k, S: S_, split: mid, strips: [{ y: 2, z0: Z_NOSE + 0.1 }, { y: 512, z0: L + 0.2 > len ? mid + 0.5 : -1e3 }] };
   })();
   const sidePx = (z, a, k) => [(4 + (SIDE.strips[k].z0 - z) * SIDE.k) / 2048, (SIDE.strips[k].y + (SIDE.S + 0.02 - a) * SIDE.k) / 2048];
   /** Lays a part of the hull on the side picture (left and right share it). */
@@ -594,7 +600,7 @@ export function buildJet(ac, kit, S) {
         inner.push(ri);
       }
       const yc = (FUS(zf)[1] + FUS(zf)[2]) / 2;
-      nodes[side > 0 ? "brakeLU" : "brakeRU"] = asNode([part(kit.sheet(outer), XMAT.skin, cWhite, { noAO: true }), part(kit.sheet(inner), XMAT.skin, cWhite, { noAO: true })], V(side * halfW(zf, yc), yc, zf), V(0, -side, 0), V(0, 0, 1), { moving: true });
+      nodes[side > 0 ? "brakeLU" : "brakeRU"] = asNode([part(kit.sheet(outer), XMAT.skin, cWhite, { noAO: true, ...HULL }), part(kit.sheet(inner), XMAT.skin, cWhite, { noAO: true })], V(side * halfW(zf, yc), yc, zf), V(0, -side, 0), V(0, 0, 1), { moving: true });
     }
   }
   const superRing = (z, hw, top, bot, e, n = 56) => {
@@ -742,6 +748,18 @@ export function buildJet(ac, kit, S) {
     const a = fin.rootLE.clone().add(V(0, 0.1, -(1 - RF) * fin.rootChord)), b = fin.tipLE.clone().add(V(0, -0.04, -(1 - RF) * fin.tipChord));
     const cs = controlSurface(a, b, RF * fin.rootChord, RF * fin.tipChord, 0.07);
     nodes.rudder = { parts: [part(cs.geo, MAT.paint, cWhite, FIN)], translation: cs.translation, rotation: cs.rotation };
+  }
+  // The fin's foot: carries it down into the hull along its whole length (and under the rudder).
+  {
+    const hz = fin.rootLE.z - (1 - RF) * fin.rootChord, dy = fin.tipLE.y - fin.rootLE.y, dz = fin.rootLE.z - (1 - RF) * fin.rootChord - (fin.tipLE.z - (1 - RF) * fin.tipChord), ry = fin.rootLE.y;
+    const half = (c) => (F.thickness ?? 0.11) * 5 * fin.rootChord * (0.2969 * Math.sqrt(c) - 0.126 * c - 0.3516 * c * c + 0.2843 * c ** 3 - 0.1036 * c ** 4);
+    const topAt = (z) => (z >= hz ? ry + 0.02 : ry + 0.1 - (hz - z) * (dz / dy) - 0.02), hullTop = (z) => (z > Z_TAIL ? FUS(z)[1] - 0.05 : 1e3), rows = [];
+    for (let i = 0; i <= 40; i++) {
+      const z = fin.rootLE.z - (i / 40) * fin.rootChord, t = topAt(z), b = Math.min(hullTop(z), t - 0.004), w = Math.max(0.006, half(Math.min(0.999, i / 40)) * (z < hz ? 0.92 : 1));
+      if (hullTop(z) > 100) break;
+      rows.push([V(w, t, z), V(w * 1.05, b, z), V(-w * 1.05, b, z), V(-w, t, z)]);
+    }
+    if (rows.length > 2) add("body", part(kit.faceted(loft(rows)), MAT.paint, cWhite, FIN));
   }
   const finLE = (z) => fin.rootLE.y + ((fin.rootLE.z - z) / (fin.rootLE.z - fin.tipLE.z)) * (fin.tipLE.y - fin.rootLE.y);
   if (S.dorsal) {
@@ -1491,14 +1509,14 @@ export function buildJet(ac, kit, S) {
       add("body", part(pad(0.042, 0.04, 0.05, at(sx, FY + 0.82, PZ - 0.55, 0.3), 0.016), MAT.dark, C("#141518"), INSIDE));
       add("body", part(new THREE.SphereGeometry(0.007, 8, 6).applyMatrix4(T(sx - side * 0.012, FY + 0.843, PZ - 0.556)), MAT.dark, C("#d02a2a"), { ...INSIDE, spot: "gloss" }));
     } else {
-      add("body", part(cylinderBetween(V(x, FY + 0.555, PZ), V(x, FY + 0.610, PZ - 0.31), 0.021, 12), MAT.metal, C("#5b5f65"), INSIDE));
-      add("body", part(pad(0.1, 0.07, 0.05, T(x, FY + 0.617, PZ - 0.33), 0.018), MAT.dark, cBlack, INSIDE));
-      const w = new THREE.CatmullRomCurve3([[-0.153, 0.6], [-0.152, 0.545], [-0.14, 0.487], [-0.1, 0.462], [0, 0.46], [0.1, 0.462], [0.14, 0.487], [0.152, 0.545], [0.153, 0.6]].map(([a, b]) => V(x + a, FY + b + 0.155, PZ - 0.34)));
+      add("body", part(cylinderBetween(V(x, FY + 0.580, PZ), V(x, FY + 0.635, PZ - 0.31), 0.021, 12), MAT.metal, C("#5b5f65"), INSIDE));
+      add("body", part(pad(0.1, 0.07, 0.05, T(x, FY + 0.642, PZ - 0.33), 0.018), MAT.dark, cBlack, INSIDE));
+      const w = new THREE.CatmullRomCurve3([[-0.153, 0.6], [-0.152, 0.545], [-0.14, 0.487], [-0.1, 0.462], [0, 0.46], [0.1, 0.462], [0.14, 0.487], [0.152, 0.545], [0.153, 0.6]].map(([a, b]) => V(x + a, FY + b + 0.18, PZ - 0.34)));
       add("body", part(new THREE.TubeGeometry(w, 28, 0.0145, 8), MAT.dark, cBlack, INSIDE));
       for (const s of [-1, 1]) {
-        add("body", part(new THREE.CapsuleGeometry(0.0195, 0.06, 4, 10).applyMatrix4(RZ(s * -0.05)).applyMatrix4(T(x + s * 0.152, FY + 0.715, PZ - 0.34)), XMAT.leather, C("#1d1f22"), INSIDE));
-        add("body", part(pad(0.034, 0.026, 0.034, T(x + s * 0.15, FY + 0.762, PZ - 0.337), 0.01), MAT.dark, C("#2a2d31"), INSIDE));
-        add("body", part(new THREE.SphereGeometry(0.0065, 8, 6).applyMatrix4(T(x + s * 0.145, FY + 0.767, PZ - 0.356)), MAT.dark, C(s > 0 ? "#d02a2a" : "#e8e8e8"), { ...INSIDE, spot: "gloss" }));
+        add("body", part(new THREE.CapsuleGeometry(0.0195, 0.06, 4, 10).applyMatrix4(RZ(s * -0.05)).applyMatrix4(T(x + s * 0.152, FY + 0.740, PZ - 0.34)), XMAT.leather, C("#1d1f22"), INSIDE));
+        add("body", part(pad(0.034, 0.026, 0.034, T(x + s * 0.15, FY + 0.787, PZ - 0.337), 0.01), MAT.dark, C("#2a2d31"), INSIDE));
+        add("body", part(new THREE.SphereGeometry(0.0065, 8, 6).applyMatrix4(T(x + s * 0.145, FY + 0.792, PZ - 0.356)), MAT.dark, C(s > 0 ? "#d02a2a" : "#e8e8e8"), { ...INSIDE, spot: "gloss" }));
       }
     }
     for (const s of [-1, 1]) {
@@ -1547,7 +1565,7 @@ export function buildJet(ac, kit, S) {
 
   // For your own avatar: the pilot's seat (where the figure above sits), hands and feet.
   {
-    const hand = (s) => (CK.sidestick && s > 0 ? [Math.min(halfW(PZ - 0.7, FY + 0.6), halfW(PZ - 0.95, FY + 0.1), halfW(PZ - 0.25, FY + 0.1)) - 0.12, FY + 0.8, PZ - 0.57] : [CX + s * 0.145, FY + 0.685, PZ - 0.345]);
+    const hand = (s) => (CK.sidestick && s > 0 ? [Math.min(halfW(PZ - 0.7, FY + 0.6), halfW(PZ - 0.95, FY + 0.1), halfW(PZ - 0.25, FY + 0.1)) - 0.12, FY + 0.8, PZ - 0.57] : [CX + s * 0.145, FY + 0.71, PZ - 0.345]);
     rig.seat = { hip: [CX, FY + 0.5, PZ - 0.75], rec: 0.2, hands: [hand(1), hand(-1)], feet: [[CX + 0.1, FY + 0.09, PZ - 0.08], [CX - 0.1, FY + 0.09, PZ - 0.08]] };
   }
   // ...and the cabin you can walk around in: floor areas (with the headroom over them), seats

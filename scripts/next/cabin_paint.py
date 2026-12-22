@@ -133,7 +133,7 @@ def panel(C, r, P):
         q = s * (x1 - .03); b.disc(X(q), Y(y0 + .06), 12, (16, 17, 19)); [b.line([(X(q) - .009, Y(y0 + .06) + d), (X(q) + .009, Y(y0 + .06) + d)], (70, 75, 81), 1.4) for d in (-.02, -.007, .007, .02)]
     for s in (-1, 1):
         for y in (y0 + .02, y0 + h - .012): screw(s * (w / 2 - .02), y); screw(s * w * .24, y)
-    C.shade(r["x"], r["y"], r["w"], r["h"], lambda H, W: np.interp(np.arange(H), [0, H * .12, H], [.45, 1, .92])[:, None] * np.ones((1, W)))
+    C.shade(r["x"], r["y"], r["w"], r["h"], lambda H, W: np.interp(np.arange(H), [0, H * .12, H], [.7, 1.5, 1.4])[:, None] * np.ones((1, W)))
 
 def keys(b, cols, rws, x0, y0, x1, y1, labels=None, h=6):
     dx, dy = (x1 - x0) / cols, (y1 - y0) / rws
