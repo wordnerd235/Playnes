@@ -171,7 +171,7 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
   };
   engine.onBeforeDraw(() => {
     if (terrain && terrain.group.visible) {
-      terrain.update(engine.cam, container.clientHeight || innerHeight);
+      terrain.update(engine.cam, engine.realSize.h);
       // Water: ripples on the medium and high looks; their position from the camera's, wrapped.
       const w = terrain.water;
       w.uRipple.value = engine.tier === "low" ? 0 : 1;
@@ -187,7 +187,7 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
     for (const t of towers) {
       if (!t.group.visible) continue;
       t.setCamera(engine.cam);
-      t.setResolution(engine.cam, container.clientWidth || innerWidth, container.clientHeight || innerHeight);
+      t.setResolution(engine.cam, engine.realSize.w, engine.realSize.h);
       t.update();
     }
   });

@@ -126,7 +126,7 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
       return;
     }
     g.setBrightness(engine.bright);
-    g.update(engine.cam, engine.renderer, container.clientWidth || innerWidth, container.clientHeight || innerHeight);
+    g.update(engine.cam, engine.renderer, engine.realSize.w, engine.realSize.h);
     if (++frameNo % 60 === 0) g.updateCredits();
     const n = g.tiles.visibleTiles.size;
     const jumped = blankCam.distanceToSquared(engine.cam.position) > 2000 * 2000;
@@ -161,7 +161,7 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
   await engine.start();
   try {
     // The tiles only load while asked to update: the frame loop does that once drawing starts.
-    g.update(engine.cam, engine.renderer, container.clientWidth || innerWidth, container.clientHeight || innerHeight);
+    g.update(engine.cam, engine.renderer, engine.realSize.w, engine.realSize.h);
     await rootLoaded;
   } catch (e) {
     g.dispose();
@@ -319,7 +319,8 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
       // It used to be taken literally, a detail target of 0 (load the finest pieces everywhere),
       // and the frame rate fell through the floor on the iPad (owner, 20 Dec).
       benchSse = o && o.sse > 0 ? o.sse : null;
-      if (o) engine.setResolutionScale(o.res);
+      engine.setResolutionScale(o ? o.res : govK > 1.6 ? 1.6 / govK : 1);
+      engine.setAutoResolution(benchSse === null); // (the fixed rows keep every pixel)
       applyDetail();
     },
     placeNames: places,

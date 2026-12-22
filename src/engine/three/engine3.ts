@@ -71,6 +71,7 @@ import type {
 import { ecefFromLLH, enuAxes, llhFromEcef } from "../geo.ts";
 import { Sky } from "./sky.ts";
 import { PlayneShadow, pickTier, SkyReflections, TierWatch, type Tier } from "./look.ts";
+import { pageZoom, ResolutionGovernor, resolutionFloorFor } from "./resolution.ts";
 import { CloudDeck3, VolumetricClouds } from "./clouds3.ts";
 import { addPlayneLights, playneLightMaterial } from "./playneLights.ts";
 import { getSunDirectionECEF } from "@takram/three-atmosphere";
@@ -628,7 +629,7 @@ export class ThreeEngine implements Engine {
     this.renderer = new WebGLRenderer({ canvas: this.canvas, antialias: false, stencil: false, powerPreference: "high-performance" });
     this.dprCap = opts.quality === "high" ? Math.min(2, devicePixelRatio || 1) : 1;
     this.baseDprCap = this.dprCap;
-    this.pixelRatio = Math.min(this.dprCap, devicePixelRatio || 1);
+    this.pixelRatio = Math.min(this.dprCap, devicePixelRatio || 1) * this.pageZoom;
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.toneMapping = NoToneMapping;
     // ACES at this exposure, plus a little colour (below), matched the Cesium game's vivid look
@@ -730,7 +731,7 @@ export class ThreeEngine implements Engine {
         return { x: ((_v.x + 1) / 2) * w, y: ((1 - _v.y) / 2) * h };
       },
     };
-    addEventListener("resize", this.askResize);
+    addEventListener("resize", this.pageResized);
     // The graphics chip's memory can be taken away from the page (iPad Safari does it when memory
     // runs short): counted for the performance numbers, and the clouds start afresh after it.
     this.canvas.addEventListener("webglcontextlost", () => {
@@ -829,7 +830,8 @@ export class ThreeEngine implements Engine {
   private sizeClouds(): void {
     if (!this.volumetric) return;
     const k = this.volumetric.light ? CLOUD_POINT_SCALE_LIGHT : CLOUD_POINT_SCALE;
-    const cloudScale = Math.round((this.pixelRatio > 1 ? 1 / this.pixelRatio : 1) * k * 100) / 100;
+    const perPoint = this.pixelRatio / this.pageZoom;
+    const cloudScale = Math.round((perPoint > 1 ? 1 / perPoint : 1) * k * 100) / 100;
     if (this.volumetric.effect.resolutionScale !== cloudScale) this.volumetric.effect.resolutionScale = cloudScale;
   }
 
@@ -886,6 +888,20 @@ export class ThreeEngine implements Engine {
   private askResize = (): void => {
     this.resizeWanted = true;
   };
+  private pageResized = (): void => {
+    this.applyPixelRatio(); // (the page zoom may have changed)
+    this.askResize();
+  };
+
+  /** The page's zoom in the browser, as a share of real screen points: see resolution.ts. */
+  get pageZoom(): number {
+    return pageZoom(innerWidth, innerHeight, screen.width, screen.height);
+  }
+  /** The map's size on screen in real points: how much detail the map needs. */
+  get realSize(): { w: number; h: number } {
+    const k = this.pageZoom;
+    return { w: (this.container.clientWidth || innerWidth) * k, h: (this.container.clientHeight || innerHeight) * k };
+  }
 
   private sized = { w: -1, h: -1, pr: -1 };
   private resize = (): void => {
@@ -918,6 +934,22 @@ export class ThreeEngine implements Engine {
    * most every 4 s.
    */
   setResolutionScale(k: number, now = false): void {
+    this.worldRes = k;
+    this.applyResolution(now);
+  }
+  private worldRes = 1;
+  /** Eases the resolution by itself on Sharper and Sharpest while frames are slow. */
+  private readonly resGov = new ResolutionGovernor();
+  private autoRes = true;
+  /** Off for the speed test's fixed settings; turning it on starts it afresh. */
+  setAutoResolution(on: boolean): void {
+    this.autoRes = on;
+    this.resGov.reset();
+    this.applyResolution(true);
+  }
+
+  private applyResolution(now = false): void {
+    const k = Math.min(this.worldRes, this.autoRes ? this.resGov.scale : 1);
     const kq = Math.max(0.5, Math.min(1, Math.round(k * 10) / 10));
     this.resWanted = kq;
     if (kq === this.resK) return;
@@ -937,8 +969,8 @@ export class ThreeEngine implements Engine {
   private baseDprCap = 1;
 
   private applyPixelRatio(): void {
-    const pr = Math.max(0.6, Math.min(this.dprCap, devicePixelRatio || 1) * this.resK);
-    if (Math.abs(pr - this.pixelRatio) < 0.02) return;
+    const pr = Math.max(0.6, Math.min(this.dprCap, devicePixelRatio || 1) * this.resK) * this.pageZoom;
+    if (Math.abs(pr - this.pixelRatio) < 0.01) return;
     this.pixelRatio = pr;
     this.resChanges++;
     this.askResize();
@@ -952,6 +984,8 @@ export class ThreeEngine implements Engine {
     const dpr = devicePixelRatio || 1;
     const base = this.baseDprCap;
     this.dprCap = level <= 1 ? Math.min(base, 0.85) : level === 4 ? Math.max(base, Math.min(dpr, 1.25)) : level >= 5 ? Math.max(base, Math.min(dpr, 1.5)) : base;
+    this.resGov.setFloor(resolutionFloorFor(level));
+    this.applyResolution(true);
     this.applyPixelRatio();
   }
 
@@ -970,13 +1004,14 @@ export class ThreeEngine implements Engine {
       this.resize();
     }
     const now = performance.now();
-    if (this.resWanted !== this.resK && now - this.resAt >= 4000) this.setResolutionScale(this.resWanted);
+    if (this.resWanted !== this.resK && now - this.resAt >= 4000) this.applyResolution();
     const dtMs = now - this.last;
     this.last = now;
     for (const cb of this.pre) cb();
     this.render();
     for (const cb of this.post) cb();
     this.onFrameTime(dtMs);
+    if (this.autoRes && this.resGov.frame(now, dtMs)) this.applyResolution();
     if (!this.tierForced) this.tierWatch.frame(dtMs);
   };
 
@@ -1109,7 +1144,10 @@ export class ThreeEngine implements Engine {
       if (this.historyStale || this.lastCamPos.distanceToSquared(cam.position) > 5000 * 5000) this.volumetric.resetHistory(this.renderer);
     }
     // Same moments: the map is loading for a while, so slow frames then don't step the look down.
-    if (this.historyStale || this.lastCamPos.distanceToSquared(cam.position) > 5000 * 5000) this.tierWatch.hold();
+    if (this.historyStale || this.lastCamPos.distanceToSquared(cam.position) > 5000 * 5000) {
+      this.tierWatch.hold();
+      this.resGov.hold(performance.now(), 10_000);
+    }
     this.historyStale = false;
     this.lastCamPos.copy(cam.position);
     // Glow only for things several times brighter than white paint facing the sun (sun glints, lights). Not
@@ -1508,7 +1546,7 @@ export class ThreeEngine implements Engine {
   destroy(): void {
     this.destroyed = true;
     cancelAnimationFrame(this.raf);
-    removeEventListener("resize", this.askResize);
+    removeEventListener("resize", this.pageResized);
     this.volumetric?.dispose();
     this.composer.dispose();
     this.renderer.dispose();

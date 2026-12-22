@@ -20,6 +20,20 @@ and the model section of `docs/SETUP.md`.
   grey patch. The close pass also starts further away when nothing is close (finer depth). Seen
   in Test2 and the Cesium copy. Not yet seen on a real iPad. `NO_RIGS=1` bakes one model by
   itself, so all 15 take about 4 minutes, 3 or 4 at a time.
+- **22 Dec 2026: fewer pixels when it's slow (Test2 and Test3).** The owner still got ~30 fps on
+  the iPad at Sharper with the smoother clouds (my "about 50" was a guess for the LGA runway from
+  software drawing). iPhone card, High graphics, version 2e64e97 (fps): LGA runway smoother / full
+  / painted clouds 20 / 23 / 18, fewer pixels x0.8 **39**; New York 16 / 14 / 18; FULL fixed 15,
+  automatic 32. Reading: pixels are the cost, not the clouds. It drew 3496x1508 because Safari's
+  page zoom was (by the numbers) at 50%: the page is told the window is twice as big.
+  src/engine/three/resolution.ts (tested): (1) `pageZoom`: page zoom is taken out of the drawing
+  size, the clouds' size and the map detail, so any zoom draws the same (High on that phone:
+  1748x754). (2) `ResolutionGovernor` (in engine3's frame loop): on Sharper and Sharpest only,
+  under 45 fps for 4 s drops the resolution a tenth, at most to 0.8 (= Normal's 1 pixel a point) or
+  0.7; back up only when the extra pixels should still leave it over 45, waiting longer after a
+  failed try. If the lowest step doesn't help (Low Power Mode holds pages at 30 fps) it goes back
+  to full and waits 1, 2, 4, 8 minutes. The speed test's fixed rows switch it off; new row "Over
+  New York: automatic" and a Mpixels column. Not yet measured on a real iPad or iPhone.
 - **Test3 (22 Dec 2026): .../Playnes/test3/, the copy for the big model update.** The owner said
   yes to the sample Cessna and pilot: "Finish them, but create a Test3 going forward since this
   will be a big feature update." New big-feature work goes to Test3; Test2, /test/ and the main
@@ -738,7 +752,8 @@ and the model section of `docs/SETUP.md`.
   - [ ] You: the new Cessna 172: outside, cockpit, get out and back in, passenger seats.
   - [ ] You: the new pilot: My pilot screen (try every hair, hat and colour), walking and running,
         and in the other playnes' cabins.
-  - [ ] You: run the speed test in Test3 and in Test2 and send both results cards.
+  - [ ] You: speed test in Test2 on Sharper, Low Power Mode off (and on Normal and in Test3 if you
+        have time): send the cards. "Automatic" rows should be clearly faster than fixed ones.
   *Test2 on the iPad (Google mode unless said):*
   - [ ] You: start at LaGuardia, also right after a long flight somewhere else (Salt Lake City):
         on the runway, never under it, and the loading screen about as quick as other airports
@@ -763,12 +778,13 @@ and the model section of `docs/SETUP.md`.
         file" in the other one (Safari and the Home Screen app keep separate progress): Wings,
         playnes and your pilot come across.
   - [ ] You: the new "Cloud look" (Grown-up settings): fly with "3D, smoother" (the new default)
-        and say if the clouds look worse than before; run the speed test again (it now compares
-        smoother, full-detail and painted clouds) and send the results card.
+        and say if the clouds look worse than before.
   - [ ] You: this round's fixes: no dot pattern in the clouds when the view starts or turns; the
         PLAYNE123 lettering clean from behind and from the side; the HondaJet's is now on its
         engines.
   *Test2 on the iPhone:*
+  - [ ] You: speed test again on High graphics (should be much faster than 14-23 fps; Mpixels about
+        1.3 instead of 5.3).
   - [ ] You: F-16 takeoff (chase camera jumping?); photo map around LaGuardia; big map button;
         F-16 cockpit view; general feel and any UI bugs.
   *Other checks:*

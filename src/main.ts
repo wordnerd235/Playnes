@@ -650,8 +650,8 @@ class Game implements ScreenHost {
   private showSpeedTestResults(results: PhaseResult[], info: string): void {
     const el = document.createElement("div");
     el.className = "pause-overlay speed-results";
-    const rows = results.map((r) => `<tr><td>${r.name}</td><td>${r.fps.toFixed(0)}</td><td>${r.low.toFixed(0)}</td><td>${r.hitches}</td><td>${r.frameMs.toFixed(0)}</td><td>${r.cpuMs.toFixed(0)}</td><td>${r.tiles}</td><td>${r.tileMB}</td></tr>`).join("");
-    el.innerHTML = `<div class="pause-card"><h1>Speed test results</h1><table class="speed-table"><thead><tr><th>Setting</th><th>fps</th><th>low</th><th>hitches</th><th>frame ms</th><th>cpu ms</th><th>tiles</th><th>MB</th></tr></thead><tbody>${rows}</tbody></table><p class="pause-note speed-info">${info}<br>version ${typeof __BUILD__ === "string" ? __BUILD__.split(" ")[0] : "?"}</p><div class="pause-actions"><button type="button" class="btn primary" data-a="ok">Done</button></div></div>`;
+    const rows = results.map((r) => `<tr><td>${r.name}</td><td>${r.fps.toFixed(0)}</td><td>${r.low.toFixed(0)}</td><td>${r.hitches}</td><td>${r.frameMs.toFixed(0)}</td><td>${r.cpuMs.toFixed(0)}</td><td>${r.tiles}</td><td>${r.tileMB}</td>${r.mpx === undefined ? "" : `<td>${r.mpx.toFixed(1)}</td>`}</tr>`).join("");
+    el.innerHTML = `<div class="pause-card"><h1>Speed test results</h1><table class="speed-table"><thead><tr><th>Setting</th><th>fps</th><th>low</th><th>hitches</th><th>frame ms</th><th>cpu ms</th><th>tiles</th><th>MB</th>${results[0]?.mpx === undefined ? "" : "<th>Mpixels</th>"}</tr></thead><tbody>${rows}</tbody></table><p class="pause-note speed-info">${info}<br>version ${typeof __BUILD__ === "string" ? __BUILD__.split(" ")[0] : "?"}</p><div class="pause-actions"><button type="button" class="btn primary" data-a="ok">Done</button></div></div>`;
     el.querySelector("[data-a=ok]")!.addEventListener("click", () => el.remove());
     app.append(el);
   }

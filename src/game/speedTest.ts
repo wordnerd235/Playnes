@@ -41,6 +41,8 @@ export interface PhaseResult {
   cpuMs: number;
   tiles: number;
   tileMB: number;
+  /** Pixels drawn, in millions (Test2 and Test3). */
+  mpx?: number;
 }
 
 // Version 6: New York (the owner found Free Flight out of LaGuardia very slow). The loop passes
@@ -101,6 +103,8 @@ export async function runSpeedTest(host: SpeedTestHost, progress: (msg: string) 
     { name: "Over New York: smoother 3D clouds", set: normal, clouds: true },
     { name: "Over New York: full-detail 3D clouds", set: normal, clouds: true, look: "full" },
     { name: "Over New York: painted clouds", set: normal, clouds: true, look: "painted" },
+    // Version 9 (22 Dec: the resolution now eases by itself on Sharper): automatic there too.
+    { name: "Over New York: automatic", set: auto, clouds: true },
     { name: "FULL: fixed detail", set: normal, clouds: true, full: true },
     { name: "FULL: automatic", set: auto, clouds: true, full: true },
   ];
@@ -166,7 +170,8 @@ export async function runSpeedTest(host: SpeedTestHost, progress: (msg: string) 
       w.benchmark(ph.set);
       cloudPrefs.style = ph.look ?? "light";
       w.setClouds(ph.clouds);
-      await wait(4000); // settle (new detail level loading)
+      // Settle (new detail level loading; Test2's automatic resolution needs longer to find its level).
+      await wait(__ENGINE__ === "three" && ph.set.sse === 0 ? 18_000 : 4000);
       frames = [];
       cpu = [];
       await wait(16_000);
@@ -177,6 +182,7 @@ export async function runSpeedTest(host: SpeedTestHost, progress: (msg: string) 
       const stats = w.perfStats?.() ?? "";
       results.push({
         name: ph.name,
+        mpx: __ENGINE__ === "three" ? (w.engine.drawingSize().width * w.engine.drawingSize().height) / 1e6 : undefined,
         fps: avg ? 1000 / avg : 0,
         low: p95 ? 1000 / p95 : 0,
         hitches: f.filter((x) => x > 50).length,

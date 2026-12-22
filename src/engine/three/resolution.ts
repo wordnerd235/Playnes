@@ -1,0 +1,128 @@
+// How many pixels Test2 and Test3 draw: the browser's page zoom taken back out, and an automatic
+// step down in resolution while flying is slow on the Sharper and Sharpest settings.
+
+/**
+ * The share of a real screen point that one of the page's points covers: 1 normally, 0.5 with
+ * Safari's page zoom at 50% (the page is then told the window is twice as big, and the game drew
+ * four times the pixels: 3496x1508 on an iPhone whose screen has 2622x1206; owner, 22 Dec 2026).
+ */
+export function pageZoom(w: number, h: number, screenW: number, screenH: number): number {
+  const page = Math.max(w, h), real = Math.max(screenW, screenH);
+  return real > 0 && page > real * 1.02 ? real / page : 1;
+}
+
+/** How far the resolution may drop at each map detail setting (1 = not at all): Sharper to
+ *  Normal's sharpness, Sharpest to just above it. The softer settings are left as they are. */
+export function resolutionFloorFor(level: number): number {
+  return level >= 5 ? 0.7 : level === 4 ? 0.8 : 1;
+}
+
+/** Slower than this (ms) counts as slow: 45 frames a second. */
+const SLOW_MS = 1000 / 45;
+const WINDOW_MS = 2000;
+
+/**
+ * Lowers the drawing resolution a tenth at a time while frames stay under 45 a second, and brings
+ * it back when there's clearly room. Every change makes the 3D clouds start afresh, so it is slow
+ * to act and doesn't go back up only to come straight down again. When fewer pixels don't help
+ * (the iPad's Low Power Mode holds every page at 30), it gives the sharpness back and waits.
+ */
+export class ResolutionGovernor {
+  scale = 1;
+  private floor = 1;
+  private frames: number[] = [];
+  private windowStart = -1;
+  private slow = 0;
+  private calm = 0;
+  private quietUntil = 0;
+  private blockedUntil = 0;
+  private blockMs = 60_000;
+  private raisedAt = -1e9;
+  private upWait = 4;
+  /** Frame time before the first step down (ms). */
+  private before = 0;
+  private checked = false;
+
+  /** Change how far it may go. */
+  setFloor(floor: number): void {
+    this.floor = floor;
+    this.scale = Math.max(this.scale, floor);
+  }
+
+  /** Back to full resolution, forgetting what it measured. */
+  reset(): void {
+    this.scale = 1;
+    this.slow = this.calm = 0;
+    this.blockedUntil = 0;
+    this.blockMs = 60_000;
+    this.raisedAt = -1e9;
+    this.upWait = 4;
+    this.checked = false;
+    this.restart(0);
+  }
+
+  /** Ignore the next `ms` (a new place is loading). */
+  hold(now: number, ms: number): void {
+    this.slow = this.calm = 0;
+    this.restart(Math.max(this.quietUntil, now + ms));
+  }
+
+  private restart(quietUntil: number): void {
+    this.quietUntil = quietUntil;
+    this.frames.length = 0;
+    this.windowStart = -1;
+  }
+
+  /** Feed it every frame (`now` in ms). True when `scale` changed. */
+  frame(now: number, dtMs: number): boolean {
+    if (this.floor >= 1 || now < this.quietUntil) return false;
+    if (this.windowStart < 0) this.windowStart = now;
+    if (dtMs > 0 && dtMs < 250) this.frames.push(dtMs);
+    if (now - this.windowStart < WINDOW_MS || this.frames.length < 10) return false;
+    // The usual frame: the slowest tenth (map pieces arriving) left out.
+    const f = this.frames.sort((a, b) => a - b), n = Math.ceil(f.length * 0.9);
+    let sum = 0;
+    for (let i = 0; i < n; i++) sum += f[i];
+    const avg = sum / n;
+    this.frames.length = 0;
+    this.windowStart = now;
+
+    // As low as it goes: did it help?
+    if (this.scale <= this.floor && !this.checked) {
+      this.checked = true;
+      if (avg > SLOW_MS && avg > this.before * 0.94) {
+        this.blockedUntil = now + this.blockMs;
+        this.blockMs = Math.min(480_000, this.blockMs * 2);
+        return this.to(1, now);
+      }
+    }
+    if (avg > SLOW_MS) {
+      this.calm = 0;
+      if (++this.slow < 2 || this.scale <= this.floor || now < this.blockedUntil) return false;
+      if (this.scale === 1) {
+        this.before = avg;
+        this.checked = false;
+      }
+      this.upWait = now - this.raisedAt < 60_000 ? Math.min(60, this.upWait * 2) : 4;
+      return this.to(Math.max(this.floor, this.scale - 0.1), now);
+    }
+    this.slow = 0;
+    if (this.scale >= 1) return false;
+    // Room to go back up: only if the extra pixels should still leave it above 45.
+    const next = Math.min(1, this.scale + 0.1);
+    if (avg * (next / this.scale) ** 2 > SLOW_MS * 0.99) this.calm = 0;
+    else if (++this.calm >= this.upWait) {
+      this.raisedAt = now;
+      return this.to(next, now);
+    }
+    return false;
+  }
+
+  private to(scale: number, now: number): boolean {
+    this.scale = Math.round(scale * 10) / 10;
+    this.slow = this.calm = 0;
+    // (The change itself, at most 4 s later, makes a slow frame or two.)
+    this.restart(now + 1500);
+    return true;
+  }
+}
