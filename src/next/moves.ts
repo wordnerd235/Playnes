@@ -154,7 +154,7 @@ function walker(): (m: WalkMoment) => Figure {
     s += ((speed * m.dt) + Math.abs(dy) * q(9) * 0.0035 * k) / stride;
     // Feet on the floor.
     const wide = mix(0.09, 0.075, tuck) * k;
-    const floorAt = (x: number, z: number) => { const y = m.floor(x, z); return y !== null && Math.abs(y - m.at[1]) < 0.3 ? y : m.at[1]; };
+    const floorAt = (x: number, z: number) => { const y = m.floor(x, z); return y !== null && Math.abs(y - m.at[1]) < 0.4 ? Math.min(y, m.at[1] + 0.1) : m.at[1]; };
     const lay = (i: number, S: number, stairNow: Stair[] | null) => {
       // (On the steps the weight goes onto the upper foot early, and stays on it going down.)
       const ph = stairNow ? footPhase(S, i, 0.66, 0.36) : footPhase(S, i, ON, OFF), sg = i === 0 ? 1 : -1;
@@ -264,7 +264,7 @@ function play(keys: Key[], dur: number, m: SeatMove, roof?: (hip: V3) => number)
       // (Bent far enough for the roof at every moment, not only at the keys.)
       let lean = curve(keys.map((k) => k.lean), i, x);
       if (roof && sit < 0.8) hip[1] = Math.min(hip[1], Math.max(roof(hip) + (lean2drop(1.05) - headTop(m.hat) + HIP_Y) * m.scale, (m.seat.hip as V3)[1] + 0.02));
-      if (roof) lean = mix(under(hip[1], roof(hip), m, lean), lean, ease(sit * 8 - 7));
+      if (roof) lean = mix(under(hip[1], roof(hip), m, lean), lean, ease(sit * 16 - 15));
       const g = figure({ hip, yaw: curve(ys, i, x), scale: m.scale * mix(1, fit, sit), lean, feet: [step(a.l, b.l), step(a.r, b.r)], hands: [hold(a.hl, b.hl), hold(a.hr, b.hr)] });
       if (sit > 0.5) g.pose = blendPose(g.pose, sat, ease((sit - 0.5) * 2));
       return { ...g, eye: eyeOf(g) };
@@ -377,9 +377,15 @@ function climb(m: SeatMove): Script {
   if (m.seat.kind !== "pilot") {
     // On across (or back) to another seat.
     for (const q of keys) q.t *= 0.72;
-    const s = m.seat.hip as V3, h: V3 = [mix(P[0], s[0], 0.5), Math.max(P[1], s[1]) + 0.12, mix(P[2], s[2], 0.5)], back = s[2] < P[2] - 0.3;
+    const s = m.seat.hip as V3, h: V3 = [mix(P[0], s[0], 0.5), Math.max(P[1], s[1]) + 0.05, mix(P[2], s[2], 0.5)], back = s[2] < P[2] - 0.3;
     const fz = back ? s[2] + 0.42 : P[2] + 0.46;
-    keys.push({ t: 0.78, hip: h, yaw: 0, lean: under(h[1], IN, m, 0.35), l: [h[0] + 0.07, fl + (back ? 0.02 : 0), fz], r: [h[0] - 0.07, fl + (back ? 0.02 : 0), fz], sit: 0.6, lift: 0.3 });
+    if (back) {
+      // To the back: through the gap between the front seats, head low, then across.
+      const o = Math.sign(s[0]) * 0.03, feet = (z: number) => ({ l: [o + 0.07, fl + 0.02, z] as V3, r: [o - 0.07, fl + 0.02, z] as V3 });
+      const g1: V3 = [o, P[1] + 0.06, P[2] - 0.16], g2: V3 = [o * 2, s[1] + 0.07, s[2] + 0.16];
+      keys.push({ t: 0.74, hip: g1, yaw: 0, lean: under(g1[1], IN - 0.05, m, 0.35), ...feet(P[2] + 0.3), sit: 0.5, lift: 0.2 });
+      keys.push({ t: 0.86, hip: g2, yaw: 0, lean: under(g2[1], IN - 0.06, m, 0.4), ...feet(fz), sit: 0.6, lift: 0.12 });
+    } else keys.push({ t: 0.78, hip: h, yaw: 0, lean: under(h[1], IN - 0.05, m, 0.35), l: [h[0] + 0.07, fl, fz], r: [h[0] - 0.07, fl, fz], sit: 0.6, lift: 0.3 });
   }
   return play([...keys, end], m.seat.kind === "pilot" ? 3.4 : 4.6, m, (h) => (h[0] > e.sill + 0.12 ? WING : IN));
 }
@@ -392,13 +398,13 @@ function jump(o: { vy: number; speed: number; phase: number; give: number; crouc
   if (o.crouch > 0 || o.give > 0) {
     // On the ground: bend at the hips and knees; the arms go back before, down after.
     const walk = standPose({ speed: o.speed, phase: o.phase, airborne: false });
-    const bend = Math.acos(clamp(1 - (0.2 * sink) / (THIGH + SHIN_LEN), -1, 1));
+    const bend = Math.acos(clamp(1 - (0.27 * sink) / (THIGH + SHIN_LEN), -1, 1));
     const legs = (s: "L" | "R") => { turns[`leg${s}`] = [-bend * 1.08, 0]; turns[`shin${s}`] = [bend * 2, 0]; };
     legs("L"); legs("R");
     turns.torso = [0.38 * sink, 0]; turns.head = [-0.26 * sink, 0];
     const a = o.crouch > 0 ? 0.7 * o.crouch : -0.45 * o.give;
     turns.armL = [a, ARM_OUT * DEG]; turns.armR = [a, -ARM_OUT * DEG]; turns.foreL = [-0.5 * sink, 0]; turns.foreR = [-0.5 * sink, 0];
-    return blendPose(walk, { turns, drop: 0.2 * sink }, sink);
+    return blendPose(walk, { turns, drop: 0.27 * sink }, sink);
   }
   // u: 1 pushing off, 0 at the top, -1 coming down.
   const u = clamp(o.vy / 3.4, -1, 1), top = 1 - Math.abs(u), split = run * 0.55 * (0.4 + 0.6 * top), lead = Math.sin(o.phase) > 0 ? 1 : -1;

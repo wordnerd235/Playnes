@@ -6,7 +6,7 @@ const { chromium } = require("playwright");
 const path = require("path");
 
 (async () => {
-  const { RIGS } = await import(path.join(__dirname, "../src/data/rigs.ts"));
+  const { RIGS } = await import(path.join(__dirname, process.env.NEXT ? "../src/next/rigs.ts" : "../src/data/rigs.ts")); // (NEXT=1: Test3)
   const [base, out, code = "TRI"] = process.argv.slice(2);
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1000, height: 620 }, reducedMotion: "reduce", hasTouch: true });

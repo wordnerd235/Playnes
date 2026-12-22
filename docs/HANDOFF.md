@@ -70,10 +70,26 @@ and the model section of `docs/SETUP.md`.
     3500, Latitude, PC-12, PC-24); F-16: only a tall pilot's shins brush the lower panel by about
     1 cm. Each loaded in the real Test3 game (ground, cockpit, a spot in the cabin) without errors;
     Latitude and F-16 also in the air with the gear folding, and at sunset. NOT checked: a real
-    iPad or its speed; walking through every cabin, door and step; the night-light dots by eye.
+    iPad or its speed; the night-light dots by eye.
   - Climbing the F-16's ladder: shins and feet brush the rungs and canopy rail; the check's canopy
     hits don't count (it tests it closed). Falcon 8X nose wheel and Phenom 300 main wheels show a
     little at the very end of folding, then the game hides them.
+  - **Walking, doors, steps, climbing and jumping (22 Dec 2026, Test3 only).** `src/avatar/moves.ts`
+    is `null`; Test3 swaps in `src/next/moves.ts`, and every new behaviour in walker.ts sits behind
+    `if (MOVES)`, so the other copies move as before. Feet land on real treads and stay put, a hand
+    takes the rail, hands and feet go up the F-16's rungs in turn, the Cessna is a foot in, bottom
+    on the seat, other leg in; jumps wind up, tuck and land with the knees. New airstairs with rails
+    on the 12 jets, tucked armrests, lanes that match the real gaps; HondaJet's door 10 cm and its
+    four cabin seats 20 cm further back (Test3 only). The shared `spec-*.mjs` are untouched.
+    Check: `node scripts/pilot/walk.mjs` + `python3 scripts/pilot/walk.py` walk all 15 with the
+    game's own code (SPARSE=2 is quicker); `tests/moves.test.ts`; `NEXT=1 node
+    --experimental-strip-types tools/smoke-doors.cjs <test3 url> <folder>` in the real game (ONLY=
+    latitude, f16 or ch47). Result: every seat and door reached in all 15; no torso or head through
+    a wall or roof, except: shoulders and hips brush the seat backs in the HondaJet, PC-12 and
+    Phenom 100 aisles (gaps narrower than a pilot); in the Cessna a head can brush the roof lining
+    or a front seat back while changing seats; shins or feet touch a doorway edge, a pedal or the
+    centre console by a few cm. Friends still see the old simple poses (`src/net/friends.ts`). The
+    PC-12's passenger steps are at the back in our model; the real one has them front left.
   - Cost against Test2, same flight (software drawing, so counts only): 168 draws against 221,
     287,000 triangles against 241,000. Real speed: the owner's iPad.
   - Known leftovers: tiny tags at the T-shirt's inner sleeve and neck corners; a tuft of long
@@ -766,6 +782,8 @@ and the model section of `docs/SETUP.md`.
         F-16, the Chinook (walk down its ramp) and your favourite jet; say what looks wrong.
   - [ ] You: the new pilot: My pilot screen (try every hair, hat and colour), walking and running,
         and in the other playnes' cabins.
+  - [ ] You: getting in and out: a jet's steps, the F-16's ladder, the Cessna's door (also the back
+        seats), the Chinook's ramp, sitting down and getting up, and jumping (standing and running).
   - [ ] You: speed test in Test2 on Sharper, Low Power Mode off (and on Normal and in Test3 if you
         have time): send the cards. "Automatic" rows should be clearly faster than fixed ones.
   *Test2 on the iPad (Google mode unless said):*
@@ -823,9 +841,10 @@ and the model section of `docs/SETUP.md`.
   - [ ] Photo map realism steps if wanted (sharper photos, real roofs, laser-scan trees).
   - [ ] Offline cartoon map for the whole country; 3D buildings at more airports.
   - [ ] Better pilots: a light version for far away (friends and passengers).
-  - [ ] Pilots inside the playnes: walking, sitting, doors and steps checked in every cabin and
-        cockpit so nothing pokes through a surface (sitting done in all 15; walking, doors and
-        steps done in the Cessna 172 only).
+  - [ ] Pilots inside the playnes, what is left: shoulders brush the seat backs in the smallest
+        cabins (HondaJet, PC-12, Phenom 100), and heads when changing seats in the Cessna.
+  - [ ] Fly with friends: show friends the new climbing, steps and jumping too.
+  - [ ] PC-12: move the passenger door and steps to the front left, as on the real one.
   - [ ] Smaller playne files (about a fifth of the size), checked by eye and in the game first.
   - [ ] Safety update for one library the main game and /test/ use (dompurify, through Cesium):
         check whether the game touches it, then update.
@@ -835,6 +854,7 @@ and the model section of `docs/SETUP.md`.
   - [ ] On hold: satellite map mode for iPads near big cities (see "iPad performance options").
 - **Done (moved off the checklist; details kept for reference, oldest first).**
   - Better playnes in Test3, inside and out: all 15 (22 Dec 2026).
+  - Walking, doors and steps checked in every cabin; new climbing and jumping (Test3, 22 Dec 2026).
   - "Stand up" also in the Chinook (from 45 m up; the autopilot holds a hover) and while a
         friend flies your playne (no autopilot; they keep flying and keep your instruments; if
         they hand back while you're up, the autopilot flies until you sit). The Get out / Stand

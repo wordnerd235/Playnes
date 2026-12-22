@@ -81,6 +81,8 @@ const WALK = 1.5; // m/s
 const RUN = 4.2;
 const CABIN_WALK = 1.1;
 const STEP = 0.55; // highest step you can walk up, m
+/** Bending the knees before a jump (seconds). */
+const WIND = 0.13;
 const GRAVITY = 9.8;
 const M_PER_DEG = 111320;
 const ACT_DIST = 1.4; // how near the door you must be to open it, m
@@ -729,7 +731,7 @@ export class Walker {
       this.updateHop(dt, input.jump && !steps && !fl?.stairs);
       // (The way you really moved: sliding along a wall isn't walking into it.)
       const v = { x: (x - was[0]) / dt, z: (z - was[2]) / dt };
-      const g = (this.fig = this.walkBody({ dt, at: [...this.local], v, heading: this.heading, scale: this.scale, hat: this.look.hat, duck: this.duck, hop: this.hop, give: this.wind > 0 ? 1 - this.wind / 0.1 : this.give, headPitch: this.view === "third" ? -this.pitch * 0.25 * DEG : 0, cabin: this.link.cabin, onSteps: steps, narrow: fl?.tight ?? 0, floor: (px, pz) => this.floorAt(px, pz)?.y ?? null }));
+      const g = (this.fig = this.walkBody({ dt, at: [...this.local], v, heading: this.heading, scale: this.scale, hat: this.look.hat, duck: this.duck, hop: this.hop, give: this.wind > 0 ? 1 - this.wind / WIND : this.give, headPitch: this.view === "third" ? -this.pitch * 0.25 * DEG : 0, cabin: this.link.cabin, onSteps: steps, narrow: fl?.tight ?? 0, floor: (px, pz) => this.floorAt(px, pz)?.y ?? null }));
       this.pose(g.pose);
       return;
     }
@@ -739,7 +741,7 @@ export class Walker {
   /** A small jump inside: as high as the ceiling allows. */
   private updateHop(dt: number, jump: boolean): void {
     this.give = Math.max(0, this.give - dt * 3.5);
-    if (jump && this.wind <= 0 && this.hop <= 0) this.wind = 0.1;
+    if (jump && this.wind <= 0 && this.hop <= 0) this.wind = WIND;
     if (this.wind > 0) {
       this.wind -= dt;
       if (this.wind <= 0) this.hopV = Math.sqrt(2 * GRAVITY * clamp(this.headroom - headTop(this.look.hat) * this.scale - 0.06, 0.03, 0.3));
@@ -841,8 +843,8 @@ export class Walker {
 
     // ---- up and down: walk up gentle rises, fall off edges, jump
     if (input.jump && !this.airborne && this.wind <= 0) {
-      // (Test3 bends its knees for a tenth of a second first.)
-      if (MOVES) this.wind = 0.1;
+      // (Test3 bends its knees for a moment first.)
+      if (MOVES) this.wind = WIND;
       else {
         this.vy = 3.6;
         this.airborne = true;
@@ -885,7 +887,7 @@ export class Walker {
     this.phase += (moving * dt) / (0.62 * this.scale) * Math.PI;
     this.duck = 0;
     if (MOVES && (this.airborne || this.wind > 0 || this.give > 0)) {
-      const to = MOVES.jump({ vy: this.jumped ? this.vy : Math.min(this.vy, -2.4), speed: moving, phase: this.phase, give: this.airborne ? 0 : this.give, crouch: this.wind > 0 ? 1 - this.wind / 0.1 : 0 });
+      const to = MOVES.jump({ vy: this.jumped ? this.vy : Math.min(this.vy, -2.4), speed: moving, phase: this.phase, give: this.airborne ? 0 : this.give, crouch: this.wind > 0 ? 1 - this.wind / WIND : 0 });
       return this.pose(this.lastPose ? blendPose(this.lastPose, to, 1 - Math.exp(-dt * 20)) : to);
     }
     this.pose(standPose({ speed: moving, phase: this.phase, airborne: this.airborne, headPitch: this.view === "third" ? -this.pitch * 0.25 * DEG : 0 }));
