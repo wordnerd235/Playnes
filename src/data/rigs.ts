@@ -20,6 +20,8 @@ export interface Rig {
   seat?: SeatRig;
   /** A cabin you can get into: door, seats, and (if you can stand up in it) floors and steps. */
   cabin?: CabinRig;
+  /** The passengers' own door, if they don't use the pilot's. */
+  guestDoor?: CabinRig["door"];
 }
 
 export const RIGS: Record<string, Rig> = {

@@ -851,10 +851,10 @@ export function buildCh47(ac, kit) {
   }
   // The console between the seats: painted top, two keypad units standing up from its front end.
   {
-    const m = tilt(0, FY + 0.27, PZ - 0.62);
-    at(boxM(0.4, 0.54, 1.1, m), MAT.dark, white, { tex: faceOf("console", m, 0.4, 1.1, [0, 1, 0]) });
+    const m = tilt(0, FY + 0.27, PZ - 0.52);
+    at(boxM(0.36, 0.54, 0.9, m), MAT.dark, white, { tex: faceOf("console", m, 0.36, 0.9, [0, 1, 0]) });
     for (const x of [-0.095, 0.095]) { const c = tilt(x, FY + 0.565, PZ - 0.235, 0.5); at(padM(0.17, 0.03, 0.26, c, 0.008), MAT.dark, white, { tex: faceOf("cdu", c, 0.17, 0.26, [0, 1, 0]) }); }
-    for (const [x, z, r, h, c] of [[-0.12, -0.58, 0.012, 0.02, cGrip], [0.12, -0.58, 0.012, 0.02, cGrip], [-0.12, -0.92, 0.016, 0.026, cGrip], [0.12, -0.92, 0.016, 0.026, cGrip], [0, -0.98, 0.02, 0.05, C("#d8b02a")]]) at(new THREE.CylinderGeometry(r * 0.85, r, h, 16).applyMatrix4(T(x, FY + 0.54 + h / 2, PZ + z)), MAT.dark, c, { spot: "gloss" });
+    for (const [x, z, r, h, c] of [[-0.12, -0.58, 0.012, 0.02, cGrip], [0.12, -0.58, 0.012, 0.02, cGrip], [-0.12, -0.86, 0.016, 0.026, cGrip], [0.12, -0.86, 0.016, 0.026, cGrip], [0, -0.92, 0.02, 0.05, C("#d8b02a")]]) at(new THREE.CylinderGeometry(r * 0.85, r, h, 16).applyMatrix4(T(x, FY + 0.54 + h / 2, PZ + z)), MAT.dark, c, { spot: "gloss" });
     // Overhead: switches, the two engine levers and the yellow-and-black fire handles.
     const o = tilt(0, 2.86, 6.05);
     at(boxM(0.48, 0.18, 1.1, o), MAT.dark, white, { tex: faceOf("overhead", o, 0.48, 1.1, [0, -1, 0]) });
@@ -894,12 +894,12 @@ export function buildCh47(ac, kit) {
     at(new THREE.CylinderGeometry(0.023, 0.021, 0.13, 14).applyMatrix4(T(cy.x, cy.y + 0.06, cy.z)), MAT.dark, cGrip, { spot: "leather" });
     at(padM(0.055, 0.05, 0.055, tilt(cy.x, cy.y + 0.145, cy.z - 0.004, 0.2), 0.018), MAT.dark, cGrip, { spot: "leather" });
     for (const [dx, dy, c] of [[0.013, 0.165, "#c9302c"], [-0.013, 0.165, "#c9cdd2"], [0, 0.135, "#8a9097"]]) at(new THREE.SphereGeometry(0.0065, 8, 6).applyMatrix4(T(cy.x + dx, cy.y + dy, cy.z - 0.03)), MAT.dark, C(c), { spot: "gloss" });
-    const cx = x + 0.33;
+    const cx = x + 0.315; // (close to the seat, so there is room to step past)
     at(cylinderBetween(V(cx, FY + 0.22, SZ - 0.2), V(cx, FY + 0.5, SZ + 0.3), 0.017, 10), MAT.metal, C("#6b7175"));
     at(cylinderBetween(V(cx, FY + 0.43, SZ + 0.17), V(cx, FY + 0.515, SZ + 0.32), 0.024, 12), MAT.dark, cGrip, { spot: "leather" });
     at(padM(0.06, 0.06, 0.085, tilt(cx, FY + 0.54, SZ + 0.35, -0.5), 0.018), MAT.dark, cGrip, { spot: "leather" });
     for (const [dx, c] of [[-0.015, "#c9302c"], [0.008, "#d8b02a"], [0.02, "#c9cdd2"]]) at(new THREE.SphereGeometry(0.0065, 8, 6).applyMatrix4(T(cx + dx, FY + 0.574, SZ + 0.345)), MAT.dark, C(c), { spot: "gloss" });
-    at(padM(0.075, 0.2, 0.3, tilt(cx, FY + 0.1, SZ - 0.2), 0.02), MAT.dark, C("#2a2d2a"));
+    at(padM(0.055, 0.14, 0.24, tilt(cx, FY + 0.07, SZ - 0.18), 0.02), MAT.dark, C("#2a2d2a"));
     for (const s of [-1, 1]) {
       at(padM(0.085, 0.15, 0.018, tilt(x + s * 0.13, FY + 0.1, 6.555, -0.5), 0.006), MAT.metal, C("#5c6066"));
       at(cylinderBetween(V(x + s * 0.13, FY + 0.04, 6.6), V(x + s * 0.13, FY + 0.26, 6.7), 0.012, 8), MAT.metal, C("#83898c"));
@@ -914,7 +914,7 @@ export function buildCh47(ac, kit) {
   // For your own avatar: the pilot's seat (where the figure above sits), hands and feet.
   {
     const r3 = (v) => v.map((q) => +q.toFixed(3));
-    rig.seat = { hip: r3([-CX, FY + 0.52, SZ - 0.03]), rec: 0.2, hands: [r3([-CX + 0.33, FY + 0.57, SZ + 0.33]), r3([-CX, FY + 0.7, 5.95])], feet: [r3([-CX + 0.13, FY + 0.13, 6.47]), r3([-CX - 0.13, FY + 0.13, 6.47])] };
+    rig.seat = { hip: r3([-CX, FY + 0.52, SZ - 0.03]), rec: 0.2, hands: [r3([-CX + 0.315, FY + 0.57, SZ + 0.33]), r3([-CX, FY + 0.7, 5.95])], feet: [r3([-CX + 0.13, FY + 0.13, 6.47]), r3([-CX - 0.13, FY + 0.13, 6.47])] };
   }
   // For your own avatar: the hold and the cockpit to walk in, the pilots' seats and the troop
   // seats along the walls (facing across), and the ramp. Playne frame: x left, y up, z forward.
@@ -931,8 +931,9 @@ export function buildCh47(ac, kit) {
     }
     rig.cabin = {
       floors: [
-        [-0.5, 0.5, CAB_BACK, BULK_Z + 0.05, 0.8, CEIL], // the hold, between the troop seats
-        [-0.33, 0.33, BULK_Z - 0.1, r3(SZ - 0.38), FY, 2.55], // through the bulkhead, between the pilots
+        [-0.5, 0.5, CAB_BACK, r3(BULK_Z - 0.3), 0.8, CEIL], // the hold, between the troop seats
+        [-0.12, 0.12, r3(BULK_Z - 0.32), r3(BULK_Z - 0.05), 0.8, 2.47, 1],
+        [-0.12, 0.12, r3(BULK_Z - 0.05), r3(SZ - 0.38), FY, 2.47, 1], // through the bulkhead, between the pilots
       ],
       ramp: { x: [-0.7, 0.7], top: [CAB_BACK, 0.8], foot: [r3(foot[2]), r3(foot[1])] },
       door: {
@@ -942,8 +943,8 @@ export function buildCh47(ac, kit) {
         inside: [0, CAB_BACK + 0.5],
       },
       seats: [
-        { kind: "pilot", hip: rig.seat.hip, facing: 0, rec: 0.2, stand: [-0.22, r3(SZ - 0.45)] },
-        { kind: "copilot", hip: [r3(CX), rig.seat.hip[1], rig.seat.hip[2]], facing: 0, rec: 0.2, stand: [0.22, r3(SZ - 0.45)] },
+        { kind: "pilot", hip: rig.seat.hip, facing: 0, rec: 0.2, stand: [-0.08, r3(SZ - 0.45)] },
+        { kind: "copilot", hip: [r3(CX), rig.seat.hip[1], rig.seat.hip[2]], facing: 0, rec: 0.2, stand: [0.08, r3(SZ - 0.45)] },
         ...troop,
       ],
     };

@@ -4,7 +4,26 @@ Written at the end of the first stage of the "make the graphics excellent" work.
 first, then `docs/AUDIT.md` (what is and isn't realistic in the game, with a suggested order)
 and the model section of `docs/SETUP.md`.
 
-## Start here (state on 21 Dec 2026)
+## Start here (state on 22 Dec 2026)
+
+- **22 Dec 2026 (evening): the "not perfect yet" list and the inside camera (Test3 only).** The owner
+  asked to fix all five leftovers, and to check that pilots are visible from the third-person camera
+  inside. All of it is behind `MOVES` (null outside Test3) or in Test3's own files. (1) Narrow cabins:
+  slim seat backs (`SLIM`), better walking lines and side-steps; the walking check's touches
+  (`scripts/pilot/walk.*`, moments x cm) went from about 720 to about 140 over all 15. What is left is
+  short: the head near the ceiling while turning into the pilot's seat (Phenom 100, HondaJet, PC-12,
+  Phenom 300; up to about 20 cm for a moment), feet and shins 5-10 cm on some steps and seats.
+  (2) PC-12 (`pc12Front` in jet-kit.mjs, from Pilatus's side-on photos): passengers' door and steps
+  front left, cargo door at the back, wheels and wing moved to match; right windows line up with
+  their painted rims, and right-only windows on any jet get a rim. (3) Cessna: a right-hand door
+  (`rig.guestDoor`); passengers use it, so nobody climbs over the pilot. Back seats: they step in and
+  lean, then it cuts to sitting (the squeeze itself isn't shown). (4) F-16 canopy opens to 37 degrees;
+  Chinook console and lane narrowed. (5) Friends: `src/net/body.ts` sends the drawn pose (~30 small
+  numbers, `fg`; right door `dg`); older copies ignore it. Their body loads while they are parked, so
+  the first moment isn't missed. (6) Inside third-person camera (walker.ts `aisleCamera`,
+  `stepsCamera`): 2.1 m back in the aisle, looks at the body; when a wall is nearer it stands beyond it
+  and cuts it away (camera near plane). "Forward" on the stick follows the camera. Tools:
+  `tools/smoke-climb.cjs` (two players), `tools/smoke-third.cjs` (is the pilot in the picture).
 
 - **22 Dec 2026 (morning): memory leak, cloud dots and lettering fixed; better models started.**
   From the quality check (`docs/PLAN-quality-models-avatars.md`). (1) Leak: engine3.ts
@@ -784,6 +803,10 @@ and the model section of `docs/SETUP.md`.
         and in the other playnes' cabins.
   - [ ] You: getting in and out: a jet's steps, the F-16's ladder, the Cessna's door (also the back
         seats), the Chinook's ramp, sitting down and getting up, and jumping (standing and running).
+  - [ ] You: the third-person view inside the playnes: your whole pilot in view walking, sitting down
+        and on the steps, and walking feels natural with it.
+  - [ ] You: the PC-12's new front door and steps; with a friend, the Cessna's right-hand door, and
+        seeing each other climb, sit, walk and jump.
   - [ ] You: speed test in Test2 on Sharper, Low Power Mode off (and on Normal and in Test3 if you
         have time): send the cards. "Automatic" rows should be clearly faster than fixed ones.
   *Test2 on the iPad (Google mode unless said):*
@@ -841,10 +864,8 @@ and the model section of `docs/SETUP.md`.
   - [ ] Photo map realism steps if wanted (sharper photos, real roofs, laser-scan trees).
   - [ ] Offline cartoon map for the whole country; 3D buildings at more airports.
   - [ ] Better pilots: a light version for far away (friends and passengers).
-  - [ ] Pilots inside the playnes, what is left: shoulders brush the seat backs in the smallest
-        cabins (HondaJet, PC-12, Phenom 100), and heads when changing seats in the Cessna.
-  - [ ] Fly with friends: show friends the new climbing, steps and jumping too.
-  - [ ] PC-12: move the passenger door and steps to the front left, as on the real one.
+  - [ ] Pilots inside the playnes, what is left: the head near the ceiling for a moment when turning
+        into the pilot's seat in the smallest jets, and feet close to some steps and seats.
   - [ ] Smaller playne files (about a fifth of the size), checked by eye and in the game first.
   - [ ] Safety update for one library the main game and /test/ use (dompurify, through Cesium):
         check whether the game touches it, then update.

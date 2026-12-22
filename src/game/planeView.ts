@@ -4,6 +4,7 @@
 import { asset } from "../assets.ts";
 import { Cartesian3, Cartesian4, Cartographic, Color, Matrix3, Matrix4, Transforms } from "cesium";
 import type { EngineModel, EngineNode } from "../engine/types.ts";
+import type { DoorPart } from "../data/rigTypes.ts";
 import { RIGS } from "../data/rigs.ts";
 import type { AircraftDef } from "../data/aircraft.ts";
 import { angleDiff, clamp, DEG, destination, type LatLon } from "../sim/geo.ts";
@@ -71,7 +72,7 @@ export class PlaneView {
     const engine = this.world.engine;
     this.model = await engine.loadModel(asset(`models/${this.ac.id}.glb`), { minimumPixelSize: 48, maximumScale: 20000, ignoreForGround: true });
     this.model.onReady(() => {
-      for (const n of ["gear", "prop", "flapL", "flapR", "ailL", "ailR", "elevL", "elevR", "rudder", "beacon", "strobe", "rotorF", "rotorR", "gearL", "gearR", "gearN", "wheelL", "wheelR", "wheelN", "gearDoors", "brakeLU", "brakeLD", "brakeRU", "brakeRD", "spoilerL", "spoilerR", "slatL", "slatR", "burner", "pilot", "canopy", "needleIas", "needleAlt", "attBall", "attBall2", "propDisc", "door", "doorGlass", ...(RIGS[this.ac.id]?.cabin?.door.parts.map((p) => p.node) ?? [])]) {
+      for (const n of ["gear", "prop", "flapL", "flapR", "ailL", "ailR", "elevL", "elevR", "rudder", "beacon", "strobe", "rotorF", "rotorR", "gearL", "gearR", "gearN", "wheelL", "wheelR", "wheelN", "gearDoors", "brakeLU", "brakeLD", "brakeRU", "brakeRD", "spoilerL", "spoilerR", "slatL", "slatR", "burner", "pilot", "canopy", "needleIas", "needleAlt", "attBall", "attBall2", "propDisc", "door", "doorGlass", ...(RIGS[this.ac.id]?.cabin?.door.parts.map((p) => p.node) ?? []), ...(RIGS[this.ac.id]?.guestDoor?.parts.map((p) => p.node) ?? [])]) {
         const node = this.model!.getNode(n) ?? null;
         this.nodes[n] = node;
         if (node) this.originals[n] = Matrix4.clone(node.originalMatrix);
@@ -168,7 +169,29 @@ export class PlaneView {
     return this.doorWant;
   }
 
+  /** The passengers' own door (playnes that have one: the Cessna's right one, in Test3). */
+  private guest = { t: 0, want: 0, placed: -1 };
+  setGuestDoor(open: boolean): void {
+    this.guest.want = open && RIGS[this.ac.id]?.guestDoor ? 1 : 0;
+  }
+  get guestDoor(): number {
+    return this.guest.t;
+  }
+  get guestDoorTarget(): number {
+    return this.guest.want;
+  }
+  private updateGuestDoor(dt: number): void {
+    const door = RIGS[this.ac.id]?.guestDoor, g = this.guest;
+    if (!door) return;
+    const step = dt > 0 ? dt / 0.9 : 1;
+    g.t = g.want > g.t ? Math.min(g.want, g.t + step) : Math.max(g.want, g.t - step);
+    if (g.t === g.placed) return;
+    g.placed = g.t;
+    this.placeDoor(door.parts, g.t);
+  }
+
   private updateDoor(dt: number): void {
+    this.updateGuestDoor(dt);
     const door = RIGS[this.ac.id]?.cabin?.door;
     if (!door) return;
     const dur = door.kind === "airstair" ? 2.4 : door.kind === "ramp" ? 3.2 : 0.9;
@@ -176,8 +199,12 @@ export class PlaneView {
     this.doorT = this.doorWant > this.doorT ? Math.min(this.doorWant, this.doorT + step) : Math.max(this.doorWant, this.doorT - step);
     if (this.doorT === this.doorPlaced) return;
     this.doorPlaced = this.doorT;
-    const e = this.doorT * this.doorT * (3 - 2 * this.doorT);
-    for (const p of door.parts) {
+    this.placeDoor(door.parts, this.doorT);
+  }
+
+  private placeDoor(parts: DoorPart[], t: number): void {
+    const e = t * t * (3 - 2 * t);
+    for (const p of parts) {
       const node = this.nodes[p.node], orig = this.originals[p.node];
       if (!node || !orig) continue;
       if (p.grow) {

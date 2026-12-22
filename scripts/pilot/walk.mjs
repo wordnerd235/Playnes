@@ -117,17 +117,16 @@ export async function walkAll({ load, RIGS, only, put, L, bodySize, cabin }) {
 
 /** A car-style door or a ladder: into the seat and out again (and a friend into every other seat). */
 function climbAll({ Walker, id, r, put, L, bodySize, cabin }) {
-  const cab = r.cabin, out = cab.door.outside;
-  for (const [who, l] of SIZES) for (let n = 0; n < cab.seats.length; n++) {
-    const look = L(l), k0 = bodySize(look.build).scale, guest = cab.seats[n].kind !== "pilot";
+  for (const [who, l] of SIZES) for (let n = 0; n < r.cabin.seats.length; n++) {
+    const look = L(l), k0 = bodySize(look.build).scale, guest = r.cabin.seats[n].kind !== "pilot", cab = guest && r.guestDoor ? { ...r.cabin, door: r.guestDoor } : r.cabin, out = cab.door.outside;
     const playne = { lat: 0, lon: 0, alt: 0, heading: 0, zMin: -3, zMax: 3, radius: 0.3, door: { x: out[0], z: out[1] } };
     const link = { frame: () => null, cabin: cab, seat: r.seat, door: () => 1, doorTarget: () => 1, flying: () => false, guest, taken: () => cab.seats.map((_, i) => i).filter((i) => i !== n) };
-    const w = new Walker({ engine: { camera: {} } }, look, { lat: 0, lon: 0, h: 0, heading: 90 }, () => 0, playne, undefined, link);
+    const w = new Walker({ engine: { camera: {} } }, look, { lat: 0, lon: 0, h: 0, heading: out[0] < 0 ? 270 : 90 }, () => 0, playne, undefined, link);
     const ll = w.fromPlayne(out[0], out[1]); w.lat = ll.lat; w.lon = ll.lon;
     let p = null, t = 0, i = 0;
     w.show = (q) => (p = q);
     const still = { fwd: 0, side: 0, run: false, jump: false };
-    const run = (step) => { for (let f = 0; f < 600 && w.where === "move"; f++) { w.update(DT, still); t += DT; if (w.where === "move" && i++ % 5 === 0) { const g = w.fig; put({ id, hip: cab.seats[n].hip, seat: `${step} seat ${n}`, kind: "walk", where: w.where, who, t: +t.toFixed(2), at: w.local.map((v) => +v.toFixed(3)), yaw: Math.round(w.heading), duck: 0, fit: 1, open: cab.door.parts }, look, p, g ? g.root : w.local, g ? g.yaw : w.heading, g ? g.scale : k0); } } };
+    const run = (step) => { for (let f = 0; f < 600 && w.where === "move"; f++) { w.update(DT, still); t += DT; if (w.where === "move" && i++ % 5 === 0) { const g = w.fig; put({ id, hip: cab.seats[n].hip, seat: `${step} seat ${n}`, kind: "walk", where: w.where, who, t: +t.toFixed(2), at: w.local.map((v) => +v.toFixed(3)), yaw: Math.round(w.heading), duck: 0, fit: 1, open: [...r.cabin.door.parts, ...(r.guestDoor?.parts ?? [])] }, look, p, g ? g.root : w.local, g ? g.yaw : w.heading, g ? g.scale : k0); } } };
     if (n === 0 && process.env.JUMP) for (const [name, fwd] of [["on the spot", 0], ["at a run", 1]]) {
       const go = { fwd, side: 0, run: !!fwd, jump: false };
       for (let f = 0; f < 50; f++) w.update(DT, go);

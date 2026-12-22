@@ -96,7 +96,7 @@ const path = require("path");
   check(await until(B, (id) => window.playnes.flight.friendPark.has(id), aId, 60000), "Ava's parked playne is known to Ben's walker");
   await B.evaluate((id) => {
     const f = window.playnes.flight, w = f.walker, e = f.friendPark.get(id);
-    const pt = f.doorPoint(e.pk, e.ac);
+    const pt = f.doorPoint(e.pk, e.ac, true);
     w.lat = pt.lat; w.lon = pt.lon; w.h = w.ground = w.groundTarget = e.pk.alt;
     w.yaw = w.heading = (e.pk.heading + 90) % 360; w.view = "first";
   }, aId);

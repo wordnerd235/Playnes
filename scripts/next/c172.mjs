@@ -118,7 +118,7 @@ export function buildC172(ac, kit) {
     czs.push(1.4);
     add("body", part(smooth(loft(czs.map(cowlRing))), XMAT.skin, skin));
   }
-  /** The lower body's cross-section; `door`: without the left side above the door's bottom edge (the door fills it). */
+  /** The lower body's cross-section; `door`: without the sides above the doors' bottom edge (the doors fill them). */
   const uRing = (z, door = false) => {
     const hw = cabinHW(z), r = 0.2, pts = [];
     if (!door) {
@@ -135,23 +135,18 @@ export function buildC172(ac, kit) {
       const a = (i / 6) * (Math.PI / 2);
       pts.push(V(-(hw - r) - r * Math.sin(a), BELLY + r - r * Math.cos(a), z));
     }
-    for (let i = 1; i <= 4; i++) pts.push(V(-hw, lerp(BELLY + r, SILL, i / 4), z));
+    if (!door) for (let i = 1; i <= 4; i++) pts.push(V(-hw, lerp(BELLY + r, SILL, i / 4), z));
     return pts.reverse(); // run left to right so the skin faces outward
   };
-  // The pilot's door (left side, +X): hinged at its front edge, from the floor line up to the
-  // roof, window and all. The lower body is built in three lengths so the door's part of the
-  // left side can be left out (the door panel fills it, and swings open).
+  // The doors (the pilot's on the left, +X; the passengers' on the right): hinged at their front
+  // edge, from the floor line up to the roof, window and all. The lower body is built in three
+  // lengths so the doors' part of the sides can be left out (their panels fill it, and swing open).
   const DOOR = { z0: 0.06, z1: 1.28, y0: BELLY + 0.2 }; // y0 = 0.75
-  const doorParts = []; // the door's pieces, gathered as the model is built (see "the pilot's door")
+  const doorParts = { 1: [], [-1]: [] }; // each door's pieces, gathered as the model is built (see "the doors")
   const zRange = (a, b, step = 0.12) => { const zs = []; for (let z = a; z > b + 1e-6; z -= step) zs.push(z); zs.push(b); return zs; };
   add("body", part(sheet(zRange(1.4, DOOR.z1).map((z) => uRing(z))), XMAT.skin, skin));
   add("body", part(sheet(zRange(DOOR.z1, DOOR.z0).map((z) => uRing(z, true))), XMAT.skin, skin));
   add("body", part(sheet(zRange(DOOR.z0, -0.82).map((z) => uRing(z))), XMAT.skin, skin));
-  // Door seams (thin grey lines just proud of the skin) and handles, on the right door; the
-  // left door is its own panel (below), so its edges show by themselves.
-  {
-    add("body", part(new THREE.BoxGeometry(0.02, 0.025, 0.12).applyMatrix4(T(-0.572, 1.18, 0.2)), MAT.metal, cMetal));
-  }
 
   // ---- windows, pillars and roof
   /** A flat window pane at x through the outline points [z, y] (convex, in order). */
@@ -167,7 +162,7 @@ export function buildC172(ac, kit) {
     return g;
   };
   const glass = [];
-  const doorWindow = []; // the left door's window (moves with the door)
+  const doorWindow = { 1: [], [-1]: [] }; // the doors' windows (they move with the doors)
   // Windshield: from the top of the cowling up to the roof, bulging forward a little.
   const wsRows = [];
   for (let i = 0; i <= 6; i++) {
@@ -204,7 +199,6 @@ export function buildC172(ac, kit) {
     g.computeVertexNormals();
     return g;
   };
-  const doorFrame = [];
   for (const side of [1, -1]) {
     const x = 0.535;
     // Front: the door's window, its front edge along the windshield; behind it the rear window.
@@ -212,15 +206,14 @@ export function buildC172(ac, kit) {
     const frontHole = [[1.20, SILL + 0.045], [0.125, SILL + 0.045], [0.125, ROOF - 0.06], [0.84, ROOF - 0.06], [1.20, 1.52]];
     const rear = [[0.056, SILL - 0.002], [-0.82, SILL - 0.002], [-0.82, ROOF - 0.005], [0.056, ROOF - 0.005]];
     const rearHole = [[0.0, SILL + 0.05], [-0.60, SILL + 0.085], [-0.735, SILL + 0.19], [-0.70, ROOF - 0.10], [-0.52, ROOF - 0.065], [0.0, ROOF - 0.06]];
-    (side > 0 ? doorFrame : []).push(0);
     const fr = part(framed(side, front, [frontHole], x), XMAT.skin, cWhite), rr = part(framed(side, rear, [rearHole], x), XMAT.skin, cWhite);
-    if (side > 0) doorParts.push(fr); else add("body", fr);
+    doorParts[side].push(fr);
     add("body", rr);
     // The corner between the door and the cowling, and dark rubber round each pane.
     add("body", part(framed(side, [[1.404, SILL - 0.002], [1.284, SILL - 0.002], [1.284, 1.502], [1.404, 1.40]], [], x - 0.006), XMAT.skin, cWhite));
     const gx = side * (x + 0.002);
     const doorPane = part(pane(gx, [[1.22, SILL + 0.03], [0.11, SILL + 0.03], [0.11, ROOF - 0.05], [0.85, ROOF - 0.05], [1.22, 1.525]]), XMAT.glass, C("#ffffff"), { noAO: true, noOcclude: true });
-    if (side > 0) doorWindow.push(doorPane); else glass.push(doorPane);
+    doorWindow[side].push(doorPane);
     glass.push(part(pane(gx, [[0.012, SILL + 0.035], [-0.61, SILL + 0.07], [-0.75, SILL + 0.18], [-0.715, ROOF - 0.09], [-0.52, ROOF - 0.05], [0.012, ROOF - 0.045]]), XMAT.glass, C("#ffffff"), { noAO: true, noOcclude: true }));
     // Windshield post: slim, flat and rounded.
     add("body", part(cylinderBetween(V(0, 0, 0), V(0, 1, 0), 1, 12).applyMatrix4(new THREE.Matrix4().makeScale(0.013, 1, 0.026)).applyMatrix4(new THREE.Matrix4().compose(V(side * 0.538, 1.415, 1.375), new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), V(side * 0.02, ROOF - 1.415, 0.86 - 1.375).normalize()), V(1, V(side * 0.02, ROOF - 1.415, 0.86 - 1.375).length(), 1))), MAT.paint, cWhite));
@@ -513,29 +506,28 @@ export function buildC172(ac, kit) {
   /** A padded shape (seats): a box with soft rounded edges. */
   const pad = (w, h, d, x, y, z, rx = 0, r = 0.035) => new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2.2, h / 2.2, d / 2.2)).applyMatrix4(new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, 0)), V(1, 1, 1)));
   add("body", part(box(1.04, 0.03, 2.1, 0, FL, 0.2), XMAT.carpet, C("#ffffff"), INSIDE));
-  // Side walls (the left one stops at the door, whose own trim panel carries on below).
-  add("body", part(box(0.02, SILL - FL, 2.1, -0.528, (SILL + FL) / 2, 0.2), XMAT.wall, C("#ffffff"), INSIDE));
-  add("body", part(box(0.02, SILL - FL, DOOR.z0 + 0.85, 0.528, (SILL + FL) / 2, (DOOR.z0 - 0.85) / 2), XMAT.wall, C("#ffffff"), INSIDE));
-  // ---- the pilot's door: outer skin (the piece left out of the lower body), window, inner
-  // trim with an armrest, handles. Hinged at its front edge; it swings out about 75 degrees.
-  {
-    const HZ = DOOR.z1, hinge = V(cabinHW(HZ) + 0.004, 0, HZ);
-    const dp = doorParts;
+  // Side walls (they stop at the doors, whose own trim panels carry on below).
+  for (const side of [1, -1]) add("body", part(box(0.02, SILL - FL, DOOR.z0 + 0.85, side * 0.528, (SILL + FL) / 2, (DOOR.z0 - 0.85) / 2), XMAT.wall, C("#ffffff"), INSIDE));
+  // ---- the doors: outer skin (the piece left out of the lower body), window, inner trim with
+  // an armrest, handles. Hinged at their front edge; they swing out about 75 degrees.
+  for (const side of [1, -1]) {
+    const HZ = DOOR.z1, hinge = V(side * (cabinHW(HZ) + 0.004), 0, HZ);
+    const dp = doorParts[side];
     const rows = zRange(DOOR.z1, DOOR.z0).map((z) => {
       const hw = cabinHW(z), r = [];
-      for (let i = 0; i <= 4; i++) r.push(V(hw, lerp(DOOR.y0, SILL, i / 4), z)); // bottom to top: faces outward
-      return r;
+      for (let i = 0; i <= 4; i++) r.push(V(side * hw, lerp(DOOR.y0, SILL, i / 4), z)); // bottom to top: faces outward
+      return side > 0 ? r : r.reverse();
     });
     dp.push(part(sheet(rows), XMAT.skin, skin));
     // Inside: trim panel, armrest, and the inside handle.
-    dp.push(part(box(0.02, SILL - 0.765, DOOR.z1 - DOOR.z0 - 0.03, 0.528, (SILL + 0.765) / 2, (DOOR.z0 + DOOR.z1) / 2 - 0.015), XMAT.wall, C("#ffffff"), INSIDE));
-    dp.push(part(pad(0.06, 0.06, 0.5, 0.49, 1.08, 0.45, 0, 0.02), XMAT.fabric, C("#6d6458"), INSIDE));
-    dp.push(part(new THREE.BoxGeometry(0.03, 0.02, 0.1).applyMatrix4(T(0.505, 1.18, 0.86)), MAT.metal, cMetal, INSIDE));
+    dp.push(part(box(0.02, SILL - 0.765, DOOR.z1 - DOOR.z0 - 0.03, side * 0.528, (SILL + 0.765) / 2, (DOOR.z0 + DOOR.z1) / 2 - 0.015), XMAT.wall, C("#ffffff"), INSIDE));
+    dp.push(part(pad(0.06, 0.06, 0.5, side * 0.49, 1.08, 0.45, 0, 0.02), XMAT.fabric, C("#6d6458"), INSIDE));
+    dp.push(part(new THREE.BoxGeometry(0.03, 0.02, 0.1).applyMatrix4(T(side * 0.505, 1.18, 0.86)), MAT.metal, cMetal, INSIDE));
     // Outside handle, and the stripes carried across the door (drawn on the body elsewhere).
-    dp.push(part(new THREE.BoxGeometry(0.02, 0.025, 0.12).applyMatrix4(T(0.572, 1.18, 0.2)), MAT.metal, cMetal));
-    for (const pt of [...dp, ...doorWindow]) pt.geo.applyMatrix4(T(-hinge.x, -hinge.y, -hinge.z));
-    nodes.door = { parts: dp, translation: [hinge.x, hinge.y, hinge.z], moving: true };
-    nodes.doorGlass = { parts: doorWindow, parent: "door", moving: true };
+    dp.push(part(new THREE.BoxGeometry(0.02, 0.025, 0.12).applyMatrix4(T(side * 0.572, 1.18, 0.2)), MAT.metal, cMetal));
+    for (const pt of [...dp, ...doorWindow[side]]) pt.geo.applyMatrix4(T(-hinge.x, -hinge.y, -hinge.z));
+    nodes[side > 0 ? "door" : "doorR"] = { parts: dp, translation: [hinge.x, hinge.y, hinge.z], moving: true };
+    nodes[side > 0 ? "doorGlass" : "doorRGlass"] = { parts: doorWindow[side], parent: side > 0 ? "door" : "doorR", moving: true };
   }
   // Headliner: low enough to stay under the wing, whose underside dips a few centimetres below
   // the roof line (it used to show through from the back seat).
@@ -566,7 +558,7 @@ export function buildC172(ac, kit) {
     const back = ringAt(ZB).map((p) => new THREE.Vector2(p.x, p.y));
     add("body", part(new THREE.ShapeGeometry(new THREE.Shape(back)).applyMatrix4(T(0, 0, ZB)), XMAT.fabric, cBaggage, INSIDE));
   }
-  add("body", part(box(0.03, 0.075, 1.26, 0.525, 0.735, 0.67), XMAT.carpet, C("#ffffff"), INSIDE)); // the door's sill
+  for (const side of [1, -1]) add("body", part(box(0.03, 0.075, 1.26, side * 0.525, 0.735, 0.67), XMAT.carpet, C("#ffffff"), INSIDE)); // the doors' sills
   // Under the panel: the firewall ahead of your feet, side trim up to it, and the pedestal the
   // engine controls and trim wheel sit on.
   add("body", part(box(1.05, 0.74, 0.02, 0, 1.06, 1.385), MAT.dark, C("#2b2d30"), INSIDE));
@@ -620,7 +612,7 @@ export function buildC172(ac, kit) {
   add("body", part(new THREE.CylinderGeometry(0.015, 0.015, 0.018, 12).applyMatrix4(RX(Math.PI / 2)).applyMatrix4(T(-0.02, 1.07, PZP - 0.06)), MAT.paint, C("#c21f26")));
   add("body", part(new THREE.CylinderGeometry(0.055, 0.055, 0.018, 28).applyMatrix4(RZ(Math.PI / 2)).applyMatrix4(T(0.015, 0.90, 1.04)), MAT.dark, cBlack, INSIDE));
   // Two control wheels ("yokes") on shafts through the panel, and rudder pedals.
-  const YZ = 0.765, UP = 0.04; // within reach of a grown person's arms
+  const YZ = 0.765, UP = 0.07; // within reach of a grown person's arms, and clear of the knees getting in
   for (const x of [0.3, -0.3]) {
     add("body", part(cylinderBetween(V(x, 1.13, PZP), V(x, 1.13 + UP, YZ + 0.02), 0.016, 10), MAT.metal, cMetal, INSIDE));
     add("body", part(new RoundedBoxGeometry(0.085, 0.06, 0.04, 3, 0.014).applyMatrix4(T(x, 1.13 + UP, YZ + 0.005)), MAT.dark, cBlack, INSIDE));
@@ -722,7 +714,7 @@ export function buildC172(ac, kit) {
   // the pilot's door: stand beside it to open it, then step up onto the step on the main gear
   // leg and slide into the seat. Playne frame: x left, y up, z forward (metres).
   // headroom: the highest the top of a head can be (under the headliner).
-  rig.seat = { hip: [0.27, 1.0, 0.37], rec: 0.3, headroom: 1.79, hands: [[0.42, 1.255, 0.765], [0.12, 1.255, 0.765]], feet: [[0.36, 0.81, 1.02], [0.18, 0.81, 1.02]] };
+  rig.seat = { hip: [0.27, 1.0, 0.37], rec: 0.3, headroom: 1.79, hands: [[0.42, 1.285, 0.765], [0.12, 1.285, 0.765]], feet: [[0.36, 0.81, 1.02], [0.18, 0.81, 1.02]] };
   rig.cabin = {
     door: {
       kind: "car",
@@ -743,5 +735,8 @@ export function buildC172(ac, kit) {
       { kind: "pax", hip: [-0.245, 0.95, -0.45], facing: 0, rec: 0.18, headroom: 1.79, floor: 0.25 },
     ],
   };
+  // Passengers use the right door, as on the real one (the front seat backs are too close together
+  // to climb between): the same numbers, on the other side.
+  rig.guestDoor = { kind: "car", right: true, parts: [{ node: "doorR", axis: "y", deg: 75 }], outside: [-1.3, 0.6], entry: rig.cabin.door.entry, path: rig.cabin.door.path.map(([x, y, z, s]) => [-x, y, z, s]) };
   return { nodes, extraMaterials, rig };
 }

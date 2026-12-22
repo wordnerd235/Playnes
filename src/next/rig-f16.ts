@@ -51,7 +51,7 @@ export const F16: Rig = {
         {
           "node": "canopy",
           "axis": "x",
-          "deg": -30
+          "deg": -37
         },
         {
           "node": "ladder",

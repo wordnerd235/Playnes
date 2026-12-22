@@ -10,12 +10,13 @@ cab, tag = playne(ID, ALL[0].get("open")); SOFT = ("leather", "fabric", "cloth",
 for l in ALL:
     q = np.fromfile(f"{D}/{l['file']}.v", "<f4").reshape(-1, 3).astype(float); t = np.fromfile(f"{D}/{l['file']}.i", "<u2").reshape(-1, 3); who = np.array(l["joints"])[np.fromfile(f"{D}/{l['file']}.w", "u1")]
     e = np.sort(np.concatenate([t[::3, [0, 1]], t[1::3, [1, 2]], t[2::3, [2, 0]]]), 1); d = q[e[:, 1]] - q[e[:, 0]]; L = np.linalg.norm(d, axis=1); k = L > 1e-7; e, d, L = e[k], d[k], L[k]
-    loc, ri, ti = cab.ray.intersects_location(q[e[:, 0]], d / L[:, None], multiple_hits=False); h = np.linalg.norm(loc - q[e[ri, 0]], axis=1) < L[ri]; bad = {}
+    loc, ri, ti = cab.ray.intersects_location(q[e[:, 0]], d / L[:, None], multiple_hits=False); h = np.linalg.norm(loc - q[e[ri, 0]], axis=1) < L[ri]; bad = {}; low = {f: q[who == f][:, 1].min() for f in ("footL", "footR")}
     kind = l["seat"] if os.environ.get("EACH") else " ".join(w for w in l["seat"].split() if not w.isdigit()); n[kind] = n.get(kind, 0) + 1
     for p, r, f in zip(loc[h], ri[h], ti[h]): bad.setdefault((who[e[r, 0]], tag[f]), []).append(p)
     for (part, what), pts in bad.items():
         pts = np.array(pts); w = what.lower(); size = np.sort(np.ptp(pts, axis=0))[1] * 100 if len(pts) > 1 else 0; sit = "seat" in kind and "aisle" not in kind
         if part.startswith("foot") and np.ptp(pts[:, 1]) < .05 and pts[:, 1].max() < l["at"][1] + .06: continue   # soles on the floor
+        if part.startswith("foot") and pts[:, 1].max() < low[part] + .045: continue   # soles on a step or sill
         if sit and any(s in w for s in SOFT) and part not in ("head", "neck"): continue    # onto the cushion
         if size < float(os.environ.get("MIN", 1.5)): continue
         s = sums.setdefault((kind, part, what), dict(n=0, size=0, at=None)); s["n"] += 1

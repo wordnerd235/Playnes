@@ -7,6 +7,7 @@
 // where it is 15 times a second; friends' playnes are drawn a little in the past (150 ms) so
 // they move smoothly between updates.
 
+import { lerpBody, readBody } from "./body.ts";
 import type { AvatarLook } from "../avatar/look.ts";
 import { cleanLook } from "../avatar/look.ts";
 
@@ -103,6 +104,10 @@ export interface NetState {
   ap?: string;
   /** Riding along in a friend's playne. */
   rd?: NetRide;
+  /** The body as its own player sees it, out of the seat (Test3; see src/net/body.ts). */
+  fg?: number[];
+  /** The passengers' own door, 0..1 (playnes that have one). */
+  dg?: number;
 }
 
 /** Sharing the controls (see NetSession.onCtl). */
@@ -658,6 +663,8 @@ export function readState(m: Record<string, unknown>): NetState | null {
     w,
     ap: typeof m.ap === "string" && /^[A-Z0-9]{3,4}$/.test(m.ap) ? m.ap : undefined,
     rd: readRide(m.rd),
+    fg: readBody(m.fg),
+    dg: num(m.dg, 0, 1) ?? undefined,
   };
 }
 
@@ -730,6 +737,7 @@ function round(s: Omit<NetState, "t">): Omit<NetState, "t"> {
     in: s.in.map((v) => r(v, 100)) as NetState["in"],
     w: s.w ? { lat: r(s.w.lat, 1e7), lon: r(s.w.lon, 1e7), h: r(s.w.h, 100), hd: r(s.w.hd, 10), sp: r(s.w.sp, 10) } : undefined,
     rd: s.rd ? { ...s.rd, x: r(s.rd.x, 1000), y: r(s.rd.y, 1000), z: r(s.rd.z, 1000), hd: r(s.rd.hd, 10), sp: r(s.rd.sp, 10) } : undefined,
+    dg: s.dg ? r(s.dg, 100) : undefined,
   };
 }
 
@@ -747,6 +755,8 @@ export function lerpState(a: NetState, b: NetState, t: number): NetState {
     in: a.in.map((v, i) => l(v, b.in[i])) as NetState["in"],
     w: a.w && b.w ? { lat: l(a.w.lat, b.w.lat), lon: l(a.w.lon, b.w.lon), h: l(a.w.h, b.w.h), hd: ((angLerp(a.w.hd, b.w.hd, t) % 360) + 360) % 360, sp: l(a.w.sp, b.w.sp) } : near.w,
     rd: a.rd && b.rd && a.rd.id === b.rd.id && a.rd.s === b.rd.s ? { ...near.rd!, x: l(a.rd.x, b.rd.x), y: l(a.rd.y, b.rd.y), z: l(a.rd.z, b.rd.z), hd: ((angLerp(a.rd.hd, b.rd.hd, t) % 360) + 360) % 360 } : near.rd,
+    fg: a.fg && b.fg ? lerpBody(a.fg, b.fg, t) : near.fg,
+    dg: a.dg !== undefined && b.dg !== undefined ? l(a.dg, b.dg) : near.dg,
   };
 }
 

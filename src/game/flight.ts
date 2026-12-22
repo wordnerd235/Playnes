@@ -46,6 +46,7 @@ import { Walker, type ParkedPlayne, type PlayneLink } from "../avatar/walker.ts"
 import { RIGS } from "../data/rigs.ts";
 import { BUTTONS, SAYINGS, type CtlMsg, type NetButton, type NetHud, type NetInput, type NetSession, type NetState, type PilotSettings } from "../net/session.ts";
 import { chat } from "../ui/chat.ts";
+import { packBody } from "../net/body.ts";
 import { FriendsView } from "../net/friends.ts";
 import { loadLook } from "../avatar/look.ts";
 import { playneFootprint, type Footprint } from "../avatar/footprint.ts";
@@ -3410,13 +3411,16 @@ export class FlightSession {
     const w = this.walker;
     const ws = w && !w.inside ? { lat: w.lat, lon: w.lon, h: w.h, hd: w.heading, sp: w.speed } : undefined;
     const rd = w && w.inside && w.link?.guest && this.guestOf ? { id: this.guestOf, x: w.local[0], y: w.local[1], z: w.local[2], hd: w.heading, s: w.seatIndex, sp: w.speed } : undefined;
+    const body = w?.body();
     // A friend climbed in through your door: it shuts once you get going.
     if (!w && this.view.doorTarget > 0.5 && s.speed > 1.5) this.view.setDoor(false);
+    if (this.view.guestDoorTarget > 0.5 && s.speed > 1.5) this.view.setGuestDoor(false);
     const c = this.d.controls.state;
     net.sendState({
       ac: this.ac.id, lat: s.lat, lon: s.lon, alt: s.alt, hd: s.heading, p: s.pitch, b: s.bank, spd: s.speed, thr: s.throttle, fl: s.flaps, gr: s.gearDown, og: s.onGround,
       in: [clamp((this.lastCmd.targetBank - s.bank) / 12, -1, 1), s.onGround ? c.pitch : clamp((this.lastCmd.targetVs - s.vs) / 4, -1, 1), s.onGround ? c.roll : 0, Math.max(this.speedbrakeOut ? 1 : 0, this.spoilersOut)],
       dr: this.view.door, away: !!w, w: ws, ap: this.landedAt ?? undefined, rd,
+      dg: this.view.guestDoor || undefined, fg: body ? packBody(body) : undefined,
     });
     this.friends.update(dt);
     // Sharing the controls: the friend flying your playne went quiet, or left the co-pilot seat.
@@ -3789,8 +3793,13 @@ export class FlightSession {
   private friendAtDoor(from: string, open: boolean): void {
     const s = this.s;
     if (this.mission.kind !== "sandbox" || this.phase !== "free" || !s.onGround || s.speed > 1 || !RIGS[this.ac.id]?.cabin) return;
-    if (this.view.doorTarget > 0.5 === open) return;
-    this.view.setDoor(open);
+    if (RIGS[this.ac.id]?.guestDoor) {
+      if (this.view.guestDoorTarget > 0.5 === open) return;
+      this.view.setGuestDoor(open);
+    } else {
+      if (this.view.doorTarget > 0.5 === open) return;
+      this.view.setDoor(open);
+    }
     this.d.audio.sfx("click");
     const f = this.d.net?.friends.get(from);
     if (open && f) chat.show(f.name, "is at your door 🚪");
@@ -3806,8 +3815,8 @@ export class FlightSession {
   }
 
   /** Where a parked playne's door is, to walk up to (map coordinates). */
-  private doorPoint(pk: ParkedPlayne, ac: string): LatLon {
-    const out = RIGS[ac]?.cabin?.door.outside;
+  private doorPoint(pk: ParkedPlayne, ac: string, guest = false): LatLon {
+    const out = ((guest && RIGS[ac]?.guestDoor) || RIGS[ac]?.cabin?.door)?.outside;
     const x = out ? out[0] : pk.door.x, z = out ? out[1] : pk.door.z;
     const hr = pk.heading * DEG;
     const right = -x;
@@ -3824,12 +3833,13 @@ export class FlightSession {
       const f = net.friends.get(id);
       return f ? net.stateOf(f) : null;
     };
+    const cabin = RIGS[ac]?.cabin ?? null, own = RIGS[ac]?.guestDoor, view = () => this.friends?.viewOf(id);
     return {
       frame: () => this.friends?.frameOf(id) ?? null,
-      cabin: RIGS[ac]?.cabin ?? null,
+      cabin: cabin && own ? { ...cabin, door: own } : cabin,
       seat: RIGS[ac]?.seat ?? null,
-      door: () => this.friends?.viewOf(id)?.door ?? 0,
-      doorTarget: () => this.friends?.viewOf(id)?.doorTarget ?? 0,
+      door: () => (own ? view()?.guestDoor : view()?.door) ?? 0,
+      doorTarget: () => (own ? view()?.guestDoorTarget : view()?.doorTarget) ?? 0,
       flying: () => !state()?.og,
       parked: () => {
         const st = state();
@@ -3899,7 +3909,7 @@ export class FlightSession {
     for (const [id, e] of this.friendPark) {
       const st = net.stateOf(net.friends.get(id)!);
       if (!st || !st.og || st.spd > 1 || !RIGS[e.ac]?.cabin || !this.friends.frameOf(id)) continue;
-      const d = distance(me, this.doorPoint(e.pk, e.ac));
+      const d = distance(me, this.doorPoint(e.pk, e.ac, true));
       if (d < 12 && d < bestD) {
         best = id;
         bestD = d;

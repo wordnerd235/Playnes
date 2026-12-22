@@ -10,6 +10,8 @@ import { RIGS } from "../data/rigs.ts";
 import { PlaneView, frameMatrix } from "../game/planeView.ts";
 import { AvatarActor } from "../avatar/actor.ts";
 import { standPose } from "../avatar/pose.ts";
+import { MOVES } from "../avatar/moves.ts";
+import { unpackBody } from "./body.ts";
 import { bodySize } from "../avatar/look.ts";
 import { localMatrix, seatMatrix, seatPose } from "../avatar/cabin.ts";
 import { createState } from "../sim/physics.ts";
@@ -140,6 +142,7 @@ export class FriendsView {
         st.speed = s.spd;
         st.throttle = s.thr;
         v.setDoor(s.dr > 0.5);
+        v.setGuestDoor((s.dg ?? 0) > 0.5);
         v.setPilotAway(s.away);
         v.update(st, dt, { roll: s.in[0], pitch: s.in[1], yaw: s.in[2], brake: s.in[3] }, s.og ? s.alt : null);
         // Their pilot: their own look, once we know it.
@@ -222,6 +225,7 @@ export class FriendsView {
     const scale = bodySize(f.look.build).scale;
     const seat = rd.s >= 0 ? cabin.seats[rd.s] : undefined;
     let local: Matrix4;
+    if (!seat && MOVES && s.fg && s.fg[0] === 1) return this.drawBody(a, frame, s.fg, scale);
     if (seat) {
       a.setPose(seatPose(seat, scale, undefined, 0, f.look.hat));
       local = seatMatrix(seat, scale, f.look.hat);
@@ -242,13 +246,36 @@ export class FriendsView {
     void a.load().then(() => {
       sh.walkerLoading = false;
       if (this.destroyed || this.shown.get(f.id) !== sh) a.destroy();
-      else sh.walker = a;
+      else {
+        a.show = false;
+        sh.walker = a;
+      }
     }, () => (sh.walkerLoading = false));
   }
 
+  /** A friend up and about inside a playne, just as their own game draws them. Returns where the name goes. */
+  private drawBody(a: AvatarActor, frame: Matrix4, fg: number[], size: number): Cartesian3 {
+    const b = unpackBody(fg), m = localMatrix(b.root, b.yaw), k = b.scale / size;
+    if (Math.abs(k - 1) > 1e-3) Matrix4.multiplyByUniformScale(m, k, m);
+    a.setPose(b.pose);
+    a.setMatrix(Matrix4.multiply(frame, m, new Matrix4()));
+    return Matrix4.multiplyByPoint(frame, new Cartesian3(b.root[2], b.root[0], b.root[1] + 2.2), new Cartesian3());
+  }
+
   private updateWalker(f: Friend, sh: Shown, s: NetState, dt: number): void {
+    // Up and about in (or climbing in and out of) their own playne.
+    const own = MOVES && !s.w && s.fg && s.fg[0] === 1 && f.look ? sh.view?.frame : null;
+    if (own) {
+      if (!sh.walker) return this.loadWalker(f, sh);
+      sh.walker.show = true;
+      sh.label.position = this.drawBody(sh.walker, own, s.fg!, bodySize(f.look!.build).scale);
+      return;
+    }
     if (!s.w || !f.look) {
       if (sh.walker) sh.walker.show = false;
+      // Stopped on the ground, they may get up any moment: have their body ready, so the first
+      // part of the climb out isn't missed.
+      else if (MOVES && f.look && !s.w && s.og && s.spd < 1) this.loadWalker(f, sh);
       return;
     }
     if (!sh.walker) {
@@ -257,6 +284,12 @@ export class FriendsView {
     }
     const a = sh.walker;
     a.show = true;
+    if (MOVES && s.fg && s.fg[0] === 0) {
+      const b = unpackBody(s.fg);
+      a.setPose(b.pose);
+      a.setMatrix(frameMatrix({ lat: s.w.lat, lon: s.w.lon }, s.w.h + b.root[1], s.w.hd, 0, 0, 1));
+      return;
+    }
     sh.phase += (s.w.sp * dt) / 0.62 * Math.PI;
     a.setPose(standPose({ speed: s.w.sp, phase: sh.phase, airborne: false }));
     a.setMatrix(frameMatrix({ lat: s.w.lat, lon: s.w.lon }, s.w.h, s.w.hd, 0, 0, 1));
