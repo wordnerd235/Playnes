@@ -1,51 +1,62 @@
 // Speed test for Test2 and Test3 (grown-up settings, Google mode): where each frame's time goes.
 // Flies the same few hundred metres over New York again and again at Sharper, each time with one
 // part of the picture left out, or one of the faster ways to draw it (engine/three/tuning.ts)
-// switched on, and shows how many milliseconds each saves against "everything on". That one is
+// switched back, and shows how many milliseconds each saves against "Test3 now". That one is
 // measured at the start, in the middle and at the end, since an iPad slows down as it warms up.
-// About three and a half minutes; the results card is meant to be screenshotted.
+// About five minutes; the results card is meant to be screenshotted.
 
 import type { Parts, Tuning } from "../engine/three/tuning.ts";
-import { TUNE_BEFORE } from "../engine/three/tuning.ts";
+import { TUNE_BEFORE, TUNE_TEST3 } from "../engine/three/tuning.ts";
 import { cloudPrefs } from "../world/cloudPrefs.ts";
 import { detailBudget, deviceClass } from "../world/device.ts";
 import { poseAt, SPEED_TEST_AIRPORT, type SpeedTestHost } from "./speedTest.ts";
 
 interface PartTest {
   name: string;
-  /** Everything on, drawn the old way: what the others are measured against. */
+  /** Everything on: what the others are measured against. */
   reference?: boolean;
   clouds?: boolean;
   res?: number;
   parts?: Partial<Parts>;
+  /** Changes to how Test3 draws. */
   tune?: Partial<Tuning>;
+  /** The buttons, dials and gauges (page elements the browser lays over the map). */
+  hud?: boolean;
+  /** Allowed blur of the map against Sharper's (less: finer pieces). */
+  detail?: number;
+  /** Heading on the card. */
+  group?: string;
   /** Only on tablets and computers: phones' look has no 3D clouds, glow or edge smoothing. */
   big?: boolean;
 }
 
-/** The new ways to draw, all together (the card's bottom line). */
-const ALL_NEW: Partial<Tuning> = { merged: true, smallColour: true, lightClouds: true, edges: "fxaa", slant: 4 };
+const COSTS = "What each part costs";
+const OLD = "One thing back to the old way";
+const TRY = "To try";
 
+// Version 2 (after the owner's first card, iPad, 22 Dec: 25.6 ms with everything on, 20.4 with all
+// the new ways to draw): measured against Test3 as it is now. New: the buttons laid over the map,
+// a finer map, and what each new way is worth on its own.
 export const PART_TESTS: readonly PartTest[] = [
-  { name: "Everything on", reference: true },
-  { name: "Without 3D clouds", big: true, clouds: false },
-  { name: "Without the clouds' inner shadows", big: true, parts: { cloudShadows: false } },
-  { name: "Without the glow", big: true, parts: { glow: false } },
-  { name: "Without edge smoothing", big: true, parts: { edges: false } },
-  { name: "Without sky and haze", parts: { haze: false } },
-  { name: "Without playne and pilot", parts: { playne: false } },
-  { name: "Without the map", parts: { map: false } },
-  { name: "Fewer pixels (Normal)", res: 0.8 },
-  { name: "Everything on, again", reference: true },
-  { name: "Fewer full-screen steps", big: true, tune: { merged: true } },
-  { name: "Smaller colour format", tune: { smallColour: true } },
-  { name: "Lighter clouds", big: true, tune: { lightClouds: true } },
-  { name: "One-step edge smoothing", big: true, tune: { edges: "fxaa" } },
-  { name: "Crisper ground (slant filter)", tune: { slant: 4 } },
-  { name: "Draw at Normal, sharpen", tune: { sharpen: true } },
-  { name: "All new together", tune: ALL_NEW },
-  { name: "All new, and sharpen", tune: { ...ALL_NEW, sharpen: true } },
-  { name: "Everything on, at the end", reference: true },
+  { name: "Test3 now", reference: true },
+  { group: COSTS, name: "Without 3D clouds", big: true, clouds: false },
+  { group: COSTS, name: "Without the clouds' inner shadows", big: true, parts: { cloudShadows: false } },
+  { group: COSTS, name: "Without the glow", big: true, parts: { glow: false } },
+  { group: COSTS, name: "Without edge smoothing", big: true, parts: { edges: false } },
+  { group: COSTS, name: "Without sky and haze", parts: { haze: false } },
+  { group: COSTS, name: "Without the map", parts: { map: false } },
+  { group: COSTS, name: "Without buttons and dials", hud: false },
+  { group: COSTS, name: "Fewer pixels (Normal)", res: 0.8 },
+  { name: "Test3 now, again", reference: true },
+  { group: OLD, name: "Blur behind the buttons", tune: { flatGlass: false } },
+  { group: OLD, name: "Depth copied and kept", tune: { leanDepth: false } },
+  { group: OLD, name: "Full-size glow", big: true, tune: { smallGlow: false } },
+  { group: OLD, name: "Clouds' inner shadows", big: true, tune: { lightClouds: false } },
+  { group: OLD, name: "Three-step edge smoothing", big: true, tune: { edges: "smaa" } },
+  { group: OLD, name: "All of it, as in Test2", tune: TUNE_BEFORE },
+  { group: TRY, name: "Draw at Normal, sharpen", tune: { sharpen: true } },
+  { group: TRY, name: "Finer map (a third)", detail: 0.75 },
+  { name: "Test3 now, at the end", reference: true },
 ];
 
 export interface PartResult {
@@ -117,7 +128,7 @@ export async function runPartsTest(host: SpeedTestHost, progress: (msg: string) 
     w.benchmark({ sse, res: 1, fxaa: false });
     cloudPrefs.style = "light"; // (the default look; main.ts puts the owner's back afterwards)
     w.setClouds(true);
-    w.tune(TUNE_BEFORE, {});
+    w.tune(TUNE_TEST3, {});
     // Fly the stretch once so its map pieces are in memory, then wait for the rest.
     progress("Loading the city...");
     await wait(SETTLE_MS + MEASURE_MS);
@@ -133,15 +144,24 @@ export async function runPartsTest(host: SpeedTestHost, progress: (msg: string) 
       const p = tests[i];
       progress(`Test ${i + 1} of ${tests.length}: ${p.name}`);
       w.setClouds(p.clouds ?? true);
-      w.benchmark({ sse, res: p.res ?? 1, fxaa: false });
-      w.tune({ ...TUNE_BEFORE, ...p.tune }, { ...p.parts });
+      w.benchmark({ sse: sse * (p.detail ?? 1), res: p.res ?? 1, fxaa: false });
+      w.tune({ ...TUNE_TEST3, ...p.tune }, { ...p.parts });
+      document.documentElement.classList.toggle("no-hud", p.hud === false);
+      if (p.detail) {
+        // The finer pieces have to arrive first (up to 20 s, round the same stretch).
+        const t1 = performance.now();
+        for (let done = false; !done && performance.now() - t1 < 20_000; done = performance.now() - t1 > 8000 && w.groundReady()) {
+          t = FROM_S;
+          await wait(SETTLE_MS + MEASURE_MS);
+        }
+      }
       t = FROM_S;
       await wait(SETTLE_MS);
       frames = [];
       cpu = [];
       await wait(MEASURE_MS);
       const c = cpu.slice().sort((a, b) => a - b), size = w.engine.drawingSize();
-      const kind = p.reference ? "" : p.tune ? "New ways to draw" : "What each part costs";
+      const kind = p.group ?? "";
       rows.push({
         name: p.name,
         group: kind === part ? undefined : kind,
@@ -156,6 +176,7 @@ export async function runPartsTest(host: SpeedTestHost, progress: (msg: string) 
     offPre();
     offPost();
     host.onFrame(null);
+    document.documentElement.classList.remove("no-hud");
     w.tune(null, null);
     w.benchmark(null);
     w.setMapDetail?.(host.mapDetail);

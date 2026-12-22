@@ -310,18 +310,25 @@ export class VolumetricClouds {
     const shadowUpdate = sp.update.bind(sp);
     let n = 0;
     let skip = false;
-    // With `lighter`, a quarter of the points (see setLighter), and on the frames between, where
-    // the maps are placed stays put as well, so each map keeps matching its place while the view
-    // turns. (Every frame right after the clouds' memory was emptied, while they build up.)
+    // With `lighter`, a quarter of the points (see setLighter), every 8th frame or as soon as the
+    // view has turned a few degrees (at most every other frame). Where the maps are placed stays
+    // put in between, so each map keeps matching its place. (Every frame right after the clouds'
+    // memory was emptied, while they build up.)
     const maps = fx.shadowMaps as unknown as { update: (...a: unknown[]) => void };
     const placeMaps = maps.update.bind(maps);
+    const turnedFrom = new Quaternion();
     maps.update = (...a) => {
       const building = this.since.value < 16;
-      skip = !building && (this.freezeShadows || (this.light && this.lighter && ++n % 2 !== 0));
-      if (!skip) placeMaps(...a);
+      const view = (a[0] as PerspectiveCamera).quaternion;
+      n++;
+      skip = !building && (this.freezeShadows || (this.light && this.lighter && n < (view.angleTo(turnedFrom) > 0.07 ? 2 : 8)));
+      if (skip) return;
+      if (this.lighter) n = 0;
+      turnedFrom.copy(view);
+      placeMaps(...a);
     };
     sp.update = (r, frame, dt) => {
-      if (this.light && !this.lighter && !this.freezeShadows) skip = (n++ & 1) === 1;
+      if (this.light && !this.lighter && !this.freezeShadows) skip = (n & 1) === 1;
       if (!skip) shadowUpdate(r, frame, dt);
     };
     guardAgainstNaN(fx);
@@ -378,7 +385,7 @@ export class VolumetricClouds {
    * The clouds' inner shadow maps at 128 points a side instead of 256 (tuning.lightClouds). Two
    * maps of 256 x 256 every other frame were about 65,000 rays a frame, against some 20,000 for
    * the clouds you see: most of the work, for soft shading inside the clouds. A smaller map every
-   * other frame, rather than the same map less often: that would make every so many frames slow.
+   * other frame saved only 0.9 of the 2.6 ms on the owner's iPad (22 Dec), so now also rarely.
    */
   setLighter(on: boolean): void {
     if (on === this.lighter) return;

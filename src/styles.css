@@ -918,3 +918,12 @@ svg { display: block; }
 .pg-note { margin: 0; text-align: center; color: var(--ink-soft); font-weight: 700; font-size: 16px; }
 .pg-label.lit .pg-name { fill: #c27c00; }
 .pg-label.lit line { stroke: #ffd23f; stroke-width: 5; }
+
+/* Test3: the glass on the buttons, dials and gauges without the blur behind it (the iPad works that
+   blur out again for every frame of the moving map); a touch darker, so the words stay as clear. */
+.flat-glass { --glass: rgba(16, 35, 58, 0.68); }
+.flat-glass :is(.gauge, .hud-route, .hud-btn, .look-pad, .flap-track, .slide-btn) { backdrop-filter: none; -webkit-backdrop-filter: none; }
+/* (The speed test.) */
+.no-hud .hud { visibility: hidden !important; }
+.no-hud .hud * { visibility: hidden !important; }
+.speed-results { z-index: 80; }

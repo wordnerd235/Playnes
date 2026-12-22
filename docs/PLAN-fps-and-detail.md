@@ -1,7 +1,7 @@
 # Plan: more frames per second and a sharper map (Test3 first, then Test2)
 
-Written 22 Dec 2026, after the owner's four iPad speed-test cards. **A plan only: nothing here is
-built. Waiting for the owner's go-ahead.**
+Written 22 Dec 2026, after the owner's four iPad speed-test cards. Go-ahead
+given the same day; "Where it stands" below says what is built.
 
 ## What the four cards say
 
@@ -35,24 +35,48 @@ but slow at moving whole pictures in and out of memory, so this is the first sus
 pictures (256 x 256) have smaller copies for distance, but the filter that keeps them sharp at a
 slant is **off** (set to 1; most devices allow 16).
 
-## Where it stands (22 Dec 2026, late)
+## The owner's speed-test card (iPad, Test3 4963450, 22 Dec 2026)
 
-Built, each behind a switch in `src/engine/three/tuning.ts` (`?tune=slant:4,sharpen:1,edges:fxaa,...`):
+Over New York, Sharper, 1.5 Mpixels, medium look. "Everything on" (the old way to draw) was measured
+three times: 25.1, 25.9 and 25.8 ms (39-40 fps), so differences of half a ms and more are real.
+
+| Left out | saves ms | | New way to draw | saves ms |
+|---|---|---|---|---|
+| The map | 6.6 | | All new together | 5.4 (49 fps) |
+| A third of the pixels (Normal) | 5.2 | | All new, and sharpen | 5.5 (49 fps) |
+| 3D clouds | 4.8 | | Smaller colour format | 2.8 |
+| The glow | 3.7 | | Draw at Normal, sharpen | 2.0 |
+| The clouds' inner shadows | 2.6 | | Joined full-screen steps | 1.9 |
+| Sky and haze | 2.5 | | One-step edge smoothing | 1.1 |
+| Edge smoothing | 2.2 | | Lighter clouds | 0.9 |
+| Playne and pilot | 0.7 | | Slant filter | 0.0 (free) |
+
+- The processor needs 6-7 ms; the graphics chip is still the limit.
+- Drawing at Normal and sharpening won nothing on top of the rest: its own step (11 reads a pixel) cost
+  what the fewer pixels saved. Now 5 reads; still off, and still in the test.
+- Quarter-size inner shadow maps won back only a third of what those maps cost.
+
+## Where it stands (22 Dec 2026, after the card)
+
+Each behind a switch in `src/engine/three/tuning.ts` (`?tune=slant:4,sharpen:1,edges:fxaa,...`):
 
 | Step | What | On in Test3? |
 |---|---|---|
-| 1 | Speed test by parts (`src/game/speedParts.ts`), Test2 and Test3, about 4 minutes | yes |
+| 1 | Speed test by parts (`src/game/speedParts.ts`), version 2: against Test3 as it is now, each new way switched back, buttons hidden, a finer map | yes |
 | 2 | Slant filter 4x on Google's pictures | yes |
-| 3 | Cap, glow, tone and colour in one pass; no depth copy after the near pass (same picture) | yes |
-| 3 | 11+11+10 bit colour in the two main buffers (no bands seen by day; check at Sunset) | waits for the iPad |
-| 3 | FXAA (one pass) instead of SMAA (three) | waits for the iPad |
-| 4 | Clouds' inner shadow maps 128 instead of 256 a side | waits for the iPad |
-| 5 | Draw at Normal, enlarge and sharpen (`sharpenPass.ts`) | waits for the iPad |
-| 6 | Detail where you look, load ahead | not built |
+| 3 | Cap, glow, tone and colour in one pass | yes |
+| 3 | 11+11+10 bit colour in the two main buffers (no bands by day or at sunset) | yes |
+| 3 | FXAA (one pass) instead of SMAA (three) | yes |
+| 3 | `leanDepth`: the world's depth read where it is, not copied; not written out when done with; no copy of the picture after the clouds | yes |
+| 3 | `smallGlow`: the glow worked out from half the picture's size | yes |
+| 4 | Clouds' inner shadow maps 128 a side, every 8th frame or when the view has turned 4 degrees | yes |
+| - | `flatGlass`: no blur behind the buttons and dials (the browser redoes it every frame) | yes |
+| 5 | Draw at Normal, enlarge and sharpen (`sharpenPass.ts`) | no: won nothing |
+| 6 | Detail where you look, load ahead | not built; the card's "Finer map" row will say what there is to spend |
 
-Test2 has the same code with every switch off. Full-screen draws in the test browser: 13 a frame
-before, 11 with step 3's joined passes, 8 with everything. Pixels filled by them: 4.32 -> 3.44 -> 2.49 million
-(at 800x550).
+Test2 has the same code with every switch off. Full-screen draws in the test browser: 13 a frame before,
+5 now; pixels filled by them 4.32 -> 1.50 million (at 800x550). What `leanDepth`, `smallGlow`, `flatGlass`
+and the rarer shadow maps win on an iPad is not known yet: the second card has a row for each.
 
 The clouds' inner shadow maps (two of 256 x 256, every other frame: about 65,000 rays a frame) are more
 rays than the clouds on screen need; the "smoother" look never touched them, which may be why it

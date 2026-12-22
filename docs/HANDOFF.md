@@ -6,6 +6,15 @@ and the model section of `docs/SETUP.md`.
 
 ## Start here (state on 22 Dec 2026)
 
+- **22 Dec 2026 (last): the owner's speed-test card, and what it switched on in Test3.** Card and table in
+  `docs/PLAN-fps-and-detail.md`: 39-40 fps the old way, 49 with all the new drawing. Now on in Test3: small
+  colour format, FXAA, lighter clouds (also only every 8th frame), and three new ones the card pointed at:
+  `leanDepth`, `smallGlow`, `flatGlass` (tuning.ts). `sharpen` stays off (won nothing). The speed test is
+  version 2: it compares with Test3 as it is now. Trap: with `leanDepth` the haze reads the depth of the
+  buffer the world was drawn in, so no step before it may swap the buffers (the sky went black);
+  `CloudPass` skips its copy for that. Seen on the way, older, in Test2 too, not fixed: far away at sunset an
+  airport's runway lights melt into one thick glowing bar.
+  Painted clouds have a dotted dark outline in the low look (before and after alike).
 - **22 Dec 2026 (late): speed test by parts, and the first fps / sharper-map steps.** Owner: "Work on that
   speed test/improvement plan". See the table in `docs/PLAN-fps-and-detail.md`. New: `tuning.ts` (switches;
   Test2 all off, Test3 joined passes and the 4x slant filter on), `sharpenPass.ts`, `speedParts.ts` (flies the
@@ -856,9 +865,10 @@ and the model section of `docs/SETUP.md`.
         walking, the steps, and getting into the pilot's seat.
   - [ ] You: Free Flight with "Start outside your playne" on: is the distance right, for a small
         and a big playne?
-  - [ ] You: the new speed test: Grown-up settings > Run speed test, in Google mode (about 4 minutes,
-        parts of the picture disappear while it runs). Send a screenshot of the card.
-  - [ ] You: is the ground ahead crisper in Google mode, and does Test3 still run as well as before?
+  - [ ] You: the speed test again (it changed): Grown-up settings > Run speed test, in Google mode (about
+        5 minutes, parts of the picture disappear while it runs). Send a photo of the card.
+  - [ ] You: is the ground ahead crisper in Google mode, and does Test3 feel smoother? Look at the clouds
+        and the edges of the wings too: anything worse than before?
   *Test2 on the iPad (Google mode unless said):*
   - [ ] You: start at LaGuardia, also right after a long flight somewhere else (Salt Lake City):
         on the runway, never under it, and the loading screen about as quick as other airports
@@ -906,8 +916,9 @@ and the model section of `docs/SETUP.md`.
         with: map data and Google's terms, playne names and shapes, voices, sounds, fonts,
         models and code licences, children's privacy rules, app stores, running costs.
   *To build:*
-  - [ ] More frames per second and a sharper map: switch on what the speed test shows is worth it, then
-        load the finest map where you look (docs/PLAN-fps-and-detail.md).
+  - [ ] A sharper map: spend what the second speed test shows is left on the finest map where you look; then
+        give Test2 the faster drawing too (docs/PLAN-fps-and-detail.md).
+  - [ ] Runway lights from far away at sunset: they melt into one thick glowing bar.
   - [ ] Test2 Phase 2 remainder: home screen and hangar on the three.js engine, lighter haze over
         the photo map, screenshot set, speed test on the iPad.
   - [ ] Invite codes, daily flight counter, "resting" message (after the sharing decision).

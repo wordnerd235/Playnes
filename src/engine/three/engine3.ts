@@ -48,7 +48,7 @@ import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js
 import { Line2 } from "three/examples/jsm/lines/Line2.js";
 import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
-import { BlendFunction, BloomEffect, Effect, EffectComposer, EffectPass, FXAAEffect, HueSaturationEffect, RenderPass, SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode } from "postprocessing";
+import { BlendFunction, BloomEffect, Effect, EffectComposer, EffectPass, FXAAEffect, HueSaturationEffect, Pass, RenderPass, SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode } from "postprocessing";
 import { Uniform } from "three";
 import type { Cartesian3 as CCartesian3, Color as CColor, Matrix4 as CMatrix4 } from "cesium";
 import { Matrix4 as CMat4 } from "cesium";
@@ -626,6 +626,11 @@ export class ThreeEngine implements Engine {
   private sharpenPass = new SharpenPass();
   private hazePass: EffectPass;
   private nearPass: RenderPass;
+  private worldPass: RenderPass;
+  private cloudPass: CloudPass | null = null;
+  // (After the haze the buffers have changed places: the world's depth is in the output one.)
+  private forgetWorldDepth = new ForgetDepthPass("output");
+  private forgetNearDepth = new ForgetDepthPass("input");
   private _tune: Tuning = defaultTuning();
   private parts: Parts = { ...ALL_PARTS };
   private tierWatch = new TierWatch(() => this.stepDown());
@@ -645,7 +650,8 @@ export class ThreeEngine implements Engine {
     container.append(this.canvas);
     this.labelLayer.className = "t3-labels";
     container.append(this.labelLayer);
-    this.renderer = new WebGLRenderer({ canvas: this.canvas, antialias: false, stencil: false, powerPreference: "high-performance" });
+    this.renderer = new WebGLRenderer({ canvas: this.canvas, antialias: false, stencil: false, depth: !this._tune.leanDepth, // (only full-screen steps draw to the screen itself)
+      powerPreference: "high-performance" });
     this.dprCap = opts.quality === "high" ? Math.min(2, devicePixelRatio || 1) : 1;
     this.baseDprCap = this.dprCap;
     this.pixelRatio = Math.min(this.dprCap, devicePixelRatio || 1) * this.pageZoom;
@@ -660,27 +666,31 @@ export class ThreeEngine implements Engine {
     this.scene.add(this.bounce);
     this.nearScene.add(this.nearSun, this.nearSun.target, this.nearProbe, this.nearBounce);
     this.composer = new EffectComposer(this.renderer, { frameBufferType: HalfFloatType, multisampling: 0 });
-    this.composer.addPass(new RenderPass(this.scene, this.cam));
+    this.worldPass = new RenderPass(this.scene, this.cam);
+    this.composer.addPass(this.worldPass);
     // Real 3D clouds on tablets and computers (they need the world's depth, and the haze pass
     // composites them). Phones keep the painted ones and never pay for the textures.
     const startTier = this.pickStartTier(opts.quality);
     if (startTier !== "low") {
       this.volumetric = new VolumetricClouds(this.cam, this.sky.aerial, startTier === "high" ? "medium" : "low");
-      const cp = new EffectPass(this.cam, this.volumetric.effect);
+      const cp = new CloudPass(this.cam, this.volumetric.effect);
       cp.enabled = false;
       this.volumetric.pass = cp;
+      this.cloudPass = cp;
       this.composer.addPass(cp);
     }
     // Haze first (it reads the world's depth), then the close pass on top with fresh depth,
     // then the tone mapping for both.
     this.hazePass = new EffectPass(this.cam, this.sky.aerial);
     this.composer.addPass(this.hazePass);
+    this.composer.addPass(this.forgetWorldDepth);
     const rp = new RenderPass(this.nearScene, this.nearCam);
     rp.clearPass.color = false;
     rp.clearPass.depth = true;
     rp.ignoreBackground = true;
     this.nearPass = rp;
     this.composer.addPass(rp);
+    this.composer.addPass(this.forgetNearDepth);
     // Glow around the brightest things (sun glints, lights), then tone mapping, then edge
     // smoothing (SMAA) on the final picture. Medium and high tiers only.
     // Sun glare off a wing can be 50 times brighter than white paint; capped first, so the glow
@@ -955,12 +965,37 @@ export class ThreeEngine implements Engine {
     this.fxaaPass.enabled = edges && t.edges === "fxaa";
     this.sharpenPass.enabled = this.outRatio > this.pixelRatio + 0.01;
     // Nothing after the close pass reads its depth: no need to copy it out.
-    this.nearPass.needsDepthBlit = !t.merged;
+    this.nearPass.needsDepthBlit = !t.merged && !t.leanDepth;
+    this.useDepth(t.leanDepth);
     // (Not the sharpen pass: it always draws to the screen.)
     const chain = [this.tonePass, this.finishPass, this.smaaPass, this.fxaaPass];
     const last = this.sharpenPass.enabled ? null : chain.filter((c) => c.enabled).pop();
     for (const c of chain) c.renderToScreen = c === last;
   }
+
+  /**
+   * The clouds and the haze read the world's depth. The composer copies it for them; but both run
+   * while it still sits untouched in the buffer the world was drawn into, so they can read it
+   * there (`lean`), and afterwards the chip is told not to keep any of the depths.
+   */
+  private useDepth(lean: boolean): void {
+    // The clouds' step only works the clouds out (the haze step paints them); what it then drew was
+    // a copy of the whole picture. Without the copy the buffers don't change places before the haze,
+    // which must not draw into the very buffer whose depth it reads (the sky went black).
+    if (this.cloudPass) {
+      this.cloudPass.skipCopy = lean;
+      this.cloudPass.needsSwap = !lean;
+    }
+    this.forgetWorldDepth.enabled = lean && this.hazePass.enabled;
+    this.forgetNearDepth.enabled = lean;
+    this.worldPass.needsDepthBlit = !lean;
+    const tex = lean ? this.composer.inputBuffer.depthTexture : (this.composer as unknown as { stableDepthTexture: Texture | null }).stableDepthTexture;
+    if (!tex || tex === this.depthRead) return;
+    this.depthRead = tex;
+    this.hazePass.setDepthTexture(tex);
+    this.cloudPass?.setDepthTexture(tex);
+  }
+  private depthRead: Texture | null = null;
 
   get tune(): Readonly<Tuning> {
     return this._tune;
@@ -973,6 +1008,16 @@ export class ThreeEngine implements Engine {
   private applyTune(): void {
     this.volumetric?.setLighter(this._tune.lightClouds);
     this.applyColour(this._tune.smallColour);
+    const small = this._tune.smallGlow && this._tune.merged;
+    const lp = this.bloom.luminancePass as unknown as { resolution: { scale: number } };
+    if (lp.resolution.scale !== (small ? 0.5 : 1)) {
+      lp.resolution.scale = small ? 0.5 : 1;
+      // The blur starts from that half-size picture: one level fewer, so the glow keeps its reach.
+      const blur = this.bloom.mipmapBlurPass as unknown as { levels: number; setSize(w: number, h: number): void };
+      blur.levels = small ? 7 : 8;
+      this.glowSize(small);
+    }
+    document.documentElement.classList.toggle("flat-glass", this._tune.flatGlass);
     this.applyPixelRatio();
     this.wirePasses();
   }
@@ -989,6 +1034,14 @@ export class ThreeEngine implements Engine {
 
   /** A speed test is running: slow frames don't step the look down. */
   private testing = false;
+
+  /** The glow's blur is told the size of the picture it starts from. */
+  private glowSize(small: boolean): void {
+    const b = this.bloom as unknown as { mipmapBlurPass: { setSize(w: number, h: number): void } };
+    const { width, height } = this.composer.inputBuffer;
+    const k = small ? 0.5 : 1;
+    b.mipmapBlurPass.setSize(Math.round(width * k), Math.round(height * k));
+  }
 
   private smallColour = false;
   private applyColour(small: boolean): void {
@@ -1062,6 +1115,7 @@ export class ThreeEngine implements Engine {
       const c = this.composer as unknown as { inputBuffer: WebGLRenderTarget; outputBuffer: WebGLRenderTarget; depthRenderTarget: WebGLRenderTarget | null; passes: { setSize(w: number, h: number): void }[] };
       for (const b of [c.inputBuffer, c.outputBuffer, c.depthRenderTarget, ...c.passes]) b?.setSize(iw, ih);
     }
+    this.glowSize(this._tune.smallGlow && this._tune.merged);
     this.wirePasses();
     this.cam.aspect = this.nearCam.aspect = w / h;
   };
@@ -1111,10 +1165,10 @@ export class ThreeEngine implements Engine {
     const dpr = devicePixelRatio || 1;
     const full = Math.min(this.dprCap, dpr);
     // Sharper and Sharpest with tuning.sharpen: a fifth fewer pixels each way (Sharper draws what
-    // Normal does), shown at 1.5 a point. The automatic resolution then only changes the inside.
+    // Normal does), shown at the setting's own size. The automatic resolution then only changes the inside.
     const smaller = this._tune.sharpen && this.dprCap > this.baseDprCap;
     const pr = Math.max(0.6, full * (smaller ? 0.8 : 1) * this.resK) * this.pageZoom;
-    const out = smaller ? Math.min(dpr, 1.5) * this.pageZoom : pr;
+    const out = smaller ? full * this.pageZoom : pr;
     if (Math.abs(pr - this.pixelRatio) < 0.01 && Math.abs(out - this.outRatio) < 0.01) return;
     this.pixelRatio = pr;
     this.outRatio = out;
@@ -1840,4 +1894,26 @@ function canDrawSmallColour(renderer: WebGLRenderer): boolean {
   gl.deleteTexture(tex);
   renderer.resetState();
   return smallColourOk;
+}
+
+/** The clouds' step, without its copy of the picture when `skipCopy` is on. */
+class CloudPass extends EffectPass {
+  skipCopy = false;
+  override render(renderer: WebGLRenderer, inputBuffer: WebGLRenderTarget, outputBuffer: WebGLRenderTarget, dt?: number, stencil?: boolean): void {
+    if (!this.skipCopy) return super.render(renderer, inputBuffer, outputBuffer, dt, stencil);
+    for (const effect of (this as unknown as { effects: { update(r: WebGLRenderer, b: WebGLRenderTarget, dt?: number): void }[] }).effects) effect.update(renderer, inputBuffer, dt);
+  }
+}
+
+/** Tells the graphics chip a buffer's depth won't be read again, so it needn't be written out. */
+class ForgetDepthPass extends Pass {
+  constructor(private which: "input" | "output") {
+    super("ForgetDepthPass");
+    this.needsSwap = false;
+  }
+  override render(renderer: WebGLRenderer, inputBuffer: WebGLRenderTarget, outputBuffer: WebGLRenderTarget): void {
+    const gl = renderer.getContext() as WebGL2RenderingContext;
+    renderer.setRenderTarget(this.which === "input" ? inputBuffer : outputBuffer);
+    gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
+  }
 }
