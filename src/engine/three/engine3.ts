@@ -149,6 +149,8 @@ interface Placed {
   maxScale: number;
   matrix: Matrix4;
   near: boolean;
+  /** Made for this one use (an avatar): its shapes and pictures are freed with it. */
+  oneOff: boolean;
 }
 
 class ThreeModel implements EngineModel {
@@ -1201,7 +1203,7 @@ export class ThreeEngine implements Engine {
     const radius = boundsRadius(obj);
     // Playnes: glowing dots on their navigation lights, strobes and beacon for dusk and night.
     if (!url.startsWith("blob:")) addPlayneLights(obj, this.playneLights);
-    const placed: Placed = { obj, radius, minPx: o.minimumPixelSize ?? 0, maxScale: o.maximumScale ?? 1, matrix: new Matrix4(), near: false };
+    const placed: Placed = { obj, radius, minPx: o.minimumPixelSize ?? 0, maxScale: o.maximumScale ?? 1, matrix: new Matrix4(), near: false, oneOff: url.startsWith("blob:") };
     this.scene.add(obj);
     this.placed.add(placed);
     return new ThreeModel(this, placed, o.color, o.colorMix);
@@ -1210,6 +1212,18 @@ export class ThreeEngine implements Engine {
   removeModel(p: Placed): void {
     p.obj.removeFromParent();
     this.placed.delete(p);
+    // Free the shapes made just for this model: a one-off avatar's, and a playne's light dots.
+    // Left behind, every flight added about 15 for good (22 Dec). A playne's own shapes are
+    // shared with the copy kept for next time (gltfCache), and materials keep their compiled
+    // shaders ready for the next flight, so neither is freed here.
+    p.obj.traverse((o) => {
+      const m = o as Mesh;
+      if (m.geometry && (p.oneOff || (o as Points).isPoints)) m.geometry.dispose();
+      if (!p.oneOff || !m.isMesh) return;
+      for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+        for (const v of Object.values(mat)) if ((v as Texture | null)?.isTexture) (v as Texture).dispose();
+      }
+    });
   }
 
   points(): PointSet {

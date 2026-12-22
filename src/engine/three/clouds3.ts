@@ -8,7 +8,7 @@
 //   of the painted puffy clouds. Phones keep the painted ones (the governor and the look tiers
 //   step down to them if frames get slow).
 
-import { Color, Data3DTexture, LinearFilter, LinearMipMapLinearFilter, Mesh, NoColorSpace, PlaneGeometry, Quaternion, RedFormat, RepeatWrapping, ShaderMaterial, TextureLoader, Vector2, Vector3, type PerspectiveCamera, type Scene, type Texture, type WebGLArrayRenderTarget, type WebGLRenderer, type WebGLRenderTarget } from "three";
+import { Color, Data3DTexture, LinearFilter, LinearMipMapLinearFilter, Mesh, NoColorSpace, PlaneGeometry, Quaternion, RedFormat, RepeatWrapping, ShaderMaterial, TextureLoader, Uniform, Vector2, Vector3, type PerspectiveCamera, type Scene, type Texture, type WebGLArrayRenderTarget, type WebGLRenderer, type WebGLRenderTarget } from "three";
 import { CloudsEffect, CLOUD_SHAPE_DETAIL_TEXTURE_SIZE, CLOUD_SHAPE_TEXTURE_SIZE } from "@takram/three-clouds";
 import { DataTextureLoader, parseUint8Array, STBNLoader } from "@takram/three-geospatial";
 import type { AerialPerspectiveEffect, PrecomputedTextures } from "@takram/three-atmosphere";
@@ -174,6 +174,32 @@ vec4 tCloud(vec4 v) { v = tSafe4(v); return vec4(max(v.rgb, vec3(0.0)), clamp(v.
 `;
 
 /**
+ * The clouds are worked out for one point in every 4x4 block per frame, a different one each
+ * time, and the rest comes from memory. With nothing in memory yet (a new flight, a change of
+ * drawing size) those single points stood out as a grid of dots over the clouds (seen 22 Dec).
+ * So for the first 16 frames every point takes a smooth blend of the frame's points, averaged
+ * over the frames so far; then the sharp points are eased in over the next 48. New sky coming in
+ * at the edge of the screen starts from the same smooth blend, not from a square block.
+ * From then on a fresh point is mixed half and half with what was there (the library puts it in
+ * as it is): each point is a little noisy, which showed as a fine grain over the clouds.
+ * (uSince: frames since the memory was emptied.)
+ */
+const SETTLE_GLSL = `  vec2 softUv = (gl_FragCoord.xy - jitterOffset) / (4.0 * vec2(textureSize(colorBuffer, 0)));
+  vec4 soft = tCloud(texture(colorBuffer, softUv));
+  if (uSince < 16.0) {
+    vec2 oldUv = vUv - getClosestFragment(lowResCoord).gb;
+    bool known = uSince > 0.5 && oldUv.x >= 0.0 && oldUv.x <= 1.0 && oldUv.y >= 0.0 && oldUv.y <= 1.0;
+    outputColor = known ? mix(tCloud(texture(colorHistoryBuffer, oldUv)), soft, 1.0 / (uSince + 1.0)) : soft;
+    #ifdef SHADOW_LENGTH
+    outputShadowLength = currentShadowLength.r;
+    #endif // SHADOW_LENGTH
+    return;
+  }
+  float fresh = 0.5 * min(1.0, (uSince - 15.0) / 48.0);
+
+  if (false) {`;
+
+/**
  * (tCloud, 20 Dec: also held to what a cloud can be, light 0 or more and cover 0 to 1. The
  * owner's daytime sky showed black between the clouds: the atmosphere pass draws the sky
  * behind a cloud pixel as sky x (1 - cover) + cloud light, so a cover over 1 with no light
@@ -213,6 +239,13 @@ function guardAgainstNaN(fx: CloudsEffect): void {
     ["outputShadowLength = shadowLength * METER_TO_LENGTH_UNIT;", "outputShadowLength = tSafe1(shadowLength * METER_TO_LENGTH_UNIT);"],
   ]);
   patch(cp.resolveMaterial, [
+    ["uniform vec2 jitterOffset;", "uniform vec2 jitterOffset;\nuniform float uSince;"],
+    ["  if (currentFrame) {", SETTLE_GLSL],
+    ["  outputColor = clippedColor;", "  outputColor = currentFrame ? mix(clippedColor, currentColor, fresh) : clippedColor;"],
+    [
+      "    outputColor = currentColor;\n    #ifdef SHADOW_LENGTH\n    outputShadowLength = currentShadowLength.r;\n    #endif // SHADOW_LENGTH\n    return; // Rejection",
+      "    outputColor = soft;\n    #ifdef SHADOW_LENGTH\n    outputShadowLength = currentShadowLength.r;\n    #endif // SHADOW_LENGTH\n    return; // Rejection",
+    ],
     [
       "temporalUpscale(coord, lowResCoord, currentFrame, outputColor, outputShadowLength);",
       "temporalUpscale(coord, lowResCoord, currentFrame, outputColor, outputShadowLength);\n  outputColor = tCloud(outputColor);\n  outputShadowLength = tSafe1(outputShadowLength);",
@@ -221,7 +254,7 @@ function guardAgainstNaN(fx: CloudsEffect): void {
       "temporalAntialiasing(coord, outputColor, outputShadowLength);",
       "temporalAntialiasing(coord, outputColor, outputShadowLength);\n  outputColor = tCloud(outputColor);\n  outputShadowLength = tSafe1(outputShadowLength);",
     ],
-  ]);
+  ], "void temporalUpscale(");
   // The clouds' shadow maps (the clouds light themselves partly from them) keep a history of
   // their own, which nothing ever clears (not even a resize): one bad value there stayed for
   // good. The owner's sky went black after flying at Boulder, and stayed black on every flight
@@ -280,7 +313,24 @@ export class VolumetricClouds {
       if (!this.light || (n++ & 1) === 0) shadowUpdate(r, frame, dt);
     };
     guardAgainstNaN(fx);
+    // Count the frames since the clouds' memory was emptied (see SETTLE_GLSL).
+    const cp = fx.cloudsPass as unknown as { update: (r: WebGLRenderer, frame: number, dt: number) => void; setSize: (w: number, h: number) => void; width: number; height: number; resolveMaterial: { uniforms: Record<string, Uniform<unknown>> } };
+    cp.resolveMaterial.uniforms.uSince = this.since;
+    const cloudUpdate = cp.update.bind(cp);
+    cp.update = (r, frame, dt) => {
+      cloudUpdate(r, frame, dt);
+      this.since.value = Math.min(1000, this.since.value + 1);
+    };
+    const cloudSize = cp.setSize.bind(cp);
+    cp.setSize = (w, h) => {
+      // (A new size empties the memory.)
+      if (w !== cp.width || h !== cp.height) this.since.value = 0;
+      cloudSize(w, h);
+    };
   }
+
+  /** Frames drawn since the clouds' memory was emptied. */
+  private readonly since = new Uniform(0);
 
   private readonly fullPreset: "low" | "medium" | "high";
   /** The lighter look (owner, 22 Dec: on the iPad the 3D clouds cost ~7 ms of a 25 ms frame). */
@@ -366,6 +416,7 @@ export class VolumetricClouds {
 
   private apply(): void {
     const show = this.wanted && this.ready;
+    if (show && this.pass && !this.pass.enabled) this.since.value = 0;
     if (this.pass) this.pass.enabled = show;
     // The atmosphere pass draws the clouds' result; the clouds' own pass only renders its
     // buffers (skipRendering = don't draw them a second time). Their shadows are not handed over
@@ -394,6 +445,7 @@ export class VolumetricClouds {
    * moment, while the screen is changing anyway.
    */
   resetHistory(renderer: WebGLRenderer): void {
+    this.since.value = 0;
     const cp = this.effect.cloudsPass as unknown as { resolveRenderTarget?: WebGLRenderTarget; historyRenderTarget?: WebGLRenderTarget };
     const sp = this.effect.shadowPass as unknown as { resolveRenderTarget?: WebGLArrayRenderTarget | null; historyRenderTarget?: WebGLArrayRenderTarget | null };
     const before = renderer.getRenderTarget();
