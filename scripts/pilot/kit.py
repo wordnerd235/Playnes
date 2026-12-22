@@ -738,15 +738,16 @@ def hair_long(hat):
     ww = lambda P: (lambda f: np.stack([np.where(np.arange(len(RN)) == RN.index("head"), f_, np.where(np.arange(len(RN)) == RN.index("chest"), 1 - f_, 0)) for f_ in f]))(sm(NECK_Y - .02, NECK_Y + .06, P[:, 1]) * .5 + .5)
     uv = np.stack([np.tile(.03 + .94 * uu_, (nr, 1)), np.tile(tt[:, None], (1, nc))], -1).reshape(-1, 2)
     def keep_(t_, P): return t_[(P[t_][:, :, 1] < BAND + .012).any(1)] if hat else t_
-    def put(P, t_, shade, uv_):
-        t_ = keep_(t_, P); k_, i_ = np.unique(t_, return_inverse=True); add("hair", P[k_], i_.reshape(-1, 3), place("hair", uv_[k_, 0], uv_[k_, 1]), ww(P[k_]), vc=shade[k_])
-    put(outer.reshape(-1, 3), tri, vc.reshape(-1), uv)
+    def put(P, t_, shade, uv_, n_):
+        t_ = keep_(t_, P); k_, i_ = np.unique(t_, return_inverse=True); add("hair", P[k_], i_.reshape(-1, 3), place("hair", uv_[k_, 0], uv_[k_, 1]), ww(P[k_]), vc=shade[k_], n0=n_[k_])
+    NO = normals(outer.reshape(-1, 3), tri); NO3 = NO.reshape(nr, nc, 3)
+    put(outer.reshape(-1, 3), tri, vc.reshape(-1), uv, NO)
     # The inside, darker, joined to the outside round the face and along the ends.
     lo_ = NT - 3; I = inner[lo_:]; ni = len(I); id2 = np.arange(ni * nc).reshape(ni, nc); q2 = np.stack([id2[:-1, :-1], id2[1:, :-1], id2[1:, 1:], id2[:-1, 1:]], -1).reshape(-1, 4); t2 = quads_to_tris(q2)
     if not np.array_equal(tri[0], quads_to_tris(q)[0]): t2 = t2[:, ::-1]
-    put(I.reshape(-1, 3), t2[:, ::-1], np.full(ni * nc, .42), uv.reshape(nr, nc, 2)[lo_:].reshape(-1, 2))
-    for A_, B_, uvA in ((outer[-1], inner[-1], uv.reshape(nr, nc, 2)[-1]), (outer[lo_:, 0], inner[lo_:, 0], uv.reshape(nr, nc, 2)[lo_:, 0]), (outer[lo_:, -1], inner[lo_:, -1], uv.reshape(nr, nc, 2)[lo_:, -1])):
-        m_ = len(A_); P_ = np.concatenate([A_, B_]); a0 = np.arange(m_ - 1); t3 = np.concatenate([np.stack([a0, a0 + 1, a0 + m_ + 1], 1), np.stack([a0, a0 + m_ + 1, a0 + m_], 1)]); put(np.concatenate([P_, P_]), np.concatenate([t3, t3[:, ::-1] + 2 * m_]), np.full(4 * m_, .6), np.concatenate([uvA] * 4))
+    put(I.reshape(-1, 3), t2[:, ::-1], np.full(ni * nc, .42), uv.reshape(nr, nc, 2)[lo_:].reshape(-1, 2), -NO3[lo_:].reshape(-1, 3))
+    for A_, B_, uvA, nA in [(outer[k_], inner[k_], uv.reshape(nr, nc, 2)[k_], NO3[k_]) for k_ in (-1, (slice(lo_, None), 0), (slice(lo_, None), -1))]:   # (lit like the outside beside them)
+        m_ = len(A_); P_ = np.concatenate([A_, B_]); a0 = np.arange(m_ - 1); t3 = np.concatenate([np.stack([a0, a0 + 1, a0 + m_ + 1], 1), np.stack([a0, a0 + m_ + 1, a0 + m_], 1)]); put(np.concatenate([P_, P_]), np.concatenate([t3, t3[:, ::-1] + 2 * m_]), np.full(4 * m_, .6), np.concatenate([uvA] * 4), np.concatenate([nA] * 4))
     # The scalp under it, so the parting shows hair and no gap opens.
     shell(lambda P: .0022 + 0 * P[:, 0], np.array([0, hy1 + .004, hz + .01]), hat, shade=np.full(len(P0), .98), only=(deg_of(P0) < 60) & (P0[:, 1] > EY + .02) & (P0[:, 1] < hy1 - .012) & (P0[:, 2] > hz + .02))
 def tail(at, out, L, count, spread, seed, w0=.0115):
