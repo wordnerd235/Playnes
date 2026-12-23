@@ -18,7 +18,7 @@ and the model section of `docs/SETUP.md`.
   background worker (Safari opens them on the game's thread); quicker ground trees. Work a frame 12.3 -> 9.4 ms
   here with the same number of pieces; settled picture the same. *The piece limit* is back from 1.5 to 1.2 times `maxTiles`
   (377 at Sharper on a tablet): the higher one is what cost the iPad its 60 fps. The speed test has a new row, "Map's
-  work in every frame". Not yet seen on a real iPad. Measuring script idea: replace gl.drawElements with an
+  work in every frame". *Owner's next card (4846dd1): 56, 61, 61 fps, processor 4 ms.* Measuring script idea: replace gl.drawElements with an
   empty function, then log every frame's uploads.
 - **23 Dec 2026 (night): five jobs while the owner slept.** Owner: "Can't speed test right now. Anything you can
   work on overnight?"
@@ -913,8 +913,7 @@ and the model section of `docs/SETUP.md`.
   - [ ] You: Free Flight with "Start outside your playne" on: is the distance right, for a small
         and a big playne?
   - [ ] You: a few minutes over New York in Google mode, Sharper: is the stutter gone, are the buildings crisp, and does anything
-        flicker, stay blurry or go missing (also at the edges in a quick turn)? Then the speed test once more
-        and a photo of the card.
+        flicker, stay blurry or go missing (also at the edges in a quick turn)?
   - [ ] You: is the ground ahead crisper in Google mode, and does Test3 feel smoother? Look at the clouds
         and the edges of the wings too: anything worse than before?
   *Test2 on the iPad (Google mode unless said):*

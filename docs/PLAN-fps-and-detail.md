@@ -72,6 +72,13 @@ map is nearly all of the processor's work. Back to the old way: full-size glow -
 -2.4, three-step edges -1.5, depth copied -1.0. A third more pieces -1.1 (48 fps). So: limit back to 1.2 times, and the
 map's own work spread out (`steady`, mapPace.ts), which is also the fix for the stutter the owner saw.
 
+## The fourth card (iPad, Test3 4846dd1, 23 Dec 2026)
+
+With `steady` and the piece limit at 1.2 times. Test3 as it is: 56, 61, 61 fps (17.8, 16.4, 16.4 ms), processor 6, then 4 ms (6-7
+before). The first row is measured soonest after loading. "All of it, as in Test2" 40 fps (25.2 ms). Nearly every row is at Safari's
+60 limit, so the small differences say nothing. **A third more map pieces: 60 fps, 16.6 ms, processor 5**, so there
+seems to be room for more map again (the third card's 1.5 times without `steady` was too much). Not changed yet.
+
 ## Why the map wasn't sharper, whatever the setting (23 Dec 2026)
 
 **Memory, not the detail setting.** Low over Manhattan the view asks for more than 435 pieces. An iPad may keep
@@ -131,7 +138,7 @@ The clouds' inner shadow maps (two of 256 x 256, every other frame: about 65,000
 rays than the clouds on screen need; the "smoother" look never touched them, which may be why it
 barely helped. The speed test has a row for it.
 
-**Next:** the owner checks the stutter and runs the speed test once more; then all of it in Test2.
+**Next:** the owner says whether the stutter is gone; then, if they agree, all of it in Test2 and a little more map in Test3.
 
 ## The steps, in order
 
