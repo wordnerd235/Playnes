@@ -22,8 +22,8 @@ interface PartTest {
   tune?: Partial<Tuning>;
   /** The buttons, dials and gauges (page elements the browser lays over the map). */
   hud?: boolean;
-  /** Allowed blur of the map against Sharper's (less: finer pieces). */
-  detail?: number;
+  /** Map pieces allowed on screen, against the usual number. */
+  pieces?: number;
   /** Heading on the card. */
   group?: string;
   /** Only on tablets and computers: phones' look has no 3D clouds, glow or edge smoothing. */
@@ -36,7 +36,8 @@ const TRY = "To try";
 
 // Version 2 (after the owner's first card, iPad, 22 Dec: 25.6 ms with everything on, 20.4 with all
 // the new ways to draw): measured against Test3 as it is now. New: the buttons laid over the map,
-// a finer map, and what each new way is worth on its own.
+// more map, and what each new way is worth on its own. (Since 23 Dec the number of pieces, not their
+// size, decides how fine the map is: detailShare.ts.)
 export const PART_TESTS: readonly PartTest[] = [
   { name: "Test3 now", reference: true },
   { group: COSTS, name: "Without 3D clouds", big: true, clouds: false },
@@ -55,7 +56,7 @@ export const PART_TESTS: readonly PartTest[] = [
   { group: OLD, name: "Three-step edge smoothing", big: true, tune: { edges: "smaa" } },
   { group: OLD, name: "All of it, as in Test2", tune: TUNE_BEFORE },
   { group: TRY, name: "Draw at Normal, sharpen", tune: { sharpen: true } },
-  { group: TRY, name: "Finer map (a third)", detail: 0.75 },
+  { group: TRY, name: "A third more map pieces", pieces: 1.33 },
   { name: "Test3 now, at the end", reference: true },
 ];
 
@@ -144,10 +145,10 @@ export async function runPartsTest(host: SpeedTestHost, progress: (msg: string) 
       const p = tests[i];
       progress(`Test ${i + 1} of ${tests.length}: ${p.name}`);
       w.setClouds(p.clouds ?? true);
-      w.benchmark({ sse: sse * (p.detail ?? 1), res: p.res ?? 1, fxaa: false });
+      w.benchmark({ sse, pieces: p.pieces, res: p.res ?? 1, fxaa: false });
       w.tune({ ...TUNE_TEST3, ...p.tune }, { ...p.parts });
       document.documentElement.classList.toggle("no-hud", p.hud === false);
-      if (p.detail) {
+      if (p.pieces) {
         // The finer pieces have to arrive first (up to 20 s, round the same stretch).
         const t1 = performance.now();
         for (let done = false; !done && performance.now() - t1 < 20_000; done = performance.now() - t1 > 8000 && w.groundReady()) {

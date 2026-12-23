@@ -4,8 +4,15 @@ Written at the end of the first stage of the "make the graphics excellent" work.
 first, then `docs/AUDIT.md` (what is and isn't realistic in the game, with a suggested order)
 and the model section of `docs/SETUP.md`.
 
-## Start here (state on 22 Dec 2026)
+## Start here (state on 23 Dec 2026)
 
+- **23 Dec 2026: 60 fps on the owner's iPad, and a really sharper map in Test3.** The second speed-test card
+  (Test3 81d46d9): 59-60 fps over New York at Sharper, Safari's limit; the old way 40. Then plan step 6: the map was
+  held back by memory, not by the detail setting. Map pictures are now packed (an eighth of the memory) and the
+  detail goes where you look: `packPictures.ts`, `etc.ts`, `etcWorker.ts`, `detailShare.ts`; switches
+  `packed` and `focusMap` in tuning.ts (Test3 on, Test2 off; fixed for a flight, the speed test doesn't change them).
+  Numbers, traps and what was tried in `docs/PLAN-fps-and-detail.md`. The performance numbers show "pictures
+  packed N" and "room N.NNx" (how far the detail is eased). Not yet seen on a real iPad.
 - **22 Dec 2026 (last): the owner's speed-test card, and what it switched on in Test3.** Card and table in
   `docs/PLAN-fps-and-detail.md`: 39-40 fps the old way, 49 with all the new drawing. Now on in Test3: small
   colour format, FXAA, lighter clouds (also only every 8th frame), and three new ones the card pointed at:
@@ -865,8 +872,9 @@ and the model section of `docs/SETUP.md`.
         walking, the steps, and getting into the pilot's seat.
   - [ ] You: Free Flight with "Start outside your playne" on: is the distance right, for a small
         and a big playne?
-  - [ ] You: the speed test again (it changed): Grown-up settings > Run speed test, in Google mode (about
-        5 minutes, parts of the picture disappear while it runs). Send a photo of the card.
+  - [ ] You: the sharper map: Google mode, Sharper, low over Manhattan and higher up. Are the buildings crisper,
+        is it still smooth, and does anything flicker, stay blurry or go missing (also after a quick turn)?
+        Then the speed test once more and a photo of the card (it has a new row for the map).
   - [ ] You: is the ground ahead crisper in Google mode, and does Test3 feel smoother? Look at the clouds
         and the edges of the wings too: anything worse than before?
   *Test2 on the iPad (Google mode unless said):*
@@ -916,8 +924,8 @@ and the model section of `docs/SETUP.md`.
         with: map data and Google's terms, playne names and shapes, voices, sounds, fonts,
         models and code licences, children's privacy rules, app stores, running costs.
   *To build:*
-  - [ ] A sharper map: spend what the second speed test shows is left on the finest map where you look; then
-        give Test2 the faster drawing too (docs/PLAN-fps-and-detail.md).
+  - [ ] Give Test2 the faster drawing and the sharper map too, once they have proven themselves in Test3
+        (docs/PLAN-fps-and-detail.md).
   - [ ] Runway lights from far away at sunset: they melt into one thick glowing bar.
   - [ ] Test2 Phase 2 remainder: home screen and hangar on the three.js engine, lighter haze over
         the photo map, screenshot set, speed test on the iPad.

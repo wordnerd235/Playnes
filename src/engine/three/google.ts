@@ -3,10 +3,12 @@
 // the photos are shown unlit (the sun is baked into them) at a brightness that matches the
 // atmosphere's sunlight. Attribution (Google's logo and the data credits) is required.
 
-import { Material, MeshBasicMaterial, Raycaster, Vector3, type Mesh, type Object3D, type PerspectiveCamera, type WebGLRenderer } from "three";
+import { Material, Matrix4, MeshBasicMaterial, Raycaster, Sphere, Vector3, type Mesh, type Object3D, type PerspectiveCamera, type WebGLRenderer } from "three";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { TilesRenderer } from "3d-tiles-renderer";
 import { llhFromEcef } from "../geo.ts";
+import { detailWeight, lookAheadM, offMiddle, SHARE_FOCUS } from "./detailShare.ts";
+import { PicturePacker } from "./packPictures.ts";
 import { GLTFExtensionsPlugin, GoogleCloudAuthPlugin, TilesFadePlugin, UnloadTilesPlugin } from "3d-tiles-renderer/plugins";
 
 /**
@@ -85,6 +87,12 @@ export class GoogleTiles {
       });
     });
     this.tiles = tiles;
+    const own = tiles as unknown as { calculateTileViewError(tile: MapTile, target: ViewError): void; cameraInfo: { position: Vector3; sseDenominator: number }[] };
+    const even = own.calculateTileViewError.bind(own);
+    own.calculateTileViewError = (tile, target) => {
+      even(tile, target);
+      if (this.focused && own.cameraInfo.length === 1) this.shareDetail(tile, target, own.cameraInfo[0]);
+    };
     (this.ray as unknown as { firstHitOnly: boolean }).firstHitOnly = true;
     // Google's logo (as text for now) and the data credits, bottom left.
     this.credits = document.createElement("div");
@@ -125,6 +133,77 @@ export class GoogleTiles {
     renderer.state.unbindTexture();
   }
 
+  /** Test3 (`focusMap`): the detail goes where you look, and is loaded a little ahead (detailShare.ts). */
+  setFocus(on: boolean): void {
+    this.focused = on;
+  }
+  private focused = false;
+  private viewDir = new Vector3();
+  private lastPos = new Vector3();
+  private velocity = new Vector3();
+  private ahead = new Vector3();
+  private isAhead = false;
+  private lastT = 0;
+  private toMap = new Matrix4();
+  private balls = new WeakMap<object, Sphere>();
+
+  /** Where the view points and moves, evened out so shakes and quick glances don't swap pieces. */
+  private followView(camera: PerspectiveCamera): void {
+    const now = performance.now(), dt = Math.min(0.25, (now - this.lastT) / 1000);
+    const fresh = now - this.lastT > 1000;
+    this.lastT = now;
+    this.toMap.copy(this.tiles.group.matrixWorld).invert();
+    camera.getWorldDirection(_d).transformDirection(this.toMap);
+    if (fresh) this.viewDir.copy(_d);
+    else this.viewDir.lerp(_d, 1 - Math.exp(-dt / 0.35)).normalize();
+    _o.copy(camera.position).applyMatrix4(this.toMap);
+    if (dt > 0) {
+      _v.copy(_o).sub(this.lastPos).divideScalar(dt);
+      // (Another camera, or a jump to another place: not a speed.)
+      if (fresh || _v.length() > 900) this.velocity.set(0, 0, 0);
+      else this.velocity.lerp(_v, 1 - Math.exp(-dt / 1.5));
+    }
+    this.lastPos.copy(_o);
+    const speed = this.velocity.length();
+    this.isAhead = speed > 15;
+    if (this.isAhead) this.ahead.copy(_o).addScaledVector(this.velocity, lookAheadM(speed) / speed);
+  }
+
+  private shareDetail(tile: MapTile, target: ViewError, info: { position: Vector3; sseDenominator: number }): void {
+    const bv = tile.engineData.boundingVolume;
+    let d = target.distanceFromCamera;
+    if (this.isAhead && target.inView) {
+      const da = bv.distanceToPoint(this.ahead);
+      if (da < d) {
+        d = da;
+        target.error = d === 0 ? Infinity : tile.geometricError / (d * info.sseDenominator);
+      }
+    }
+    if (!Number.isFinite(target.error)) return;
+    let ball = this.balls.get(tile);
+    if (!ball) {
+      bv.getSphere((ball = new Sphere()));
+      this.balls.set(tile, ball);
+    }
+    _v.copy(ball.center).sub(info.position);
+    target.error *= detailWeight(SHARE_FOCUS, offMiddle(_v.dot(this.viewDir), _v.length(), ball.radius), d);
+  }
+
+  /** The share of the map's memory that the pieces in use now take (0-1 and over). */
+  memoryNeeded(): number {
+    const c = this.tiles.lruCache as unknown as { usedSet: Set<unknown>; maxBytesSize: number; resourceTracker: { getBytes(t: unknown): number } };
+    let b = 0;
+    for (const t of c.usedSet) b += c.resourceTracker.getBytes(t);
+    return b / c.maxBytesSize;
+  }
+
+  /** Pieces the view asks for at the present detail, loaded or not (not the lists of pieces still being fetched). */
+  piecesWanted(): number {
+    let n = 0;
+    for (const t of (this.tiles as unknown as { usedSet: Set<MapTile> }).usedSet) if (t.traversal.isLeaf && t.traversal.inFrustum && t.internal.hasRenderableContent) n++;
+    return n;
+  }
+
   update(camera: PerspectiveCamera, renderer: WebGLRenderer, cssW: number, cssH: number): void {
     const t = this.tiles;
     // iPads and phones prepare one piece a frame, to keep frames even; with a long line waiting
@@ -134,14 +213,28 @@ export class GoogleTiles {
       const waiting = (st?.parsing ?? 0) + (st?.queued ?? 0);
       // (After a graphics reset the map is gone anyway: as fast as it can until most is back.)
       if (this.reloading && performance.now() > this.reloading + 1500 && waiting < 12) this.reloading = 0;
-      const jobs = this.reloading ? 8 : waiting > 24 ? 2 : 1;
+      // (Packed pictures spend most of their time in the background: more at once, or the queue waits.)
+      const jobs = this.reloading ? 8 : (waiting > 24 ? 2 : 1) * (this.packer?.working ? 2 : 1);
       if (t.parseQueue.maxJobs !== jobs) t.parseQueue.maxJobs = jobs;
     }
+    if (this.focused) this.followView(camera);
     t.setCamera(camera);
     // Detail in CSS pixels, like Cesium's, so changing the drawing resolution keeps the detail.
     t.setResolution(camera, cssW, cssH);
     t.update();
     void renderer;
+  }
+
+  private packer: PicturePacker | null = null;
+  /** Test3 (`packed`): map pictures at an eighth of the memory, where the device can (packPictures.ts). */
+  packPictures(renderer: WebGLRenderer): void {
+    if (this.packer || !PicturePacker.works(renderer)) return;
+    this.packer = new PicturePacker(2);
+    this.tiles.registerPlugin(this.packer);
+  }
+  packText(): string {
+    const p = this.packer;
+    return p ? ` · pictures packed ${p.packed}${p.working ? ` (${Math.round(p.ms)} ms)` : ", then stopped"}` : "";
   }
 
   /** Load every map piece again (after a graphics reset: their pictures are gone). */
@@ -198,9 +291,24 @@ export class GoogleTiles {
 
   dispose(): void {
     this.tiles.dispose();
+    this.packer?.dispose();
     this.credits.remove();
   }
 }
 
 const _o = new Vector3();
 const _d = new Vector3();
+const _v = new Vector3();
+
+/** What the map library knows of a piece (its own types leave these out). */
+interface MapTile {
+  geometricError: number;
+  traversal: { isLeaf: boolean; inFrustum: boolean };
+  internal: { hasRenderableContent: boolean };
+  engineData: { boundingVolume: { distanceToPoint(p: Vector3): number; getSphere(s: Sphere): void } };
+}
+interface ViewError {
+  inView: boolean;
+  error: number;
+  distanceFromCamera: number;
+}

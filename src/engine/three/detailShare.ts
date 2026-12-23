@@ -1,0 +1,104 @@
+// Where Google's map detail goes. Google's pieces come in steps, and which step is drawn follows
+// from how big a piece's errors would look on screen. Treated the same everywhere, as much detail
+// goes to the corners of the view and to the haze near the horizon as to the city you're flying
+// at. Here a piece's error counts for more in the middle of the view and close by, and for less at
+// the edges and far away, at about the same number of pieces and triangles (the owner's iPad,
+// 23 Dec 2026: 60 fps with nothing left out, 56 with the whole map a third finer).
+// And how much detail the map's memory has room for (RoomFit).
+
+export interface DetailShare {
+  /** What a piece in the middle and close by counts for (1: as before). */
+  boost: number;
+  /** Share of that left at the edge of the view, and far away. */
+  edge: number;
+  far: number;
+}
+
+export const SHARE_EVEN: Readonly<DetailShare> = { boost: 1, edge: 1, far: 1 };
+export const SHARE_FOCUS: Readonly<DetailShare> = { boost: 1.5, edge: 0.6, far: 0.6 };
+
+/** Degrees from the middle of the view between which the detail falls off (an iPad's edge is ~35). */
+const EDGE0 = 10, EDGE1 = 38;
+/** The same for the distance, metres. */
+const FAR0 = 1500, FAR1 = 8000;
+/** Ground this close always counts in full: the wheels, the pilot's feet and the shadow stand on it. */
+const CLOSE_M = 250;
+
+const smooth = (a: number, b: number, x: number): number => {
+  const k = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return k * k * (3 - 2 * k);
+};
+
+/**
+ * What a map piece's error counts for. `offDeg`: how far the piece's nearest part is from the middle of
+ * the view (0 when the middle is inside it). A bigger piece is never further off than the ones inside
+ * it, so detail grows step by step and never skips back.
+ */
+export function detailWeight(s: DetailShare, offDeg: number, distance: number): number {
+  if (s.boost === 1 && s.edge === 1 && s.far === 1) return 1;
+  const w = s.boost * (1 - (1 - s.edge) * smooth(EDGE0, EDGE1, offDeg)) * (1 - (1 - s.far) * smooth(FAR0, FAR1, distance));
+  return distance < CLOSE_M ? Math.max(1, w) : w;
+}
+
+/** Degrees between the view's middle and the nearest part of a ball `r` wide, `along` metres along the view and `L` away. */
+export function offMiddle(along: number, L: number, r: number): number {
+  if (L <= r) return 0;
+  return (Math.max(0, Math.acos(Math.min(1, Math.max(-1, along / L))) - Math.asin(r / L)) * 180) / Math.PI;
+}
+
+/** Load ahead: how far ahead (metres) the map is already loaded as if you were there. */
+export function lookAheadM(speed: number): number {
+  return Math.min(300, Math.max(0, speed) * 2.5);
+}
+
+/** Fuller than this: the detail stays as it is. */
+const ROOM = 0.8;
+
+/**
+ * Asks for no more map than there is room for, in memory and in pieces on screen. Asked for more than the
+ * memory holds, the map library loads groups of pieces of which one or two are then refused; it
+ * doesn't show such a group, but the coarse piece under it. Measured low over Manhattan with an iPad's
+ * 294 MB of unpacked pictures: more than 1,000 pieces refused, and only 81-91 MB of what was loaded
+ * on screen, whatever the detail setting. Packed pictures (packPictures.ts) need an eighth, so now
+ * the pieces on screen are what counts: each is work for the processor in every frame.
+ * The detail eases while there is too much, and comes back in small steps once there is clearly
+ * room (each step swaps pieces).
+ * (Tried, 23 Dec: not keeping the coarse pieces underneath, `loadAncestors = false`. Twice as much on
+ * screen for the same memory, but holes down to the sea while loading and after a quick turn.)
+ */
+export class RoomFit {
+  /** Allowed blur against the setting's own (1: what the setting asks for). */
+  k = 1;
+  private since = 0;
+  private last = 0;
+  constructor(private max = 8) {}
+
+  /**
+   * Every half second or so. `memory` and `pieces`: how full each is (1: full; pieces asked
+   * for, so nothing is loaded only to be left out again); `refused`: pieces turned
+   * away; `loading`: pieces on their way. True: k changed.
+   */
+  update(now: number, refused: number, memory: number, pieces: number, loading: number): boolean {
+    const full = Math.max(memory, pieces);
+    // (Refused with much of the memory not needed: old pieces are still on their way out. And room to
+    // spare only counts once everything asked for has arrived.)
+    const want = (refused > 0 && memory > 0.85) || full > 1 ? 1 : this.k > 1 && full < ROOM && loading < 4 ? -1 : 0;
+    if (want !== this.last) {
+      this.last = want;
+      this.since = now;
+      return false;
+    }
+    if (!want || now - this.since < (want > 0 ? 900 : 3000)) return false;
+    this.since = now;
+    const was = this.k;
+    const up = Math.max(refused > 150 ? 1.25 : refused > 30 ? 1.12 : 1.05, Math.min(1.8, Math.sqrt(full / 0.9)));
+    this.k = want > 0 ? Math.min(this.max, was * up) : Math.max(1, was * Math.min(0.95, Math.max(0.8, Math.sqrt(full / 0.9))));
+    return this.k !== was;
+  }
+
+  /** Another setting: start from what it asks for. */
+  reset(): void {
+    this.k = 1;
+    this.last = 0;
+  }
+}

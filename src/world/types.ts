@@ -13,6 +13,8 @@ export type WorldKind = "google" | "ion" | "cartoon" | "basic" | "photo";
 
 /** One speed-test setting: map detail (allowed blur in pixels), drawing resolution, edge smoothing. */
 export interface BenchSettings {
+  /** Map pieces allowed on screen, against the usual number (Test3's speed test; default 1). */
+  pieces?: number;
   sse: number;
   res: number;
   fxaa: boolean;

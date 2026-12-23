@@ -9,6 +9,7 @@ import { ALL_AIRPORTS } from "../../data/airports.ts";
 import type { LatLon } from "../../sim/geo.ts";
 import { cloudPrefs } from "../../world/cloudPrefs.ts";
 import { detailBudget } from "../../world/device.ts";
+import { RoomFit } from "./detailShare.ts";
 import { DetailGovernor, governorMaxFor, speedDetailStep } from "../../world/governor.ts";
 import { LandmarkPins, PlaceNames } from "../../world/placeNames.ts";
 import { Scenery } from "../../world/scenery.ts";
@@ -72,6 +73,8 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
   const gi = ground;
   engine.scene.add(g.tiles.group);
   g.setSlant(engine.tune.slant, engine.renderer);
+  g.setFocus(engine.tune.focusMap);
+  if (engine.tune.packed) g.packPictures(engine.renderer);
 
   // ---- Clouds, landmark stars and place names (no cartoon trees or houses here) ----
   const scenery = new Scenery(engine, null, q === "high" ? 1 : q === "medium" ? 0.75 : 0.4);
@@ -91,10 +94,15 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
   let speedK = 1;
   let benchSse: number | null = null;
   let mapLeftOut = false;
+  // Test3: no more map than there is room for (detailShare.ts).
+  const fit = new RoomFit();
+  let fitT = 0;
+  let maxPieces = b.maxTiles;
+  let benchPieces = 1;
   // The owner's map detail setting: sharper loads finer map pieces (and keeps more in memory).
   let userK = 1;
   const applyDetail = () => {
-    const t = benchSse ?? Math.min(72, b.tilesSse * userK * govK * speedK);
+    const t = Math.min(72, (benchSse ?? b.tilesSse * userK * govK * speedK) * (engine.tune.focusMap ? fit.k : 1));
     g.tiles.errorTarget = t;
   };
   const startedAt = performance.now();
@@ -130,6 +138,11 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
     g.setBrightness(engine.bright);
     g.update(engine.cam, engine.renderer, engine.realSize.w, engine.realSize.h);
     if (++frameNo % 60 === 0) g.updateCredits();
+    if (engine.tune.focusMap && performance.now() - fitT > 500) {
+      fitT = performance.now();
+      const st = g.stats();
+      if (fit.update(fitT, g.refused(), g.memoryNeeded(), maxPieces ? g.piecesWanted() / (maxPieces * benchPieces) : 0, st.downloading + st.parsing)) applyDetail();
+    }
     const n = g.tiles.visibleTiles.size;
     const jumped = blankCam.distanceToSquared(engine.cam.position) > 2000 * 2000;
     blankCam.copy(engine.cam.position);
@@ -298,6 +311,8 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
     },
     setMapDetail(level: number) {
       const l = Math.max(1, Math.min(5, Math.round(level)));
+      fit.reset();
+      maxPieces = b.maxTiles * [0.7, 0.85, 1, 1.2, 1.5][l - 1];
       userK = [1.5, 1.2, 1, 0.75, 0.55][l - 1];
       // (Sharper and Sharpest keep extra map memory for coming back to places: on iPads and
       // phones a little, since that memory is where the graphics chip ran out, 20 Dec.)
@@ -320,19 +335,21 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
       // (On a line of its own: the overlay wraps long lines, and this one is long.)
       const blank = blanks ? `\nmap emptied ${blanks}x (last: ${blankLast})` : "";
       const gl = engine.glLostText();
-      return `three.js · Google ${st.drawn} tiles, ${st.mb}/${st.cacheMB} MB, loading ${st.downloading}+${st.parsing} · detail ${g.tiles.errorTarget.toFixed(1)} · ${info.render.calls} draws, ${Math.round(info.render.triangles / 1000)}k triangles · resolution ${engine.resolution.toFixed(2)}x (changed ${engine.resChanges}) · ground ${groundText()} (${gi.size} pieces, ${gi.rays} rays) · look ${engine.tier}${gl}${blank}`;
+      return `three.js · Google ${st.drawn} tiles, ${st.mb}/${st.cacheMB} MB, loading ${st.downloading}+${st.parsing} · detail ${g.tiles.errorTarget.toFixed(1)}${fit.k > 1 ? ` (room ${fit.k.toFixed(2)}x)` : ""} · ${info.render.calls} draws, ${Math.round(info.render.triangles / 1000)}k triangles · resolution ${engine.resolution.toFixed(2)}x (changed ${engine.resChanges}) · ground ${groundText()} (${gi.size} pieces, ${gi.rays} rays) · look ${engine.tier}${g.packText()}${gl}${blank}`;
     },
     benchmark(o) {
       // sse 0 is the speed test's "automatic": the game's own detail (base x governor x speed).
       // It used to be taken literally, a detail target of 0 (load the finest pieces everywhere),
       // and the frame rate fell through the floor on the iPad (owner, 20 Dec).
       benchSse = o && o.sse > 0 ? o.sse : null;
+      benchPieces = o?.pieces ?? 1;
       engine.setResolutionScale(o ? o.res : govK > 1.6 ? 1.6 / govK : 1);
       engine.setAutoResolution(benchSse === null); // (the fixed rows keep every pixel)
       applyDetail();
     },
     tune(t, parts) {
-      engine.setTune(t);
+      // How the map is loaded stays as this flight began: switching it would load the map again.
+      engine.setTune({ ...t, focusMap: engine.tune.focusMap, packed: engine.tune.packed });
       engine.setParts(parts);
       g.setSlant(engine.tune.slant, engine.renderer);
       if (parts) mapLeftOut = parts.map === false;

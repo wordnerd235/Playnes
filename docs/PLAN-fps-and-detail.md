@@ -56,7 +56,43 @@ three times: 25.1, 25.9 and 25.8 ms (39-40 fps), so differences of half a ms and
   what the fewer pixels saved. Now 5 reads; still off, and still in the test.
 - Quarter-size inner shadow maps won back only a third of what those maps cost.
 
-## Where it stands (22 Dec 2026, after the card)
+## The second card (iPad, Test3 81d46d9, 23 Dec 2026)
+
+Sharper, 1.5 Mpixels, over New York. Test3 as it is: 59, 60, 60 fps (16.9, 16.6, 16.7 ms; processor 6 ms).
+**60 is the most Safari shows, so there may be room above it that no row can show.** "All of it, as in Test2":
+40 fps (25.3 ms), 8.6 ms slower. One thing back to the old way: clouds' inner shadows -1.2 ms (56 fps),
+full-size glow -0.6, three-step edges -0.6, the other two nothing by themselves. Finer map (a third): -1.2 ms
+(56 fps, 18.0 ms, processor 7). Draw at Normal and sharpen: +0.2, still not worth it.
+
+## Why the map wasn't sharper, whatever the setting (23 Dec 2026)
+
+**Memory, not the detail setting.** Low over Manhattan the view asks for more than 435 pieces. An iPad may keep
+294 MB of map, and pictures were 225 of the 244 MB measured. More than 1,000 pieces were refused, a
+group with one piece missing isn't shown at all (the coarse piece under it is), and so 84 pieces were on
+screen, the same at 10.5, 14 and 30. Now in Test3:
+
+- `packed` (`packPictures.ts`, `etc.ts`, `etcWorker.ts`): every map picture is packed as ETC2 in two background
+  workers before its piece is shown: an eighth of the memory. A device that can't, or whose workers don't answer
+  for 12 s, keeps the pictures as they come. About 50 ms per 256 x 512 picture in the test computer.
+- `focusMap` (`detailShare.ts`): finer in the middle of the view and up to 1.5 km away, coarser at the
+  edges and far off; loads for where the playne will be in 2.5 s; `RoomFit` eases the detail until the pieces asked for
+  fit the number the device may draw (tablet 175, at Sharper 210, at Sharpest 262; phone 135).
+
+| Test browser, iPad size, 294 MB | 350 m, before | now | 900 m, before | now |
+|---|---|---|---|---|
+| Pieces on screen | 84 | 176 | 133 | 166 |
+| Pieces refused | 1,039 | 0 | 684 | 0 |
+| Map memory | 294 MB | 129 MB | 294 MB | 122 MB |
+| Draws | 174 | 304 | 221 | 265 |
+
+Time to start at LaGuardia the same (18.7 and 19.1 s there). Tried and dropped: `loadAncestors = false` and
+letting the lowest coarse layer go (holes down to the sea, smeared far shores).
+Traps: `usedSet` also holds the map's lists of pieces still being fetched (count only `hasRenderableContent`);
+without ETC2's sloping mode dark water came out in brown patches.
+Not known yet: what twice the pieces cost on a real iPad (the speed test's "A third more map pieces" row
+shows what is left), and how much more Google data a flight uses.
+
+## Where it stands (23 Dec 2026)
 
 Each behind a switch in `src/engine/three/tuning.ts` (`?tune=slant:4,sharpen:1,edges:fxaa,...`):
 
@@ -72,17 +108,16 @@ Each behind a switch in `src/engine/three/tuning.ts` (`?tune=slant:4,sharpen:1,e
 | 4 | Clouds' inner shadow maps 128 a side, every 8th frame or when the view has turned 4 degrees | yes |
 | - | `flatGlass`: no blur behind the buttons and dials (the browser redoes it every frame) | yes |
 | 5 | Draw at Normal, enlarge and sharpen (`sharpenPass.ts`) | no: won nothing |
-| 6 | Detail where you look, load ahead | not built; the card's "Finer map" row will say what there is to spend |
+| 6 | `focusMap`, `packed`: detail where you look, load ahead, map pictures packed | yes (23 Dec) |
 
 Test2 has the same code with every switch off. Full-screen draws in the test browser: 13 a frame before,
-5 now; pixels filled by them 4.32 -> 1.50 million (at 800x550). What `leanDepth`, `smallGlow`, `flatGlass`
-and the rarer shadow maps win on an iPad is not known yet: the second card has a row for each.
+5 now; pixels filled by them 4.32 -> 1.50 million (at 800x550). 
 
 The clouds' inner shadow maps (two of 256 x 256, every other frame: about 65,000 rays a frame) are more
 rays than the clouds on screen need; the "smoother" look never touched them, which may be why it
 barely helped. The speed test has a row for it.
 
-**Next:** the owner's card decides which switches go on in Test3, then Test2.
+**Next:** the owner looks at the sharper map and runs the speed test once more; then all of it in Test2.
 
 ## The steps, in order
 
