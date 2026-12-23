@@ -6,6 +6,14 @@ and the model section of `docs/SETUP.md`.
 
 ## Start here (state on 24 Dec 2026)
 
+- **23 Dec 2026 (UTC): commercial assessment written.** Owner: "Note, this is no longer a game targeted at children." New text and
+  features are for a general audience from now on; the existing child wording stays until the owner says to change it. The
+  assessment is a private Claude Doc, "Can Playnes be sold? Commercial assessment" (find it with list_artifacts). It is not
+  copied here because this repo is public. Checklist: the assessment came off, its follow-ups went on.
+- **Owner's notes from the checklist page, 23 Dec 2026.** Test2: "I don't particularly care about test2 right now. I mainly just wanted it to
+  document the last version before we did major updates in test3. You can apply optimizations to it, but it's not a priority for
+  testing." Satellite map mode for iPads: "Don't think this is a concern anymore." Main game over New York: "Main game is similar" to
+  Test2. All three came off the checklist, with the low cartoon-map flight (ticked).
 - **24 Dec 2026 (2): the blur at the top of the Home Screen app, and the fifth speed-test card.** Owner's photo: the top strip is
   still blurred (the TEST3 label under the status bar too). It's iPadOS 26's own blur, but it does have an off switch: a solid
   fixed bar over 10 points tall at the very top (`solidTop` in `src/ui/fullHeight.ts`, `.ios-top-bar`; it paints nothing). iPadOS should
@@ -990,8 +998,6 @@ and the model section of `docs/SETUP.md`.
   - [ ] You: clean view with the controller: the small pictures of flaps, wheels and power in the corner: right size and
         place?
   *Test2 on the iPad (Google mode unless said):*
-  - [ ] You: Test2 with Test3's faster drawing and sharper map: a few minutes over New York at Sharper. Smoother, sharper,
-        anything worse than before (clouds, wing edges, buttons)? Then its speed test and a photo of the card.
   - [ ] You: Home Screen app (Test2 or Test3): is the top strip sharp now? If not, does the full screen button on
         the home screen (top right) get rid of it?
   - [ ] You: My pilot screen: the 3D pilot always shows (or a "Tap to show your pilot" button
@@ -1005,18 +1011,16 @@ and the model section of `docs/SETUP.md`.
   - [ ] You: F-16 takeoff (chase camera jumping?); photo map around LaGuardia; big map button;
         F-16 cockpit view; general feel and any UI bugs.
   *Other checks:*
-  - [ ] You: cartoon map: fly low over hills (no crashes into undrawn ground).
   - [ ] You: Fly with friends on two iPads, and across different networks (home Wi-Fi + phone on
         mobile data).
   - [ ] You: photo map test (Tri-Cities, New York): decide whether to grow it.
-  - [ ] You: main game: New York (home screen at LGA, LGA takeoff, JFK to LGA) with the
-        performance overlay.
   *Decisions:*
   - [ ] You: how to share the game with the Google map (plan: docs/PLAN-sharing-and-google-costs.md),
         then set Google's daily quota and budget alerts.
-  - [ ] Is the game suitable for commercial use? Go through everything it is made of and used
-        with: map data and Google's terms, playne names and shapes, voices, sounds, fonts,
-        models and code licences, children's privacy rules, app stores, running costs.
+  - [ ] You: a version to sell: which map it uses, made-up playne names or not, and where it is sold
+        (see the private document "Can Playnes be sold?").
+  - [ ] You: ask Google about using its map in a flight game, and book a short talk with a games or
+        trademark lawyer.
   *To build:*
   - [ ] Test2 Phase 2 remainder: home screen and hangar on the three.js engine, lighter haze over
         the photo map, screenshot set, speed test on the iPad.
@@ -1028,7 +1032,9 @@ and the model section of `docs/SETUP.md`.
         cabins (up to about 18 cm for a moment).
   - [ ] Automatic tests for the biggest untested files.
   - [ ] Housekeeping: split src/game/flight.ts, a linter, shared test-script helpers, trim the site.
-  - [ ] On hold: satellite map mode for iPads near big cities (see "iPad performance options").
+  - [ ] Reword the game for a general audience (after your go-ahead).
+  - [ ] Credits and licences page, privacy policy and terms.
+  - [ ] Before a public release: a filter, report and block for players' names, and a move off GitHub Pages.
 - **Done (moved off the checklist; details kept for reference, oldest first).**
   - Runway lights at sunset, smaller playne files, far-away playnes, library safety update, one command for
         the browser checks (23 Dec 2026); town names on the cartoon and photo maps (were already in Test2 and
