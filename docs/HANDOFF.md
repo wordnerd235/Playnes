@@ -52,8 +52,19 @@ and the model section of `docs/SETUP.md`.
   - F-16: thrust grows with speed (1.15 x its weight standing still), the afterburner is the last tenth of the lever (`BURNER_LEVER`),
     hard turns cost speed (`HARD_TURN`): holds about 20 degrees a second at sea level, 15 at 15,000 ft (was 26 and 18).
   - Cessna: best glide at 68 knots (`vglide`, `windmillK`: the propeller brakes at idle).
-  - Not done: fuel and weight (owner: not yet); roll and pitch inertia, hot and cold days, the Chinook's ground effect and vortex ring
-    (not asked about yet).
+    The takeoffs are measured with the stick back and the co-pilot's own climb (as the game flies them); the reduced takeoff thrust
+    ends 3 s after lift-off. Check on it: the Cessna at 95 F needs 1,855 ft (handbook about 1,880).
+  - Not done: fuel and weight (owner: not yet).
+- **Three flying options** (owner, 23 Dec; all off / Normal to begin with, and then exactly as before; `tests/options.test.ts`,
+  `tools/smoke-options.cjs`; in /test/, Test2 and Test3):
+  - "Weight in the controls" (settings, `heavy`, `StepEnv.heavy`): roll and pitch rates build up and die away (`weighty()`, `Perf.rollLag`,
+    `pitchLag`: 0.12 s F-16, 0.16 s Cessna, 0.65 s the biggest). Free Flight and charters, never lessons.
+  - "Air" in the Free Flight setup (`airTemp`: Cold 14 F, Normal, Hot 95 F; `setAirTemp()` for the whole flight): density and speed of sound;
+    `perfFor` always calibrates on a standard day. Charters and lessons: Normal. The Chinook climbs less in the heat.
+  - "Chinook: rotor air" (settings, `rotorAir`, `heli.ts`): air cushion under 18 m, more lift from about 16 to 80 knots, and settling into
+    its own downwash (faster than 800 ft a minute down, under 17 knots): more lever doesn't help, flying forward does. With crashes off the
+    co-pilot still catches it. Off while the autopilot holds the height (big map open).
+  - Flying a friend's playne, your own two settings go with you (`PilotSettings`); the air is the friend's.
 
 - **23 Dec 2026 (UTC): commercial assessment written.** Owner: "Note, this is no longer a game targeted at children." New text and
   features are for a general audience from now on; the existing child wording stays until the owner says to change it. The
@@ -1029,6 +1040,8 @@ and the model section of `docs/SETUP.md`.
   - [ ] You: smooth now? Flaps up and down, lift-off, flying about 1,500 ft up, and when a message or the co-pilot comes on.
   - [ ] You: the new flight physics: a big jet's takeoff and landing (longer), Denver or Aspen, the F-16's afterburner and hard
         turns, gliding the Cessna at 68 knots. Realistic, and still fun?
+  - [ ] You: the new flying options: "Weight in the controls" and "Chinook: rotor air" (Grown-up settings), and Cold / Hot air
+        (Free Flight setup). Do they feel right, and should any be stronger or weaker?
   - [ ] You: the sea near Boston: are the gaps gone?
   - [ ] You: first person: look down in the cockpit, in the cabin and outside: is your own body right?
   - [ ] You: the Cessna's back seats: nothing sticks through any more?
@@ -1077,8 +1090,6 @@ and the model section of `docs/SETUP.md`.
   *Decisions:*
   - [ ] You: switch on R2 in the Cloudflare dashboard (for the photo map of the whole country), and decide later how sharp
         the map should be near airports.
-  - [ ] You: the smaller physics items: playnes that take a moment to start rolling, hot and cold days, the Chinook's
-        cushion of air near the ground. Wanted?
   - [ ] You: how to share the game with the Google map (plan: docs/PLAN-sharing-and-google-costs.md),
         then set Google's daily quota and budget alerts.
   - [ ] You: a version to sell: which map it uses, made-up playne names or not, and where it is sold

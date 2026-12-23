@@ -53,7 +53,7 @@ describe("flying with friends", () => {
     expect(readCtl({ c: "ask" })).toEqual({ c: "ask" });
     expect(readCtl({ c: "steal" })).toBeNull();
     const p = readCtl({ c: "pilot", set: { crashes: true, assistLevel: 9, realism: "yes" } })!;
-    expect(p).toEqual({ c: "pilot", set: { crashes: true, assistLevel: 3, autoSpeed: false, freeHelp: false, realControls: false, realStalls: false, realism: false } });
+    expect(p).toEqual({ c: "pilot", set: { crashes: true, assistLevel: 3, autoSpeed: false, freeHelp: false, realControls: false, realStalls: false, realism: false, heavy: false, rotorAir: false } });
     expect(readInput({ r: 0.5, p: -1, t: 0.8, b: 0, sl: 0 })).toEqual({ r: 0.5, p: -1, t: 0.8, b: 0, sl: 0 });
     expect(readInput({ r: 5, p: 0, t: 0 })).toBeNull();
     expect(readInput({ r: 0, p: 0, t: 0, b: 9, sl: "x" })).toEqual({ r: 0, p: 0, t: 0, b: 0, sl: 0 });

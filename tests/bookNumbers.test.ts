@@ -12,14 +12,15 @@ const mem = createMemory();
 const guide = (o: Partial<Guidance>): Guidance => ({ targetHeading: null, targetVs: 0, targetSpeed: null, agl: 1000, runwayAgl: null, landing: false, autoFlare: false, groundHeading: null, wantRotate: false, autoRotate: false, ...o });
 const by = (id: string) => AIRCRAFT.find((a) => a.id === id)!;
 
-/** Full power from standing still: the length of the roll and the distance to 50 ft up, feet. */
+/** Full power from standing still and the stick back, as the game flies it: the length of the roll and the distance to 50 ft up, feet. */
 function takeoff(ac: AircraftDef, elevFt = 0, push?: number) {
   const p = perfFor(ac), h = elevFt * FT;
   if (push) p.takeoffPush = push;
   const s = createState({ lat: 0, lon: 0, alt: h, heading: 0, flaps: 1, throttle: 1 });
+  const m = createMemory(), g = guide({ groundHeading: 0, wantRotate: true });
   let d = 0, roll = 0, ias = 0;
   for (let t = 0; t < 150; t += DT) {
-    const e = step(s, cmd({ throttle: 1, rotate: true, targetVs: p.climbMax }), p, { groundHeight: h }, DT);
+    const e = step(s, computeCommands(2, { roll: 0, pitch: 1, throttle: 1, brake: 0 }, g, s, p, m, DT), p, { groundHeight: h }, DT);
     d += s.speed * DT;
     if (e.some((x) => x.type === "liftoff")) { roll = d; ias = indicated(s.speed, s.alt); }
     if (s.alt > h + 50 * FT) break;

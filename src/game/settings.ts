@@ -1,4 +1,5 @@
 // Parent-controlled settings, saved on this device.
+import type { AirTemp } from "../sim/physics.ts";
 
 export type WorldChoice = "auto" | "google" | "ion" | "basic" | "photo";
 export type Quality = "auto" | "high" | "low";
@@ -35,6 +36,12 @@ export interface Settings {
   /** Free Flight: realistic details (rudder, propeller swing, ground effect, bounces, F-16
    *  aerobraking, Chinook taxiing). */
   realism: boolean;
+  /** Weight in the controls: playnes take a moment to start and stop tilting and pulling up (not in lessons). */
+  heavy: boolean;
+  /** Chinook: the air cushion near the ground, more lift when moving, sinking into its own downwash. */
+  rotorAir: boolean;
+  /** Free Flight: the air's temperature, picked where you pick the airport. */
+  airTemp: AirTemp;
   /** Free Flight: the co-pilot's tips (spoken instructions and flashing hints on the controls). */
   freeTips: boolean;
   /** Puffy clouds and the cruise cloud layer. */
@@ -86,6 +93,9 @@ export const DEFAULT_SETTINGS: Settings = {
   realStalls: false,
   wind: "off",
   realism: false,
+  heavy: false,
+  rotorAir: false,
+  airTemp: "normal",
   freeTips: false,
   clouds: true,
   perfStats: false,

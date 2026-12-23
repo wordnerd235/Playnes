@@ -47,6 +47,8 @@ export interface HeliPerf {
 export interface HeliVelocity {
   fwd: number;
   side: number;
+  /** Rotor air: how far it has settled into its own downwash, 0..1. */
+  sink?: number;
 }
 const velocities = new WeakMap<FlightState, HeliVelocity>();
 export function heliVelocity(s: FlightState): HeliVelocity {
@@ -64,9 +66,30 @@ export interface HeliEnv {
   cushion: boolean;
   /** "Realistic details": stick forward on the ground taxis on the wheels. */
   taxi?: boolean;
+  /**
+   * Grown-up "rotor air": the cushion of air near the ground, more lift once it moves, and sinking into its own
+   * downwash (coming down fast without moving forward).
+   */
+  air?: boolean;
+  /** Air density against a standard day's: hot air lifts less (default 1). */
+  thin?: number;
 }
 
-export type HeliEvent = { type: "liftoff" } | { type: "touchdown"; sinkFpm: number; speedKt: number };
+export type HeliEvent = { type: "liftoff" } | { type: "touchdown"; sinkFpm: number; speedKt: number } | { type: "settling" };
+
+const smooth = (x: number, a: number, b: number) => {
+  const t = clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+/** Rotor diameter, metres: the air cushion reaches about this high. */
+const ROTOR = 18.3;
+
+/** Extra climb (m/s) at the same lever from the air under and through the rotors. */
+export function rotorLift(agl: number, speed: number): number {
+  const cushion = 2.2 * clamp(1 - agl / ROTOR, 0, 1) ** 2 * (1 - smooth(speed, 4, 15));
+  const moving = 1.8 * smooth(speed, 8, 18) * (1 - smooth(speed, 40, 70));
+  return cushion + moving;
+}
 
 /** Below this distance from the middle of the lever, it holds height. */
 const HOVER_BAND = 0.06;
@@ -87,6 +110,8 @@ export function stepHeli(s: FlightState, inp: HeliInput, perf: HeliPerf, env: He
   const sideMax = perf.sideSpeed ?? 18;
   const vel = heliVelocity(s);
   let wantVs = heliTargetVs(inp.collective, perf);
+  // Hot, thin air leaves less to climb with (cold air a little more).
+  if (wantVs > 0) wantVs *= clamp(1 + ((env.thin ?? 1) - 1) * 3, 0.5, 1.15);
   if (s.alt > perf.ceiling) wantVs = Math.min(wantVs, (perf.ceiling - s.alt) * 0.2);
 
   if (s.onGround) {
@@ -105,6 +130,7 @@ export function stepHeli(s: FlightState, inp: HeliInput, perf: HeliPerf, env: He
     if (wantVs > 0.3) {
       s.onGround = false;
       s.vs = 0.5;
+      vel.sink = 0;
       events.push({ type: "liftoff" });
     }
   } else {
@@ -132,7 +158,20 @@ export function stepHeli(s: FlightState, inp: HeliInput, perf: HeliPerf, env: He
 
     // Up and down follow the lever; near the ground the co-pilot cushions the descent.
     const agl = s.alt - env.groundHeight;
-    if (env.cushion && wantVs < 0 && agl < 25) wantVs = Math.max(wantVs, -0.6 - agl * 0.12);
+    let soft = 25;
+    if (env.air) {
+      const speed = Math.hypot(vel.fwd, vel.side);
+      wantVs += rotorLift(agl, speed);
+      // Coming down faster than about 800 ft a minute with hardly any speed: the rotors work in air they have
+      // already pushed down. More lever doesn't help; moving out of it does.
+      const before = vel.sink ?? 0, into = s.vs < -4 && speed < 9 && agl > ROTOR;
+      vel.sink = clamp(before + (into ? dt / 2.5 : -dt / 0.9), 0, 1);
+      if (before < 0.5 && vel.sink >= 0.5) events.push({ type: "settling" });
+      wantVs += (Math.min(wantVs, -4) - wantVs) * vel.sink - 6 * vel.sink;
+      // (The co-pilot needs more height to catch a faster fall.)
+      soft = Math.max(soft, (s.vs * s.vs) / 6 + 8);
+    }
+    if (env.cushion && wantVs < 0 && agl < soft) wantVs = Math.max(wantVs, -0.6 - agl * 0.12);
     s.vs += clamp(wantVs - s.vs, -3.5 * dt, 3.5 * dt);
     s.alt += s.vs * dt;
 

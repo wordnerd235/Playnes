@@ -427,6 +427,13 @@ svg { display: block; }
 .time-pick-btn { display: flex; align-items: center; gap: 6px; border: none; border-radius: 999px; padding: 6px 14px; background: #e8eef7; color: var(--ink); font-size: 17px; font-weight: 800; }
 .time-pick-btn.on { background: var(--sky); color: #fff; }
 .time-pick-icon { font-size: 20px; }
+@media (max-width: 480px) {
+  .time-pick { max-width: 100%; }
+  .time-pick-label { padding: 0 2px 0 8px; font-size: 14px; line-height: 1.1; }
+  .time-pick-btn { padding: 6px 9px; gap: 4px; font-size: 15px; }
+  .time-pick-icon { font-size: 16px; }
+}
+label.check input { flex: none; }
 .group-card { max-width: 560px; }
 .rejoin-box { background: #f3eafd; border: 3px solid #8a3fd1; border-radius: 20px; padding: 10px 14px 12px; margin: 0 0 12px; display: flex; flex-direction: column; gap: 8px; }
 .rejoin-box[hidden] { display: none; }

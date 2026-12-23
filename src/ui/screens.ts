@@ -9,6 +9,7 @@ import type { FlightResult, FreeSnapshot, LessonId, Mission } from "../game/flig
 import { deliverSave, makeSave, readSave } from "../game/saveFile.ts";
 import { buy, canBuy, charterKey, charterPlaneId, charterRewards, REWARDS, landedBefore, owns, waitingForOthers, type Progress, type Reward } from "../game/progress.ts";
 import type { Settings } from "../game/settings.ts";
+import type { AirTemp } from "../sim/physics.ts";
 import type { TimeOfDay } from "../engine/types.ts";
 import { distance, NM } from "../sim/geo.ts";
 import { saveForOffline } from "../game/offline.ts";
@@ -660,39 +661,44 @@ export class Screens {
         this.host.openGroup();
       },
     }, [h("span.walk-start-icon", {}, "👥"), h("span.group-btn-label", {}, this.host.groupLabel())]);
-    // Time of day (Test2's engine only): picked here, before you take off. It stays picked for
-    // the next flights (charters and lessons fly in the same light) until changed here.
-    let timePick: HTMLElement | null = null;
-    if (__ENGINE__ === "three") {
-      const times: [TimeOfDay, string, string][] = [
-        ["midday", "☀️", "Day"],
-        ["sunset", "🌅", "Sunset"],
-        ["now", "🕐", "Now"],
-      ];
-      const buttons = times.map(([value, icon, label]) =>
-        h(`button.time-pick-btn${(st.timeOfDay ?? "midday") === value ? ".on" : ""}`, {
+    // A row of choices that stay picked for the next flights.
+    const pickRow = <T extends string>(label: string, now: T, choices: [T, string, string, string][], pick: (v: T) => void) => {
+      const buttons = choices.map(([value, icon, name, title]) =>
+        h(`button.time-pick-btn${now === value ? ".on" : ""}`, {
           type: "button",
-          "aria-pressed": String((st.timeOfDay ?? "midday") === value),
-          title: value === "now" ? "The real time where you fly: can be night" : value === "sunset" ? "Golden light; the runway lights come on" : "Sunny midday",
+          "aria-pressed": String(now === value),
+          title,
           onclick: () => {
             this.host.sfx("click");
-            st.timeOfDay = value;
+            pick(value);
             this.host.saveSettings(false);
             buttons.forEach((b, i) => {
-              b.classList.toggle("on", times[i][0] === value);
-              b.setAttribute("aria-pressed", String(times[i][0] === value));
+              b.classList.toggle("on", choices[i][0] === value);
+              b.setAttribute("aria-pressed", String(choices[i][0] === value));
             });
           },
-        }, [h("span.time-pick-icon", {}, icon), h("span", {}, label)]),
+        }, [h("span.time-pick-icon", {}, icon), h("span", {}, name)]),
       );
-      timePick = h("div.time-pick", { role: "group", "aria-label": "Time of day" }, [h("span.time-pick-label", {}, "Time of day"), ...buttons]);
-    }
+      return h("div.time-pick", { role: "group", "aria-label": label }, [h("span.time-pick-label", {}, label), ...buttons]);
+    };
+    // Time of day (the three.js engine only): charters and lessons fly in the same light.
+    const timePick = __ENGINE__ !== "three" ? null : pickRow<TimeOfDay>("Time of day", st.timeOfDay ?? "midday", [
+      ["midday", "☀️", "Day", "Sunny midday"],
+      ["sunset", "🌅", "Sunset", "Golden light; the runway lights come on"],
+      ["now", "🕐", "Now", "The real time where you fly: can be night"],
+    ], (v) => (st.timeOfDay = v));
+    // The air (Free Flight only): hot air is thin, so takeoffs get longer and climbs weaker.
+    const airPick = pickRow<AirTemp>("Air", st.airTemp ?? "normal", [
+      ["cold", "❄️", "Cold", "14 °F: thick air, short takeoffs and strong climbs"],
+      ["normal", "🌤️", "Normal", "59 °F at sea level, the standard day"],
+      ["hot", "🔥", "Hot", "95 °F: thin air, longer takeoffs and weaker climbs, most of all at high airports"],
+    ], (v) => (st.airTemp = v));
     this.show(
       h("div.free-pick", {}, [
         this.topBar("Free Flight", () => this.home()),
         this.rejoinBox(),
         resume,
-        h("div.free-options", {}, [walkToggle, groupBtn, timePick]),
+        h("div.free-options", {}, [walkToggle, groupBtn, timePick, airPick]),
         h("p.hint", {}, AIRPORTS.length > 30 ? `Pick an airport to take off from (${AIRPORTS.length} across the country):` : "Pick an airport to take off from:"),
         h("div.airport-find", {}, [mapBtn, finder]),
         grid,
@@ -999,6 +1005,8 @@ export class Screens {
     const realControls = check("set-realcontrols", s.realControls === true);
     const realStalls = check("set-realstalls", s.realStalls === true);
     const realism = check("set-realism", s.realism === true);
+    const heavy = check("set-heavy", s.heavy === true);
+    const rotorAir = check("set-rotorair", s.rotorAir === true);
     const wind = sel("set-wind", s.wind ?? "off", [["off", "Calm (no wind)"], ["light", "Light breeze (6 to 11 knots)"], ["strong", "Strong and gusty (14 to 22 knots)"]]);
     const clouds = check("set-clouds", s.clouds !== false);
     const cloudStyle = sel("set-cloudstyle", s.cloudStyle ?? "light", [["light", "3D, smoother (default)"], ["full", "3D, full detail (slower)"], ["painted", "Painted (fastest)"]]);
@@ -1064,6 +1072,8 @@ export class Screens {
       s.realControls = realControls.checked;
       s.realStalls = realStalls.checked;
       s.realism = realism.checked;
+      s.heavy = heavy.checked;
+      s.rotorAir = rotorAir.checked;
       s.wind = wind.value as Settings["wind"];
       s.clouds = clouds.checked;
       if (__ENGINE__ === "three") s.cloudStyle = cloudStyle.value as Settings["cloudStyle"];
@@ -1179,6 +1189,8 @@ export class Screens {
             h("label.check", {}, [realControls, "Free Flight: real controls. The stick rolls and pitches the playne and it stays where you put it: banked, climbing or diving (off = Easy: let go and it flies level)"]),
             h("label.check", {}, [realStalls, "Free Flight: real stalls. Fly too slowly and the wing stalls: the nose drops and you lose height until you push forward and add power (fly-by-wire jets protect themselves, like the real ones: the F-16, Praetor 600, Falcon 8X, Gulfstreams and Global 8000)"]),
             h("label.check", {}, [realism, "Free Flight: realistic details. Rudder (buttons on screen, Q / E keys, a controller's right stick); propellers pull left at full power (the PC-12 strongly on the takeoff run); the float just above the runway, and bounces after a hard landing; the F-16 rolls at its full rate and slows by holding its nose up after touchdown; the Chinook taxis on its wheels"]),
+            h("label.check", {}, [heavy, "Weight in the controls. Playnes take a moment to start and stop tilting and pulling up: hardly noticeable in the F-16, a good half second in the biggest jets (off = they answer at once; never in lessons)"]),
+            h("label.check", {}, [rotorAir, "Chinook: rotor air. A cushion of air near the ground, extra lift once it moves, and it can sink into its own downwash if it comes straight down fast: fly forward to get out (off = the lever alone decides)"]),
             field("Free Flight wind", wind, "Blows the playne sideways over the ground (point into it to fly straight), with bumps when it's strong. From a new direction each flight."),
             h("label.check", {}, [freeHelp, "Free Flight: co-pilot helps land and take off: lines up, holds the glide path, flares, keeps the takeoff straight (off = you fly it; the brakes still stop you after touchdown)"]),
             h("label.check", {}, [solo, "Charters to an airport you've landed at before are solo: no rings, tips or co-pilot help (off = the co-pilot always helps)"]),

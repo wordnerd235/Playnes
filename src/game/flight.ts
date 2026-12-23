@@ -37,7 +37,7 @@ import { agreedOffset } from "./groundOffset.ts";
 import { fixKnown, plausibleRunwayHeight, startHeight, strikeCrashes, touchdownKind, type GroundRead } from "./ground.ts";
 import { Cockpit, PassengerWindow } from "../ui/cockpit.ts";
 import { HudGlass } from "../ui/hudGlass.ts";
-import { createState, densityRatio, indicated, perfFor, speedOfSound, stallSpeed, step, type Commands, type FlightState, type Perf } from "../sim/physics.ts";
+import { createState, densityRatio, indicated, perfFor, speedOfSound, setAirTemp, stallSpeed, step, warmAirRatio, type AirTemp, type Commands, type FlightState, type Perf } from "../sim/physics.ts";
 import type { Hud, HudData, Prompt } from "../ui/hud.ts";
 import { gfxOn } from "../world/safety.ts";
 import type { World } from "../world/world.ts";
@@ -184,6 +184,12 @@ export interface FlightDeps {
   wind?: WindSetting;
   /** Free Flight: realistic details (grown-up setting). */
   realism?: boolean;
+  /** Playnes take a moment to start and stop tilting and pulling up (grown-up setting). */
+  heavy?: boolean;
+  /** The Chinook's air cushion, extra lift when moving and sinking into its own downwash (grown-up setting). */
+  rotorAir?: boolean;
+  /** Free Flight: a cold, normal or hot day. */
+  airTemp?: AirTemp;
   /** Free Flight: the co-pilot gives tips (spoken instructions, flashing hints on the controls). */
   freeTips?: boolean;
   /** Free Flight: never landed at this airport in Free Flight yet (shows the sky guide line on the way). */
@@ -510,6 +516,7 @@ export class FlightSession {
   constructor(deps: FlightDeps, readonly mission: Mission) {
     this.d = deps;
     this.ac = deps.aircraft;
+    setAirTemp(deps.airTemp ?? "normal");
     this.p = perfFor(this.ac);
     this.clouds = deps.world.engine.cloudLayer();
     this.view = new PlaneView(deps.world, deps.aircraft);
@@ -1574,6 +1581,7 @@ export class FlightSession {
     const landingConfig = !s.onGround && !landingZone && (s.gearDown || this.ac.shape.fixedGear) && c.throttle < 0.25 && indicated(s.speed, s.alt) < p.vapp * 1.5;
 
     const g: Guidance = {
+      heavy: !!this.d.heavy,
       targetHeading: null,
       targetVs: 0,
       targetSpeed: null,
@@ -1671,7 +1679,7 @@ export class FlightSession {
     this.spoilersOut = cmd.spoilers ?? 0;
     // The ground is always solid (ground.ts); what a touchdown means is decided below.
     const preAlt = s.alt;
-    const events = step(s, cmd, p, { groundHeight: ground, surface: overRunway || !s.onGround ? "runway" : "grass", real: !!this.d.realControls, realStall: !!this.d.realStalls && !p.protectedEnvelope, realism: !!this.d.realism }, dt);
+    const events = step(s, cmd, p, { groundHeight: ground, surface: overRunway || !s.onGround ? "runway" : "grass", real: !!this.d.realControls, realStall: !!this.d.realStalls && !p.protectedEnvelope, realism: !!this.d.realism, heavy: !!this.d.heavy }, dt);
     this.blowWind(dt);
 
     for (const e of events) {
@@ -1803,9 +1811,13 @@ export class FlightSession {
     const wasGround = s.onGround;
     const slide = ap || edgeErr !== null ? 0 : c.slide;
     const preAlt = s.alt;
-    const events = stepHeli(s, { collective, fwd, turn, slide }, CHINOOK_PERF, { groundHeight: touch, cushion: !crashes, taxi: !!this.d.realism }, dt);
+    const events = stepHeli(s, { collective, fwd, turn, slide }, CHINOOK_PERF, { groundHeight: touch, cushion: !crashes, taxi: !!this.d.realism, air: !!this.d.rotorAir && !ap, thin: warmAirRatio(s.alt) }, dt);
     this.blowWind(dt);
     for (const e of events) {
+      if (e.type === "settling") {
+        this.d.hud.toast("Sinking in your own downwash: fly forward!");
+        this.view.shake = Math.max(this.view.shake, 0.3);
+      }
       if (e.type === "liftoff") {
         const near = this.airportWithin(2000);
         this.freeFrom = near;
@@ -2682,6 +2694,7 @@ export class FlightSession {
     const agl = s.alt - ground;
     const landing = this.phase === "approach" || this.phase === "rollout";
     const g: Guidance = {
+      heavy: !!this.d.heavy,
       targetHeading: null,
       targetVs: 0,
       targetSpeed: null,
@@ -2809,7 +2822,7 @@ export class FlightSession {
     }
     this.lastCmd = { targetBank: cmd.targetBank, targetVs: cmd.targetVs };
     this.spoilersOut = cmd.spoilers ?? 0;
-    const events = step(s, cmd, p, { groundHeight: ground }, dt);
+    const events = step(s, cmd, p, { groundHeight: ground, heavy: !!this.d.heavy }, dt);
 
     for (const e of events) {
       if (e.type === "liftoff") this.onLiftoff();
@@ -3505,7 +3518,7 @@ export class FlightSession {
   /** Your own settings that change how a playne flies (they go with you when you fly a friend's). */
   private pilotSettings(): PilotSettings {
     const d = this.d;
-    return { crashes: !!d.crashes, assistLevel: d.assistLevel, autoSpeed: !!d.autoSpeed, freeHelp: !!d.freeHelp, realControls: !!d.realControls, realStalls: !!d.realStalls, realism: !!d.realism };
+    return { crashes: !!d.crashes, assistLevel: d.assistLevel, autoSpeed: !!d.autoSpeed, freeHelp: !!d.freeHelp, realControls: !!d.realControls, realStalls: !!d.realStalls, realism: !!d.realism, heavy: !!d.heavy, rotorAir: !!d.rotorAir };
   }
 
   /** The friend sitting in your playne's co-pilot seat, if any. */

@@ -119,6 +119,8 @@ export interface PilotSettings {
   realControls: boolean;
   realStalls: boolean;
   realism: boolean;
+  heavy: boolean;
+  rotorAir: boolean;
 }
 export type CtlMsg = { c: "ask" | "give" | "take" | "back" } | { c: "pilot"; set: PilotSettings };
 
@@ -696,6 +698,8 @@ export function readCtl(m: Record<string, unknown>): CtlMsg | null {
       realControls: x.realControls === true,
       realStalls: x.realStalls === true,
       realism: x.realism === true,
+      heavy: x.heavy === true,
+      rotorAir: x.rotorAir === true,
     },
   };
 }

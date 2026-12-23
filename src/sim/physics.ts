@@ -45,6 +45,9 @@ export interface FlightState {
   aloft?: number;
   /** "Real stalls": the wing has stalled (too slow for the lift it's asked for). */
   stalled?: boolean;
+  /** "Weight in the controls": how fast it is rolling and pitching right now, degrees a second. */
+  rollV?: number;
+  pitchV?: number;
 }
 
 export interface Commands {
@@ -100,6 +103,8 @@ export interface StepEnv {
    * aerobraking and full roll rate.
    */
   realism?: boolean;
+  /** Grown-up "weight in the controls": tilting and pulling up build and die away over a moment (Perf.rollLag, pitchLag). */
+  heavy?: boolean;
 }
 
 /** Derived per-aircraft constants. Speeds are m/s; vr/vapp/vclimb/vstall/vmo are indicated airspeeds. */
@@ -132,6 +137,9 @@ export interface Perf {
   glideRatio: number;
   /** Drag of a propeller the air turns (power at idle), like dragK. 0 = none. */
   windmillK: number;
+  /** "Weight in the controls": seconds to reach (and to stop from) the full roll and pitch rate. */
+  rollLag: number;
+  pitchLag: number;
   /** Share of the climb's thrust there is on the takeoff roll (AircraftDef.takeoffPush). */
   takeoffPush: number;
   /** Wheel brakes at full, and what the spoilers add to them, in g. */
@@ -171,17 +179,34 @@ export interface Perf {
 
 // ----- International Standard Atmosphere -----
 
+/** Free Flight's air: how much warmer (degrees C) than a standard day, 15 C at sea level. Hot = 95 F, cold = 14 F. */
+export type AirTemp = "cold" | "normal" | "hot";
+const AIR_TEMPS: Record<AirTemp, number> = { cold: -25, normal: 0, hot: 20 };
+let warmer = 0;
+/** Set for a whole flight, when it starts (the air is the same for everything that flies in it). */
+export function setAirTemp(t: AirTemp): void {
+  warmer = AIR_TEMPS[t] ?? 0;
+}
+/** Air density against a standard day's (hot air is thinner: 0.94 at 95 F). */
+export function warmAirRatio(h: number): number {
+  const t = standardTemp(h);
+  return t / (t + warmer);
+}
+/** A standard day's temperature (kelvin) at a height in meters. */
+function standardTemp(h: number): number {
+  return h < 11000 ? 288.15 - 0.0065 * Math.max(-500, h) : 216.65;
+}
+
 /** Air density ratio (sigma = rho / rho0) at a height in meters. */
 export function densityRatio(h: number): number {
   const z = Math.max(-500, h);
-  if (z < 11000) return (1 - 2.25577e-5 * z) ** 4.2559;
-  return 0.29707 * Math.exp(-(z - 11000) / 6341.6);
+  const standard = z < 11000 ? (1 - 2.25577e-5 * z) ** 4.2559 : 0.29707 * Math.exp(-(z - 11000) / 6341.6);
+  return warmer ? standard * warmAirRatio(h) : standard;
 }
 
 /** Speed of sound (m/s) at a height in meters. */
 export function speedOfSound(h: number): number {
-  const t = h < 11000 ? 288.15 - 0.0065 * Math.max(-500, h) : 216.65;
-  return 20.0468 * Math.sqrt(t);
+  return 20.0468 * Math.sqrt(standardTemp(h) + warmer);
 }
 
 /** Indicated airspeed (m/s) from true airspeed at height h (low-speed approximation, EAS). */
@@ -223,6 +248,17 @@ const BRAKES: Record<AircraftDef["kind"], [number, number]> = { piston: [0.17, 0
  * Thrust falls with altitude and speed; drag grows with density x speed^2.
  */
 export function perfFor(ac: AircraftDef): Perf {
+  // (The book's numbers are for a standard day, whatever today's air is.)
+  const today = warmer;
+  warmer = 0;
+  try {
+    return calibrate(ac);
+  } finally {
+    warmer = today;
+  }
+}
+
+function calibrate(ac: AircraftDef): Perf {
   const vclimb = ac.vclimb * KT;
   const climbMax = ac.climbFpm * FT_PER_MIN;
   const vc = ac.cruiseKt * KT;
@@ -265,6 +301,7 @@ export function perfFor(ac: AircraftDef): Perf {
     else hi = mid;
   }
   const dragK = Math.sqrt(lo * hi);
+  const size = clamp((ac.shape.length - 8) / 26, 0, 1);
   const flaps0 = ac.vstallClean ?? ac.vstall;
   // (Flaps lower the stall speed by about 6% a step, or by what the maker says.)
   const stalls = ac.vstallClean ? [flaps0, ac.vstallTakeoff ?? flaps0 * 0.86, ac.vstall * 1.03, ac.vstall] : [0, 1, 2, 3].map((n) => flaps0 * (1 - 0.06 * n));
@@ -285,6 +322,9 @@ export function perfFor(ac: AircraftDef): Perf {
     inducedK: kiFor(dragK),
     glideRatio,
     windmillK: vg ? Math.max(0, G / glideRatio / 2 / (vg * vg) - dragK) : 0,
+    // (A Cessna answers almost at once, a Global takes over half a second; the F-16 hardly any time.)
+    rollLag: ac.kind === "fighter" ? 0.12 : 0.15 + 0.5 * size,
+    pitchLag: ac.kind === "fighter" ? 0.18 : 0.2 + 0.6 * size,
     takeoffPush: ac.takeoffPush ?? 1,
     brakeG: BRAKES[ac.kind][0],
     spoilerG: BRAKES[ac.kind][1],
@@ -328,10 +368,10 @@ export function stallSpeed(p: Perf, flaps: number): number {
 /**
  * How far above the stall speed the co-pilot keeps the wing: 1.2 times, but less in the first seconds after
  * lift-off (playnes leave the runway at about 1.1 times and speed up from there). Where the maker gives the
- * flaps-up stall speed, 1.1 times is enough with the flaps up: a PC-12 raises them at about 100 knots.
+ * flaps-up stall speed, 1.1 times is enough with the flaps up or set for takeoff: a PC-12 raises them at about 100 knots.
  */
 export function stallMargin(s: FlightState, p: Perf): number {
-  const steady = p.bookStall ? 1.1 + 0.1 * clamp(s.flapsNow ?? s.flaps, 0, 1) : 1.2;
+  const steady = p.bookStall ? 1.1 + 0.1 * clamp((s.flapsNow ?? s.flaps) - 1, 0, 1) : 1.2;
   return 1.07 + (steady - 1.07) * clamp(((s.aloft ?? 99) - 6) / 6, 0, 1);
 }
 
@@ -424,6 +464,16 @@ function angleOfAttack(ias: number, flaps: number, p: Perf): number {
   return clamp(5 * (p.vapp / Math.max(ias, 1)) ** 2 - flaps * 0.8, -1, 14);
 }
 
+/**
+ * "Weight in the controls": the new turning speed (degrees a second) toward something `left` degrees away. It
+ * takes `lag` seconds to build up to the full rate, and slows in time to stop there without swinging past.
+ */
+function weighty(now: number, left: number, up: number, down: number, lag: number, dt: number): number {
+  const gain = Math.min(up, down) / lag;
+  const want = Math.sign(left) * Math.min(left > 0 ? up : down, Math.sqrt(2 * gain * Math.abs(left)) * 0.85, Math.abs(left) * (3 / lag));
+  return clamp(approach(now, want, gain * dt), -down, up);
+}
+
 /** Advance the flight state by dt seconds. Returns events that happened during the step. */
 export function step(s: FlightState, cmd: Commands, p: Perf, env: StepEnv, dt: number): FlightEvent[] {
   const events: FlightEvent[] = [];
@@ -439,7 +489,7 @@ export function step(s: FlightState, cmd: Commands, p: Perf, env: StepEnv, dt: n
   // speedbrakes come out. It never climbs on its own (that would look like a runaway altimeter).
   const over = overspeed(p, ias, mach);
   // (From the runway's thrust to the climb's over the first seconds in the air.)
-  const push = s.onGround ? p.takeoffPush : p.takeoffPush + (1 - p.takeoffPush) * clamp(((s.aloft ?? 99) - 1) / 10, 0, 1);
+  const push = s.onGround ? p.takeoffPush : p.takeoffPush + (1 - p.takeoffPush) * clamp((s.aloft ?? 99) / 3, 0, 1);
   const thrust = thrustAccel(p, s.throttle, s.speed, s.alt) * (1 - over) * push;
   const spoilers = p.speedbrakes ? clamp(cmd.spoilers ?? 0, 0, 1) : 0;
   // Speedbrakes bite harder the faster you go (they work on the air rushing past).
@@ -489,6 +539,7 @@ export function step(s: FlightState, cmd: Commands, p: Perf, env: StepEnv, dt: n
       s.onGround = false;
       s.gamma = 0.4;
       s.aloft = 0;
+      s.rollV = s.pitchV = 0;
       s.noseOff = s.pitch - (s.gamma + angleOfAttack(ias, s.flapsNow, p));
       events.push({ type: "liftoff" });
     }
@@ -498,7 +549,11 @@ export function step(s: FlightState, cmd: Commands, p: Perf, env: StepEnv, dt: n
     const bankMax = Math.min(85, Math.acos(1 / p.gLimit) / DEG);
     // (The real F-16 rolls at 240 degrees a second; Easy keeps it at 180.)
     const rollRate = env.realism && p.kind === "fighter" ? Math.max(p.rollRate, 240) : p.rollRate;
-    s.bank = approach(s.bank, clamp(cmd.targetBank, -bankMax, bankMax), rollRate * dt);
+    const wantBank = clamp(cmd.targetBank, -bankMax, bankMax);
+    if (env.heavy) {
+      s.rollV = weighty(s.rollV ?? 0, wantBank - s.bank, rollRate, rollRate, p.rollLag, dt);
+      s.bank += s.rollV * dt;
+    } else s.bank = approach(s.bank, wantBank, rollRate * dt);
     const nTurn = 1 / Math.cos(s.bank * DEG);
 
     // Envelope protection: never let the wing stall. Short of airspeed, the nose comes down
@@ -566,7 +621,13 @@ export function step(s: FlightState, cmd: Commands, p: Perf, env: StepEnv, dt: n
     // it, rolling in and pulling, so it gets its positive-g rate both ways.)
     const downRate = stallGamma !== null ? 14 : p.diveByAngle ? upRate : Math.min(p.gammaRate, ((1 + p.gNeg) * G) / vRef / DEG);
     const gammaBefore = s.gamma;
-    s.gamma = approach(s.gamma, targetGamma, (targetGamma > s.gamma ? upRate : downRate) * dt);
+    if (env.heavy && stallGamma === null) {
+      s.pitchV = weighty(s.pitchV ?? 0, targetGamma - s.gamma, upRate, downRate, p.pitchLag, dt);
+      s.gamma += s.pitchV * dt;
+    } else {
+      s.pitchV = 0;
+      s.gamma = approach(s.gamma, targetGamma, (targetGamma > s.gamma ? upRate : downRate) * dt);
+    }
     const pull = dt > 0 ? (vRef * (s.gamma - gammaBefore) * DEG) / dt / G : 0;
     const nNow = clamp(nTurn * Math.cos(s.gamma * DEG) + (p.diveByAngle ? Math.abs(pull) : pull), -p.gNeg, p.gLimit);
     // Eased over about a quarter of a second (g builds as the nose moves; it doesn't jump).

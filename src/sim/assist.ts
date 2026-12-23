@@ -50,6 +50,8 @@ export interface Guidance {
   powerGlide?: boolean;
   /** Real controls: the co-pilot's landing help is flying the glide path (targetVs). */
   glidePath?: boolean;
+  /** "Weight in the controls" is on (StepEnv.heavy). */
+  heavy?: boolean;
 }
 
 export interface AssistMemory {
@@ -90,14 +92,16 @@ function realStick(input: StickInput, g: Guidance, s: FlightState, p: Perf, mem:
   const rollRate = Math.min(p.rollRate, 120);
   let bank = mem.bankHold ?? s.bank;
   // Never let the hold run far ahead of the playne: let go and the roll stops right there.
-  bank = clamp(bank, s.bank - 4, s.bank + 4);
+  // (With "weight in the controls" it needs more room to get going, and rolls on for a moment when let go.)
+  const roomB = g.heavy ? 4 + rollRate * p.rollLag * 0.6 : 4, roomG = g.heavy ? 3 + p.gammaRate * p.pitchLag * 0.6 : 3;
+  bank = clamp(bank, s.bank - roomB, s.bank + roomB);
   if (Math.abs(input.roll) > 0.04) bank += input.roll * rollRate * dt;
   bank = clamp(bank, -maxBank, maxBank);
   mem.bankHold = bank;
 
   const maxGamma = Math.asin(p.maxPathSin) / DEG;
   let gamma = mem.gammaHold ?? s.gamma;
-  gamma = clamp(gamma, s.gamma - 3, s.gamma + 3);
+  gamma = clamp(gamma, s.gamma - roomG, s.gamma + roomG);
   const pitchRate = p.gammaRate * 0.7;
   if (Math.abs(input.pitch) > 0.04) gamma += input.pitch * pitchRate * dt;
   // In a bank the lift tilts away from straight up: without back pressure the nose drops,
