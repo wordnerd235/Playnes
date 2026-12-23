@@ -24,9 +24,23 @@ describe("where the map's detail goes", () => {
     expect(big).toBeLessThanOrEqual(small);
     expect(offMiddle(0, 50, 100)).toBe(0);
   });
-  it("looks ahead by speed, up to 300 m", () => {
-    expect(lookAheadM(60)).toBe(150);
-    expect(lookAheadM(400)).toBe(300);
+  it("at jet speed spends less on the sides, the same on what's ahead", () => {
+    for (const d of [100, 800, 4000]) expect(detailWeight(SHARE_FOCUS, 0, d, 240)).toBe(detailWeight(SHARE_FOCUS, 0, d, 0));
+    expect(detailWeight(SHARE_FOCUS, 30, 800, 240)).toBeCloseTo(0.3);
+    expect(detailWeight(SHARE_FOCUS, 30, 800, 60)).toBe(detailWeight(SHARE_FOCUS, 30, 800));
+    let last = Infinity;
+    for (let v = 0; v < 300; v += 10) {
+      const w = detailWeight(SHARE_FOCUS, 25, 800, v);
+      expect(w).toBeLessThanOrEqual(last);
+      last = w;
+    }
+    // Something close still counts in full (the wheels stand on it).
+    expect(detailWeight(SHARE_FOCUS, 60, 100, 240)).toBe(1);
+  });
+
+  it("looks ahead by speed, up to a kilometre", () => {
+    expect(lookAheadM(60)).toBe(240);
+    expect(lookAheadM(400)).toBe(1000);
     expect(lookAheadM(-5)).toBe(0);
   });
 });

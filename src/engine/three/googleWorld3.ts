@@ -308,7 +308,10 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
       // Past about 500 kt it eases further, to 2.2x by about 780 kt: low and that fast the map
       // can't load pieces as quickly as they pass (owner, 20 Dec: 773 kt at 800 ft, the map
       // emptied with 96 pieces waiting to be prepared).
-      const raw = 1 + 0.6 * Math.min(1, Math.max(0, (speed - 90) / 160)) + 0.6 * Math.min(1, Math.max(0, (speed - 250) / 150));
+      // (Not up to 500 kt where the number of pieces is limited: that already keeps the detail to what
+      // can be drawn, and easing on top made the ground ahead blurrier than it had to be, 23 Dec.)
+      const eased = engine.tune.focusMap && maxPieces > 0 ? 0 : 0.6 * Math.min(1, Math.max(0, (speed - 90) / 160));
+      const raw = 1 + eased + 0.6 * Math.min(1, Math.max(0, (speed - 250) / 150));
       const k = speedDetailStep(speedK, raw);
       if (k === speedK) return;
       speedK = k;

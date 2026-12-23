@@ -19,6 +19,14 @@ export const SHARE_FOCUS: Readonly<DetailShare> = { boost: 1.5, edge: 0.6, far: 
 
 /** Degrees from the middle of the view between which the detail falls off (an iPad's edge is ~35). */
 const EDGE0 = 10, EDGE1 = 38;
+/**
+ * At jet speed (between these, m/s: 120 to 350 kt) the sides rush past, so their detail goes to the ground
+ * ahead instead. Owner, 23 Dec, F-16 at 460 kt: "annoying to have the tiles loading so close to the
+ * jet and being blurry until then". The same flight with an iPad's number of pieces: the pieces
+ * 1,000 and 1,500 m ahead twice as fine as before (4 and 8 m steps instead of 8 and 16).
+ */
+const JET0 = 60, JET1 = 180;
+const JET_EDGE = 0.2, JET_EDGE0 = 8, JET_EDGE1 = 30;
 /** The same for the distance, metres. */
 const FAR0 = 1500, FAR1 = 8000;
 /** Ground this close always counts in full: the wheels, the pilot's feet and the shadow stand on it. */
@@ -32,11 +40,13 @@ const smooth = (a: number, b: number, x: number): number => {
 /**
  * What a map piece's error counts for. `offDeg`: how far the piece's nearest part is from the middle of
  * the view (0 when the middle is inside it). A bigger piece is never further off than the ones inside
- * it, so detail grows step by step and never skips back.
+ * it, so detail grows step by step and never skips back. `speed` in m/s.
  */
-export function detailWeight(s: DetailShare, offDeg: number, distance: number): number {
+export function detailWeight(s: DetailShare, offDeg: number, distance: number, speed = 0): number {
   if (s.boost === 1 && s.edge === 1 && s.far === 1) return 1;
-  const w = s.boost * (1 - (1 - s.edge) * smooth(EDGE0, EDGE1, offDeg)) * (1 - (1 - s.far) * smooth(FAR0, FAR1, distance));
+  const jet = Math.min(1, Math.max(0, (speed - JET0) / (JET1 - JET0)));
+  const edge = s.edge + (Math.min(s.edge, JET_EDGE) - s.edge) * jet;
+  const w = s.boost * (1 - (1 - edge) * smooth(EDGE0 + (JET_EDGE0 - EDGE0) * jet, EDGE1 + (JET_EDGE1 - EDGE1) * jet, offDeg)) * (1 - (1 - s.far) * smooth(FAR0, FAR1, distance));
   return distance < CLOSE_M ? Math.max(1, w) : w;
 }
 
@@ -46,9 +56,12 @@ export function offMiddle(along: number, L: number, r: number): number {
   return (Math.max(0, Math.acos(Math.min(1, Math.max(-1, along / L))) - Math.asin(r / L)) * 180) / Math.PI;
 }
 
-/** Load ahead: how far ahead (metres) the map is already loaded as if you were there. */
+/**
+ * Load ahead: how far ahead (metres) the map is already loaded as if you were there. Four seconds, up to
+ * 1 km (it was 300 m: a second and a bit in a fast jet).
+ */
 export function lookAheadM(speed: number): number {
-  return Math.min(300, Math.max(0, speed) * 2.5);
+  return Math.min(1000, Math.max(0, speed) * 4);
 }
 
 /** Fuller than this: the detail stays as it is. */

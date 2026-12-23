@@ -8,6 +8,7 @@ import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { TilesRenderer } from "3d-tiles-renderer";
 import { llhFromEcef } from "../geo.ts";
 import { detailWeight, lookAheadM, offMiddle, SHARE_FOCUS } from "./detailShare.ts";
+import { keepListSmall, LeanBounds } from "./mapList.ts";
 import { MapPace } from "./mapPace.ts";
 import { PicturePacker, type PictureParser } from "./packPictures.ts";
 import { GLTFExtensionsPlugin, GoogleCloudAuthPlugin, TilesFadePlugin, UnloadTilesPlugin } from "3d-tiles-renderer/plugins";
@@ -57,6 +58,7 @@ export class GoogleTiles {
 
   constructor(key: string, cacheMB: number, overlayParent: HTMLElement) {
     const tiles = new TilesRenderer();
+    keepListSmall(tiles);
     tiles.registerPlugin(new GoogleCloudAuthPlugin({ apiToken: key, autoRefreshToken: true, useRecommendedSettings: true }));
     const draco = new DRACOLoader().setDecoderPath("./draco/");
     tiles.registerPlugin(new GLTFExtensionsPlugin({ dracoLoader: draco, plugins: [(parser: PictureParser) => ({ name: "PLAYNES_PICTURES", loadTexture: (i: number) => (this.pace.on && this.packer?.working ? this.packer.load(parser, i) : null) })] } as never));
@@ -70,7 +72,11 @@ export class GoogleTiles {
     const mobile = navigator.maxTouchPoints > 1;
     this.mobile = mobile;
     tiles.parseQueue.maxJobs = mobile ? 1 : 3;
-    tiles.downloadQueue.maxJobsPerOrigin = mobile ? 6 : 10;
+    tiles.downloadQueue.maxJobsPerOrigin = 10;
+    // On iPads and phones fewer pieces that aren't in use are kept (some 900 are in use over a city): by
+    // memory alone it kept 2,500 packed ones, and the browser goes through them all at each clean-up
+    // (mapList.ts). Coming back somewhere, they come from the browser's own store.
+    if (mobile) tiles.lruCache.minSize = 1200;
     tiles.addEventListener("load-model", (e: { scene: Object3D }) => {
       e.scene.traverse((o) => {
         const m = (o as Mesh).material as Material | undefined;
@@ -146,9 +152,9 @@ export class GoogleTiles {
   private velocity = new Vector3();
   private ahead = new Vector3();
   private isAhead = false;
+  private speed = 0;
   private lastT = 0;
   private toMap = new Matrix4();
-  private balls = new WeakMap<object, Sphere>();
 
   /** Where the view points and moves, evened out so shakes and quick glances don't swap pieces. */
   private followView(camera: PerspectiveCamera): void {
@@ -167,7 +173,7 @@ export class GoogleTiles {
       else this.velocity.lerp(_v, 1 - Math.exp(-dt / 1.5));
     }
     this.lastPos.copy(_o);
-    const speed = this.velocity.length();
+    const speed = (this.speed = this.velocity.length());
     this.isAhead = speed > 15;
     if (this.isAhead) this.ahead.copy(_o).addScaledVector(this.velocity, lookAheadM(speed) / speed);
   }
@@ -183,13 +189,17 @@ export class GoogleTiles {
       }
     }
     if (!Number.isFinite(target.error)) return;
-    let ball = this.balls.get(tile);
-    if (!ball) {
-      bv.getSphere((ball = new Sphere()));
-      this.balls.set(tile, ball);
+    let r: number;
+    if (bv instanceof LeanBounds) {
+      _v.set(bv.x, bv.y, bv.z);
+      r = bv.radius;
+    } else {
+      bv.getSphere(_ball);
+      _v.copy(_ball.center);
+      r = _ball.radius;
     }
-    _v.copy(ball.center).sub(info.position);
-    target.error *= detailWeight(SHARE_FOCUS, offMiddle(_v.dot(this.viewDir), _v.length(), ball.radius), d);
+    _v.sub(info.position);
+    target.error *= detailWeight(SHARE_FOCUS, offMiddle(_v.dot(this.viewDir), _v.length(), r), d, this.speed);
   }
 
   /** The share of the map's memory that the pieces in use now take (0-1 and over). */
@@ -314,6 +324,7 @@ export class GoogleTiles {
   }
 }
 
+const _ball = new Sphere();
 const _o = new Vector3();
 const _d = new Vector3();
 const _v = new Vector3();
@@ -323,7 +334,7 @@ interface MapTile {
   geometricError: number;
   traversal: { isLeaf: boolean; inFrustum: boolean };
   internal: { hasRenderableContent: boolean };
-  engineData: { boundingVolume: { distanceToPoint(p: Vector3): number; getSphere(s: Sphere): void } };
+  engineData: { boundingVolume: LeanBounds | { distanceToPoint(p: Vector3): number; getSphere(s: Sphere): void } };
 }
 interface ViewError {
   inView: boolean;
