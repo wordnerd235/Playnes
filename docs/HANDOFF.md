@@ -12,7 +12,7 @@ and the model section of `docs/SETUP.md`.
   2-frame one 1.1 s later; nothing on the map changes at those moments.
   *Stops, most likely cause:* the browser clearing its memory. The game's own map code was flown over the same route in
   Safari's JavaScript engine (bun, `BUN_JSC_logGC=1`): a full clean-up about every 8 s, 45-70 ms on this
-  computer, 2.5-3.5 million objects. Now (`src/engine/three/mapList.ts`): a piece's place is one object instead of 30, a loaded
+  computer, about 2.5 million objects. Now (`src/engine/three/mapList.ts`): a piece's place is one object instead of 30, a loaded
   piece no longer holds on to its file and reader (only `asset`, which has Google's copyright line), and iPads keep 1,200 pieces
   instead of whatever fits. 0.65 million objects, 208 MB instead of 669, 18 ms instead of 45. NOT yet confirmed on the iPad.
   *Blurry ahead, three bugs:* (1) under 1,000 ft the ground-measuring camera switched off `focusMap` and the look-ahead
@@ -22,6 +22,9 @@ and the model section of `docs/SETUP.md`.
   easing up to 500 kt where the piece limit already holds, 16 downloads at once instead of 6.
   Pieces wanted on that flight: 280-300 steadily (was 100-560); of those drawn, 125 in the two finest steps (was 40).
   In Test2 and Test3. Measuring trap: bun needs stand-ins for ImageBitmap, or nothing is ever unloaded.
+  Browser checks: Test3 all pass. Test2: `third` fails, and fails the same on 4846dd1 (live before this): in Test2's older
+  cabins the third-person view loses the pilot at some spots by the PC-12's front and back, and one in the Global 8000.
+  The better inside camera spots came with Test3's cabins. Not changed.
 - **23 Dec 2026 (evening): Test2 draws like Test3 now, and Test3 has a little more map.** The owner's card: Test3 at 56, 61, 61
   fps; they said yes to both. Test2's own choices (`TUNE_TEST2` in `src/engine/three/tuning.ts`) are what that card
   measured: joined full-screen steps, lighter clouds' shadows, the packed, focused map in even steps, no blur

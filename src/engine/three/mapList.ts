@@ -2,7 +2,7 @@
 // the whole picture stood still for 5-6 frames every 8 to 11 seconds, with nothing on the map changing.
 // The same flight in Safari's JavaScript engine: about that often the browser goes through everything
 // the page keeps in memory to clear out what is no longer used, and the longer that list, the longer the
-// stop. The map kept 3.5 million things: each of some 38,000 known pieces was made of about 40 of
+// stop. The map kept about 2.5 million things: each of some 38,000 known pieces was made of about 40 of
 // them, and each loaded piece still held the file it came from. Here:
 // - where a piece is, is one thing instead of thirty (LeanBounds), with the same answers;
 // - once a piece is loaded, only the copyright line of its file is kept.
