@@ -28,6 +28,7 @@ import { GroupPanel } from "./ui/group.ts";
 import { loadLook } from "./avatar/look.ts";
 import { pad } from "./input/pad.ts";
 import { helpChoice, openPadGuide } from "./ui/padGuide.ts";
+import { initCleanView } from "./ui/cleanView.ts";
 
 const app = document.getElementById("app") as HTMLElement;
 
@@ -136,6 +137,11 @@ class Game implements ScreenHost {
     this.audio.onCaption = (l) => this.hud.setCaption(l);
     this.audio.volume = this.settings.volume;
     this.applyControlSettings();
+    initCleanView(this.settings.cleanView === true, (on) => {
+      this.audio.sfx("click");
+      this.settings.cleanView = on;
+      saveSettings(this.settings);
+    });
     this.controls.on((e) => {
       if (e === "pause" && this.flight) this.togglePause();
       // (The controller's LT: the "Names" button.)

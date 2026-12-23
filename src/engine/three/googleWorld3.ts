@@ -203,6 +203,9 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
     try {
       const fixes = await gi.measure(points, {
         perBatch,
+        // (While flying: behind the player's view in the line, so a bit longer to get there.)
+        canWait: engine.rendering,
+        maxMs: engine.rendering ? 25_000 : 15_000,
         // The game may be behind the menus (not drawing): ask the map to load anyway.
         pump: () => {
           if (!engine.rendering) g.tiles.update();

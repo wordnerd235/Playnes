@@ -47,6 +47,8 @@ export interface Settings {
   /** The map behind the menus holds still (a fixed view of the airport) instead of slowly
    *  circling it. Unset means on (owner, 20 Dec 2026: the spinning map isn't great). */
   menuStill?: boolean;
+  /** With a game controller: the on-screen touch controls are hidden (the "Clean view" button). */
+  cleanView?: boolean;
   /** Small performance readout in the corner while flying (for troubleshooting slowdowns). */
   perfStats: boolean;
   /** Google mode: names of cities and towns over the map (the "Names" button). */

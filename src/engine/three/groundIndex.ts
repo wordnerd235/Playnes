@@ -310,9 +310,9 @@ export class TileGround {
    * Known ground heights at points that may be far from the camera (runway ends): a small camera
    * looks down on each so its fine pieces load, then the reading is taken once it is known.
    * Undefined where it didn't become known in time. `pump` runs the map's loading when the
-   * game isn't drawing; `perBatch` cameras work at once.
+   * game isn't drawing; `perBatch` cameras work at once. `canWait`: what the player sees loads first.
    */
-  async measure(points: { lat: number; lon: number }[], o: { perBatch: number; maxMs?: number; pump?: () => void; guess?: (lat: number, lon: number) => number; wait?: (ms: number) => Promise<void> }): Promise<(GroundFix | undefined)[]> {
+  async measure(points: { lat: number; lon: number }[], o: { perBatch: number; maxMs?: number; pump?: () => void; guess?: (lat: number, lon: number) => number; wait?: (ms: number) => Promise<void>; canWait?: boolean }): Promise<(GroundFix | undefined)[]> {
     const out: (GroundFix | undefined)[] = points.map(() => undefined);
     const maxMs = o.maxMs ?? 15_000;
     const wait = o.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
@@ -345,6 +345,7 @@ export class TileGround {
       this.watched.push(...spotsHere);
       const cams = batch.map((idx) => {
         const cam = new PerspectiveCamera(CAM_FOV, 1, 5, 20000);
+        cam.userData.canWait = o.canWait === true;
         this.tiles.setCamera(cam);
         aimAt(cam, points[idx[0]]);
         return cam;

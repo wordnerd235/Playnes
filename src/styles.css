@@ -927,3 +927,18 @@ svg { display: block; }
 .no-hud .hud { visibility: hidden !important; }
 .no-hud .hud * { visibility: hidden !important; }
 .speed-results { z-index: 80; }
+
+/* Clean view (cleanView.ts): with a game controller, a tap hides the touch controls. (Hidden, not
+   taken out, so nothing moves when they come back. The screen tour shows them all.) */
+.clean-btn, .clean-state { display: none; }
+.has-pad .clean-btn { display: flex; }
+.clean-view .hud:not(.touring) :is(.yoke, .right-controls, .look, .getout-btn, .names-btn, .group-hud-btn, #hud-help, .hint-arrow.pull),
+.clean-view .walk-pad :is(.walk-stick, .walk-btn.jump, .walk-btn.view, .walk-btn.say) { visibility: hidden; pointer-events: none; }
+.clean-view .hud:not(.touring) :is(.yoke, .right-controls, .look) * { visibility: hidden; pointer-events: none; }
+.clean-view .hud:not(.touring) .clean-state {
+  display: block; position: absolute; right: max(18px, var(--safe-r)); bottom: calc(16px + var(--safe-b)); padding: 5px 14px; border-radius: 999px;
+  background: rgba(16,35,58,.45); color: #fff; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; pointer-events: none;
+}
+.clean-view .clean-btn, .clean-view #hud-pause { opacity: .55; }
+.hud.rider .clean-state { display: none !important; }
+.hud.rider .clean-btn { visibility: hidden; pointer-events: none; }

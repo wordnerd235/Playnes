@@ -4,6 +4,7 @@
 
 import { clamp } from "../sim/geo.ts";
 import { ICONS } from "./icons.ts";
+import { toggleCleanView } from "./cleanView.ts";
 
 const el = (tag: string, cls: string, html = ""): HTMLElement => {
   const e = document.createElement(tag);
@@ -130,7 +131,8 @@ export class WalkPad {
       this.flyBtn,
       this.hudBtn,
       this.sayBtn,
-      btn("small", `${ICONS.camera}<span>View</span>`, "Switch between your eyes and over your shoulder", () => this.onView()),
+      btn("small clean-btn", `${ICONS.touch}<span>Controls</span>`, "Show or hide the touch controls", toggleCleanView),
+      btn("small view", `${ICONS.camera}<span>View</span>`, "Switch between your eyes and over your shoulder", () => this.onView()),
       btn("small", `${ICONS.pause}<span>Pause</span>`, "Pause", () => this.onPause()),
     );
     const right = el("div", "walk-right");

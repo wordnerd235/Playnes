@@ -7,7 +7,8 @@ import { Material, Matrix4, MeshBasicMaterial, Raycaster, Sphere, Vector3, type 
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { TilesRenderer } from "3d-tiles-renderer";
 import { llhFromEcef } from "../geo.ts";
-import { detailWeight, lookAheadM, offMiddle, SHARE_FOCUS, ViewSpeed } from "./detailShare.ts";
+import { detailDistance, detailWeight, lookAheadM, offMiddle, SHARE_FOCUS, ViewSpeed } from "./detailShare.ts";
+import { loadOrder, type Ordered } from "./loadOrder.ts";
 import { keepListSmall, LeanBounds } from "./mapList.ts";
 import { MapPace } from "./mapPace.ts";
 import { PicturePacker, type PictureParser } from "./packPictures.ts";
@@ -177,19 +178,20 @@ export class GoogleTiles {
    * this was off, and it came and went with that camera; found 23 Dec in the owner's low F-16 flight.)
    */
   private viewError(tile: MapTile, target: ViewError): void {
-    const { cameras, cameraInfo } = this.tiles as unknown as { cameras: object[]; cameraInfo: { position: Vector3; sseDenominator: number; frustum: never }[] };
+    const { cameras, cameraInfo } = this.tiles as unknown as { cameras: PerspectiveCamera[]; cameraInfo: { position: Vector3; sseDenominator: number; frustum: never }[] };
     const bv = tile.engineData.boundingVolume;
-    let inView = false, error = 0, near = Infinity, anyError = 0, anyNear = Infinity;
+    let inView = false, error = 0, near = Infinity, anyError = 0, anyNear = Infinity, wanted = false;
     for (let i = 0; i < cameras.length; i++) {
       const info = cameraInfo[i], mine = cameras[i] === this.view, seen = bv.intersectsFrustum(info.frustum);
       let d = bv.distanceToPoint(info.position);
-      if (mine && seen && this.isAhead) d = Math.min(d, bv.distanceToPoint(this.ahead));
+      if (mine && seen && this.isAhead) d = detailDistance(d, bv.distanceToPoint(this.ahead), this.speed);
       let e = d === 0 ? Infinity : tile.geometricError / (d * info.sseDenominator);
       if (mine && e !== Infinity) e *= this.weight(bv, info.position, d);
       if (seen) {
         inView = true;
         error = Math.max(error, e);
         near = Math.min(near, d);
+        if (!cameras[i].userData.canWait && (e > this.tiles.errorTarget || !tile.internal.hasRenderableContent)) wanted = true;
       }
       anyError = Math.max(anyError, e);
       anyNear = Math.min(anyNear, d);
@@ -197,6 +199,7 @@ export class GoogleTiles {
     target.inView = inView;
     target.error = inView ? error : anyError;
     target.distanceFromCamera = inView ? near : anyNear;
+    loadOrder(tile, target.error, wanted);
   }
 
   /** What a piece's error counts for in the player's view (detailShare.ts). */
@@ -225,7 +228,7 @@ export class GoogleTiles {
   /** Pieces the view asks for at the present detail, loaded or not (not the lists of pieces still being fetched). */
   piecesWanted(): number {
     let n = 0;
-    for (const t of (this.tiles as unknown as { usedSet: Set<MapTile> }).usedSet) if (t.traversal.isLeaf && t.traversal.inFrustum && t.internal.hasRenderableContent) n++;
+    for (const t of (this.tiles as unknown as { usedSet: Set<MapTile> }).usedSet) if (t.traversal.isLeaf && t.traversal.inFrustum && t.internal.hasRenderableContent && t.forView !== false) n++;
     return n;
   }
 
@@ -349,7 +352,7 @@ const _d = new Vector3();
 const _v = new Vector3();
 
 /** What the map library knows of a piece (its own types leave these out). */
-interface MapTile {
+interface MapTile extends Ordered {
   geometricError: number;
   traversal: { isLeaf: boolean; inFrustum: boolean };
   internal: { hasRenderableContent: boolean };

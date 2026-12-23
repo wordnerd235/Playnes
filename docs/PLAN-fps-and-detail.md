@@ -132,6 +132,7 @@ Each behind a switch in `src/engine/three/tuning.ts` (`?tune=slant:4,sharpen:1,e
 | 6 | `focusMap`, `packed`: detail where you look, load ahead, map pictures packed | yes (23 Dec) |
 | 7 | `steady`: choosing, tidying and sending map pieces spread over the frames | yes (23 Dec) |
 | 8 | Small map list (`mapList.ts`), sharp ahead at jet speed and low over the ground (`viewError`, `ViewSpeed`) | always on (23 Dec, late) |
+| 9 | What holds up the view loads first (`loadOrder.ts`), more detail far ahead when low (`detailShare.ts`), `pieces` 1.6 in Test3 and 1.4 in Test2 | always on (23 Dec, night) |
 
 Test2 has the same switches on since 23 Dec (evening), with `pieces` 1.2; Test3 1.4. Full-screen draws in the test browser: 13 a frame before,
 5 now; pixels filled by them 4.32 -> 1.50 million (at 800x550). 

@@ -50,9 +50,9 @@ export interface Parts {
 /** Everything as it was before 22 Dec 2026. */
 export const TUNE_BEFORE: Readonly<Tuning> = { merged: false, smallColour: false, lightClouds: false, edges: "smaa", slant: 1, focusMap: false, packed: false, steady: false, pieces: 1, leanDepth: false, smallGlow: false, flatGlass: false, sharpen: false };
 /** Test2: as the owner's iPad ran it at 60 fps (the card of 23 Dec, 4846dd1). */
-export const TUNE_TEST2: Readonly<Tuning> = { ...TUNE_BEFORE, merged: true, smallColour: true, lightClouds: true, edges: "fxaa", slant: 4, focusMap: true, packed: true, steady: true, pieces: 1.2, leanDepth: true, smallGlow: true, flatGlass: true };
-/** Test3: a little more map (that card's "a third more pieces", 1.6, still ran at 60). */
-export const TUNE_TEST3: Readonly<Tuning> = { ...TUNE_TEST2, pieces: 1.4 };
+export const TUNE_TEST2: Readonly<Tuning> = { ...TUNE_BEFORE, merged: true, smallColour: true, lightClouds: true, edges: "fxaa", slant: 4, focusMap: true, packed: true, steady: true, pieces: 1.4, leanDepth: true, smallGlow: true, flatGlass: true };
+/** Test3: a little more map: that card's "a third more pieces", which still ran at 60. (1.4 flew smoothly on 23 Dec.) */
+export const TUNE_TEST3: Readonly<Tuning> = { ...TUNE_TEST2, pieces: 1.6 };
 export const ALL_PARTS: Readonly<Parts> = { cloudShadows: true, glow: true, edges: true, haze: true, playne: true, map: true };
 
 const TEST3 = typeof __TEST3__ !== "undefined" && __TEST3__;

@@ -4,6 +4,7 @@
 import type { Line } from "../data/lines.ts";
 import type { Controls } from "../input/controls.ts";
 import { ICONS } from "./icons.ts";
+import { toggleCleanView } from "./cleanView.ts";
 import { setAttr, setStyle, setText } from "./dom.ts";
 import { BigMap, Minimap, type MapState } from "./maps.ts";
 import type { Airport } from "../data/airports.ts";
@@ -170,7 +171,16 @@ export class Hud {
     this.altAgl = altBox.querySelector(".alt-agl") as HTMLElement;
     const pause = this.button("pause", ICONS.pause, "Pause", "small");
     const help = this.button("help", `<svg viewBox="0 0 24 24" aria-hidden="true"><text x="12" y="18" text-anchor="middle" font-size="18" font-weight="900" fill="currentColor" font-family="system-ui, sans-serif">?</text></svg>`, "Help", "small");
-    right.append(altBox, help, pause);
+    // (Shown only with a game controller connected: cleanView.ts.)
+    const clean = el("button", "hud-btn small clean-btn", ICONS.touch) as HTMLButtonElement;
+    clean.type = "button";
+    clean.id = "hud-clean";
+    clean.setAttribute("aria-label", "Show or hide the touch controls");
+    clean.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      toggleCleanView();
+    });
+    right.append(altBox, clean, help, pause);
     top.append(left, center, right);
 
     // Caption
@@ -231,6 +241,7 @@ export class Hud {
     slide.append(slideBtn(-1, "Slide", "◀"), slideBtn(1, "Slide", "▶"));
     rightCtl.append(btnCol, flaps, slide, this.lever);
 
+    this.cleanState = el("div", "clean-state");
     this.toastEl = el("div", "toast");
     this.whiteEl = el("div", "whiteout");
     this.warpEl = el("div", "warp", "▶▶ zooming");
@@ -320,7 +331,7 @@ export class Hud {
       e.preventDefault();
       this.onShare();
     });
-    this.root.append(top, this.caption, this.yoke, rightCtl, look, this.getOutBtn, this.shareBtn, this.minimap.el, this.namesBtn, this.groupBtn, this.sayBtn, this.toastEl, this.warpEl, this.hoopsEl, this.hintEl);
+    this.root.append(top, this.caption, this.yoke, rightCtl, look, this.getOutBtn, this.shareBtn, this.minimap.el, this.namesBtn, this.groupBtn, this.sayBtn, this.toastEl, this.warpEl, this.hoopsEl, this.hintEl, this.cleanState);
     parent.append(this.root, this.whiteEl);
   }
 
@@ -353,6 +364,8 @@ export class Hud {
     return b;
   }
 
+  /** Clean view: the lever and buttons are hidden, so power, wheels and flaps in one short line. */
+  private cleanState: HTMLElement;
   brakeHeld = false;
 
   /**
@@ -795,6 +808,8 @@ export class Hud {
     setStyle(this.leverHandle, "bottom", `calc(${thr}% * 0.86 + 2%)`);
     this.leverFill ??= this.lever.querySelector(".lever-fill") as HTMLElement;
     setStyle(this.leverFill, "height", `${thr}%`);
+    const flaps = ["", "Flaps 1", "Flaps 2", "Flaps full"][d.flaps] ?? "";
+    setText(this.cleanState, [`Power ${Math.round(Number(thr))}%`, d.fixedGear ? "" : d.gearDown ? "Wheels down" : "Wheels up", flaps, d.airbrake && !d.onGround ? "Air brake" : ""].filter(Boolean).join(" · "));
     this.buttons.gear.classList.toggle("on", d.gearDown);
     this.buttons.gear.classList.toggle("fixed", d.fixedGear);
     this.flapLevel = d.flaps;

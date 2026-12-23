@@ -17,7 +17,7 @@ export interface DetailShare {
 }
 
 export const SHARE_EVEN: Readonly<DetailShare> = { boost: 1, edge: 1, far: 1 };
-export const SHARE_FOCUS: Readonly<DetailShare> = { boost: 1.5, edge: 0.6, far: 0.6 };
+export const SHARE_FOCUS: Readonly<DetailShare> = { boost: 1.5, edge: 0.6, far: 0.8 };
 
 /** Degrees from the middle of the view between which the detail falls off (an iPad's edge is ~35). */
 const EDGE0 = 10, EDGE1 = 38;
@@ -31,6 +31,18 @@ const JET0 = 60, JET1 = 180;
 const JET_EDGE = 0.2, JET_EDGE0 = 8, JET_EDGE1 = 30;
 /** The same for the distance, metres. */
 const FAR0 = 1500, FAR1 = 8000;
+/** Past these, haze and a sliver of the screen: 25-60 pieces went there, more than to the kilometre you fly at next. */
+const HAZE0 = 8000, HAZE1 = 20000, HAZE = 0.4;
+/**
+ * In a fast jet, ground nearer than this gets no more detail than ground this far away. Owner, 23 Dec: "at about
+ * 1800 ft above ground, the game looks generally ok. Any lower than that, and you only see good detail
+ * pretty close to the jet". Low down, half of an iPad's pieces went to the ground less than four seconds
+ * ahead; the lower, the more, and at 400 ft the ground 1.5-3 km ahead was left 2-3 times as blurry as
+ * from 1,800 ft. (Not when slow: taking off, landing and taxiing keep every detail around them.)
+ */
+const NEAR_JET = 400;
+/** How much nearer than it is the look-ahead can make a piece count (it loads early, but doesn't eat the rest). */
+const AHEAD_MIN = 0.7;
 /** Ground this close always counts in full: the wheels, the pilot's feet and the shadow stand on it. */
 const CLOSE_M = 250;
 
@@ -48,8 +60,17 @@ export function detailWeight(s: DetailShare, offDeg: number, distance: number, s
   if (s.boost === 1 && s.edge === 1 && s.far === 1) return 1;
   const jet = Math.min(1, Math.max(0, (speed - JET0) / (JET1 - JET0)));
   const edge = s.edge + (Math.min(s.edge, JET_EDGE) - s.edge) * jet;
-  const w = s.boost * (1 - (1 - edge) * smooth(EDGE0 + (JET_EDGE0 - EDGE0) * jet, EDGE1 + (JET_EDGE1 - EDGE1) * jet, offDeg)) * (1 - (1 - s.far) * smooth(FAR0, FAR1, distance));
+  const w = s.boost * (1 - (1 - edge) * smooth(EDGE0 + (JET_EDGE0 - EDGE0) * jet, EDGE1 + (JET_EDGE1 - EDGE1) * jet, offDeg)) * (1 - (1 - s.far) * smooth(FAR0, FAR1, distance)) * (1 - (1 - HAZE) * smooth(HAZE0, HAZE1, distance));
   return distance < CLOSE_M ? Math.max(1, w) : w;
+}
+
+/**
+ * The distance a piece's detail is worked out for: its own (`d`), or from the spot a few seconds ahead
+ * (`ahead`), but never nearer than makes sense at this speed (m/s).
+ */
+export function detailDistance(d: number, ahead: number, speed: number): number {
+  const jet = Math.min(1, Math.max(0, (speed - JET0) / (JET1 - JET0)));
+  return Math.max(Math.min(d, Math.max(d * AHEAD_MIN, ahead)), NEAR_JET * jet);
 }
 
 /** Degrees between the view's middle and the nearest part of a ball `r` wide, `along` metres along the view and `L` away. */

@@ -1,6 +1,6 @@
 import { Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { detailWeight, lookAheadM, RoomFit, offMiddle, SHARE_EVEN, SHARE_FOCUS, ViewSpeed } from "../src/engine/three/detailShare.ts";
+import { detailDistance, detailWeight, lookAheadM, RoomFit, offMiddle, SHARE_EVEN, SHARE_FOCUS, ViewSpeed } from "../src/engine/three/detailShare.ts";
 
 describe("where the map's detail goes", () => {
   it("changes nothing when shared evenly", () => {
@@ -56,6 +56,19 @@ describe("where the map's detail goes", () => {
     expect(v.update(p, now + 0.016).length()).toBe(0);
     p.x += 4;
     expect(v.update(p, now + 5).length()).toBe(0);
+  });
+
+  it("in a fast jet, spends no more on the ground right below than on what's ahead", () => {
+    // A jet: everything within 400 m counts the same; loading ahead never makes a piece count much nearer.
+    expect(detailDistance(150, 0, 240)).toBe(400);
+    expect(detailDistance(0, 0, 240)).toBe(400);
+    expect(detailDistance(2000, 1300, 240)).toBe(1400);
+    expect(detailDistance(2000, 1900, 240)).toBe(1900);
+    expect(detailDistance(2000, 2600, 240)).toBe(2000);
+    // Slow (taking off, landing, taxiing): as near as it is.
+    expect(detailDistance(5, 0, 50)).toBe(3.5);
+    // A piece inside a bigger one is never nearer than it, so detail still grows step by step.
+    for (let v = 0; v < 300; v += 20) for (let d = 0; d < 4000; d += 100) expect(detailDistance(d + 50, Math.abs(d - 600) + 50, v)).toBeGreaterThanOrEqual(detailDistance(d, Math.abs(d - 600), v));
   });
 
   it("looks ahead by speed, up to 750 m", () => {

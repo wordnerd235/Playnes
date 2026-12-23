@@ -6,6 +6,23 @@ and the model section of `docs/SETUP.md`.
 
 ## Start here (state on 23 Dec 2026)
 
+- **23 Dec 2026 (night): sharp ground ahead when flying low, and a clean view for the controller.** Owner: no stutters any
+  more; but under about 1,800 ft "you only see good detail pretty close to the jet"; and "a feature on the hud to tap that
+  toggles all the touch controls so we can have a clean view when using a controller".
+  *Detail, three causes* (F-16, 170 m up, 480 kt, near New York, Google mode, Test2 and Test3):
+  (1) The order pieces loaded in (`src/engine/three/loadOrder.ts`). A big piece is only swapped for its finer parts once ALL
+  of them are there, and the part at its far corner waited behind 600 finer ones: every few seconds the map fell from 80 pieces
+  drawn to 11-15 coarse ones. Now a part is as urgent as the piece it holds up: 170-200 drawn, steadily.
+  (2) The cameras that measure runways within 60 km asked for as many pieces as the view (590 -> 1,190), loaded first, and
+  counted against the view's budget. In flight they now wait (`canWait`) and don't count.
+  (3) Low down, half the pieces went to ground under 1 km away (`detailShare.ts`: `detailDistance`, a haze factor, `far` 0.8).
+  Blur in screen points at 120 m, 1.5 / 2 / 3 km ahead: 17 / 22 / 19 -> 6.5 / 7.1 / 7.2, the near ground as before.
+  Also `pieces` 1.6 in Test3 (the card's "a third more", 60 fps on the owner's iPad) and 1.4 in Test2.
+  Tried: 6 or 8 pieces prepared at once instead of 4: no faster here, not used. Longest frame in the test browser as before.
+  *Clean view* (`src/ui/cleanView.ts`): a small hand button by the height gauge, there only with a controller connected. Hides
+  every touch control (also Get out, Names, Friends, "?"), flying and walking; keeps dials, minimap, captions, Pause. A line
+  shows power, wheels and flaps. Remembered; controls return by themselves if the controller goes. Shared code: also in /test/.
+  Browser check: `clean`. Neither is confirmed on the iPad yet.
 - **23 Dec 2026 (late): the owner's video of the stutter, and blurry ground ahead of the F-16.** Owner: "Still stutter. I
   think I saw at least 3 in this video. It's also annoying to have the tiles loading so close to the jet and being blurry
   until then." The clip (F-16, 480 kt, 700 ft, New Jersey) has three stops of 4-6 frames, 8 and 11 s apart, each with a
@@ -939,9 +956,11 @@ and the model section of `docs/SETUP.md`.
         walking, the steps, and getting into the pilot's seat.
   - [ ] You: Free Flight with "Start outside your playne" on: is the distance right, for a small
         and a big playne?
-  - [ ] You: the same fast, low F-16 flight as in your video, then a few minutes over New York (Google mode, Sharper): any
-        stutter left, is the ground sharp before you reach it, and does anything flicker or go missing (also at
-        the edges in a quick turn)? Then the speed test and a photo of the card.
+  - [ ] You: a fast, low F-16 flight (under 1,800 ft; Google mode, Sharper), then a few minutes over New York: is the
+        ground sharp far ahead of you now, is it still smooth, and does anything flicker or go missing (also
+        at the edges in a quick turn)? Then the speed test and a photo of the card.
+  - [ ] You: clean view: with the controller connected, tap the small hand button by the height gauge, flying and
+        walking. Is it in a good place, and is anything hidden that you miss?
   - [ ] You: is the ground ahead crisper in Google mode, and does Test3 feel smoother? Look at the clouds
         and the edges of the wings too: anything worse than before?
   *Test2 on the iPad (Google mode unless said):*

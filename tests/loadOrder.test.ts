@@ -1,0 +1,34 @@
+import { describe, expect, it } from "vitest";
+import { loadOrder, type Ordered } from "../src/engine/three/loadOrder.ts";
+import { unifiedPriorityCallback } from "../node_modules/3d-tiles-renderer/src/core/renderer/tiles/TilesRendererBase.js";
+
+const renderer = { loadAncestors: true };
+const piece = (parent: Ordered | null, error: number, wanted: boolean, list = false) => {
+  const t = { parent, internal: { hasRenderableContent: !list, renderer, depthFromRenderedParent: 1 }, traversal: { used: true, error, distanceFromCamera: 1 } } as Ordered & { traversal: { error: number } };
+  loadOrder(t, error, wanted);
+  return t;
+};
+/** The order the library takes them in (it sorts, then takes the last). */
+const order = <T>(a: T[]): T[] => [...a].sort(unifiedPriorityCallback as (x: T, y: T) => number).reverse();
+
+describe("what loads first", () => {
+  const root = piece(null, 5000, true);
+  const under = piece(root, 3900, true), beside = piece(root, 300, true);
+  it("loads the far corner of the piece you're over before finer pieces elsewhere", () => {
+    const corner = piece(piece(under, 28, true, true), 28, true); // (through a list, as Google's are)
+    const near = piece(under, 1900, true), fine = piece(beside, 200, true);
+    expect(order([fine, corner, near])).toEqual([near, corner, fine]);
+  });
+  it("keeps the pieces for measuring runways until last, however fine they're asked for", () => {
+    const probeOnly = piece(root, 90000, false);
+    const forProbe = piece(probeOnly, 80000, false), forView = piece(beside, 12, false);
+    expect(forProbe.forView).toBe(false);
+    expect(order([forProbe, forView])).toEqual([forView, forProbe]);
+    // ...and what hangs under them.
+    expect(piece(forProbe, 70000, true).forView).toBe(false);
+  });
+  it("takes a coarse piece before its own parts", () => {
+    const part = piece(beside, 100, true), partOfPart = piece(part, 50, false);
+    expect(order([partOfPart, part])).toEqual([part, partOfPart]);
+  });
+});
