@@ -6,6 +6,22 @@ and the model section of `docs/SETUP.md`.
 
 ## Start here (state on 23 Dec 2026)
 
+- **23 Dec 2026 (late): the owner's video of the stutter, and blurry ground ahead of the F-16.** Owner: "Still stutter. I
+  think I saw at least 3 in this video. It's also annoying to have the tiles loading so close to the jet and being blurry
+  until then." The clip (F-16, 480 kt, 700 ft, New Jersey) has three stops of 4-6 frames, 8 and 11 s apart, each with a
+  2-frame one 1.1 s later; nothing on the map changes at those moments.
+  *Stops, most likely cause:* the browser clearing its memory. The game's own map code was flown over the same route in
+  Safari's JavaScript engine (bun, `BUN_JSC_logGC=1`): a full clean-up about every 8 s, 45-70 ms on this
+  computer, 2.5-3.5 million objects. Now (`src/engine/three/mapList.ts`): a piece's place is one object instead of 30, a loaded
+  piece no longer holds on to its file and reader (only `asset`, which has Google's copyright line), and iPads keep 1,200 pieces
+  instead of whatever fits. 0.65 million objects, 208 MB instead of 669, 18 ms instead of 45. NOT yet confirmed on the iPad.
+  *Blurry ahead, three bugs:* (1) under 1,000 ft the ground-measuring camera switched off `focusMap` and the look-ahead
+  altogether (they only worked with one camera): now worked out per camera (`viewError` in google.ts). (2) The speed estimate fell to 0
+  on uneven frames, so the look-ahead came and went (`ViewSpeed`). (3) RoomFit never gave detail back in a fast jet, because
+  pieces are always on their way there. Also: 750 m look-ahead instead of 300, less detail for the sides at jet speed, no extra
+  easing up to 500 kt where the piece limit already holds, 16 downloads at once instead of 6.
+  Pieces wanted on that flight: 280-300 steadily (was 100-560); of those drawn, 125 in the two finest steps (was 40).
+  In Test2 and Test3. Measuring trap: bun needs stand-ins for ImageBitmap, or nothing is ever unloaded.
 - **23 Dec 2026 (evening): Test2 draws like Test3 now, and Test3 has a little more map.** The owner's card: Test3 at 56, 61, 61
   fps; they said yes to both. Test2's own choices (`TUNE_TEST2` in `src/engine/three/tuning.ts`) are what that card
   measured: joined full-screen steps, lighter clouds' shadows, the packed, focused map in even steps, no blur
@@ -920,9 +936,9 @@ and the model section of `docs/SETUP.md`.
         walking, the steps, and getting into the pilot's seat.
   - [ ] You: Free Flight with "Start outside your playne" on: is the distance right, for a small
         and a big playne?
-  - [ ] You: a few minutes over New York in Google mode, Sharper: any stutter left, are the buildings crisp, and does
-        anything flicker, stay blurry or go missing (also at the edges in a quick turn)? Then the speed test and
-        a photo of the card (Test3 now draws a little more map).
+  - [ ] You: the same fast, low F-16 flight as in your video, then a few minutes over New York (Google mode, Sharper): any
+        stutter left, is the ground sharp before you reach it, and does anything flicker or go missing (also at
+        the edges in a quick turn)? Then the speed test and a photo of the card.
   - [ ] You: is the ground ahead crisper in Google mode, and does Test3 feel smoother? Look at the clouds
         and the edges of the wings too: anything worse than before?
   *Test2 on the iPad (Google mode unless said):*
