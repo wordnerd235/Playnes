@@ -279,7 +279,7 @@ export class Walker {
       return;
     }
     this.yaw = (((this.yaw + dYaw) % 360) + 360) % 360;
-    this.pitch = clamp(this.pitch + dPitch, -75, 70);
+    this.pitch = clamp(this.pitch + dPitch, MOVES ? -82 : -75, 70);
   }
 
   // ------------------------------------------------------------------ getting in and out
@@ -652,7 +652,13 @@ export class Walker {
 
   private updateCabin(dt: number, input: WalkInput): void {
     const mag = Math.min(1, Math.hypot(input.fwd, input.side));
-    const speed = mag * CABIN_WALK * (input.run ? 1.4 : 1);
+    let speed = mag * CABIN_WALK * (input.run ? 1.4 : 1);
+    // Test3: on the steps, no faster than a person goes up or down them (steps a second).
+    const st = MOVES && this.link?.cabin?.stairs;
+    if (st && st.steps.length > 1 && this.local[0] > st.sill[0] - 0.05 && this.floorAt(this.local[0], this.local[2])?.stairs) {
+      const run = (st.steps[st.steps.length - 1].x[0] - st.steps[0].x[0]) / (st.steps.length - 1);
+      speed = Math.min(speed, mag * run * (input.run ? 3 : 2.2));
+    }
     let from = this.yaw;
     if (this.view === "third" && this.camYaw !== null) {
       // (The camera can swap ends in the doorway: keep going the way you were pushing.)
@@ -923,10 +929,17 @@ export class Walker {
 
   // ------------------------------------------------------------------ camera
 
+  /** First person. Test3: looking down the view widens a little (eyes see further down than a screen
+   *  shows), so your own chest, legs and feet come into it. */
+  private firstFov(): number {
+    const t = MOVES ? clamp((-this.pitch - 25) / 40, 0, 1) : 0;
+    return 72 + 16 * t * t * (3 - 2 * t);
+  }
+
   /** Put the camera at the eyes (first person) or over the shoulder (third). */
   updateCamera(): void {
     const cam = this.world.engine.camera;
-    cam.fov = (this.view === "first" ? 72 : 62) * DEG;
+    cam.fov = (this.view === "first" ? this.firstFov() : 62) * DEG;
     if (cam.near !== 0.05) cam.near = 0.05;
     this.camYaw = null;
     if (this.actor) this.actor.headShown = this.view !== "first";

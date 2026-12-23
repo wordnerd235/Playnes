@@ -1,0 +1,57 @@
+<!doctype html><meta charset="utf-8"><base href="/"><title>…</title><body style="margin:0;background:#9cc4e6;overflow:hidden">
+<script type="module">
+// Strips of pictures of the pilot moving, driven by the game's own walker. Needs the Test3 development server:
+//   PLAYNES_TEST=3 PLAYNES_ENGINE=three npx vite --port 5199
+// then /tools/preview-moves.html?id=latitude&do=up|down|sit:<seat>|stand:<seat>|in|out&n=12&cam=x,y,z&at=x,y,z&run=1
+// (cam and at in the playne's frame: x left, y up, z to the nose; clip=x&side=1|-1 cuts it open; follow=1: from the pilot's feet).
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { avatarGlbCached } from "/src/avatar/glbCache.ts";
+import { DEFAULT_LOOK } from "/src/avatar/look.ts";
+import { Walker } from "/src/avatar/walker.ts";
+import { spread, ALL_JOINTS } from "/src/avatar/rig.ts";
+import { RIGS } from "/src/data/rigs.ts";
+const q = new URLSearchParams(location.search), id = q.get("id"), n = +(q.get("n") ?? 12), W = +(q.get("w") ?? 300), H = +(q.get("h") ?? 420), cols = +(q.get("cols") ?? 6);
+const v3 = (s, d) => (s ? s.split(",").map(Number) : d), look = { ...DEFAULT_LOOK, ...JSON.parse(q.get("look") ?? "{}") };
+const rig = RIGS[id], cab = rig.cabin, still = { fwd: 0, side: 0, run: false, jump: false }, DT = 1 / 60;
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W * cols, H * Math.ceil(n / cols)); document.body.append(r.domElement); r.setClearColor(0x9cc4e6); r.toneMapping = THREE.ACESFilmicToneMapping; r.autoClear = false; r.setScissorTest(true);
+const s = new THREE.Scene(); s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture; s.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.6)); const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(6, 12, 8); s.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x8d9399 })); ground.position.y = -0.01; s.add(ground);
+const plane = (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${q.get("models") ?? "/public-next/models"}/${id}.glb`)).scene; s.add(plane);
+for (const p of [...cab.door.parts, ...(rig.guestDoor?.parts ?? [])]) { const o = plane.getObjectByName(p.node); if (o) { if (p.grow) o.scale.setScalar(1); else o.rotateOnAxis(new THREE.Vector3(+(p.axis === "x"), +(p.axis === "y"), +(p.axis === "z")), (p.deg * Math.PI) / 180); } }
+for (const name of (q.get("hide") ?? "").split(",").filter(Boolean)) { const o = plane.getObjectByName(name); if (o) o.visible = false; }
+// clip=x: cuts the playne open there: what is further left goes (x>0 side seen from the left), or with side=-1 further right.
+if (q.get("clip")) { const sd = +(q.get("side") ?? 1); r.localClippingEnabled = true; const cut = new THREE.Plane(new THREE.Vector3(-sd, 0, 0), sd * +q.get("clip")); plane.traverse((o) => { for (const m of [o.material ?? []].flat()) { m.clippingPlanes = [cut]; m.side = THREE.DoubleSide; } }); }
+const body = (await new GLTFLoader().parseAsync((await avatarGlbCached(look)).slice().buffer, "")).scene, nodes = {}, rest = {}; s.add(body); body.traverse((o) => { if (ALL_JOINTS.includes(o.name)) { nodes[o.name] = o; rest[o.name] = [o.position.clone(), o.quaternion.clone()]; } o.frustumCulled = false; });
+const put = (f) => { const t = spread(f.pose.turns, f.pose.feet); for (const j in nodes) { const [p, qq] = rest[j], m = new THREE.Matrix4().makeRotationZ(t[j][1]).multiply(new THREE.Matrix4().makeRotationX(t[j][0])); nodes[j].position.copy(p); if (j === "hips") nodes[j].position.y -= f.pose.drop; nodes[j].quaternion.copy(qq).multiply(new THREE.Quaternion().setFromRotationMatrix(m)); } body.position.set(...f.root); body.rotation.y = (-f.yaw * Math.PI) / 180; body.scale.setScalar(f.k); };
+// ---- the walker
+const [what, arg] = (q.get("do") ?? "none").split(":"), door = what === "in" || what === "out" ? (rig.guestDoor && +arg ? rig.guestDoor : cab.door) : cab.door, out = door.outside;
+const link = { frame: () => null, cabin: { ...cab, door }, seat: rig.seat, door: () => 1, doorTarget: () => 1, flying: () => false };
+const w = new Walker({ engine: { camera: {} } }, look, { lat: 0, lon: 0, h: 0, heading: 90 }, () => 0, { lat: 0, lon: 0, alt: 0, heading: 0, zMin: -20, zMax: 20, radius: 0.2, door: { x: out[0], z: out[1] } }, undefined, link), k0 = w.scale;
+const { seatFit } = await import("/src/avatar/cabin.ts");
+let pose = null; w.show = (p) => (pose = p); const log = [];
+const tick = (inp = still, keep = true) => { w.update(DT, inp); if (!keep) return; const g = w.where === "seat" ? null : w.fig, k = g ? g.scale : w.where === "seat" ? k0 * seatFit(w.seat, k0, look.hat) : k0; log.push({ pose, root: g ? [...g.root] : [...w.local], yaw: g ? g.yaw : w.heading, k, where: w.where, at: [...w.local] }); };
+const run = q.get("run") === "1", go = (yaw, stop, amount = 1) => { for (let i = 0; i < 900 && !stop(); i++) { w.yaw = yaw; tick({ fwd: amount, side: 0, run, jump: false }); } };
+if (what === "none") { body.visible = false; w.enterCabin([0, 0, 0], 0); for (let i = 0; i < 4; i++) tick(); } else if (what === "up" || what === "down") {
+  const st = cab.stairs, z = (st.z[0] + st.z[1]) / 2, foot = st.steps.at(-1).x[1] + 0.2;
+  if (what === "up") { w.enterCabin([foot, 0, z], 90); w.local[1] = 0; for (let i = 0; i < 10; i++) tick(still, false); go(90, () => w.local[0] < st.sill[0] - 0.3); }
+  else { const p = [st.sill[0] - 0.35, w.floorAt(st.sill[0] - 0.35, z)?.y ?? st.sill[1], z]; w.enterCabin(p, 270); for (let i = 0; i < 10; i++) tick(still, false); go(270, () => w.where === "ground"); log.pop(); }
+} else if (what === "aisle") {
+  const z0 = +arg, z1 = +q.get("z1"), x = +(q.get("x") ?? 0); w.enterCabin([x, w.floorAt(x, z0).y, z0], z1 > z0 ? 0 : 180); for (let i = 0; i < 10; i++) tick(still, false); go(z1 > z0 ? 0 : 180, () => (w.local[2] - z1) * Math.sign(z1 - z0) > 0); for (let i = 0; i < 25; i++) tick();
+} else if (what === "sit" || what === "stand") {
+  const seat = cab.seats[+arg], sp = seat.stand; if (what === "sit") { w.enterCabin([sp[0], w.floorAt(sp[0], sp[1]).y, sp[1]], (Math.atan2(-(seat.hip[0] - sp[0]), seat.hip[2] - sp[1]) * 180) / Math.PI); for (let i = 0; i < 20; i++) tick(still, false); w.act(); } else { w.enterSeat(seat); w.standUp(); }
+  while (w.where === "move") tick(); for (let i = 0; i < 6; i++) tick();
+} else { const seat = cab.seats[+(arg ?? 0)]; if (what === "in") { w.seat = seat; const ll = w.fromPlayne(out[0], out[1]); w.lat = ll.lat; w.lon = ll.lon; w.link.guest = !!+arg; w.link.taken = () => cab.seats.map((_, i) => i).filter((i) => i !== +(arg ?? 0)); w.act(); } else { w.enterSeat(seat); w.climbOut(); } while (w.where === "move") tick(); }
+// ---- how fast the joints turn (degrees a second), and by how much the feet slip
+let worst = {}; for (let i = 1; i < log.length; i++) for (const j of ["legL", "legR", "shinL", "shinR"]) for (const c of [0, 1]) { const a = log[i - 1].pose.turns[j]?.[c] ?? 0, b = log[i].pose.turns[j]?.[c] ?? 0, d = (Math.abs(b - a - Math.round((b - a) / 2 / Math.PI) * 2 * Math.PI) * 180) / Math.PI / DT, key = j + (c ? " side" : ""); if (d > (worst[key]?.[0] ?? 0)) worst[key] = [Math.round(d), +(i / log.length).toFixed(2)]; }
+window.result = { secs: +(log.length * DT).toFixed(2), worst, turns: log.filter((_, i) => (q.get("dump") ? i >= +q.get("dump") && i < +q.get("dump") + 30 : i % 4 === 0)).map((l) => ["legL", "shinL", "legR", "shinR"].map((j) => (l.pose.turns[j] ?? [0, 0]).map((a) => Math.round((a * 180) / Math.PI)))) };
+const from = +(q.get("from") ?? 0), to = +(q.get("to") ?? 1), cam = v3(q.get("cam"), [3, 1.6, 3]), at = v3(q.get("at"), [1, 1, 0]);
+for (let i = 0; i < n; i++) {
+  const f = log[Math.min(log.length - 1, Math.round((from + ((to - from) * i) / (n - 1)) * (log.length - 1)))]; put(f);
+  const c = new THREE.PerspectiveCamera(+(q.get("fov") ?? 30), W / H, +(q.get("near") ?? 0.05), 80), o = q.get("follow") ? f.at : [0, 0, 0]; c.position.set(cam[0] + o[0], cam[1] + o[1], cam[2] + o[2]); c.lookAt(at[0] + o[0], at[1] + o[1], at[2] + o[2]);
+  const x = (i % cols) * W, y = (Math.ceil(n / cols) - 1 - Math.floor(i / cols)) * H; r.setViewport(x, y, W, H); r.setScissor(x, y, W, H); r.clear(); r.render(s, c);
+}
+document.title = "ready";
+</script></body>

@@ -10,9 +10,10 @@ import type { AircraftDef } from "../data/aircraft.ts";
 import { angleDiff, clamp, DEG, destination, type LatLon } from "../sim/geo.ts";
 import { indicated, speedOfSound, type FlightState } from "../sim/physics.ts";
 import type { World } from "../world/world.ts";
+import { MOVES } from "../avatar/moves.ts";
 import { AvatarActor } from "../avatar/actor.ts";
 import type { AvatarLook } from "../avatar/look.ts";
-import { seatMatrix, seatPose } from "../avatar/cabin.ts";
+import { seatMatrix, seatPose, seatedEye, toModel } from "../avatar/cabin.ts";
 
 export type CameraMode = "chase" | "cockpit" | "window";
 
@@ -124,12 +125,13 @@ export class PlaneView {
   setPilotAway(away: boolean): void {
     this.pilotAway = away;
     if (this.nodes.pilot) this.nodes.pilot.show = !away && this.mode !== "cockpit" && !this.seatActor?.loaded;
-    if (this.seatActor) this.seatActor.show = !away && this.mode !== "cockpit" && !!this.model?.show;
+    if (this.seatActor) this.seatActor.show = !away && this.actorSeen() && !!this.model?.show;
   }
 
   // ---- your avatar in the pilot's seat (instead of the built-in pilot figure)
   private seatActor: AvatarActor | null = null;
   private seatLocal: Matrix4 | null = null;
+  private bodyBelowEye: [number, number, number] = [0, 0, 0];
 
   /** Put your own avatar in the pilot's seat (playnes whose models say where the seat is). */
   async loadPilot(look: AvatarLook): Promise<void> {
@@ -146,6 +148,10 @@ export class PlaneView {
     }
     if (this.seatActor !== actor) return;
     this.seatLocal = seatMatrix(seat, actor.scale, look.hat);
+    // The cockpit camera has one height for everyone: a tall pilot's body goes down by what it is
+    // taller, or its collar is round the camera.
+    const usual = seatedEye(seat, 1), own = seatedEye(seat, actor.scale, look.hat);
+    this.bodyBelowEye = [0, Math.min(0, usual[1] - own[1]), Math.min(0, usual[2] - own[2])];
     actor.setPose(seatPose(seat, actor.scale, seat, 0, look.hat));
     actor.show = false; // placed (and shown) with the next frame
   }
@@ -219,12 +225,21 @@ export class PlaneView {
     }
   }
 
+  /** Your avatar is drawn from outside, and in Test3 from the cockpit too: look down and there is your
+   *  own body (its head hidden, as the camera is in it). */
+  private actorSeen(): boolean {
+    return this.mode !== "cockpit" || !!MOVES;
+  }
+
   private placeSeatActor(): void {
     const a = this.seatActor;
     if (!a?.model || !this.seatLocal || !this.model) return;
-    const show = this.model.show && !this.pilotAway && this.mode !== "cockpit";
+    const show = this.model.show && !this.pilotAway && this.actorSeen();
     a.show = show;
-    if (show) a.setMatrix(Matrix4.multiply(this.model.modelMatrix, this.seatLocal, new Matrix4()));
+    a.headShown = this.mode !== "cockpit";
+    if (!show) return;
+    const m = Matrix4.multiply(this.model.modelMatrix, this.seatLocal, new Matrix4());
+    a.setMatrix(this.mode === "cockpit" ? Matrix4.multiply(Matrix4.multiply(this.model.modelMatrix, Matrix4.fromTranslation(toModel(this.bodyBelowEye)), new Matrix4()), this.seatLocal, m) : m);
   }
 
   resetCameraHeading(h: number): void {

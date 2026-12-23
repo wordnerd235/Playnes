@@ -19,10 +19,20 @@ import type { GroundFix, World, WorldOptions } from "../../world/types.ts";
 import { enuAxes, llhFromEcef } from "../geo.ts";
 import { ThreeEngine } from "./engine3.ts";
 import { GoogleTiles } from "./google.ts";
+import { SeaBack, seaTop } from "./seaBack.ts";
 import { fixKnown, setQuickTrees, TileGround } from "./groundIndex.ts";
 
 /** Ellipsoid minus sea level, roughly, in the eastern US (only for first guesses). */
 const GEOID_GUESS = -32;
+/** No sea's surface is higher than this on the map's scale (spares looking it up over land). */
+const seaLevelMost = -26;
+
+/** Is this near the coast, or out at sea: is the nearest airport a low one? (Not over Death Valley, which
+ *  lies below the sea.) */
+function nearSea(lat: number, lon: number): boolean {
+  const h = roughGround(lat, lon);
+  return h > -5 && h < 60;
+}
 
 /** Sea-level height of the nearest airport, as a ground guess (good to a few hundred metres). */
 function roughGround(lat: number, lon: number): number {
@@ -53,7 +63,12 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
     const near = precise ? 3e-6 : 6e-5;
     const now = performance.now();
     for (const m of memo) if (now - m.t < 150 && Math.abs(m.lat - lat) < near && Math.abs(m.lon - lon) < near) return m.f;
-    const f = ground.fix(lat, lon);
+    let f = ground.fix(lat, lon);
+    // Out at sea the map is the sea bed: the ground is the water's surface (seaBack.ts).
+    if (f && f.h < seaLevelMost && nearSea(lat, lon)) {
+      const top = seaTop(lat, lon);
+      if (f.h < top) f = { ...f, h: top };
+    }
     memo[memoNext] = { lat, lon, f, t: now };
     memoNext = (memoNext + 1) % memo.length;
     return f;
@@ -157,7 +172,9 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
   let blankLast = "";
   let blankHeld = false;
   let probesActive = 0;
+  const sea = new SeaBack(engine.scene, nearSea);
   engine.onBeforeDraw(() => {
+    sea.update(engine.cam.position, engine.bright, g.tiles.group.visible);
     if (!g.tiles.group.visible) {
       tilesAvg = 0;
       return;
@@ -400,6 +417,7 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
       pins.destroy();
       places.destroy();
       gi.dispose();
+      sea.dispose();
       g.dispose();
       engine.destroy();
     },

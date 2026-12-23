@@ -415,6 +415,36 @@ export const G650ER: Rig = {
           1.2
         ],
         "headroom": 3.748
+      },
+      {
+        "kind": "pax",
+        "hip": [
+          0.667,
+          2.69,
+          2.2
+        ],
+        "facing": 90,
+        "rec": 0.2,
+        "stand": [
+          -0.098,
+          2.2
+        ],
+        "headroom": 3.93
+      },
+      {
+        "kind": "pax",
+        "hip": [
+          0.667,
+          2.69,
+          3.3
+        ],
+        "facing": 90,
+        "rec": 0.2,
+        "stand": [
+          -0.098,
+          3.3
+        ],
+        "headroom": 3.931
       }
     ]
   },

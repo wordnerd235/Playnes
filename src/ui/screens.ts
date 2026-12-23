@@ -18,6 +18,8 @@ import { FEATURE_NAMES, resetSafety, safetyReport } from "../world/safety.ts";
 import { clear, h } from "./dom.ts";
 import { ICONS } from "./icons.ts";
 import { BigMap } from "./maps.ts";
+import { loadPilots, storePilots } from "../avatar/savedPilots.ts";
+import { pilotPicker } from "./pilotPicker.ts";
 import { BUILDS, CLOTH, EYES, HAIR_COLOR, HAIR_STYLES, HATS, SKIN, loadLook, randomLook, saveLook, type AvatarLook } from "../avatar/look.ts";
 
 export interface ScreenHost {
@@ -356,11 +358,21 @@ export class Screens {
     nameInput.addEventListener("change", () => {
       look = loadLook();
       nameInput.value = look.name;
+      picker.draw(look);
     });
     const panel = h("div.pilot-panel");
+    const picker = pilotPicker((l) => {
+      look = l;
+      nameInput.value = look.name;
+      saveLook(look);
+      redraw();
+      refresh();
+    }, () => this.host.sfx("click"));
     const refresh = () => {
       clear(panel);
+      picker.draw(look);
       panel.append(
+        row("My pilots", picker.el),
         row("Name", nameInput),
         row("Size", chips("build", BUILDS)),
         row("Skin", swatches("skin", SKIN)),
@@ -382,6 +394,7 @@ export class Screens {
       html: ICONS.dice,
       onclick: () => {
         this.host.sfx("click");
+        picker.replacing(look);
         look = randomLook();
         saveLook(look);
         redraw();
@@ -1027,6 +1040,7 @@ export class Screens {
       unlock.checked = p.unlockAll;
       this.host.saveProgress();
       if (got.pilot) saveLook(got.pilot);
+      if (got.pilots) storePilots(got.pilots);
       msg.textContent = "Save loaded.";
     });
     const offlineMsg = h("p.field-msg", { role: "status" }, "Downloads about 25 MB so the cartoon world works in the car or on a playne. Install to the Home Screen first.");
@@ -1181,7 +1195,7 @@ export class Screens {
               h("button.btn.secondary", {
                 type: "button",
                 onclick: async () => {
-                  const how = await deliverSave(makeSave(p, loadLook()));
+                  const how = await deliverSave(makeSave(p, loadLook(), loadPilots()));
                   msg.textContent =
                     how === "cancelled" ? "Not saved." : how === "shared" ? "Save file made. Keep it somewhere safe (Files is a good place)." : "Save file downloaded. Keep it somewhere safe.";
                 },

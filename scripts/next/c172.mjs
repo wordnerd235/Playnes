@@ -315,12 +315,12 @@ export function buildC172(ac, kit) {
     };
     mk(FLAP, FCUT, side > 0 ? "flapL" : "flapR");
     mk(AIL, ACUT, side > 0 ? "ailL" : "ailR");
-    // Wing strut, from the bottom of the cabin to about 55% of the way out.
+    // Wing strut, from the bottom of the cabin (its end just inside the skin, not in the cabin) to about 55% of the way out.
     {
       const a = V(side * 0.53, 0.74, 0.02), b = V(side * 2.95, wingY(2.95) - 0.08, 0.28), d = b.clone().sub(a), len = d.length(); d.normalize();
       const chord = V(0, 0, 1).addScaledVector(d, -d.z).normalize(), th = new THREE.Vector3().crossVectors(d, chord);
       const ring = (t, c, h) => Array.from({ length: 16 }, (_, i) => { const q = (i / 16) * Math.PI * 2, cx = Math.cos(q); return a.clone().addScaledVector(d, t * len).addScaledVector(chord, (cx > 0 ? cx * 0.4 : cx * 0.6 ) * c).addScaledVector(th, Math.sin(q) * h * (cx > 0 ? 1 : 1 + 0.55 * cx)); });
-      add("body", part(smooth(loft([ring(-0.02, 0.15, 0.036), ring(0.025, 0.14, 0.034), ring(0.045, 0.1, 0.021), ring(0.95, 0.1, 0.021), ring(0.968, 0.15, 0.032), ring(1.02, 0.17, 0.05)])), MAT.paint, cWhite));
+      add("body", part(smooth(loft([ring(0.006, 0.15, 0.036), ring(0.025, 0.14, 0.034), ring(0.045, 0.1, 0.021), ring(0.95, 0.1, 0.021), ring(0.968, 0.15, 0.032), ring(1.02, 0.17, 0.05)])), MAT.paint, cWhite));
     }
     // Fuel cap near the root, navigation and strobe lights at the tip.
     add("body", part(new THREE.CylinderGeometry(0.035, 0.035, 0.012, 12).applyMatrix4(T(side * 1.6, wingY(1.6) + 0.1, 0.25)), MAT.metal, cMetal));
@@ -433,7 +433,8 @@ export function buildC172(ac, kit) {
   const MR = 0.215, MW = 0.15;
   for (const side of [1, -1]) {
     // Leg: a flat steel bar curving down and out to the axle.
-    const pts = [V(side * 0.42, 0.78, -0.08), V(side * 0.7, 0.62, -0.06), V(side * 0.98, 0.42, -0.03), V(side * 1.17, MR + 0.04, 0)];
+    // (Its root stays under the cabin floor: it stuck up beside the back seats.)
+    const pts = [V(side * 0.42, 0.65, -0.08), V(side * 0.7, 0.6, -0.06), V(side * 0.98, 0.42, -0.03), V(side * 1.17, MR + 0.04, 0)];
     const leg = new THREE.CatmullRomCurve3(pts);
     const rings = Array.from({ length: 13 }, (_, i) => {
       const t = i / 12, p = leg.getPoint(t), tg = leg.getTangent(t), up = V(-tg.y * Math.sign(tg.x), Math.abs(tg.x), 0).normalize(), w = lerp(0.1, 0.05, t) * 0.62, h = lerp(0.026, 0.019, t);

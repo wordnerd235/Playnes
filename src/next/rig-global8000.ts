@@ -455,6 +455,36 @@ export const GLOBAL8000: Rig = {
           0.9
         ],
         "headroom": 4.415
+      },
+      {
+        "kind": "pax",
+        "hip": [
+          0.894,
+          3.48,
+          1.9
+        ],
+        "facing": 90,
+        "rec": 0.2,
+        "stand": [
+          -0.02,
+          1.9
+        ],
+        "headroom": 4.389
+      },
+      {
+        "kind": "pax",
+        "hip": [
+          0.894,
+          3.48,
+          2.9
+        ],
+        "facing": 90,
+        "rec": 0.2,
+        "stand": [
+          -0.02,
+          2.9
+        ],
+        "headroom": 4.392
       }
     ]
   },

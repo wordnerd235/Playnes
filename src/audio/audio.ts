@@ -174,12 +174,19 @@ export class Audio {
     this.current = null;
     // Safari doesn't always report a stopped line as ended: finish it here.
     this.endCurrent?.();
-    try {
-      speechSynthesis.cancel();
-    } catch {
-      /* none */
+    // Only when the device voice was used: asking it anything holds an iPad up for a moment, and it
+    // was asked at every new co-pilot line (owner, 23 Dec: "copilot messages ... might cause a stutter").
+    if (this.deviceSpoke) {
+      this.deviceSpoke = false;
+      try {
+        speechSynthesis.cancel();
+      } catch {
+        /* none */
+      }
     }
   }
+
+  private deviceSpoke = false;
 
   get busy(): boolean {
     return this.speaking || this.queue.length > 0;
@@ -249,6 +256,7 @@ export class Audio {
   }
 
   private speakDevice(line: Line): Promise<void> {
+    this.deviceSpoke = true;
     return new Promise((resolve) => {
       try {
         const u = new SpeechSynthesisUtterance(speakable(line.text));

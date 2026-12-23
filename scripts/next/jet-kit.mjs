@@ -828,17 +828,29 @@ export function buildJet(ac, kit, S) {
     add("body", part(surface({ rootLE, tipLE, rootChord: z0 - z1, tipChord: 0.42, thickness: 0.06, camber: 0, up: V(Math.cos(0.5), side * Math.sin(0.5), 0).multiplyScalar(side), stations: [{ t: 0 }, { t: 1 }] }), MAT.paint, C(LV.strake ?? ac.livery.body)));
   }
   // Tailplane: T-tail on top of the fin, cruciform part-way up, or low on the tailcone.
-  const HT = S.tailplane, EF = HT.elevator ?? 0.34;
+  const HT = { ...S.tailplane }, EF = HT.elevator ?? 0.34;
+  if ((HT.rootX ?? 0) > 0.1) { // (in to the fin's side, or there is a gap between them)
+    const k = (HT.rootX - 0.1) / (HT.tipX - HT.rootX);
+    HT.rootLE += (HT.rootLE - HT.tipLE) * k; HT.root += (HT.root - HT.tip) * k; HT.rootX = 0.1;
+  }
   const TAILP = { tex: (q) => q.map((p) => { const t = clamp((Math.abs(p.x) - (HT.rootX ?? 0.05)) / (HT.tipX - (HT.rootX ?? 0.05)), 0, 1); return inPlace(OUT, OUT.tailplane, t, (lerp(HT.rootLE, HT.tipLE, t) - p.z) / lerp(HT.root, HT.tip, t)); }) };
+  // A swept surface's ends run straight back, as the tailplane's do. (Cut square to the hinge, the
+  // inner corners crossed the middle and stuck out of the fin's other side; owner, 23 Dec.)
+  const alongside = (cs, top = false) => {
+    const q = new THREE.Quaternion(...cs.rotation).invert(), d = V(0, 0, -1).applyQuaternion(q), p = cs.geo.attributes.position, k = d.x / d.z;
+    let mid = 0; for (let i = 0; i < p.count; i++) mid = Math.max(mid, p.getX(i));
+    for (let i = 0; i < p.count; i++) if (p.getZ(i) < 0 && (!top || p.getX(i) > mid / 2)) p.setX(i, p.getX(i) + p.getZ(i) * k);
+  };
   for (const side of [1, -1]) {
     const rootLE = V(side * (HT.rootX ?? 0.05), HT.y, HT.rootLE), tipLE = V(side * HT.tipX, HT.y + (HT.tipDy ?? -0.04), HT.tipLE);
     add("body", part(surface({ rootLE, tipLE, rootChord: HT.root, tipChord: HT.tip, thickness: 0.1, camber: 0, stations: fine(1 - EF) }), MAT.paint, cWhite, TAILP));
     const a0 = rootLE.clone().add(V(0, 0, -(1 - EF) * HT.root)), b0 = tipLE.clone().add(V(0, 0, -(1 - EF) * HT.tip));
     const [a, b, ca, cb] = side > 0 ? [a0, b0, EF * HT.root, EF * HT.tip] : [b0, a0, EF * HT.tip, EF * HT.root];
     const cs = controlSurface(a, b, ca, cb, 0.05);
+    alongside(cs);
     nodes[side > 0 ? "elevL" : "elevR"] = { parts: [part(cs.geo, MAT.paint, cWhite, TAILP)], translation: cs.translation, rotation: cs.rotation };
   }
-  const tTail = HT.y > finLE(HT.rootLE) - 0.2;
+  const tTail = HT.y > finLE(HT.rootLE) - 0.2 && HT.y > fin.tipLE.y - 0.9; // (not the Falcon's, part-way up)
   if (tTail) {
     // Bullet fairing where the tailplane meets the top of the fin.
     // tailplane.bullet: { r: radius, len, fwd: how far its nose runs ahead of the tailplane root,
@@ -1393,7 +1405,8 @@ export function buildJet(ac, kit, S) {
       inPut(soft(w - 0.004, 0.15, 0.56, { r: 0.045, puff: 0.014, face: "y", n: [4, 4] }), cLeather, faceOn("seatC", "y", w, 0.56), at(x, LEDGE + 0.36, z, 0, F), { mat: XMAT.leather });
       inPut(soft(w - 0.004, 0.46, 0.14, { r: 0.045, puff: 0.018, n: [4, 4] }), cLeather, faceOn("seatB", "z", w, 0.46), at(x + side * 0.185, LEDGE + 0.62, z, -0.12, F), { mat: XMAT.leather });
     }
-    for (const [z, c] of [[z0 + 0.24, PAL.pillow ?? ac.livery.stripe], [z1 - 0.24, PAL.pillow ?? ac.livery.stripe]]) inPut(soft(0.36, 0.34, 0.11, { r: 0.05, puff: 0.035, n: [4, 4] }), C(c), plainIn("fabric"), at(x + side * 0.05, LEDGE + 0.6, z, -0.3, F));
+    // (In the middle, between the two places to sit; a short sofa has no room for one.)
+    if (z1 - z0 > 1.4) for (const [z, c] of [[(z0 + z1) / 2, PAL.pillow ?? ac.livery.stripe]]) inPut(soft(0.36, 0.34, 0.11, { r: 0.05, puff: 0.035, n: [4, 4] }), C(c), plainIn("fabric"), at(x + side * 0.05, LEDGE + 0.6, z, -0.3, F));
     add("body", part(box(0.5, 0.28, z1 - z0 - 0.04, x, LEDGE + 0.145, (z0 + z1) / 2), XMAT.leather, cLeatherDk, INSIDE));
     // Across the aisle: a wooden credenza with the cabin's screen on it.
     const s2 = -side, zc = (z0 + z1) / 2, len = Math.min(1.35, z1 - z0 - 0.1);
@@ -1705,6 +1718,12 @@ const vestX = Math.min(WELLX - 0.085, halfW(zc, AISLE + 1.0) - LIN - 0.02);
       const aft = row.facing === "aft";
       pax.push({ kind: "pax", hip: [r3(side * SX), L(LEDGE + 0.5), r3(row.z + (aft ? 0.03 : -0.03))], facing: aft ? 180 : 0, rec: 0.22, stand: [r3(side * Math.min(0.08, walkHalf * 0.6)), r3(row.z)] });
     }
+    // The sofa: two places, facing across the cabin (last, so the other seats keep their numbers).
+    const lounge = [];
+    if (sofa) {
+      const wide = Math.min(wallAt((sofa.z0 + sofa.z1) / 2), halfW((sofa.z0 + sofa.z1) / 2, LEDGE + 0.02) - LIN) - 0.36, hx = wide - 0.03, drop = hx - 0.47 < aisleHalf ? LEDGE - AISLE : 0;
+      for (const z of [sofa.z0 + 0.3, sofa.z1 - 0.3]) lounge.push({ kind: "pax", hip: [r3(sofa.side * hx), L(LEDGE + 0.5), r3(z)], facing: sofa.side * 90, rec: 0.2, ...(drop > 0.01 ? { floor: r3(0.5 + drop) } : {}), stand: [r3(by || sofa.side * -0.02), r3(clamp(z, z0 + 0.02, aisleZ1))] });
+    }
     rig.cabin = {
       ...(AISLE < LEDGE - 0.01 ? { ledge: r3(aisleHalf) } : {}),
       floors: floors.map((f) => f.map((v, i) => (i < 4 ? r3(v) : v))),
@@ -1719,6 +1738,7 @@ const vestX = Math.min(WELLX - 0.085, halfW(zc, AISLE + 1.0) - LIN - 0.02);
         { kind: "pilot", hip: [r3(CX), L(FY + 0.5), r3(PZ - 0.75)], facing: 0, rec: 0.2, stand: [0.07, r3(standZ)] },
         { kind: "copilot", hip: [r3(-CX), L(FY + 0.5), r3(PZ - 0.75)], facing: 0, rec: 0.2, stand: [-0.07, r3(standZ)] },
         ...pax,
+        ...lounge,
       ],
     };
     for (const st of rig.cabin.seats) st.headroom = headroomFor(st.hip, st.facing);

@@ -325,6 +325,36 @@ export const LATITUDE: Rig = {
           1.29
         ],
         "headroom": 3.107
+      },
+      {
+        "kind": "pax",
+        "hip": [
+          -0.373,
+          1.875,
+          -0.1
+        ],
+        "facing": -90,
+        "rec": 0.2,
+        "stand": [
+          0.125,
+          -0.1
+        ],
+        "headroom": 3.274
+      },
+      {
+        "kind": "pax",
+        "hip": [
+          -0.373,
+          1.875,
+          0.42
+        ],
+        "facing": -90,
+        "rec": 0.2,
+        "stand": [
+          0.125,
+          0.42
+        ],
+        "headroom": 3.275
       }
     ]
   },

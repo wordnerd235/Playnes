@@ -5,6 +5,7 @@
 // progress moves between the two.
 
 import { cleanLook, type AvatarLook } from "../avatar/look.ts";
+import { cleanPilots, type SavedPilots } from "../avatar/savedPilots.ts";
 import { importCode, restoreProgress, type Progress } from "./progress.ts";
 
 export interface SaveFile {
@@ -13,10 +14,12 @@ export interface SaveFile {
   saved: string;
   progress: Progress;
   pilot: AvatarLook;
+  /** The pilots you kept (files from before 23 Dec 2026 have none). */
+  pilots?: SavedPilots;
 }
 
-export function makeSave(p: Progress, pilot: AvatarLook, now = new Date()): SaveFile {
-  return { game: "Playnes", version: 1, saved: now.toISOString(), progress: JSON.parse(JSON.stringify(p)), pilot: cleanLook(pilot) };
+export function makeSave(p: Progress, pilot: AvatarLook, pilots: SavedPilots = { list: [], active: null }, now = new Date()): SaveFile {
+  return { game: "Playnes", version: 1, saved: now.toISOString(), progress: JSON.parse(JSON.stringify(p)), pilot: cleanLook(pilot), pilots };
 }
 
 export function saveFileName(now = new Date()): string {
@@ -25,18 +28,18 @@ export function saveFileName(now = new Date()): string {
 }
 
 /** A save file's text (or an old "PLAYNES-..." backup code): what it holds, or null. */
-export function readSave(text: string): { progress: Progress; pilot: AvatarLook | null } | null {
+export function readSave(text: string): { progress: Progress; pilot: AvatarLook | null; pilots: SavedPilots | null } | null {
   const t = text.trim();
   if (t.startsWith("PLAYNES-")) {
     const p = importCode(t);
-    return p ? { progress: p, pilot: null } : null;
+    return p ? { progress: p, pilot: null, pilots: null } : null;
   }
   try {
     const j = JSON.parse(t) as Partial<SaveFile>;
     if (j?.game !== "Playnes" || typeof j.progress !== "object" || !j.progress) return null;
     const progress = restoreProgress(j.progress);
     if (!progress) return null;
-    return { progress, pilot: j.pilot ? cleanLook(j.pilot) : null };
+    return { progress, pilot: j.pilot ? cleanLook(j.pilot) : null, pilots: j.pilots ? cleanPilots(j.pilots) : null };
   } catch {
     return null;
   }

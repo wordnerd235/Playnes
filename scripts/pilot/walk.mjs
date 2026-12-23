@@ -83,7 +83,7 @@ export async function walkAll({ load, RIGS, only, put, L, bodySize, cabin }) {
       w.enterCabin([foot[0], w.floorAt(foot[0], foot[1])?.y ?? 0, foot[1]], st ? 90 : 0);
       w.local[1] = 0; tick(); go(top, st ? "steps up" : "ramp up", 0.1);
       const seats = cab.seats.map((s, n) => ({ s, n })).filter((q) => q.s.stand).sort((a, b) => b.s.stand[1] - a.s.stand[1]);
-      const some = id === "ch47" ? seats.filter((q) => q.s.kind !== "pax" || q.n % 6 === 0) : seats;
+      const some = process.env.STEPS ? [] : id === "ch47" ? seats.filter((q) => q.s.kind !== "pax" || q.n % 6 === 0) : process.env.QUICK ? seats.filter((q) => q.s.kind !== "pax") : seats; // (QUICK=1: only the pilots' seats)
       for (const { s, n } of some) {
         if (!go(s.stand, `aisle to seat ${n} ${s.kind}`)) continue;
         step = `sitting in seat ${n} ${s.kind}`;
@@ -99,6 +99,8 @@ export async function walkAll({ load, RIGS, only, put, L, bodySize, cabin }) {
         for (let i = 0; i < 200 && w.where === "move"; i++) { tick(); snap(); }
         settle(10); w.takeEvent();
       }
+      if (process.env.STEPS) { go(st ? [ends + 0.1, foot[1], "out"] : [0, cab.ramp.foot[0] - 0.3, "out"], st ? "steps down" : "ramp down", 0.02); for (const q of problems) console.log(`${id} ${who}: ${q}`); continue; } // (STEPS=1: only in and out again)
+      if (process.env.QUICK) { for (const q of problems) console.log(`${id} ${who}: ${q}`); continue; }
       const back = Math.min(...cab.floors.map((f) => f[2]));
       if (process.env.JUMP) { step = "hop in the cabin"; for (let f = 0; f < 60; f++) { tick({ fwd: 0, side: 0, run: false, jump: f === 5 }); if (f % 3 === 0) snap(true); } }
       const rear = cab.floors.find((f) => f[2] === back); go([(rear[0] + rear[1]) / 2, back + 0.05], "aisle to the back"); turnTo(0);

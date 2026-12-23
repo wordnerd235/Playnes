@@ -475,6 +475,36 @@ export const G700: Rig = {
           0.6
         ],
         "headroom": 3.747
+      },
+      {
+        "kind": "pax",
+        "hip": [
+          -0.664,
+          2.69,
+          5.2
+        ],
+        "facing": -90,
+        "rec": 0.2,
+        "stand": [
+          0.1,
+          5.2
+        ],
+        "headroom": 3.933
+      },
+      {
+        "kind": "pax",
+        "hip": [
+          -0.664,
+          2.69,
+          6.3
+        ],
+        "facing": -90,
+        "rec": 0.2,
+        "stand": [
+          0.1,
+          6.3
+        ],
+        "headroom": 3.933
       }
     ]
   },

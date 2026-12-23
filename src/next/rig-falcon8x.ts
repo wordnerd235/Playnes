@@ -394,6 +394,36 @@ export const FALCON8X: Rig = {
           0.17
         ],
         "headroom": 3.213
+      },
+      {
+        "kind": "pax",
+        "hip": [
+          0.6,
+          1.935,
+          1.4
+        ],
+        "facing": 90,
+        "rec": 0.2,
+        "stand": [
+          -0.116,
+          1.4
+        ],
+        "headroom": 3.385
+      },
+      {
+        "kind": "pax",
+        "hip": [
+          0.6,
+          1.935,
+          2.6
+        ],
+        "facing": 90,
+        "rec": 0.2,
+        "stand": [
+          -0.116,
+          2.6
+        ],
+        "headroom": 3.385
       }
     ]
   },

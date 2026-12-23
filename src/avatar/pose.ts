@@ -152,7 +152,9 @@ export function blendPose(a: Pose, b: Pose, t: number): Pose {
   const names = new Set([...Object.keys(a.turns), ...Object.keys(b.turns)]) as Set<JointName>;
   for (const j of names) {
     const p = a.turns[j] ?? [0, 0], q = b.turns[j] ?? [0, 0];
-    turns[j] = [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k];
+    // (The short way round: a joint worked out as a full turn further on mustn't spin back.)
+    const way = (d: number) => d - Math.round(d / (2 * Math.PI)) * 2 * Math.PI;
+    turns[j] = [p[0] + way(q[0] - p[0]) * k, p[1] + way(q[1] - p[1]) * k];
   }
   const feet: Pose["feet"] = a.feet || b.feet ? [0, 1].map((i) => (a.feet?.[i] ?? 0) * (1 - k) + (b.feet?.[i] ?? 0) * k) as [number, number] : undefined;
   return { turns, drop: a.drop + (b.drop - a.drop) * k, feet };

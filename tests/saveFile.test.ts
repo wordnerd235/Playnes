@@ -10,7 +10,7 @@ describe("save file", () => {
     p.planes.push("f16");
     p.flights = 42;
     const pilot = { ...DEFAULT_LOOK, name: "Captain", hairStyle: "long" as const };
-    const text = JSON.stringify(makeSave(p, pilot, new Date(2026, 11, 22)));
+    const text = JSON.stringify(makeSave(p, pilot, undefined, new Date(2026, 11, 22)));
     const got = readSave(text)!;
     expect(got.progress.wings).toBe(1134);
     expect(got.progress.planes).toContain("f16");

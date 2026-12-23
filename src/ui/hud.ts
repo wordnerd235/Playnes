@@ -865,10 +865,12 @@ export class Hud {
   }
 
   toast(text: string, kind: "big" | "good" | "info" = "good"): void {
+    // (Shown in the next frame: asking the page for its layout at once made the whole screen's be worked
+    // out in the middle of the game's own frame.)
     this.toastEl.textContent = text;
     this.toastEl.className = `toast ${kind}`;
-    void this.toastEl.offsetWidth;
-    this.toastEl.classList.add("on");
+    const el = this.toastEl;
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add("on")));
     clearTimeout((this as unknown as { _tt?: number })._tt);
     (this as unknown as { _tt?: number })._tt = window.setTimeout(() => this.toastEl.classList.remove("on"), kind === "big" ? 2600 : 1300);
   }

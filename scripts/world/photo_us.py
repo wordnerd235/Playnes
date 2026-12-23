@@ -6,8 +6,8 @@ seams between states), licence CC BY 4.0. The credit must be shown wherever it i
 
 Not used by the game yet. Makes 512-pixel Web Mercator WebP tiles <out>/<z>/<x>/<y>.webp:
 zoom 12 (15 m a pixel) from the picture's half-size copy, or zoom 13 (7.5 m, all the detail the
-picture has; four times the download), then the zooms below it. It can be stopped and started
-again: it works in blocks of 8 x 8 tiles and skips the ones already made (<out>/done/).
+picture has; four times the download). (The zooms below it still need their own step.) It can be
+stopped and started again: it works in blocks of 8 x 8 tiles and skips the ones already made (<out>/done/).
 
 Usage: python scripts/world/photo_us.py <out> <squares.json> [zoom=12] [workers=4] [w,s,e,n]
   squares.json: {"lat,lon west": [key, bytes]} of the one-degree squares (made by --list)

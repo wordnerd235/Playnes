@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>Map usage</title>
+<!-- Shows the owner how much of Google's free 3D map allowance the game has used this month.
+     The numbers come straight from Google (Cloud Monitoring), read with the visitor's own Google
+     sign-in (view only). The project and sign-in ids are typed in on the device and stay there:
+     never write them in this file, the repository is public. -->
+<style>
+:root{--page:#f9f9f9;--card:#fff;--ink:#191919;--soft:#666;--line:#e7e7e7;--axis:#c2c2c2;--accent:#257de0;--track:#cce3fd;--good:#0aac23;--warn:#fbb315;--bad:#dc3c3d;--btn:#fff}
+@media (prefers-color-scheme:dark){:root{--page:#0b0b0b;--card:#191919;--ink:#efefef;--soft:#9c9c9c;--line:#303030;--axis:#474747;--accent:#338ced;--track:#0e3d7e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:17px/1.45 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:640px;margin:0 auto;padding:calc(24px + env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom));display:grid;gap:16px}
+h1{font-size:20px;margin:0}h2{font-size:17px;margin:0 0 8px}p{margin:0}.soft{color:var(--soft);font-size:15px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+button,.btn{font:inherit;font-weight:600;border:0;border-radius:12px;min-height:44px;padding:10px 18px;background:var(--accent);color:var(--btn);cursor:pointer;text-decoration:none;display:inline-block}
+button.quiet{background:none;color:var(--accent);padding:10px 4px}button:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.state{display:flex;gap:12px;align-items:center;font-size:22px;font-weight:700;line-height:1.25}
+.dot{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:20px}
+.dot.good{background:var(--good)}.dot.warn{background:var(--warn);color:#0b0b0b}.dot.bad{background:var(--bad)}
+.big{font-size:56px;font-weight:700;line-height:1.05;margin:20px 0 2px;letter-spacing:-.02em}.big small{font-size:20px;font-weight:500;color:var(--soft);letter-spacing:0}
+.meter{height:16px;border-radius:8px;background:var(--track);overflow:hidden;margin:14px 0 6px}.meter i{display:block;height:100%;border-radius:0 4px 4px 0;background:var(--accent)}
+.ends{display:flex;justify-content:space-between;gap:12px;color:var(--soft);font-size:14px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.pair b{display:block;font-size:26px;line-height:1.2}
+.chart{position:relative}.chart svg{display:block;width:100%;height:170px;touch-action:pan-y}
+.chart text{fill:var(--soft);font-size:12px}.tip{min-height:22px;font-size:15px;color:var(--soft)}
+ol{margin:0;padding-left:24px;display:grid;gap:14px}a{color:var(--accent)}
+label{display:block;font-weight:600;margin:8px 0 4px}
+input{font:16px/1.3 ui-monospace,Menlo,monospace;width:100%;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--axis);background:var(--page);color:var(--ink)}
+code{font:14px/1.4 ui-monospace,Menlo,monospace;background:var(--page);border:1px solid var(--line);border-radius:6px;padding:2px 6px;overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse;font-size:15px}td,th{text-align:left;padding:6px 4px;border-top:1px solid var(--line);overflow-wrap:anywhere}td:last-child,th:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+summary{cursor:pointer;font-weight:600;min-height:32px}details>*+*{margin-top:12px}.banner{background:var(--warn);color:#0b0b0b;border-radius:12px;padding:10px 14px;font-weight:600}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><h1>Playnes map usage</h1><button id="go">Check now</button></div>
+  <div class="banner" id="sample" hidden>Example numbers, not yours</div>
+  <div class="card" id="msg" role="status" hidden></div>
+  <div id="out" hidden style="display:grid;gap:16px"></div>
+  <div class="card" id="setup">
+    <h2>One-time setup (about 10 minutes)</h2>
+    <p class="soft" style="margin-bottom:16px">This lets the page read your own numbers from Google. It can only look, not change anything. The names of Google's buttons may differ a little.</p>
+    <ol>
+      <li>Open <a href="https://console.cloud.google.com/welcome" target="_blank" rel="noopener">Google Cloud</a>, choose the project your maps key is in, and copy its <b>Project ID</b>.
+        <label for="pid">Project ID</label><input id="pid" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="my-project-123456"></li>
+      <li>Open <a href="https://console.cloud.google.com/apis/library/monitoring.googleapis.com" target="_blank" rel="noopener">Cloud Monitoring API</a>. If it says <b>Enable</b>, tap that.</li>
+      <li>Open <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a> and tap <b>Get started</b>. Any app name will do. For audience choose <b>External</b>. When it's made, open <b>Audience</b> and add your own Google address under <b>Test users</b>.</li>
+      <li>Open <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Clients</a>, tap <b>Create client</b>, choose <b>Web application</b>. Under <b>Authorized redirect URIs</b> add this address exactly:<br><code id="redir"></code> <button class="quiet" id="copyRedir">Copy</button></li>
+      <li>Tap <b>Create</b> and copy the <b>Client ID</b> (not the secret, you never need that).
+        <label for="cid">Client ID</label><input id="cid" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="1234567890-abc.apps.googleusercontent.com"></li>
+    </ol>
+    <p style="margin-top:20px"><button id="save">Save and connect</button> <button class="quiet" id="example">Show me an example</button></p>
+    <p class="soft" style="margin-top:8px">The first time, Google warns that it hasn't verified this app. That's your own app: choose <b>Continue</b>.</p>
+  </div>
+</main>
+<script>
+"use strict";
+const FREE = 1000, PER_1000 = 6, SAFE_DAY = 30; // Google's 3D map: free openings a month, dollars per 1,000 after that; a daily limit that can't go over
+const API = "https://monitoring.googleapis.com/v3/projects/", SCOPE = "https://www.googleapis.com/auth/monitoring.read";
+const $ = (id) => document.getElementById(id), here = location.origin + location.pathname;
+const read = (k) => { try { return JSON.parse(localStorage.getItem("mapUsage." + k)); } catch { return null; } };
+const write = (k, v) => { try { v === null ? localStorage.removeItem("mapUsage." + k) : localStorage.setItem("mapUsage." + k, JSON.stringify(v)); } catch { /* private browsing */ } };
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const num = (n) => Math.round(n).toLocaleString("en-US"), money = (n) => "$" + (n ? n.toFixed(2) : "0");
+let ids = read("ids") || { p: "", c: "" };
+
+// --- Google counts months and days in Pacific time ---
+const PT = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" });
+const pacific = (t) => { const o = {}; for (const x of PT.formatToParts(t)) o[x.type] = +x.value; return o; };
+function monthStart(now) {
+  const n = pacific(now);
+  let t = Date.UTC(n.year, n.month - 1, 1, 7); // midnight Pacific is 07:00 or 08:00 UTC
+  if (pacific(t).hour !== 0) t += 3600e3;
+  return t;
+}
+
+function connect() {
+  const state = crypto.getRandomValues(new Uint32Array(4)).join("-");
+  sessionStorage.setItem("mapUsage.state", state);
+  location.assign("https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({ client_id: ids.c, redirect_uri: here, response_type: "token", scope: SCOPE, state }));
+}
+
+async function series(token, filter, group, from, to, aligner, period) {
+  const all = [];
+  let page = "";
+  do {
+    const q = new URLSearchParams({ filter, "interval.startTime": new Date(from).toISOString(), "interval.endTime": new Date(to).toISOString(), "aggregation.alignmentPeriod": period + "s", "aggregation.perSeriesAligner": aligner, "aggregation.crossSeriesReducer": aligner === "ALIGN_SUM" ? "REDUCE_SUM" : "REDUCE_MAX" });
+    for (const g of group) q.append("aggregation.groupByFields", g);
+    if (page) q.set("pageToken", page);
+    const r = await fetch(API + encodeURIComponent(ids.p) + "/timeSeries?" + q, { headers: { Authorization: "Bearer " + token } });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(j.error?.message || "Google answered " + r.status), { status: r.status });
+    all.push(...(j.timeSeries || []));
+    page = j.nextPageToken || "";
+  } while (page);
+  return all.map((s) => ({ labels: { ...s.resource?.labels, ...s.metric?.labels }, points: (s.points || []).map((p) => ({ t: Date.parse(p.interval.endTime) - 1000, v: +(p.value.int64Value ?? p.value.doubleValue ?? 0) })) }));
+}
+
+/** Which of Google's counters is which. Only the 3D map's openings can cost the game money. */
+const is3d = (n) => /root|3d[_-]?tile|photorealistic|threed/i.test(n);
+
+async function load(token) {
+  const now = Date.now(), from = monthStart(now), svc = 'resource.labels.service="tile.googleapis.com"', S = "serviceruntime.googleapis.com/";
+  // What counts toward the limits and the bill (the map's many small pieces are free and not in it).
+  const quota = await series(token, `metric.type="${S}quota/rate/net_usage" AND resource.type="consumer_quota" AND ${svc}`, ["metric.labels.quota_metric"], from, now, "ALIGN_SUM", 3600);
+  const calls = await series(token, `metric.type="${S}api/request_count" AND resource.type="consumed_api" AND ${svc}`, ["resource.labels.method"], from, now, "ALIGN_SUM", 3600);
+  let limits = [];
+  try { limits = await series(token, `metric.type="${S}quota/limit" AND resource.type="consumer_quota" AND ${svc}`, ["metric.labels.quota_metric", "metric.labels.limit_name"], now - 3 * 86400e3, now, "ALIGN_MAX", 86400); } catch { /* shown as unknown */ }
+  const name = (s) => s.labels.quota_metric || s.labels.method || "?", sum = (s) => s.points.reduce((a, p) => a + p.v, 0);
+  let own = quota.filter((s) => is3d(name(s)));
+  if (!own.length) own = calls.filter((s) => is3d(name(s)));
+  const days = {};
+  for (const s of own) for (const p of s.points) { const d = pacific(p.t).day; days[d] = (days[d] || 0) + p.v; }
+  const cap = limits.filter((s) => is3d(name(s)) && /day/i.test(s.labels.limit_name || "")).map((s) => s.points[0]?.v).filter((v) => v >= 0 && v < 1e9);
+  return { at: now, from, days, known: own.length > 0, any: quota.length + calls.length > 0, used: own.reduce((a, s) => a + sum(s), 0), cap: cap.length ? Math.min(...cap) : null, raw: [...quota, ...calls].map((s) => [name(s), sum(s)]).sort((a, b) => b[1] - a[1]) };
+}
+
+function show(d, example) {
+  $("sample").hidden = !example;
+  const out = $("out"), n = pacific(d.at), inMonth = new Date(Date.UTC(n.year, n.month, 0)).getUTCDate();
+  const month = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", month: "long" }).format(d.at);
+  const gone = Math.max(0.5, (d.at - d.from) / 86400e3), pace = Math.round(d.used / gone * inMonth), cost = (u) => Math.max(0, u - FREE) / 1000 * PER_1000;
+  out.replaceChildren(); out.hidden = false;
+  const old = Date.now() - d.at > 5 * 60e3;
+  if (!d.known) {
+    out.append(el("div", { className: "card" }, el("h2", { textContent: d.any ? "Connected, but I can't tell which count is the 3D map" : "Connected, but Google has no map activity to show this month" }), el("p", { className: "soft", textContent: d.any ? "Send Claude a screenshot of the list below and this page can be corrected." : "If you have been flying on the Google map, check that the Project ID is the project your maps key is in. New activity can take a few minutes to appear." })));
+  } else {
+    const over = d.used > FREE, near = !over && (pace > FREE || d.used > FREE * 0.8);
+    const [cls, mark, text] = over ? ["bad", "!", `Past the free amount: about ${money(cost(d.used))} so far`] : near ? ["warn", "!", pace > FREE ? "Free so far, but heading past the free amount" : "Free so far, but close to the limit"] : ["good", "✓", "All free. Nothing to pay"];
+    const fill = el("i"); fill.style.width = Math.min(100, d.used / FREE * 100) + "%"; if (over) fill.style.background = "var(--bad)"; else if (near) fill.style.background = "var(--warn)";
+    const meter = el("div", { className: "meter" }, fill); meter.setAttribute("role", "img"); meter.setAttribute("aria-label", `${num(d.used)} of ${num(FREE)} free map openings used`);
+    out.append(el("div", { className: "card" },
+      el("div", { className: "state" }, el("span", { className: "dot " + cls, textContent: mark }), el("span", { textContent: text })),
+      el("div", { className: "big" }, num(d.used), el("small", { textContent: ` map openings in ${month}` })), meter,
+      el("div", { className: "ends" }, el("span", { textContent: over ? `${num(d.used - FREE)} over the free amount` : `${num(FREE - d.used)} free ones left` }), el("span", { textContent: `${num(FREE)} free each month` })),
+      el("p", { className: "soft", style: "margin-top:12px", textContent: "One opening is one time somebody starts the game on the Google map. Flying around afterwards doesn't add more, except on very long visits." })));
+    out.append(el("div", { className: "card pair" },
+      el("div", {}, el("span", { className: "soft", textContent: "Cost so far (estimate)" }), el("b", { textContent: money(cost(d.used)) })),
+      el("div", {}, el("span", { className: "soft", textContent: `By the end of ${month}` }), el("b", { textContent: money(cost(pace)) }), el("span", { className: "soft", textContent: `at this pace, about ${num(pace)} openings` }))));
+    out.append(chart(d, n.day, inMonth, month));
+  }
+  // The daily limit: the one setting that can rule a bill out.
+  const safe = d.cap !== null && d.cap * inMonth <= FREE, most = d.cap === null ? null : cost(d.cap * inMonth);
+  out.append(el("div", { className: "card" }, el("h2", { textContent: safe ? "Your safety limit is on" : "Your safety limit" }),
+    el("p", { textContent: safe ? `Google stops at ${num(d.cap)} openings a day, so this month can't go past the free amount.` : d.cap === null ? `This page couldn't read your daily limit. Set it to ${SAFE_DAY} a day and you can't be charged for the 3D map.` : `Google allows up to ${num(d.cap)} openings a day. If a key leaked, a whole month like that could cost about $${num(most)}. Set the limit to ${SAFE_DAY} a day and you can't be charged for the 3D map.` }),
+    ...(safe ? [] : [el("p", { style: "margin-top:12px" }, el("a", { href: "https://console.cloud.google.com/apis/api/tile.googleapis.com/quotas" + (ids.p ? "?project=" + encodeURIComponent(ids.p) : ""), target: "_blank", rel: "noopener", textContent: "Open the limits page" }), " and edit the 3D tiles “per day” line. When the limit is reached, the Google map won't open again until the next day.")])));
+  const tb = el("table", {}, el("tr", {}, el("th", { textContent: "Google's name for it" }), el("th", { textContent: "This month" })), ...(d.raw || []).map(([a, b]) => el("tr", {}, el("td", { textContent: a }), el("td", { textContent: num(b) }))));
+  const link = el("button", { className: "quiet", textContent: "Copy a link that sets up my other devices" });
+  link.onclick = () => copy(link, here + "#setup=" + encodeURIComponent(JSON.stringify(ids)));
+  const again = el("button", { className: "quiet", textContent: "Change the setup" });
+  again.onclick = () => { $("setup").hidden = false; $("setup").scrollIntoView(); };
+  out.append(el("details", { className: "card" }, el("summary", { textContent: "Everything Google counted" }), tb, el("p", { className: "soft", textContent: "The pieces that load while you fly are counted here too, but they're free. The final word on money is Google's own bill." }), el("p", {}, el("a", { href: "https://console.cloud.google.com/billing", target: "_blank", rel: "noopener", textContent: "Open Google's bill" })), ...(example ? [] : [el("p", {}, link), el("p", {}, again)])));
+  out.append(el("p", { className: "soft", style: "text-align:center", textContent: (old ? "Last checked " : "Checked ") + new Date(d.at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) + (old ? ". Tap Check now for the latest." : ". Google's count runs a few minutes behind.") }));
+}
+
+function chart(d, today, inMonth, month) {
+  const W = Math.max(260, Math.min(640, $("out").clientWidth) - 42), H = 170, L = 34, B = 22, T = 8, NS = "http://www.w3.org/2000/svg", s = (t, a, x) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (x !== undefined) e.textContent = x; return e; };
+  const top = Math.max(...Object.values(d.days), 4), step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find((x) => top / x <= 4) || 1e4, max = Math.ceil(top / step) * step;
+  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Map openings on each day of ${month}` }), y = (v) => H - B - v / max * (H - B - T), bw = (W - L) / inMonth;
+  for (let v = 0; v <= max; v += step) { svg.append(s("line", { x1: L, x2: W, y1: y(v), y2: y(v), stroke: v ? "var(--line)" : "var(--axis)" })); svg.append(s("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end" }, num(v))); }
+  const tip = el("p", { className: "tip", textContent: "Tap a day to see its number." });
+  for (let i = 1; i <= inMonth; i++) {
+    const v = d.days[i] || 0, x = L + (i - 1) * bw + 1, w = bw - 2, h = H - B - y(v), r = Math.min(4, h, w / 2);
+    if (v) svg.append(s("path", { d: `M${x} ${H - B}v${-(h - r)}q0 ${-r} ${r} ${-r}h${w - 2 * r}q${r} 0 ${r} ${r}v${h - r}z`, fill: "var(--accent)" }));
+    if (i === 1 || i % 5 === 0) svg.append(s("text", { x: x + w / 2, y: H - 6, "text-anchor": "middle" }, i));
+    if (i <= today) { const hit = s("rect", { x: x - 1, y: 0, width: bw, height: H, fill: "transparent" }); const say = () => { tip.textContent = `${month} ${i}: ${num(v)} opening${v === 1 ? "" : "s"}`; }; hit.addEventListener("pointerenter", say); hit.addEventListener("click", say); svg.append(hit); }
+  }
+  return el("div", { className: "card chart" }, el("h2", { textContent: "Each day this month" }), svg, tip);
+}
+
+async function copy(btn, text) { const was = btn.textContent; try { await navigator.clipboard.writeText(text); btn.textContent = "Copied"; } catch { btn.textContent = "Couldn't copy"; } setTimeout(() => (btn.textContent = was), 1800); }
+const say = (t) => { $("msg").hidden = !t; $("msg").textContent = t || ""; };
+const ready = () => !!(ids.p && ids.c);
+
+function explain(e) {
+  if (e.status === 401) return "Your sign-in ran out. Tap Check now to sign in again.";
+  if (e.status === 403 && /has not been used|disabled/i.test(e.message)) return "The Cloud Monitoring API is still off in this project. Switch it on (step 2 of the setup), wait a minute, then tap Check now.";
+  if (e.status === 403) return "Google says this account may not look at that project. Check the Project ID, and that you signed in with the account that owns it.";
+  if (e.status === 404 || e.status === 400) return "Google doesn't recognise that Project ID. Check it in the setup below. (" + e.message.slice(0, 160) + ")";
+  return "Couldn't reach Google just now. Check the connection and tap Check now again.";
+}
+
+function sampleData() {
+  const now = Date.now(), n = pacific(now), days = {}; let used = 0;
+  for (let i = 1; i <= n.day; i++) { const v = [6, 3, 0, 9, 14, 11, 4][i % 7]; if (v) { days[i] = v; used += v; } }
+  return { at: now, from: monthStart(now), days, known: true, any: true, used, cap: 10000, raw: [["3D map openings", used], ["3D map pieces (free)", used * 2140]] };
+}
+
+async function start() {
+  $("redir").textContent = here;
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (location.hash) history.replaceState(null, "", here); // the sign-in never stays in the address
+  if (h.has("setup")) { try { const v = JSON.parse(h.get("setup")); if (typeof v.p === "string" && typeof v.c === "string" && !ready()) { $("pid").value = v.p; $("cid").value = v.c; say("Setup filled in below. Tap Save and connect."); } } catch { /* not a setup link */ } }
+  if (!$("pid").value) { $("pid").value = ids.p; $("cid").value = ids.c; }
+  $("setup").hidden = ready(); $("go").hidden = !ready();
+  const last = read("last"); if (ready() && last) show(last);
+  const token = h.get("access_token"), state = sessionStorage.getItem("mapUsage.state"); sessionStorage.removeItem("mapUsage.state");
+  if (h.get("error")) return say(h.get("error") === "access_denied" ? "Sign-in was cancelled, or this Google address isn't under Test users yet (step 3 of the setup)." : "Google refused the sign-in: " + h.get("error"));
+  if (!token || !state || h.get("state") !== state) return;
+  say("Asking Google…"); $("go").disabled = true;
+  try { const d = await load(token); write("last", d); say(""); show(d); } catch (e) { say(explain(e)); if (e.status === 400 || e.status === 404) $("setup").hidden = false; }
+  $("go").disabled = false;
+}
+$("go").onclick = connect;
+$("copyRedir").onclick = () => copy($("copyRedir"), here);
+$("example").onclick = () => { say(""); show(sampleData(), true); scrollTo({ top: 0, behavior: "smooth" }); };
+$("save").onclick = () => {
+  const p = $("pid").value.trim(), c = $("cid").value.trim();
+  if (!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(p)) return say("That doesn't look like a Project ID. It's small letters, numbers and dashes, like my-project-123456."), scrollTo(0, 0);
+  if (!/^[\w-]+\.apps\.googleusercontent\.com$/.test(c)) return say("That doesn't look like a Client ID. It ends in .apps.googleusercontent.com."), scrollTo(0, 0);
+  if (p !== ids.p) write("last", null);
+  ids = { p, c }; write("ids", ids); connect();
+};
+start();
+</script>
+</body>
+</html>
