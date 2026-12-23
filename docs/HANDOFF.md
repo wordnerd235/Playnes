@@ -13,13 +13,13 @@ and the model section of `docs/SETUP.md`.
   `squareStick` (`src/input/pad.ts`): full bank at the rim whichever way is pushed most. (2) Free Flight capped the F-16 at 80 degrees (5.8 g) and
   the jets at 60 (2 g): `tightestBank` (`src/sim/assist.ts`) lets them go to their g limit (9 g, 2.5 g) when fast enough for the
   wing to hold it; pulling back as well never asks for more than the wing holds, so no height is lost. F-16 at 450 kt: 18-19 s
-  a circle at every stick angle; jets 24-30 s quicker at the diagonal. Tests: `turning.test.ts`. Shared code: also in /test/.
+  a circle at every stick angle; Phenom 300 at 288 kt: 64 -> 49 s to the side, 104 -> 38 at the diagonal. Tests: `turning.test.ts`. Shared code: also in /test/.
   *Cloud edges* (`KEEP_GLSL` in `clouds3.ts`): the library held the clouds' memory to each frame's few noisy rays. Now it drifts
   there over a quarter of a second. Edge points that jump: 1.5% -> 0.1% a frame, inner light flicker a third. Memory
   is emptied after a jump of 300 m (was 5 km). Test2 and Test3.
   *Clean view* (`src/ui/miniState.ts`): a wing with its flap, three wheels, a power bar, the air brake while it's out.
-  *Even more detail ahead?* Not changed. A third more pieces (448 instead of 336) makes the ground 1-3 km ahead 15-30% crisper in the headless
-  flight; whether the iPad keeps 60 fps with it is what the speed test's row "A third more map pieces" says.
+  *Even more detail ahead?* Not changed. A third more pieces (448 instead of 336) makes about half of the spots 1.5-4.5 km ahead a quarter crisper in the headless
+  flight, the rest the same; whether the iPad keeps 60 fps with it is what the speed test's row "A third more map pieces" says.
 - **23 Dec 2026 (night): sharp ground ahead when flying low, and a clean view for the controller.** Owner: no stutters any
   more; but under about 1,800 ft "you only see good detail pretty close to the jet"; and "a feature on the hud to tap that
   toggles all the touch controls so we can have a clean view when using a controller".
