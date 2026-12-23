@@ -15,6 +15,8 @@ import type { TilesRenderer } from "3d-tiles-renderer";
 const FAST_TURN = 0.026, FAR_MOVE = 40;
 /** The view is taken this much wider on each side (radians), plus twice the turn of the last frame. */
 const MARGIN = 0.004;
+/** ...and reaches this much further. */
+const FURTHER = 1.05;
 /** Tidying the map's memory: at most this often (ms); more often while it is full. */
 const TIDY_MS = 300, TIDY_FULL_MS = 100;
 /** Pieces sent ahead and not shown for this long give their graphics memory back (ms). */
@@ -128,11 +130,15 @@ export class MapPace {
     v.matrixWorldInverse.copy(camera.matrixWorldInverse);
     v.matrixWorld.decompose(v.position, v.quaternion, v.scale);
     v.near = camera.near;
-    v.far = camera.far;
+    v.far = camera.far * FURTHER;
     v.projectionMatrix.copy(camera.projectionMatrix);
     const e = v.projectionMatrix.elements, was = e[5];
     e[0] = widen(e[0], m);
     e[5] = widen(e[5], m);
+    // (And a little further: on the horizon, pieces come in over the far edge.)
+    const near = camera.near, far = camera.far * FURTHER;
+    e[10] = -(far + near) / (far - near);
+    e[14] = (-2 * far * near) / (far - near);
     v.projectionMatrixInverse.copy(v.projectionMatrix).invert();
     return (this.heightK = was / e[5]);
   }
