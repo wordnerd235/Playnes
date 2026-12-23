@@ -45,7 +45,7 @@ const { chromium } = require("playwright");
   await page.tap(".screen-title");
   await page.waitForTimeout(1500);
   check(!(await settle(false)), "left on purpose: a tap doesn't bring it back");
-  // The Home Screen app: the solid bar iPadOS looks for at the top, unseen and untouchable; the button works there too.
+  // The Home Screen app: the solid, really painted bar iPadOS looks for at the top; the button works there too.
   check(!(await page.$(".ios-top-bar")), "no bar at the top in a normal page");
   const app = await browser.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true, reducedMotion: "reduce" });
   await app.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
@@ -55,13 +55,9 @@ const { chromium } = require("playwright");
   const bar = await home.evaluate(() => {
     const e = document.querySelector(".ios-top-bar"), r = e.getBoundingClientRect(), c = getComputedStyle(e);
     const under = document.elementFromPoint(innerWidth / 2, 4);
-    // (WebKit's own look ignores pointer-events: is anything drawn over it?)
-    e.style.pointerEvents = "auto";
-    const found = document.elementFromPoint(innerWidth / 2, 4) === e;
-    e.style.pointerEvents = "";
-    return { ok: c.position === "fixed" && r.top === 0 && r.width >= innerWidth * 0.9 && r.height > 10 && c.backgroundColor === "rgb(18, 62, 107)" && c.backgroundClip === "text", untouchable: under !== e, found };
+    return { ok: c.position === "fixed" && r.top === 0 && r.width >= innerWidth * 0.9 && r.height > 10 && c.backgroundColor === "rgb(18, 62, 107)" && c.backgroundClip !== "text", found: under === e };
   });
-  check(bar.ok && bar.found && bar.untouchable, `Home Screen app: a solid bar for iPadOS at the top ${JSON.stringify(bar)}`);
+  check(bar.ok && bar.found, `Home Screen app: a solid bar for iPadOS at the top ${JSON.stringify(bar)}`);
   for (let i = 0; i < 30 && !(await home.$(".home-grid")); i++) {
     await home.tap(".big-go").catch(() => {});
     await home.waitForTimeout(1000);

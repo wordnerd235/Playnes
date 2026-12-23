@@ -6,6 +6,41 @@ and the model section of `docs/SETUP.md`.
 
 ## Start here (state on 24 Dec 2026)
 
+- **24 Dec 2026 (3): the owner's list of 23 Dec.** All on the branch; new models and pilot movement are Test3 only, the rest is shared.
+  *Pilot movement* (`src/next/moves.ts`, `walker.ts`, `pose.ts`): new gait on steps (one foot per step, a hand on the forward rail),
+  no joint turns faster than a person's, turns go the short way round. Cockpit seats: forward between the seats as far as the console allows
+  (0.44 m behind the hips), bottom onto the cushion's inner side, one bent leg after the other. Cessna's door: right foot
+  over the sill, sit, left leg. Two `lounge` places on every sofa. Look at any of it with `tools/preview-moves.html`
+  (`do=up|down|sit:n|stand:n|in|out`). Clipping check: build with `CHECK=1` (keeps material names, or soft seats count as
+  hits), then `scripts/pilot/pose.mjs` + `walk.py`; `QUICK=1` does only the pilots' seats, `STEPS=1` only the steps.
+  *First person* (Test3): your own body, in the cockpit view (`actorSeen` in `planeView.ts`; a tall pilot is lowered so the
+  collar isn't round the camera) and on foot when you look down (`firstFov` in `walker.ts`).
+  *Saved pilots* (`src/avatar/savedPilots.ts`, `src/ui/pilotPicker.ts`, owner's note on the checklist page): up to 12, in the save file too.
+  *Models*: tailplanes and elevators no longer overlap the fin (Falcon 8X, Latitude); the Cessna's wheel legs and wing struts no
+  longer stick into the back of the cabin.
+  *Sea* (`src/engine/three/seaBack.ts`): off Boston Google shows the sea bed (3,050 ft shown at 900 m above the sea) with open edges where it
+  meets the sea-level pieces near the shore. Now a surface 4 m under sea level fills it, and height above ground counts from it. Sea
+  level comes from a small table of the US coasts (test: `sea.test.ts`).
+  *Flying*: flaps move over a second or two, lift-off without a jump (`smoothFlying.test.ts`); the pink path turns no tighter than the
+  playne (`route.ts`); "speed brakes out" only when they open; the controller view shows flap speeds and the brakes; X gets
+  out, stands up; the landing card can be closed; airports can be picked on a map.
+  *Graphics crashes* (a big jet at a few thousand feet; Mobile): cause NOT found. 4.5 minutes round Mobile here: memory
+  level (170-208 MB), no leak. What was done: after a graphics reset the device keeps 20% (then 34%) less map for five days (`glCare.ts`).
+  *Stutter at 1,500 ft and with messages*: not reproduced here. Detail no longer goes back and forth at the piece limit; pop-ups cost
+  no layout; the device voice is only stopped when it was used.
+  *iPad blur*: `.ios-top-bar` is now really painted (WebKit looks for a solid fixed bar 4 px below the top edge).
+- **Map usage page**: `tools/usage/index.html`, on the site at /usage/. The owner signs in with Google; it reads this month's map openings from
+  Cloud Monitoring. Project ID and Client ID stay in their browser: never put them in the repo. The name of Google's 3D counter is a
+  guess (`/root|3d.../i`): if it is not recognised the page lists everything it got. Check: `tools/check-usage.cjs`. (Browser
+  checks with Google's map use the owner's key and count as openings too.)
+- **National photo map** (not in the game): `scripts/world/photo_us.py`, ESA WorldCover 2021, zoom 12. It was being built in a cloud
+  container (about 3 GB in all; not kept when that ends; it can be stopped and started). Needs a place to live: Cloudflare R2, which the
+  owner has to switch on.
+- **Physics check** (report only; owner: "No action on findings yet tho"). Good: speeds, climb, ceilings, Cessna stall. Off: brakes 1.5-2 times too strong; big jets
+  take off in about 60% of the published distance; lift-off uses true instead of indicated speed (Denver, Aspen); PC-12 and PC-24 stall
+  figures are the full-flap ones; F-16 turns and pushes too well (always afterburner); Cessna best glide 81 kt instead of 68; no
+  weight or fuel; no roll or pitch inertia; no hot or cold days; no ground effect or vortex ring for the Chinook.
+
 - **23 Dec 2026 (UTC): commercial assessment written.** Owner: "Note, this is no longer a game targeted at children." New text and
   features are for a general audience from now on; the existing child wording stays until the owner says to change it. The
   assessment is a private Claude Doc, "Can Playnes be sold? Commercial assessment" (find it with list_artifacts). It is not
@@ -975,11 +1010,18 @@ and the model section of `docs/SETUP.md`.
   drifted after a chat summary, 22 Dec 2026). Details for each are in
   the dated entries above.
   *Test3 on the iPad (new models):*
-  - [ ] You: the new Cessna 172: outside, cockpit, get out and back in, passenger seats.
-  - [ ] You: the 14 other new playnes: outside, cockpit, cabin, wheels up and down. Start with the
-        F-16, the Chinook (walk down its ramp) and your favourite jet; say what looks wrong.
-  - [ ] You: the new pilot: My pilot screen (try every hair, hat and colour), walking and running,
-        and in the other playnes' cabins.
+  - [ ] You: flying low and long near Mobile, and in a big jet: any graphics crash? If so, send a photo of the "GL lost"
+        line in the performance numbers.
+  - [ ] You: smooth now? Flaps up and down, lift-off, flying about 1,500 ft up, and when a message or the co-pilot comes on.
+  - [ ] You: the sea near Boston: are the gaps gone?
+  - [ ] You: first person: look down in the cockpit, in the cabin and outside: is your own body right?
+  - [ ] You: the Cessna's back seats: nothing sticks through any more?
+  - [ ] You: My pilot: save a pilot, change it, use the dice and Undo, pick, delete.
+  - [ ] You: sit on the sofas (G650ER, G700, Global 8000, Falcon 8X, Latitude).
+  - [ ] You: the tails of the Falcon 8X and your other jets: no overlapping parts?
+  - [ ] You: Free Flight: pick an airport on the map; the pink path's turns; close the landing card and stay there.
+  - [ ] You: controller: X to get out, stand up and walk in flight; flap speeds and speed brakes in the clean view; the hangar's
+        top row when you scroll back up.
   - [ ] You: getting in and out: a jet's steps, the F-16's ladder, the Cessna's door (also the back
         seats), the Chinook's ramp, sitting down and getting up, and jumping (standing and running).
   - [ ] You: the third-person view inside the playnes: your whole pilot in view walking, sitting down
@@ -1011,10 +1053,14 @@ and the model section of `docs/SETUP.md`.
   - [ ] You: F-16 takeoff (chase camera jumping?); photo map around LaGuardia; big map button;
         F-16 cockpit view; general feel and any UI bugs.
   *Other checks:*
+  - [ ] You: the map usage page (wordnerd235.github.io/Playnes/usage/): the one-time setup, then does it show this month's
+        number? Set a daily limit in Google Cloud.
   - [ ] You: Fly with friends on two iPads, and across different networks (home Wi-Fi + phone on
         mobile data).
   - [ ] You: photo map test (Tri-Cities, New York): decide whether to grow it.
   *Decisions:*
+  - [ ] You: where the photo map of the whole country lives (Cloudflare R2: you switch it on), and how sharp it should be.
+  - [ ] You: which of the physics findings to fix.
   - [ ] You: how to share the game with the Google map (plan: docs/PLAN-sharing-and-google-costs.md),
         then set Google's daily quota and budget alerts.
   - [ ] You: a version to sell: which map it uses, made-up playne names or not, and where it is sold
