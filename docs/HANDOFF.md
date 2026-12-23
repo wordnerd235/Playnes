@@ -39,7 +39,8 @@ and the model section of `docs/SETUP.md`.
   or photo map for tests unless Google's map is what is being tested, and keep that to a few runs a day.)
 - **National photo map** (not in the game): `scripts/world/photo_us.py`, ESA WorldCover 2021, zoom 12. It was being built in a cloud
   container (about 3 GB in all; not kept when that ends; it can be stopped and started). Needs a place to live: Cloudflare R2 (owner's
-  choice, 23 Dec; first 10 GB free). The owner still has to switch it on in the Cloudflare dashboard (the API answers 10042 until then). It stops when the container restarts: run it again, finished blocks are kept.
+  choice, 23 Dec; first 10 GB free). The owner still has to switch it on in the Cloudflare dashboard (the API answers 10042 until then). The container is
+  switched off when the chat is idle, which stops the build: run it as a tracked background job; finished blocks are kept.
 - **Physics fixes** (owner, 23 Dec: "Fix all the physics issues except don't do fuel/weight yet"). Shared code: /test/, Test2, Test3; the main
   game is pinned. All in `src/sim/physics.ts`, `assist.ts`, `src/data/aircraft.ts`; `tests/bookNumbers.test.ts` holds them to published numbers.
   - Lift-off, pull hint and lessons go by indicated airspeed (Denver, Aspen: a longer, faster roll).
