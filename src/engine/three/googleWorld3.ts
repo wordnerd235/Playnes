@@ -145,8 +145,7 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
     if (++frameNo % 60 === 0) g.updateCredits();
     if (engine.tune.focusMap && performance.now() - fitT > 500) {
       fitT = performance.now();
-      const st = g.stats();
-      if (fit.update(fitT, g.refused(), g.memoryNeeded(), maxPieces ? g.piecesWanted() / (maxPieces * benchPieces) : 0, st.downloading + st.parsing)) applyDetail();
+      if (fit.update(fitT, g.refused(), g.memoryNeeded(), maxPieces ? g.piecesWanted() / (maxPieces * benchPieces) : 0, g.listsComing())) applyDetail();
     }
     const n = g.tiles.visibleTiles.size;
     const jumped = blankCam.distanceToSquared(engine.cam.position) > 2000 * 2000;

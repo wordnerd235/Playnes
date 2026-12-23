@@ -6,6 +6,8 @@
 // 23 Dec 2026: 60 fps with nothing left out, 56 with the whole map a third finer).
 // And how much detail the map's memory has room for (RoomFit).
 
+import { Vector3 } from "three";
+
 export interface DetailShare {
   /** What a piece in the middle and close by counts for (1: as before). */
   boost: number;
@@ -64,6 +66,41 @@ export function lookAheadM(speed: number): number {
   return Math.min(1000, Math.max(0, speed) * 4);
 }
 
+/**
+ * How fast the view moves over the map, from where it is at each frame. Measured over a tenth of a second at a
+ * time: from one frame to the next, the game's step and the clock's differ (a frame that took 4 ms can hold a
+ * step of 17), which read as four times the speed, was taken for a jump to another place, and set
+ * the speed to 0: the look-ahead came and went many times a minute, swapping pieces each time.
+ */
+export class ViewSpeed {
+  readonly velocity = new Vector3();
+  private from = new Vector3();
+  private last = new Vector3();
+  private at = -Infinity;
+  private lastAt = -Infinity;
+
+  /** `now` in seconds. */
+  update(p: Vector3, now: number): Vector3 {
+    // (After a pause, or a jump to another place: not a speed.)
+    if (now - this.lastAt > 1 || p.distanceTo(this.last) > 700) {
+      this.velocity.set(0, 0, 0);
+      this.from.copy(p);
+      this.at = now;
+    }
+    this.last.copy(p);
+    this.lastAt = now;
+    const dt = now - this.at;
+    if (dt >= 0.1) {
+      _v.copy(p).sub(this.from).divideScalar(dt);
+      this.velocity.lerp(_v, 1 - Math.exp(-dt / 1.5));
+      this.from.copy(p);
+      this.at = now;
+    }
+    return this.velocity;
+  }
+}
+const _v = new Vector3();
+
 /** Fuller than this: the detail stays as it is. */
 const ROOM = 0.8;
 
@@ -89,19 +126,21 @@ export class RoomFit {
   /**
    * Every half second or so. `memory` and `pieces`: how full each is (1: full; pieces asked
    * for, so nothing is loaded only to be left out again); `refused`: pieces turned
-   * away; `loading`: pieces on their way. True: k changed.
+   * away; `lists`: lists of pieces on their way. True: k changed.
    */
-  update(now: number, refused: number, memory: number, pieces: number, loading: number): boolean {
+  update(now: number, refused: number, memory: number, pieces: number, lists: number): boolean {
     const full = Math.max(memory, pieces);
     // (Refused with much of the memory not needed: old pieces are still on their way out. And room to
-    // spare only counts once everything asked for has arrived.)
-    const want = (refused > 0 && memory > 0.85) || full > 1 ? 1 : this.k > 1 && full < ROOM && loading < 4 ? -1 : 0;
+    // spare only counts once the lists have arrived that say which pieces there are. It used to wait
+    // for the pieces too, but in a fast jet some are always on their way: the detail only ever
+    // went down, to 3.6 times as coarse with a third of the pieces in use, 23 Dec.)
+    const want = (refused > 0 && memory > 0.85) || full > 1 ? 1 : this.k > 1 && full < ROOM && lists < 6 ? -1 : 0;
     if (want !== this.last) {
       this.last = want;
       this.since = now;
       return false;
     }
-    if (!want || now - this.since < (want > 0 ? 900 : 3000)) return false;
+    if (!want || now - this.since < (want > 0 ? 900 : full < 0.6 ? 1500 : 3000)) return false;
     this.since = now;
     const was = this.k;
     const up = Math.max(refused > 150 ? 1.25 : refused > 30 ? 1.12 : 1.05, Math.min(1.8, Math.sqrt(full / 0.9)));

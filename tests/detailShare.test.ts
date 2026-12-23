@@ -1,5 +1,6 @@
+import { Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { detailWeight, lookAheadM, RoomFit, offMiddle, SHARE_EVEN, SHARE_FOCUS } from "../src/engine/three/detailShare.ts";
+import { detailWeight, lookAheadM, RoomFit, offMiddle, SHARE_EVEN, SHARE_FOCUS, ViewSpeed } from "../src/engine/three/detailShare.ts";
 
 describe("where the map's detail goes", () => {
   it("changes nothing when shared evenly", () => {
@@ -38,6 +39,25 @@ describe("where the map's detail goes", () => {
     expect(detailWeight(SHARE_FOCUS, 60, 100, 240)).toBe(1);
   });
 
+  it("keeps a steady idea of the speed through uneven frames, and none after a jump", () => {
+    const v = new ViewSpeed(), p = new Vector3(4e6, -4e6, 4e6);
+    let now = 10, seed = 5, lowest = Infinity, highest = 0;
+    for (let i = 0; i < 3000; i++) {
+      seed = (seed * 16807) % 2147483647;
+      const clock = [0.0167, 0.0167, 0.0167, 0.004, 0.033][seed % 5]; // (the game's step: always a 60th)
+      now += clock;
+      p.x += 248 * 0.0167;
+      const s = v.update(p, now).length();
+      if (i > 600) ((lowest = Math.min(lowest, s)), (highest = Math.max(highest, s)));
+    }
+    expect(highest / lowest).toBeLessThan(1.25);
+    expect(lowest).toBeGreaterThan(200);
+    p.x += 5000;
+    expect(v.update(p, now + 0.016).length()).toBe(0);
+    p.x += 4;
+    expect(v.update(p, now + 5).length()).toBe(0);
+  });
+
   it("looks ahead by speed, up to a kilometre", () => {
     expect(lookAheadM(60)).toBe(240);
     expect(lookAheadM(400)).toBe(1000);
@@ -63,6 +83,17 @@ describe("no more map than there is room for", () => {
     expect(fit.k).toBeGreaterThan(2);
     for (let t = 10_000; t < 120_000; t += 500) fit.update(t, 0, 0.3, 0.4, 0);
     expect(fit.k).toBe(1);
+  });
+  it("comes back in a fast jet too, where pieces never stop arriving", () => {
+    const fit = new RoomFit();
+    fit.k = 3.6;
+    for (let t = 0; t < 30_000; t += 500) fit.update(t, 0, 0.3, (100 / 294) * (3.6 / fit.k) ** 1.3, 3);
+    expect(fit.k).toBeLessThan(2.2);
+    // (Lists still coming: it isn't known yet what will be asked for.)
+    const wait = new RoomFit();
+    wait.k = 2;
+    for (let t = 0; t < 10_000; t += 500) wait.update(t, 0, 0.1, 0.1, 9);
+    expect(wait.k).toBe(2);
   });
   it("keeps the pieces on screen to what the device can draw", () => {
     const fit = new RoomFit();

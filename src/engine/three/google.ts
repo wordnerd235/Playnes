@@ -7,7 +7,7 @@ import { Material, Matrix4, MeshBasicMaterial, Raycaster, Sphere, Vector3, type 
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { TilesRenderer } from "3d-tiles-renderer";
 import { llhFromEcef } from "../geo.ts";
-import { detailWeight, lookAheadM, offMiddle, SHARE_FOCUS } from "./detailShare.ts";
+import { detailWeight, lookAheadM, offMiddle, SHARE_FOCUS, ViewSpeed } from "./detailShare.ts";
 import { keepListSmall, LeanBounds } from "./mapList.ts";
 import { MapPace } from "./mapPace.ts";
 import { PicturePacker, type PictureParser } from "./packPictures.ts";
@@ -72,7 +72,7 @@ export class GoogleTiles {
     const mobile = navigator.maxTouchPoints > 1;
     this.mobile = mobile;
     tiles.parseQueue.maxJobs = mobile ? 1 : 3;
-    tiles.downloadQueue.maxJobsPerOrigin = 10;
+    tiles.downloadQueue.maxJobsPerOrigin = 16;
     // On iPads and phones fewer pieces that aren't in use are kept (some 900 are in use over a city): by
     // memory alone it kept 2,500 packed ones, and the browser goes through them all at each clean-up
     // (mapList.ts). Coming back somewhere, they come from the browser's own store.
@@ -96,12 +96,9 @@ export class GoogleTiles {
       });
     });
     this.tiles = tiles;
-    const own = tiles as unknown as { calculateTileViewError(tile: MapTile, target: ViewError): void; cameraInfo: { position: Vector3; sseDenominator: number }[] };
+    const own = tiles as unknown as { calculateTileViewError(tile: MapTile, target: ViewError): void };
     const even = own.calculateTileViewError.bind(own);
-    own.calculateTileViewError = (tile, target) => {
-      even(tile, target);
-      if (this.focused && own.cameraInfo.length === 1) this.shareDetail(tile, target, own.cameraInfo[0]);
-    };
+    own.calculateTileViewError = (tile, target) => (this.focused && this.view ? this.viewError(tile, target) : even(tile, target));
     (this.ray as unknown as { firstHitOnly: boolean }).firstHitOnly = true;
     // Google's logo (as text for now) and the data credits, bottom left.
     this.credits = document.createElement("div");
@@ -148,8 +145,8 @@ export class GoogleTiles {
   }
   private focused = false;
   private viewDir = new Vector3();
-  private lastPos = new Vector3();
-  private velocity = new Vector3();
+  private viewSpeed = new ViewSpeed();
+  private velocity = this.viewSpeed.velocity;
   private ahead = new Vector3();
   private isAhead = false;
   private speed = 0;
@@ -166,29 +163,44 @@ export class GoogleTiles {
     if (fresh) this.viewDir.copy(_d);
     else this.viewDir.lerp(_d, 1 - Math.exp(-dt / 0.35)).normalize();
     _o.copy(camera.position).applyMatrix4(this.toMap);
-    if (dt > 0) {
-      _v.copy(_o).sub(this.lastPos).divideScalar(dt);
-      // (Another camera, or a jump to another place: not a speed.)
-      if (fresh || _v.length() > 900) this.velocity.set(0, 0, 0);
-      else this.velocity.lerp(_v, 1 - Math.exp(-dt / 1.5));
-    }
-    this.lastPos.copy(_o);
+    this.velocity = this.viewSpeed.update(_o, now / 1000);
     const speed = (this.speed = this.velocity.length());
     this.isAhead = speed > 15;
     if (this.isAhead) this.ahead.copy(_o).addScaledVector(this.velocity, lookAheadM(speed) / speed);
   }
 
-  private shareDetail(tile: MapTile, target: ViewError, info: { position: Vector3; sseDenominator: number }): void {
+  /**
+   * How far off a piece would look at its present detail, as the library works it out for all its cameras
+   * together, but with the look-ahead and the share of detail for the player's own view. (The library's
+   * numbers were changed afterwards before, and only while there was one camera: under 1,000 ft
+   * above the ground, where a second one keeps the ground under the playne loaded, all of
+   * this was off, and it came and went with that camera; found 23 Dec in the owner's low F-16 flight.)
+   */
+  private viewError(tile: MapTile, target: ViewError): void {
+    const { cameras, cameraInfo } = this.tiles as unknown as { cameras: object[]; cameraInfo: { position: Vector3; sseDenominator: number; frustum: never }[] };
     const bv = tile.engineData.boundingVolume;
-    let d = target.distanceFromCamera;
-    if (this.isAhead && target.inView) {
-      const da = bv.distanceToPoint(this.ahead);
-      if (da < d) {
-        d = da;
-        target.error = d === 0 ? Infinity : tile.geometricError / (d * info.sseDenominator);
+    let inView = false, error = 0, near = Infinity, anyError = 0, anyNear = Infinity;
+    for (let i = 0; i < cameras.length; i++) {
+      const info = cameraInfo[i], mine = cameras[i] === this.view, seen = bv.intersectsFrustum(info.frustum);
+      let d = bv.distanceToPoint(info.position);
+      if (mine && seen && this.isAhead) d = Math.min(d, bv.distanceToPoint(this.ahead));
+      let e = d === 0 ? Infinity : tile.geometricError / (d * info.sseDenominator);
+      if (mine && e !== Infinity) e *= this.weight(bv, info.position, d);
+      if (seen) {
+        inView = true;
+        error = Math.max(error, e);
+        near = Math.min(near, d);
       }
+      anyError = Math.max(anyError, e);
+      anyNear = Math.min(anyNear, d);
     }
-    if (!Number.isFinite(target.error)) return;
+    target.inView = inView;
+    target.error = inView ? error : anyError;
+    target.distanceFromCamera = inView ? near : anyNear;
+  }
+
+  /** What a piece's error counts for in the player's view (detailShare.ts). */
+  private weight(bv: Bounds, from: Vector3, d: number): number {
     let r: number;
     if (bv instanceof LeanBounds) {
       _v.set(bv.x, bv.y, bv.z);
@@ -198,8 +210,8 @@ export class GoogleTiles {
       _v.copy(_ball.center);
       r = _ball.radius;
     }
-    _v.sub(info.position);
-    target.error *= detailWeight(SHARE_FOCUS, offMiddle(_v.dot(this.viewDir), _v.length(), r), d, this.speed);
+    _v.sub(from);
+    return detailWeight(SHARE_FOCUS, offMiddle(_v.dot(this.viewDir), _v.length(), r), d, this.speed);
   }
 
   /** The share of the map's memory that the pieces in use now take (0-1 and over). */
@@ -214,6 +226,13 @@ export class GoogleTiles {
   piecesWanted(): number {
     let n = 0;
     for (const t of (this.tiles as unknown as { usedSet: Set<MapTile> }).usedSet) if (t.traversal.isLeaf && t.traversal.inFrustum && t.internal.hasRenderableContent) n++;
+    return n;
+  }
+
+  /** Lists of pieces still being fetched. */
+  listsComing(): number {
+    let n = 0;
+    for (const t of (this.tiles as unknown as { loadingTiles: Set<MapTile> }).loadingTiles) if (!t.internal.hasRenderableContent) n++;
     return n;
   }
 
@@ -334,8 +353,9 @@ interface MapTile {
   geometricError: number;
   traversal: { isLeaf: boolean; inFrustum: boolean };
   internal: { hasRenderableContent: boolean };
-  engineData: { boundingVolume: LeanBounds | { distanceToPoint(p: Vector3): number; getSphere(s: Sphere): void } };
+  engineData: { boundingVolume: Bounds };
 }
+type Bounds = LeanBounds | { distanceToPoint(p: Vector3): number; intersectsFrustum(f: never): boolean; getSphere(s: Sphere): void };
 interface ViewError {
   inView: boolean;
   error: number;
