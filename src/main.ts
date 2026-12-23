@@ -15,6 +15,7 @@ import { googleKey, ionToken, loadSettings, resolveWorld, saveSettings, type Set
 import { Controls } from "./input/controls.ts";
 import { destination, distance } from "./sim/geo.ts";
 import { Hud } from "./ui/hud.ts";
+import type { BigMap } from "./ui/maps.ts";
 import { ICONS } from "./ui/icons.ts";
 import { HELI_TOUR, TOUR } from "./ui/tour.ts";
 import { LESSONS, Screens, type RejoinInfo, type ScreenHost } from "./ui/screens.ts";
@@ -82,6 +83,9 @@ const FREE_HOME_WORLD = __ENGINE__ === "three" && navigator.maxTouchPoints > 1;
 
 /** A held screen wake lock (navigator.wakeLock). */
 type WakeLockLike = { released: boolean; addEventListener(t: "release", f: () => void): void };
+
+/** The ✕ of the "you have landed" cards: closes them and carries on right there (B on a controller). */
+const closeX = `<button type="button" class="arrival-close" data-a="stay" aria-label="Close and stay here">✕</button>`;
 
 class Game implements ScreenHost {
   progress: Progress = loadProgress();
@@ -472,6 +476,10 @@ class Game implements ScreenHost {
 
   say(line: Line, interrupt = false): void {
     void this.audio.say(line, { interrupt });
+  }
+
+  useMapPad(map: BigMap | null): void {
+    this.hud.useMapPad(map);
   }
 
   leftScreen(): void {
@@ -975,7 +983,7 @@ class Game implements ScreenHost {
     this.pauseEl?.remove();
     const el = document.createElement("div");
     el.className = "pause-overlay arrival";
-    el.innerHTML = `<div class="pause-card"><div class="arrival-icon">${a.icon}</div><h1>Welcome to ${a.spoken}!</h1><p class="pause-note">You landed safely at ${a.name}. What would you like to do next?</p><div class="pause-actions arrival-actions"><button type="button" class="btn secondary" data-a="home">Go home</button><button type="button" class="btn secondary" data-a="pick">Pick another airport</button><button type="button" class="btn secondary" data-a="walk">Get out and walk</button><button type="button" class="btn primary" data-a="again">Fly again from here</button></div></div>`;
+    el.innerHTML = `<div class="pause-card">${closeX}<div class="arrival-icon">${a.icon}</div><h1>Welcome to ${a.spoken}!</h1><p class="pause-note">You landed safely at ${a.name}. What would you like to do next?</p><div class="pause-actions arrival-actions"><button type="button" class="btn secondary" data-a="home">Go home</button><button type="button" class="btn secondary" data-a="pick">Pick another airport</button><button type="button" class="btn secondary" data-a="walk">Get out and walk</button><button type="button" class="btn secondary" data-a="stay">Stay right here</button><button type="button" class="btn primary" data-a="again">Fly again from here</button></div></div>`;
     el.addEventListener("click", (e) => {
       const act = (e.target as HTMLElement).closest("button")?.dataset.a;
       if (!act) return;
@@ -984,6 +992,11 @@ class Game implements ScreenHost {
       this.pauseEl = null;
       if (act === "again") {
         flight.flyAgainFromHere();
+        return;
+      }
+      if (act === "stay") {
+        // Carry on from the very spot: taxi, turn round, take off (owner, 23 Dec 2026).
+        flight.setPaused(false);
         return;
       }
       if (act === "walk") {
@@ -1042,7 +1055,7 @@ class Game implements ScreenHost {
     el.className = "pause-overlay arrival";
     const heli = isHelicopter(aircraftById(this.flightPlane));
     const note = heli ? "You landed the Chinook out in the open. Helicopters can land almost anywhere!" : "You landed safely in a field, just like a real pilot in an emergency. Great flying!";
-    el.innerHTML = `<div class="pause-card"><div class="arrival-icon">${heli ? "🚁" : "🌾"}</div><h1>Safe landing!</h1><p class="pause-note">${note}</p>${wings ? `<p class="arrival-reward"><span class="wing-icon">${ICONS.wing}</span> +${wings} Wings</p>` : ""}<div class="pause-actions arrival-actions"><button type="button" class="btn secondary" data-a="home">Go home</button><button type="button" class="btn secondary" data-a="field">Take off from here</button><button type="button" class="btn secondary" data-a="walk">Get out and walk</button><button type="button" class="btn primary" data-a="nearest">Fly from ${nearest.spoken}</button></div></div>`;
+    el.innerHTML = `<div class="pause-card">${closeX}<div class="arrival-icon">${heli ? "🚁" : "🌾"}</div><h1>Safe landing!</h1><p class="pause-note">${note}</p>${wings ? `<p class="arrival-reward"><span class="wing-icon">${ICONS.wing}</span> +${wings} Wings</p>` : ""}<div class="pause-actions arrival-actions"><button type="button" class="btn secondary" data-a="home">Go home</button><button type="button" class="btn secondary" data-a="field">Take off from here</button><button type="button" class="btn secondary" data-a="walk">Get out and walk</button><button type="button" class="btn primary" data-a="nearest">Fly from ${nearest.spoken}</button></div></div>`;
     el.addEventListener("click", (e) => {
       const act = (e.target as HTMLElement).closest("button")?.dataset.a;
       if (!act) return;
@@ -1050,7 +1063,7 @@ class Game implements ScreenHost {
       el.remove();
       this.pauseEl = null;
       if (act === "nearest") flight.flyFromNearest();
-      else if (act === "field") flight.continueFromField();
+      else if (act === "field" || act === "stay") flight.continueFromField();
       else if (act === "walk") {
         flight.setPaused(false);
         void flight.getOut();

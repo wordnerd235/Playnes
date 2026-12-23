@@ -7,7 +7,7 @@ import { Cartesian3, Color, Matrix4, Transforms, Cartesian4, Matrix3 } from "ces
 import type { CloudLayer, EngineModel, EnginePoint, FlatShapes, PointSet } from "../engine/types.ts";
 import { AIRCRAFT, CHINOOK_PERF, isHelicopter, type AircraftDef } from "../data/aircraft.ts";
 import { stepHeli } from "../sim/heli.ts";
-import { nearestIndex, planRoute, type RoutePlan } from "../sim/route.ts";
+import { nearestIndex, offRoute, planRoute, turnsFor, type RoutePlan, type Turns } from "../sim/route.ts";
 import { SkyGuide } from "./skyGuide.ts";
 import { AIRPORTS, airportByCode, areaAt, LANDMARKS, type Airport, type Landmark } from "../data/airports.ts";
 import { LINES, tpl, type Line, type Passenger } from "../data/lines.ts";
@@ -226,6 +226,9 @@ export function standOff(door: readonly number[], length: number): { x: number; 
   const side = Math.sign(x), ahead = out * 0.44;
   return { x: x + side * out, z: z + ahead, turn: side * (90 + Math.atan2(ahead, out) / DEG) };
 }
+
+/** Speed brakes stay in with the power lever above this, as on real jets. */
+const SPEEDBRAKE_LEVER = 0.7;
 
 export class FlightSession {
   onDone: (r: FlightResult) => void = () => {};
@@ -460,6 +463,8 @@ export class FlightSession {
   private autopilot: { heading: number; alt: number; ias: number } | null = null;
   /** Speedbrakes extended (jets). */
   private speedbrakeOut = false;
+  /** They could come out now (in the air, power not high, not slow on final): see slowingDown. */
+  private speedbrakeCanOpen = false;
   /** Free Flight wind (null = calm), and the gust roll already applied. */
   private wind: Wind | null = null;
   private gustRoll = 0;
@@ -1446,7 +1451,7 @@ export class FlightSession {
       return;
     }
     const s = this.s;
-    this.route = planRoute(s, s.heading, a, { direct: this.heli });
+    this.route = planRoute(s, s.heading, a, { direct: this.heli, turns: this.routeTurns() });
     this.routeIndex = 0;
     const guide = !this.heli && !!this.route.end && (this.d.firstLanding?.(a.code) ?? false);
     if (!guide) {
@@ -1461,6 +1466,12 @@ export class FlightSession {
     this.skyGuide.set(this.route.points, this.route.finalIndex, startAlt, thrH);
   }
 
+  /** The turns this playne makes at its speed now (none for the Chinook: it flies straight there). */
+  private routeTurns(): Turns {
+    const s = this.s!;
+    return turnsFor({ speed: s.speed, vclimb: this.p.vclimb, vapp: this.p.vapp, fighter: this.ac.kind === "fighter", onGround: s.onGround });
+  }
+
   /** Keep track of progress along the route; re-plan if the playne wanders well off it. */
   private followRoute(dt: number): void {
     if (!this.route || !this.navTarget) return;
@@ -1468,7 +1479,8 @@ export class FlightSession {
     if (this.routeCheck > 0) return;
     this.routeCheck = 1;
     const n = nearestIndex(this.route.points, this.s, this.routeIndex, 6);
-    if (n.dist > 1800 && !this.s.onGround) {
+    // (Wider turns get more room: a fast jet rolling into a 5 km turn a little late is still on it.)
+    if (offRoute(this.route.points, this.s, n.index) > Math.max(1800, this.routeTurns().first * 0.5) && !this.s.onGround) {
       this.planRouteTo(this.navTarget);
       return;
     }
@@ -1487,7 +1499,7 @@ export class FlightSession {
     if (this.mission.kind !== "sandbox" || !this.s) return;
     this.autopilot = { heading: this.s.heading, alt: Math.max(this.s.alt, this.groundHeightAt(this.s) + 150), ias: Math.max(indicated(this.s.speed, this.s.alt), this.p.vapp * 1.1) };
     if (!this.s.onGround) void this.say(LINES.mapAutopilot, true);
-    this.d.hud.openBigMap({ pos: this.s, heading: this.s.heading, target: this.navTarget, route: this.route ? this.route.points.slice(this.routeIndex + 1) : null, direct: this.heli }, (a: Airport | null) => {
+    this.d.hud.openBigMap({ pos: this.s, heading: this.s.heading, target: this.navTarget, route: this.route ? this.route.points.slice(this.routeIndex + 1) : null, direct: this.heli, turns: this.routeTurns() }, (a: Airport | null) => {
       this.setNavTarget(a);
       if (!a) void this.say(LINES.routeCleared, true);
     }, () => {
@@ -1961,15 +1973,17 @@ export class FlightSession {
     }
     // Fast on final: the co-pilot helps with the speedbrakes (and says so).
     if (landingZone && ias > p.vapp * 1.35) {
+      const helps = p.speedbrakes && lever <= SPEEDBRAKE_LEVER && (this.mission.kind !== "sandbox" || !!this.d.freeHelp);
       if (!this.said.has("tooFast")) {
         this.said.add("tooFast");
-        void this.say(p.speedbrakes ? LINES.tooFastBrakes : LINES.tooFast);
+        void this.say(helps && !this.speedbrakeOut ? LINES.tooFastBrakes : LINES.tooFast);
       }
-      if (p.speedbrakes && (this.mission.kind !== "sandbox" || this.d.freeHelp)) this.speedbrakeOut = true;
+      if (helps) this.speedbrakeOut = true;
     }
     if (!landingZone) this.said.delete("tooFast");
     // Pushing the power up puts the speedbrakes away, as on real jets.
-    if (this.speedbrakeOut && (lever > 0.7 || (landingZone && ias < p.vapp * 1.1))) this.speedbrakeOut = false;
+    this.speedbrakeCanOpen = p.speedbrakes && lever <= SPEEDBRAKE_LEVER && !(landingZone && ias < p.vapp * 1.1);
+    if (!this.speedbrakeCanOpen) this.speedbrakeOut = false;
     cmd.spoilers = this.speedbrakeOut ? 1 : 0;
   }
 
@@ -2220,6 +2234,16 @@ export class FlightSession {
       return;
     }
     if (e === "names") return; // (main.ts)
+    // The controller's X (owner, 23 Dec 2026: "can't use the controller to get out of the playne or
+    // walk around during flight"). Also with a friend flying: they carry on.
+    if (e === "use" && !this.radioReady) {
+      if (this.getOutLabel()) void this.getOut();
+      else if (this.mission.kind === "sandbox" && this.phase === "free" && !this.walkStarting) {
+        const cabin = !!RIGS[this.ac.id]?.cabin?.floors?.length;
+        this.d.hud.toast(this.s.onGround ? "Stop first, then get out" : cabin ? "Fly level and a little higher to stand up" : "No room to stand up in this one", "info");
+      }
+      return;
+    }
     if (this.copilot && !remote && e !== "camera" && e !== "pause" && e !== "help") {
       this.d.hud.toast(`${this.friendName(this.copilot.id)} is flying. Tap "Take controls" first.`, "info");
       return;
@@ -2250,6 +2274,12 @@ export class FlightSession {
         break;
       case "speedbrake":
         if (!this.p.speedbrakes || this.s.onGround) return;
+        // They stay in with the power up, as on real jets: say why, not "speed brakes out" (owner, 23 Dec).
+        if (!this.speedbrakeOut && !this.speedbrakeCanOpen) {
+          this.d.hud.toast(this.d.controls.state.throttle > SPEEDBRAKE_LEVER ? "Speed brakes need less power: under 70%" : "Slow enough: no speed brakes needed", "info");
+          this.d.hud.flash("brake");
+          return;
+        }
         this.speedbrakeOut = !this.speedbrakeOut;
         void this.say(this.speedbrakeOut ? LINES.speedbrakesOut : LINES.speedbrakesIn, true);
         break;
@@ -2276,6 +2306,7 @@ export class FlightSession {
       case "help":
         this.onHelp();
         break;
+      case "use":
       case "radio":
         // Only once the co-pilot has asked for the call.
         if (!this.radioReady) break;
@@ -3064,7 +3095,7 @@ export class FlightSession {
     this.d.hud.setGetOut(this.getOutLabel());
     const s = this.s;
     this.d.world.setMotion?.(s.speed);
-    if (this.mission.kind === "sandbox") this.d.hud.updateMaps({ pos: s, heading: s.heading, target: this.navTarget, route: this.route ? this.route.points.slice(this.routeIndex + 1) : null, direct: this.heli, friends: this.friends?.positions() });
+    if (this.mission.kind === "sandbox") this.d.hud.updateMaps({ pos: s, heading: s.heading, target: this.navTarget, route: this.route ? this.route.points.slice(this.routeIndex + 1) : null, direct: this.heli, turns: this.routeTurns(), friends: this.friends?.positions() });
     this.d.hud.update(this.hudData());
     this.updateShare();
   }
@@ -3102,6 +3133,8 @@ export class FlightSession {
       warp: inCruise && this.cruise.moment === 0,
       hoopsLeft: this.hoops.length ? this.hoops.length - this.hoopIndex : null,
       airbrake: this.p.speedbrakes ? this.speedbrakeOut : null,
+      airbrakeOk: this.speedbrakeCanOpen,
+      padUse: this.radioReady ? "Radio" : this.getOutLabel(),
       cruiseAltFt: this.ac.cruiseAltFt,
       flapLimitsKt: [1, 2, 3].map((n) => this.flapLimit(n) / KT),
     };
@@ -3457,7 +3490,7 @@ export class FlightSession {
         const d = this.hudData();
         net.sendHud(riders, {
           spd: d.speedKt, gs: d.groundKt, alt: d.altFt, agl: d.aglFt, hd: d.heading, b: d.bank, pt: d.pitch, th: this.s.throttle,
-          gr: d.gearDown, fg: d.fixedGear, fl: d.flaps, og: d.onGround, ab: d.airbrake, cr: d.cruiseAltFt, fll: d.flapLimitsKt.map((v) => Math.round(v)), pl: this.copilot?.id ?? "",
+          gr: d.gearDown, fg: d.fixedGear, fl: d.flaps, og: d.onGround, ab: d.airbrake, abk: d.airbrakeOk, cr: d.cruiseAltFt, fll: d.flapLimitsKt.map((v) => Math.round(v)), pl: this.copilot?.id ?? "",
         });
       }
     }
@@ -3631,7 +3664,7 @@ export class FlightSession {
     return {
       speedKt: h.spd, groundKt: h.gs, windText: null, altFt: h.alt, aglFt: h.agl, heading: h.hd, bank: h.b, pitch: h.pt, throttle,
       gearDown: h.gr, fixedGear: h.fg, flaps: h.fl, onGround: h.og, progress: null, from: "", to: "", warp: false, hoopsLeft: null,
-      airbrake: h.ab, cruiseAltFt: h.cr, flapLimitsKt: h.fll,
+      airbrake: h.ab, airbrakeOk: h.abk !== false, padUse: false, cruiseAltFt: h.cr, flapLimitsKt: h.fll,
     };
   }
 

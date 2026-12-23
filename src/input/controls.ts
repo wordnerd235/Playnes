@@ -7,7 +7,7 @@ import { padNav, topLayer } from "../ui/padNav.ts";
 
 /** "flaps" lowers the flaps one notch, "flaps-up" raises them one notch. "look-reset": point the
  *  view ahead again; "map": open / close the big map; "names": town names on / off. */
-export type ControlEvent = "gear" | "flaps" | "flaps-up" | "speedbrake" | "camera" | "radio" | "pause" | "help" | "throttle-full" | "look-reset" | "map" | "names";
+export type ControlEvent = "gear" | "flaps" | "flaps-up" | "speedbrake" | "camera" | "radio" | "use" | "pause" | "help" | "throttle-full" | "look-reset" | "map" | "names";
 
 /** The big map, worked from the controller (src/ui/maps.ts BigMap). */
 export interface MapPad {
@@ -358,7 +358,7 @@ export class Controls {
         break;
       case PB.X:
         if (walking) this.padAct = true;
-        else this.emit("radio");
+        else this.emit("use"); // (the radio when a call is waiting, else stand up or get out)
         break;
       case PB.Y:
         // In the air: speedbrakes out / in. On the ground it's the brakes, while held (update).

@@ -1,6 +1,6 @@
 import { Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { detailDistance, detailWeight, lookAheadM, RoomFit, offMiddle, SHARE_EVEN, SHARE_FOCUS, ViewSpeed } from "../src/engine/three/detailShare.ts";
+import { detailDistance, detailWeight, glide, lookAheadM, RoomFit, offMiddle, SHARE_EVEN, SHARE_FOCUS, ViewSpeed } from "../src/engine/three/detailShare.ts";
 
 describe("where the map's detail goes", () => {
   it("changes nothing when shared evenly", () => {
@@ -114,5 +114,32 @@ describe("no more map than there is room for", () => {
     for (let t = 0; t < 60_000; t += 500) fit.update(t, 0, 0.2, pieces(), 0);
     expect(pieces()).toBeLessThanOrEqual(1);
     expect(pieces()).toBeGreaterThan(0.75);
+  });
+  it("right at the limit, doesn't go back and forth (1,500 ft over New York)", () => {
+    const fit = new RoomFit();
+    let seed = 9, changes = 0, flips = 0, dir = 0;
+    for (let t = 0; t < 120_000; t += 500) {
+      seed = (seed * 16807) % 2147483647;
+      // What is asked for drifts with the ground below (0.85 to 1.15 of the limit) and jumps about by 12%.
+      const ask = (1 + 0.15 * Math.sin(t / 9000)) * (0.88 + 0.24 * (seed / 2147483647));
+      const was = fit.k;
+      if (fit.update(t, 0, 0.3, ask / fit.k ** 1.3, 2)) {
+        changes++;
+        const d = Math.sign(fit.k - was);
+        if (dir && d !== dir) flips++;
+        dir = d;
+      }
+    }
+    expect(changes).toBeLessThan(6);
+    expect(flips).toBeLessThan(3);
+  });
+  it("glides to a new detail over seconds, the same at any frame rate", () => {
+    const after = (fps: number) => { let v = 16; for (let i = 0; i < 2 * fps; i++) v = glide(v, 24, 1 / fps); return v; };
+    expect(after(60)).toBeCloseTo(after(20), 6);
+    expect(after(60)).toBeGreaterThan(18);
+    expect(after(60)).toBeLessThan(20);
+    let v = 24;
+    for (let i = 0; i < 60 * 12; i++) v = glide(v, 16, 1 / 60);
+    expect(v).toBe(16);
   });
 });

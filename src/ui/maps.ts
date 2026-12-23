@@ -8,7 +8,7 @@ import { pad } from "../input/pad.ts";
 const VIEW_Z = 8;
 /** The lower 48 states, for the big map's widest zoom. */
 const BOUNDS_ALL = { south: 24.3, north: 49.6, west: -125, east: -66.8 };
-import { planRoute } from "../sim/route.ts";
+import { planRoute, type Turns } from "../sim/route.ts";
 import { bearing, distance, type LatLon } from "../sim/geo.ts";
 
 const TILE = 256;
@@ -89,6 +89,8 @@ export interface MapState {
   route?: LatLon[] | null;
   /** Helicopter: routes go straight to the airport. */
   direct?: boolean;
+  /** How this playne turns now (sim/route.ts), for the route to an airport just tapped. */
+  turns?: Turns;
   /** Flying with friends: where they are. */
   friends?: { name: string; lat: number; lon: number; heading: number }[];
 }
@@ -290,6 +292,8 @@ export class BigMap {
   onClose: () => void = () => {};
   onPick: (a: Airport | null) => void = () => {};
   onSelect: (a: Airport) => void = () => {};
+  /** Picking where to take off from (Free Flight's first page), not where to fly to: the airport you're at. */
+  private from: Airport | null = null;
 
   constructor(parent: HTMLElement) {
     this.el = document.createElement("div");
@@ -461,6 +465,16 @@ export class BigMap {
     });
   }
 
+  /** Pick where to take off from: owner, 23 Dec 2026, "a map view to pick an airport in free flight setup". */
+  openPicker(here: Airport): void {
+    this.from = here;
+    this.el.classList.add("picking");
+    this.el.querySelector(".bigmap-title")!.textContent = "Where do you want to take off?";
+    this.el.querySelector(".bigmap-close")!.textContent = "Back";
+    this.el.querySelector(".bigmap-me")!.setAttribute("aria-label", "Show where you are now");
+    this.open({ pos: here, heading: 0, target: null });
+  }
+
   open(s: MapState): void {
     this.state = s;
     this.picked = s.target;
@@ -579,10 +593,10 @@ export class BigMap {
     for (const a of AIRPORTS) {
       const q = this.toScreen(a);
       if (!onScreen(q)) continue;
-      if (zoomedOut && a.size === "medium" && a !== this.picked && a !== this.state?.target) continue;
+      if (zoomedOut && a.size === "medium" && a !== this.picked && a !== this.from && a !== this.state?.target) continue;
       const b = document.createElement("button");
       b.type = "button";
-      b.className = `bigmap-airport${this.picked === a ? " picked" : ""}`;
+      b.className = `bigmap-airport${this.picked === a ? " picked" : ""}${this.from === a ? " here" : ""}`;
       b.style.left = `${q.x}px`;
       b.style.top = `${q.y}px`;
       b.innerHTML = `<span class="ap-dot">✈</span><span class="ap-code">${a.code}</span>`;
@@ -617,8 +631,9 @@ export class BigMap {
     svg.setAttribute("height", String(this.canvas.clientHeight));
     let route: LatLon[] | null = null;
     let preview = false;
-    if (s && this.picked && this.picked !== s.target) {
-      route = planRoute(s.pos, s.heading, this.picked, { direct: s.direct }).points;
+    if (this.from) route = null;
+    else if (s && this.picked && this.picked !== s.target) {
+      route = planRoute(s.pos, s.heading, this.picked, { direct: s.direct, turns: s.turns }).points;
       preview = true;
     } else if (s?.target) route = s.route && s.route.length > 1 ? [s.pos, ...s.route] : [s.pos, s.target];
     if (!route) {
@@ -667,6 +682,21 @@ export class BigMap {
 
   private updateInfo(): void {
     const s = this.state;
+    if (this.from) {
+      const a = this.picked;
+      this.clearBtn.hidden = true;
+      this.goBtn.hidden = !a;
+      if (!a) {
+        this.info.textContent = pad.connected
+          ? "Move the map with the left stick, zoom with the right stick. Put the cross on an airport and press A."
+          : "Tap an airport to start there. Zoom in to see the smaller ones.";
+        return;
+      }
+      const nm = Math.round(distance(this.from, a) / 1852);
+      this.info.textContent = `${a.spoken} (${a.code})${a.city ? `, ${a.city}` : ""}. ${a === this.from ? "You are here." : `${nm.toLocaleString("en-US")} nm from where you are now.`}`;
+      this.goBtn.textContent = `Start at ${a.code}${pad.connected ? " (X)" : ""}`;
+      return;
+    }
     this.clearBtn.hidden = !s?.target;
     if (!this.picked || !s) {
       this.info.textContent = pad.connected

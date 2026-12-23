@@ -39,7 +39,36 @@ function items(layer: HTMLElement): HTMLElement[] {
 /** Buttons that work on a press (pointerdown), not a click: A presses them, and holds them while held. */
 const PRESS = ".meet-spot, .chat-picker button, .watch-stop, [data-pad-hold]";
 
-const BACK = ['[aria-label="Back"]', '[aria-label="Close"]', '[data-t="back"]', '[data-a="back"]', '[data-a="go"]', '[data-a="done"]', '[data-a="close"]', ".bigmap-close", '[data-t="skip"]'];
+const BACK = [".arrival-close", '[aria-label="Back"]', '[aria-label="Close"]', '[data-t="back"]', '[data-a="back"]', '[data-a="go"]', '[data-a="done"]', '[data-a="close"]', ".bigmap-close", '[data-t="skip"]'];
+
+/**
+ * Scrolls a picked button into view, clear of the title bar that stays on top of a scrolling page. (The
+ * browser's own scrollIntoView counts a row under that bar as in view, so going back up left the top row
+ * cut off, and it can shift the whole page as well; owner, 23 Dec 2026, the hangar.)
+ */
+export function reveal(e: HTMLElement): void {
+  for (let p = e.parentElement; p; p = p.parentElement) {
+    const st = getComputedStyle(p);
+    const v = /auto|scroll/.test(st.overflowY) && p.scrollHeight > p.clientHeight, w = /auto|scroll/.test(st.overflowX) && p.scrollWidth > p.clientWidth;
+    if (!v && !w) continue;
+    const r = e.getBoundingClientRect(), box = p.getBoundingClientRect(), gap = 14;
+    if (v) {
+      const bar = [...p.querySelectorAll<HTMLElement>(".topbar")].find((b) => !b.contains(e) && getComputedStyle(b).position === "sticky");
+      const top = box.top + (bar?.offsetHeight ?? 0) + gap, bottom = box.top + p.clientHeight - gap;
+      if (!bar?.contains(e) && !e.closest(".topbar")) {
+        let to = p.scrollTop;
+        if (r.top < top) to += r.top - top;
+        else if (r.bottom > bottom) to += Math.min(r.bottom - bottom, r.top - top);
+        // Nearly at the top: all the way, so what's above the first row shows too.
+        if (to !== p.scrollTop) p.scrollTop = to < 90 && r.top < bottom - 90 ? 0 : to;
+      } else p.scrollTop = 0;
+    }
+    if (w) {
+      if (r.left < box.left + gap) p.scrollLeft += r.left - box.left - gap;
+      else if (r.right > box.right - gap) p.scrollLeft += r.right - box.right + gap;
+    }
+  }
+}
 
 /** A short note under a button, gone after a few seconds. */
 function tipNear(el: HTMLElement, text: string): void {
@@ -210,7 +239,7 @@ class PadNav {
     } catch {
       /* not focusable: the ring still shows */
     }
-    e.scrollIntoView({ block: "nearest", inline: "nearest" });
+    reveal(e);
   }
 
   private move(layer: HTMLElement, d: string): void {

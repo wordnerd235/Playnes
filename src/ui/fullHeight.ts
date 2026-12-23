@@ -33,8 +33,10 @@ export function fillStandaloneScreen(): void {
  * iPadOS 26 blurs the top of a Home Screen app (the status bar and some 40 points under it) unless
  * it finds a solid bar there: a fixed box at the top middle, nearly as wide as the page and more than
  * 10 points tall. Then it fills the status bar with that box's colour and leaves the page sharp. The box
- * itself paints nothing (its colour is clipped to text it doesn't have), and must be on top of
- * everything to be found. (Same way as coder/coder pull request 31027, confirmed there on an iPad.)
+ * must be on top of everything to be found. (Same way as coder/coder pull request 31027, confirmed there on
+ * an iPad, with the icon freshly added to the Home Screen.) That one paints nothing; so did ours until the
+ * owner still saw the blur (23 Dec 2026): now it's a real strip in the title bar's colour, as tall
+ * as the status bar, that taps land on too, so there is nothing to miss.
  */
 function solidTop(): void {
   const bar = document.createElement("div");

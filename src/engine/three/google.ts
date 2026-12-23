@@ -47,8 +47,11 @@ export class GoogleTiles {
    * still stays in ordinary memory, so it comes back without downloading.
    */
   private gpuKeepBytes(mb: number): number {
-    return Math.min(mb * 0.6, navigator.maxTouchPoints > 1 ? 64 : Infinity) * 1e6;
+    return Math.min(mb * 0.6, navigator.maxTouchPoints > 1 ? 64 * this.share : Infinity) * 1e6;
   }
+
+  /** Less than 1 after a graphics reset on this device (glCare.ts). */
+  share = 1;
 
   /** Change how much of the map may be kept in memory (MB). */
   setCacheMB(mb: number): void {
@@ -100,6 +103,13 @@ export class GoogleTiles {
     const own = tiles as unknown as { calculateTileViewError(tile: MapTile, target: ViewError): void };
     const even = own.calculateTileViewError.bind(own);
     own.calculateTileViewError = (tile, target) => (this.focused && this.view ? this.viewError(tile, target) : even(tile, target));
+    // The library asks every plugin about every piece, making a list and a function each time: thousands of
+    // little objects at each choosing of pieces, to be cleared away by the browser in one go (the
+    // slight stutters low over New York, 23 Dec 2026). None of these plugins answers, so: straight to it.
+    const direct = tiles as unknown as { plugins: { calculateTileViewError?: unknown }[]; errorFalloff: number; calculateTileViewErrorWithPlugin(tile: MapTile, target: ViewError): void };
+    if (!direct.errorFalloff && !direct.plugins.some((p) => p.calculateTileViewError)) {
+      direct.calculateTileViewErrorWithPlugin = (tile, target) => own.calculateTileViewError(tile, target);
+    }
     (this.ray as unknown as { firstHitOnly: boolean }).firstHitOnly = true;
     // Google's logo (as text for now) and the data credits, bottom left.
     this.credits = document.createElement("div");

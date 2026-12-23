@@ -77,8 +77,10 @@ export class AvatarActor {
     if (this.last) this.setPose(this.last);
   }
 
+  /** (The kit's pilot is made at medium size, so the chosen size goes on here; src/avatar/build.ts
+   *  builds the plain avatar at its own size.) */
   setMatrix(m: Matrix4): void {
-    if (this.model) this.model.modelMatrix = m;
+    if (this.model) this.model.modelMatrix = this.scale === 1 ? m : Matrix4.multiplyByUniformScale(m, this.scale, new Matrix4());
   }
 
   setPose(p: Pose): void {

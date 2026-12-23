@@ -8,6 +8,7 @@
 // to a centre) and get their ECEF placement from object matrices, which three computes in
 // float64 on the CPU, so nothing jitters far from the Earth's centre.
 
+import { noteGlLost, readGlLost } from "./glCare.ts";
 import {
   AmbientLight,
   BufferAttribute,
@@ -96,26 +97,6 @@ const TOUCH = typeof navigator !== "undefined" && navigator.maxTouchPoints > 1;
 const CLOUD_POINT_SCALE = TOUCH ? 0.75 : 1;
 /** The lighter 3D clouds (the default "Cloud look" since 22 Dec): fewer points again. */
 const CLOUD_POINT_SCALE_LIGHT = TOUCH ? 0.5 : 0.75;
-
-/** Graphics resets, kept between visits (so a screenshot after a reload still shows them). */
-const GL_LOST_KEY = "playnes.t2.glLost";
-function readGlLost(): { t: number; d: string }[] {
-  try {
-    const v = JSON.parse(localStorage.getItem(GL_LOST_KEY) ?? "[]");
-    return Array.isArray(v) ? v : [];
-  } catch {
-    return [];
-  }
-}
-function noteGlLost(d: string): void {
-  try {
-    const log = readGlLost().filter((e) => Date.now() - e.t < 7 * 24 * 3600_000);
-    log.push({ t: Date.now(), d: d.slice(0, 120) });
-    localStorage.setItem(GL_LOST_KEY, JSON.stringify(log.slice(-20)));
-  } catch {
-    /* no storage */
-  }
-}
 
 /** Objects nearer the camera than this (m) are drawn in the close pass. */
 const NEAR_PASS_M = 350;

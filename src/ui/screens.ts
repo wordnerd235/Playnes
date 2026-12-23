@@ -13,9 +13,11 @@ import type { TimeOfDay } from "../engine/types.ts";
 import { distance, NM } from "../sim/geo.ts";
 import { saveForOffline } from "../game/offline.ts";
 import { MEET_SPOTS } from "../data/meetSpots.ts";
+import { clearGlLost, mapShare, readGlLost } from "../engine/three/glCare.ts";
 import { FEATURE_NAMES, resetSafety, safetyReport } from "../world/safety.ts";
 import { clear, h } from "./dom.ts";
 import { ICONS } from "./icons.ts";
+import { BigMap } from "./maps.ts";
 import { BUILDS, CLOTH, EYES, HAIR_COLOR, HAIR_STYLES, HATS, SKIN, loadLook, randomLook, saveLook, type AvatarLook } from "../avatar/look.ts";
 
 export interface ScreenHost {
@@ -24,6 +26,8 @@ export interface ScreenHost {
   worldKind: string;
   worldNote: string;
   say(line: Line, interrupt?: boolean): void;
+  /** The map the controller's sticks move: this one, or (null) the flight's own. */
+  useMapPad(map: BigMap | null): void;
   /** A screen was left: stop the voice that was talking on it (not a line the new screen just asked for). */
   leftScreen(): void;
   sfx(name: "click" | "cash" | "star" | "ding"): void;
@@ -108,6 +112,7 @@ export class Screens {
 
   private show(content: HTMLElement): void {
     this.host.leftScreen();
+    this.closePicker();
     this.root.hidden = false;
     clear(this.layer);
     this.layer.append(content);
@@ -122,6 +127,8 @@ export class Screens {
   private fsListening = false;
   /** The grown-up asked for full screen (and hasn't asked to leave it). */
   private fsWanted = false;
+  /** A Home Screen app that was asked for full screen and did nothing. */
+  private fsRefused = false;
 
   private fullscreenButton(): HTMLElement | null {
     const standalone = matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
@@ -129,7 +136,10 @@ export class Screens {
     const root = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
     const can = !!(doc.fullscreenEnabled || doc.webkitFullscreenEnabled);
     // (On iPad the Home Screen app still shows the clock and battery: the button hides them too.)
-    if (standalone && !can) return null;
+    // It may say no and still do it, so it's offered wherever there's a way to ask; if the iPad then does
+    // nothing, the button says so and goes (owner, 23 Dec 2026: "I never saw the full-screen button").
+    const canAsk = can || !!(root.requestFullscreen || root.webkitRequestFullscreen);
+    if (standalone && (!canAsk || this.fsRefused)) return null;
     const isFull = () => !!(doc.fullscreenElement || doc.webkitFullscreenElement);
     const expand = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     const shrink = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -183,7 +193,7 @@ export class Screens {
     }
     btn.addEventListener("click", () => {
       this.host.sfx("click");
-      if (!can) {
+      if (!can && !standalone) {
         this.showTip("For full screen on iPhone: tap Share, then Add to Home Screen, and open Playnes from there.");
         return;
       }
@@ -197,6 +207,13 @@ export class Screens {
       } catch {
         /* the browser said no */
       }
+      if (standalone && this.fsWanted) setTimeout(() => {
+        if (isFull()) return;
+        this.fsWanted = false;
+        this.fsRefused = true;
+        btn.remove();
+        this.showTip("This iPad doesn't allow full screen in the Home Screen app, so the clock and battery stay.");
+      }, 1200);
     });
     return btn;
   }
@@ -510,6 +527,29 @@ export class Screens {
 
   // ------------------------------------------------------------ free flight
 
+  private picker: BigMap | null = null;
+
+  /** The map to pick where Free Flight starts. */
+  private openPicker(): void {
+    this.host.sfx("click");
+    const map = (this.picker ??= new BigMap(document.body));
+    map.onClose = () => this.closePicker();
+    map.onPick = (a) => {
+      if (!a) return;
+      this.host.sfx("click");
+      this.host.startMission({ kind: "sandbox", airport: a.code });
+    };
+    map.onSelect = () => this.host.sfx("click");
+    this.host.useMapPad(map);
+    map.openPicker(airportByCode(this.host.progress.currentAirport));
+  }
+
+  private closePicker(): void {
+    if (!this.picker?.isOpen) return;
+    this.picker.hide();
+    this.host.useMapPad(null);
+  }
+
   freeFlight(): void {
     const p = this.host.progress;
     const save = this.host.freeSave;
@@ -586,6 +626,7 @@ export class Screens {
       fill();
       finder = h("div.airport-finder", {}, [search, state]);
     }
+    const mapBtn = h("button.airport-map-btn", { type: "button", onclick: () => this.openPicker() }, [h("span", { html: ICONS.map }), "Pick on the map"]);
     const st = this.host.settings;
     const walkToggle = h(`button.walk-start${st.walkStart ? ".on" : ""}`, {
       type: "button",
@@ -640,7 +681,7 @@ export class Screens {
         resume,
         h("div.free-options", {}, [walkToggle, groupBtn, timePick]),
         h("p.hint", {}, AIRPORTS.length > 30 ? `Pick an airport to take off from (${AIRPORTS.length} across the country):` : "Pick an airport to take off from:"),
-        finder,
+        h("div.airport-find", {}, [mapBtn, finder]),
         grid,
       ]),
     );
@@ -1088,15 +1129,18 @@ export class Screens {
               } catch {
                 /* none */
               }
-              if (!rep.lastError && !frameErr) return h("p.field-help", {}, "Graphics: no problems recorded.");
+              const lost = readGlLost(), last = lost[lost.length - 1];
+              if (!rep.lastError && !frameErr && !last) return h("p.field-help", {}, "Graphics: no problems recorded.");
               const box = h("div.gfx-report", {}, [
                 h("p.field-help", {}, `Graphics safety: ${rep.off.length ? `turned off ${rep.off.map((f) => FEATURE_NAMES[f]).join(", ")}` : "nothing turned off"}.`),
                 rep.lastError ? h("p.field-help", {}, `Last rendering error${rep.when ? ` (${new Date(rep.when).toLocaleString()}, version ${rep.build ?? "?"})` : ""}: ${rep.lastError}`) : null,
                 frameErr ? h("p.field-help", {}, `Last game error: ${frameErr}`) : null,
+                last ? h("p.field-help", {}, `This device took the game's graphics memory back ${lost.length === 1 ? "once" : `${lost.length} times`} this week (last: ${new Date(last.t).toLocaleString()}; ${last.d}). The 3D map holds ${Math.round((1 - mapShare(lost, Date.now())) * 100)}% less for a few days, so it doesn't happen again.`) : null,
                 h("button.btn.secondary", {
                   type: "button",
                   onclick: () => {
                     resetSafety();
+                    clearGlLost();
                     try {
                       localStorage.removeItem("playnes.lastFrameError");
                     } catch {

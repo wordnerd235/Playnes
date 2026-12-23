@@ -441,6 +441,8 @@ export async function startSpike(root: HTMLElement): Promise<void> {
         cruiseAltFt: ac.cruiseAltFt,
         aglFt: s.onGround ? null : (s.alt - groundAt(s.lat, s.lon)) / FT,
         airbrake: null,
+        airbrakeOk: false,
+        padUse: false,
         flapLimitsKt: [1.7, 1.5, 1.33].map((f) => (p.vapp * f) / KT),
       });
     }

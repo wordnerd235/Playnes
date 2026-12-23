@@ -151,6 +151,8 @@ export interface NetHud {
   og: boolean;
   /** Speedbrakes: null = none, else out or not. */
   ab: boolean | null;
+  /** They would come out if asked now (older copies of the game don't say). */
+  abk?: boolean;
   cr: number;
   /** Fastest speed for flaps 1, 2, FULL (knots). */
   fll: number[];
@@ -722,6 +724,7 @@ export function readHud(m: Record<string, unknown>): NetHud | null {
     fl: Math.round(num(m.fl, 0, 3) ?? 0),
     og: m.og === true,
     ab: m.ab === true ? true : m.ab === false ? false : null,
+    abk: m.abk !== false,
     cr: num(m.cr, 0, 80000) ?? 10000,
     fll,
     pl: typeof m.pl === "string" && /^[A-Za-z0-9-]{0,40}$/.test(m.pl) ? m.pl : "",

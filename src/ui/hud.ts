@@ -57,6 +57,10 @@ export interface HudData {
   aglSure?: boolean;
   /** Speedbrakes: null = this playne has none, else whether they're out. */
   airbrake: boolean | null;
+  /** They would come out if asked now (not with the power high). */
+  airbrakeOk: boolean;
+  /** What the controller's X does now ("Get out", "Stand up", "Radio"), or false. */
+  padUse: string | false;
   /** Fastest indicated airspeed (kt) allowed for flap notches 1, 2 and FULL. */
   flapLimitsKt: number[];
 }
@@ -365,7 +369,6 @@ export class Hud {
     return b;
   }
 
-  /** Clean view: the lever and buttons are hidden, so power, wheels and flaps in one short line. */
   /** Power, flaps and wheels in small, while the touch controls are hidden. */
   private miniState = new MiniState();
   brakeHeld = false;
@@ -721,6 +724,11 @@ export class Hud {
     return !this.minimap.el.hidden;
   }
 
+  /** The controller moves another map (picking an airport), or this one again. */
+  useMapPad(map: BigMap | null): void {
+    this.controls.mapPad = map ?? this.bigmap;
+  }
+
   get bigMapOpen(): boolean {
     return this.bigmap.isOpen;
   }
@@ -817,7 +825,11 @@ export class Hud {
       flapsTooFast: d.flaps > 0 && !d.onGround && d.speedKt > d.flapLimitsKt[d.flaps - 1],
       gearDown: d.gearDown,
       fixedGear: d.fixedGear,
-      airbrake: !!d.airbrake && !d.onGround,
+      flapLimitsKt: d.flapLimitsKt,
+      speedKt: d.onGround ? 0 : d.speedKt,
+      airbrake: d.airbrake,
+      airbrakeOk: d.airbrakeOk && !d.onGround,
+      use: d.padUse,
       heli: this.root.classList.contains("heli"),
     });
     this.buttons.gear.classList.toggle("on", d.gearDown);

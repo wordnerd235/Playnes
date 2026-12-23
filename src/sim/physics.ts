@@ -33,6 +33,16 @@ export interface FlightState {
   onGround: boolean;
   /** Load factor ("g"): 1 in level flight, 2 in a 60-degree banked turn, more when pulling up. */
   load?: number;
+  /**
+   * Where the flaps are now on their way to `flaps` (they take a second or two a step, as real ones do).
+   * Lift, drag and the nose's attitude follow this, so nothing snaps when the lever moves (owner, 23 Dec
+   * 2026: "flap adjustments make the playne snap to a different position").
+   */
+  flapsNow?: number;
+  /** Nose attitude carried over from the wheels at lift-off, fading away (degrees). */
+  noseOff?: number;
+  /** Seconds since lift-off. */
+  aloft?: number;
   /** "Real stalls": the wing has stalled (too slow for the lift it's asked for). */
   stalled?: boolean;
 }
@@ -334,13 +344,26 @@ export function createState(init: Partial<FlightState> & Pick<FlightState, "lat"
 /** Extra parasite drag from flaps (per notch) and lowered gear. Fixed gear is already in the calibration. */
 const FLAP_DRAG = [0, 0.15, 0.4, 0.85];
 function dragFactor(s: FlightState, p: Perf): number {
-  return 1 + (FLAP_DRAG[s.flaps] ?? 0) + (s.gearDown && !p.fixedGear ? 0.35 : 0);
+  const f = clamp(s.flapsNow ?? s.flaps, 0, 3), i = Math.min(2, Math.floor(f));
+  return 1 + FLAP_DRAG[i] + (FLAP_DRAG[i + 1] - FLAP_DRAG[i]) * (f - i) + (s.gearDown && !p.fixedGear ? 0.35 : 0);
+}
+
+/** How fast the flaps move, steps a second. */
+const FLAP_RATE = 0.6;
+/** How long the nose takes to settle from its lift-off attitude (s). */
+const NOSE_SETTLE = 0.9;
+
+/** Angle between the nose and the flight path: more at low speed, less with flaps. */
+function angleOfAttack(ias: number, flaps: number, p: Perf): number {
+  return clamp(5 * (p.vapp / Math.max(ias, 1)) ** 2 - flaps * 0.8, -1, 14);
 }
 
 /** Advance the flight state by dt seconds. Returns events that happened during the step. */
 export function step(s: FlightState, cmd: Commands, p: Perf, env: StepEnv, dt: number): FlightEvent[] {
   const events: FlightEvent[] = [];
   s.throttle = approach(s.throttle, clamp(cmd.throttle, 0, 1), dt * spoolRate(p, s.throttle, cmd.throttle > s.throttle, !!env.real));
+
+  s.flapsNow = approach(s.flapsNow ?? s.flaps, s.flaps, FLAP_RATE * dt);
 
   // Thrust falls with altitude and speed; drag grows with air density and speed squared.
   const sigma = densityRatio(s.alt);
@@ -393,8 +416,12 @@ export function step(s: FlightState, cmd: Commands, p: Perf, env: StepEnv, dt: n
       s.pitch = approach(s.pitch, 0, 3 * dt);
     }
     if (s.pitch >= 6 && s.speed >= p.vr && !aerobraking) {
+      // Off the ground a little at a time, with the nose just where it was: the climb and the flying attitude
+      // follow from there (it used to jump to a 2 degree climb and a new attitude in one frame).
       s.onGround = false;
-      s.gamma = 2;
+      s.gamma = 0.4;
+      s.aloft = 0;
+      s.noseOff = s.pitch - (s.gamma + angleOfAttack(ias, s.flapsNow, p));
       events.push({ type: "liftoff" });
     }
   } else {
@@ -416,7 +443,7 @@ export function step(s: FlightState, cmd: Commands, p: Perf, env: StepEnv, dt: n
     if (targetVs > 0) targetVs *= clamp((p.ceiling - s.alt) / ceilBand, 0, 1);
     if (s.alt > p.ceiling) targetVs = Math.min(targetVs, -clamp((s.alt - p.ceiling) * 0.05, 1, 15));
     // Flaps lower the stall speed (about 6% per notch, ~18% at full flaps).
-    const vsEff = p.vstall * (1 - 0.06 * s.flaps);
+    const vsEff = p.vstall * (1 - 0.06 * s.flapsNow);
     // ...and turning raises it: a wing pulling n g stalls at sqrt(n) times the speed.
     const vsTurn = vsEff * Math.sqrt(nTurn);
     const lowSpeed = clamp((vsTurn * 1.2 - ias) / (vsEff * 0.12), 0, 1);
@@ -495,8 +522,12 @@ export function step(s: FlightState, cmd: Commands, p: Perf, env: StepEnv, dt: n
     }
 
     // Nose attitude = flight path + angle of attack (more at low speed, less with flaps).
-    const alpha = clamp(5 * (p.vapp / Math.max(ias, 1)) ** 2 - s.flaps * 0.8, -1, 14);
-    s.pitch = s.gamma + alpha;
+    s.aloft = (s.aloft ?? 99) + dt;
+    s.noseOff = Math.abs(s.noseOff ?? 0) < 0.01 ? 0 : (s.noseOff ?? 0) * Math.exp(-dt / NOSE_SETTLE);
+    s.pitch = s.gamma + angleOfAttack(ias, s.flapsNow, p) + s.noseOff;
+
+    // Just off the ground and climbing: a runway that slopes up isn't a landing.
+    if (s.alt <= env.groundHeight && s.aloft < 2 && targetVs > 0) s.alt = env.groundHeight + 0.02;
 
     if (s.alt <= env.groundHeight) {
       const sinkFpm = Math.max(0, -s.vs) / FT_PER_MIN;

@@ -9,7 +9,8 @@ import { ALL_AIRPORTS } from "../../data/airports.ts";
 import type { LatLon } from "../../sim/geo.ts";
 import { cloudPrefs } from "../../world/cloudPrefs.ts";
 import { detailBudget } from "../../world/device.ts";
-import { RoomFit } from "./detailShare.ts";
+import { glide, RoomFit } from "./detailShare.ts";
+import { mapShare, readGlLost } from "./glCare.ts";
 import { DetailGovernor, governorMaxFor, speedDetailStep } from "../../world/governor.ts";
 import { LandmarkPins, PlaceNames } from "../../world/placeNames.ts";
 import { Scenery } from "../../world/scenery.ts";
@@ -108,8 +109,29 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
   let userK = 1;
   const applyDetail = () => {
     const t = Math.min(72, (benchSse ?? b.tilesSse * userK * govK * speedK) * (engine.tune.focusMap ? fit.k : 1));
-    g.tiles.errorTarget = t;
+    goal = t;
+    // At once: a setting changed, a big change (a teleport, no room at all), the speed test.
+    if (!glides || benchSse !== null || !engine.tune.steady || t > g.tiles.errorTarget * 1.6) g.tiles.errorTarget = t;
   };
+  /** The map detail setting, 1-5. */
+  let level = 3;
+  /** How many pieces to draw and how much to keep: by the setting, less after a graphics reset (glCare.ts). */
+  const holdMap = () => {
+    const share = mapShare(readGlLost(), Date.now());
+    maxPieces = most * [0.7, 0.85, 1, 1.2, 1.5][level - 1] * share;
+    g.share = share;
+    g.setCacheMB(b.tilesCacheMB * (touch ? [1, 1, 1, 1.15, 1.3] : [1, 1, 1, 1.4, 1.8])[level - 1] * share);
+  };
+  let goal = b.tilesSse;
+  let glideT = 0;
+  /** Room and speed change the detail while flying: smoothly (detailShare.ts). */
+  let glides = false;
+  const smoothly = () => {
+    glides = true;
+    applyDetail();
+    glides = false;
+  };
+  holdMap();
   const startedAt = performance.now();
   engine.onFrameTime = (ms) => {
     const now = performance.now();
@@ -140,12 +162,15 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
       tilesAvg = 0;
       return;
     }
+    const now = performance.now();
+    if (g.tiles.errorTarget !== goal) g.tiles.errorTarget = glide(g.tiles.errorTarget, goal, (now - glideT) / 1000);
+    glideT = now;
     g.setBrightness(engine.bright);
     g.update(engine.cam, engine.renderer, engine.realSize.w, engine.realSize.h);
     if (++frameNo % 60 === 0) g.updateCredits();
     if (engine.tune.focusMap && performance.now() - fitT > 500) {
       fitT = performance.now();
-      if (fit.update(fitT, g.refused(), g.memoryNeeded(), maxPieces ? g.piecesWanted() / (maxPieces * benchPieces) : 0, g.listsComing())) applyDetail();
+      if (fit.update(fitT, g.refused(), g.memoryNeeded(), maxPieces ? g.piecesWanted() / (maxPieces * benchPieces) : 0, g.listsComing())) smoothly();
     }
     const n = g.tiles.visibleTiles.size;
     const jumped = blankCam.distanceToSquared(engine.cam.position) > 2000 * 2000;
@@ -241,8 +266,10 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
     gi.follow(lat, lon, e, n, Math.max(0, agl));
   };
 
-  // The graphics chip's memory came back blank: the map's pictures have to be loaded again.
+  // The graphics chip's memory came back blank: the map's pictures have to be loaded again. And less
+  // of them from now on (glCare.ts).
   engine.onGraphicsReset(() => {
+    holdMap();
     gi.keepWhileReloading();
     g.reload();
   });
@@ -317,16 +344,16 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
       const k = speedDetailStep(speedK, raw);
       if (k === speedK) return;
       speedK = k;
-      applyDetail();
+      smoothly();
     },
     setMapDetail(level: number) {
       const l = Math.max(1, Math.min(5, Math.round(level)));
       fit.reset();
-      maxPieces = most * [0.7, 0.85, 1, 1.2, 1.5][l - 1];
+      level = l;
       userK = [1.5, 1.2, 1, 0.75, 0.55][l - 1];
       // (Sharper and Sharpest keep extra map memory for coming back to places: on iPads and
       // phones a little, since that memory is where the graphics chip ran out, 20 Dec.)
-      g.setCacheMB(b.tilesCacheMB * (touch ? [1, 1, 1, 1.15, 1.3] : [1, 1, 1, 1.4, 1.8])[l - 1]);
+      holdMap();
       engine.setSharpness(l);
       // Sharper and Sharpest: the frame-rate governor may only ease off a little, so the slow
       // frames that finer detail brings don't take the setting straight back (owner, 18 Dec:

@@ -122,8 +122,15 @@ export class ViewSpeed {
 }
 const _v = new Vector3();
 
-/** Fuller than this: the detail stays as it is. */
-const ROOM = 0.8;
+/**
+ * Between these two the detail stays as it is. Wide apart: at 1,500 ft over New York the number of
+ * pieces sits right at the limit, and with 0.8 and 1 the detail went coarser, finer and coarser again
+ * every 2-3 s (11 times in 35 s, up to 20 pieces swapped in one frame): the owner's "very slight
+ * stutters when flying about 1500 feet above ground", 23 Dec 2026.
+ */
+const ROOM = 0.62, OVER = 1.12;
+/** After a step one way, this long before a step the other way (ms). */
+const TURN_BACK = 8000;
 
 /**
  * Asks for no more map than there is room for, in memory and in pieces on screen. Asked for more than the
@@ -142,6 +149,10 @@ export class RoomFit {
   k = 1;
   private since = 0;
   private last = 0;
+  /** Even out how full it is: the count jumps by a tenth from one half second to the next. */
+  private pieces = 0;
+  private stepped = 0;
+  private steppedAt = -Infinity;
   constructor(private max = 8) {}
 
   /**
@@ -150,28 +161,45 @@ export class RoomFit {
    * away; `lists`: lists of pieces on their way. True: k changed.
    */
   update(now: number, refused: number, memory: number, pieces: number, lists: number): boolean {
-    const full = Math.max(memory, pieces);
+    this.pieces += (pieces - this.pieces) * (pieces > 1.5 || !this.pieces ? 1 : 0.4);
+    const full = Math.max(memory, this.pieces);
     // (Refused with much of the memory not needed: old pieces are still on their way out. And room to
     // spare only counts once the lists have arrived that say which pieces there are. It used to wait
     // for the pieces too, but in a fast jet some are always on their way: the detail only ever
     // went down, to 3.6 times as coarse with a third of the pieces in use, 23 Dec.)
-    const want = (refused > 0 && memory > 0.85) || full > 1 ? 1 : this.k > 1 && full < ROOM && lists < 6 ? -1 : 0;
+    const want = (refused > 0 && memory > 0.85) || memory > 1 || full > (this.last > 0 ? 1 : OVER) ? 1 : this.k > 1 && full < ROOM && lists < 6 ? -1 : 0;
     if (want !== this.last) {
       this.last = want;
       this.since = now;
       return false;
     }
-    if (!want || now - this.since < (want > 0 ? 900 : full < 0.6 ? 1500 : 3000)) return false;
+    if (!want || now - this.since < (want > 0 ? 900 : full < 0.4 ? 1500 : 3000)) return false;
+    if (want === -this.stepped && now - this.steppedAt < TURN_BACK && refused < 30 && full < 1.5 && full > 0.4) return false;
     this.since = now;
     const was = this.k;
     const up = Math.max(refused > 150 ? 1.25 : refused > 30 ? 1.12 : 1.05, Math.min(1.8, Math.sqrt(full / 0.9)));
     this.k = want > 0 ? Math.min(this.max, was * up) : Math.max(1, was * Math.min(0.95, Math.max(0.8, Math.sqrt(full / 0.9))));
-    return this.k !== was;
+    if (this.k === was) return false;
+    this.stepped = want;
+    this.steppedAt = now;
+    return true;
   }
 
   /** Another setting: start from what it asks for. */
   reset(): void {
     this.k = 1;
-    this.last = 0;
+    this.last = this.stepped = this.pieces = 0;
   }
+}
+
+/** Finer or coarser at most by this factor a second (about 8 s for twice as fine). */
+const GLIDE_PER_S = 1.09;
+
+/**
+ * The map's detail on its way to a new value: a little every frame, so pieces swap a few at a
+ * time as their turn comes, not all in the one frame the value jumps.
+ */
+export function glide(now: number, goal: number, dt: number): number {
+  const most = GLIDE_PER_S ** Math.min(0.25, Math.max(0, dt));
+  return goal > now ? Math.min(goal, now * most) : Math.max(goal, now / most);
 }
