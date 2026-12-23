@@ -117,7 +117,7 @@ Packing one picture takes 21 ms instead of 36 (`etc.ts` picks each block's direc
 
 Each behind a switch in `src/engine/three/tuning.ts` (`?tune=slant:4,sharpen:1,edges:fxaa,...`):
 
-| Step | What | On in Test3? |
+| Step | What | On in Test2 and Test3? |
 |---|---|---|
 | 1 | Speed test by parts (`src/game/speedParts.ts`), version 2: against Test3 as it is now, each new way switched back, buttons hidden, a finer map | yes |
 | 2 | Slant filter 4x on Google's pictures | yes |
