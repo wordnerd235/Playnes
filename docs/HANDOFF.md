@@ -38,8 +38,10 @@ and the model section of `docs/SETUP.md`.
   checks with Google's map use the owner's key and count as openings too: 1,000 a month are free for everything together, so use the cartoon
   or photo map for tests unless Google's map is what is being tested, and keep that to a few runs a day.)
 - **National photo map** (not in the game): `scripts/world/photo_us.py`, ESA WorldCover 2021, zoom 12. It was being built in a cloud
-  container (about 3 GB in all; not kept when that ends; it can be stopped and started). Needs a place to live: Cloudflare R2 (owner's
-  choice, 23 Dec; first 10 GB free). The owner still has to switch it on in the Cloudflare dashboard (the API answers 10042 until then). The container is
+  container (about 3 GB in all). Finished tiles are kept in Cloudflare R2 (switched on 23 Dec), private bucket `playnes-maps`, under
+  `build/us-z12/`: `scripts/world/r2_store.py save US` / `load US` (needs CLOUDFLARE_ACCOUNT_ID; refuses to go past 9 GB, free is 10).
+  Costs: Cloudflare has no hard cap for R2 (budget alerts only e-mail). When the game reads it: keep the bucket private and go through the
+  `maps` worker, which on the free Workers plan stops at 100,000 requests a day (about 3 million a month; R2 gives 10 million reads free). The container is
   switched off when the chat is idle, which stops the build: run it as a tracked background job; finished blocks are kept.
 - **Physics fixes** (owner, 23 Dec: "Fix all the physics issues except don't do fuel/weight yet"). Shared code: /test/, Test2, Test3; the main
   game is pinned. All in `src/sim/physics.ts`, `assist.ts`, `src/data/aircraft.ts`; `tests/bookNumbers.test.ts` holds them to published numbers.
@@ -1085,12 +1087,12 @@ and the model section of `docs/SETUP.md`.
   *Other checks:*
   - [ ] You: the map usage page (wordnerd235.github.io/Playnes/usage/): the one-time setup, then does it show this month's
         number? Set a daily limit in Google Cloud.
+  - [ ] You: Cloudflare: set a budget alert at $1 (Manage Account > Billing > Billable Usage > Create budget alert).
   - [ ] You: Fly with friends on two iPads, and across different networks (home Wi-Fi + phone on
         mobile data).
   - [ ] You: photo map test (Tri-Cities, New York): decide whether to grow it.
   *Decisions:*
-  - [ ] You: switch on R2 in the Cloudflare dashboard (for the photo map of the whole country), and decide later how sharp
-        the map should be near airports.
+  - [ ] You: photo map: decide how sharp it should be near airports (storage on R2 is switched on).
   - [ ] You: how to share the game with the Google map (plan: docs/PLAN-sharing-and-google-costs.md),
         then set Google's daily quota and budget alerts.
   - [ ] You: a version to sell: which map it uses, made-up playne names or not, and where it is sold
