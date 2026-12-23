@@ -26,7 +26,8 @@ const path = require("path");
   page.on("pageerror", (e) => errors.push(e.message));
   const shown = (sel) => page.evaluate((s) => [...document.querySelectorAll(s)].some((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && getComputedStyle(e).visibility === "visible"; }), sel);
   const TOUCH = [".yoke", ".yoke-knob", ".lever", ".lever-handle", "#hud-gear", "#hud-radio", ".flap-handle", ".look-pad", ".getout-btn", "#hud-help"];
-  const count = async () => { let n = 0; for (const s of TOUCH) if (await shown(s)) n++; return n; };
+  const there = () => page.evaluate((all) => all.filter((s) => [...document.querySelectorAll(s)].some((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && getComputedStyle(e).visibility === "visible"; })), TOUCH);
+  const count = async () => (await there()).length;
   // (The hidden browser draws a frame or two a second: give each change up to six seconds.)
   const soon = async (fn) => { for (let i = 0; i < 40; i++) { if (await fn()) return true; await page.waitForTimeout(150); } return false; };
   const fly = async () => {
@@ -45,11 +46,14 @@ const path = require("path");
   };
   await page.goto(base);
   await fly();
-  const all = await count();
+  // (The last ones, Get out for one, come a moment after the start.)
+  await soon(async () => (await count()) === TOUCH.length);
+  const before = await there(), all = before.length;
   check(!(await shown("#hud-clean")), "no button without a controller");
   await page.evaluate(() => window.__plug(true));
   check(await soon(() => shown("#hud-clean")), "the button is there with a controller");
-  check((await count()) === all && all >= 8, `touch controls all still there (${all})`);
+  const now = await there();
+  check(now.length === all && all >= 8, `touch controls all still there (${all}${now.length === all ? "" : `, now without ${before.filter((x) => !now.includes(x)).join(" ")}`})`);
   await page.screenshot({ path: path.join(out, "1-controls.png") });
   await page.dispatchEvent("#hud-clean", "pointerdown");
   check(await soon(async () => (await count()) === 0), `a tap hides them (${await count()} left)`);

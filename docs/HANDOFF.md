@@ -23,6 +23,8 @@ and the model section of `docs/SETUP.md`.
   every touch control (also Get out, Names, Friends, "?"), flying and walking; keeps dials, minimap, captions, Pause. A line
   shows power, wheels and flaps. Remembered; controls return by themselves if the controller goes. Shared code: also in /test/.
   Browser check: `clean`. Neither is confirmed on the iPad yet.
+  Checks: Test3 all, Test2 (8 of them) and /test/ (`free`, `clean`) pass. `fieldtakeoff` fails now and then when the computer is
+  busy (the F-16 comes down hard at 330 kt after the bump: a strike, as the game's rule says); alone it passes.
 - **23 Dec 2026 (late): the owner's video of the stutter, and blurry ground ahead of the F-16.** Owner: "Still stutter. I
   think I saw at least 3 in this video. It's also annoying to have the tiles loading so close to the jet and being blurry
   until then." The clip (F-16, 480 kt, 700 ft, New Jersey) has three stops of 4-6 frames, 8 and 11 s apart, each with a
