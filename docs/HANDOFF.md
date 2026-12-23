@@ -6,6 +6,10 @@ and the model section of `docs/SETUP.md`.
 
 ## Start here (state on 24 Dec 2026)
 
+- **The owner ticks items off on a private page** (claude.ai artifact "Playnes checklist", made 23 Dec 2026; find it with
+  list_artifacts). Its database, collection `items`, holds one document per item: `text`, `section`, `order`, `done`, `note`
+  (what the owner saw). Before each report: read it (db_list), take ticked items off the checklist below, act on the
+  notes, then bring the page in step (new items added, finished ones deleted). Never undo a tick or overwrite a note.
 - **24 Dec 2026: tighter turns, calm cloud edges, small pictures in the clean view.** Owner: "Much better now." Then four things:
   *Turn radius* ("I'm pretty sure the f16 turn radius isn't at full potential again. May want to verify that for the other
   jets, too."). Two causes: (1) a stick moves in a circle, so pushed over and pulled back at the same time it gave 57 degrees of bank
