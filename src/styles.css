@@ -935,10 +935,24 @@ svg { display: block; }
 .clean-view .hud:not(.touring) :is(.yoke, .right-controls, .look, .getout-btn, .names-btn, .group-hud-btn, #hud-help, .hint-arrow.pull),
 .clean-view .walk-pad :is(.walk-stick, .walk-btn.jump, .walk-btn.view, .walk-btn.say) { visibility: hidden; pointer-events: none; }
 .clean-view .hud:not(.touring) :is(.yoke, .right-controls, .look) * { visibility: hidden; pointer-events: none; }
+/* (The small picture row, miniState.ts.) */
 .clean-view .hud:not(.touring) .clean-state {
-  display: block; position: absolute; right: max(18px, var(--safe-r)); bottom: calc(16px + var(--safe-b)); padding: 5px 14px; border-radius: 999px;
-  background: rgba(16,35,58,.45); color: #fff; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; pointer-events: none;
+  display: flex; gap: 14px; align-items: flex-end; position: absolute; right: max(18px, var(--safe-r)); bottom: calc(16px + var(--safe-b)); padding: 8px 14px 6px; border-radius: 16px;
+  background: rgba(16,35,58,.42); color: #fff; pointer-events: none;
 }
+.mini { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 38px; color: rgba(255,255,255,.72); }
+.mini[hidden] { display: none; }
+.mini b { font-size: 11px; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; color: #fff; }
+.mini-pic { height: 32px; display: flex; align-items: center; justify-content: center; }
+.mini svg { width: 42px; height: 28px; overflow: visible; }
+.mini.on { color: #5fe08a; }
+.mini-gear.on circle { fill: currentColor; }
+.mini.warn, .mini.warn b { color: #ff7a6b; }
+.mini-brake { color: #ffc21a; }
+.mini-flap { transition: transform .4s; }
+.mini-bar { position: relative; width: 11px; height: 32px; border-radius: 6px; overflow: hidden; background: rgba(255,255,255,.25); }
+.mini-bar i { position: absolute; left: 0; right: 0; bottom: 0; background: #ffc21a; }
+.hover-mark .mini-bar::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: #fff; }
 .clean-view .clean-btn, .clean-view #hud-pause { opacity: .55; }
 .hud.rider .clean-state { display: none !important; }
 .hud.rider .clean-btn { visibility: hidden; pointer-events: none; }

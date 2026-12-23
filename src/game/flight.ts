@@ -14,7 +14,7 @@ import { LINES, tpl, type Line, type Passenger } from "../data/lines.ts";
 import type { Audio } from "../audio/audio.ts";
 import type { Controls, ControlEvent } from "../input/controls.ts";
 import { pad } from "../input/pad.ts";
-import { computeCommands, createMemory, REAL_CONTROLS, type Guidance } from "../sim/assist.ts";
+import { computeCommands, createMemory, REAL_CONTROLS, type Guidance, tightestBank } from "../sim/assist.ts";
 import { groundVelocity, gust, pickWind, windCorrection, windVector, type Wind, type WindSetting } from "../sim/wind.ts";
 import {
   alongTrack,
@@ -1574,8 +1574,9 @@ export class FlightSession {
       wantRotate: true,
       autoRotate: false,
       powerGlide: !landingZone && !this.d.autoSpeed,
-      // Free Flight: full stick is a 60-degree steep turn (the fighter can roll much further).
-      maxBank: this.ac.kind === "fighter" ? 80 : 60,
+      // Free Flight: full stick is a 60-degree steep turn (the fighter can roll much further; jets
+      // with speed to spare, up to their g limit).
+      maxBank: tightestBank(s, p, this.ac.kind === "fighter" ? 80 : 60, this.d.realControls ? 0 : c.pitch),
     };
     let roll = c.roll;
     let pitch = c.pitch;

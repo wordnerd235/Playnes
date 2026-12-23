@@ -30,7 +30,21 @@ export function shapeYoke(v: { x: number; y: number }, level: number): { x: numb
   // A full push is always full control (the tightest turn the playne can make): sticks often
   // stop just short of 1, so 95% counts as all the way (owner, 22 Dec 2026).
   const out = Math.pow(Math.min(1, m / 0.95), k);
-  return { x: (v.x / m) * out, y: (v.y / m) * out };
+  return squareStick({ x: (v.x / m) * out, y: (v.y / m) * out });
+}
+
+/**
+ * A stick moves in a circle, so pushed all the way over and pulled back a little it gave less than
+ * full bank: at the diagonal 57 degrees instead of the F-16's 80, and a full circle took 109 s
+ * instead of 36 (owner, 23 Dec 2026: "the f16 turn radius isn't at full potential"). Here the
+ * circle is stretched to a square: at the rim whichever way is pushed most is always full.
+ * Pure left / right / up / down stay as they are. (The yoke on the screen uses it too.)
+ */
+export function squareStick(v: { x: number; y: number }): { x: number; y: number } {
+  const most = Math.max(Math.abs(v.x), Math.abs(v.y));
+  if (most < 1e-6) return { x: 0, y: 0 };
+  const k = Math.hypot(v.x, v.y) / most;
+  return { x: Math.min(1, Math.max(-1, v.x * k)), y: Math.min(1, Math.max(-1, v.y * k)) };
 }
 
 export function lookScale(level: number): number {

@@ -58,7 +58,11 @@ const path = require("path");
   await page.dispatchEvent("#hud-clean", "pointerdown");
   check(await soon(async () => (await count()) === 0), `a tap hides them (${await count()} left)`);
   check((await shown(".gauge-alt")) && (await shown("#hud-pause")) && (await shown(".minimap")) && (await shown(".clean-state")), "gauges, map, Pause and the power line stay");
-  console.log("     " + (await page.textContent(".clean-state")));
+  // The small pictures follow the playne.
+  const mini = () => page.evaluate(() => ({ power: document.querySelector(".mini-power b").textContent, flaps: document.querySelector(".mini-flaps b").textContent, gear: document.querySelector(".mini-gear b").textContent }));
+  await page.evaluate(() => { const f = window.playnes.flight; window.playnes.controls.setThrottle(0.7); f.s.flaps = 2; });
+  check(await soon(async () => { const m = await mini(); return m.power === "70%" && m.flaps === "2" && m.gear === "DOWN"; }), `the small pictures show power, flaps and wheels (${Object.values(await mini()).join(", ")})`);
+  await page.evaluate(() => { window.playnes.controls.setThrottle(0); });
   const hit = await page.evaluate(() => { const r = document.querySelector(".yoke").getBoundingClientRect(); const e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !!e && !!e.closest(".yoke, .right-controls, .look"); });
   check(!hit, "nothing invisible to touch where the yoke was");
   await page.screenshot({ path: path.join(out, "2-clean.png") });

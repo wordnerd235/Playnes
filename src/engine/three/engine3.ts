@@ -1356,7 +1356,9 @@ export class ThreeEngine implements Engine {
       // behind the menus: the clouds start their memory of earlier frames afresh, so nothing
       // stuck in it carries over (owner, 20 Dec: the sky went black at Boulder and stayed black
       // on every flight after).
-      if (this.historyStale || this.lastCamPos.distanceToSquared(cam.position) > 5000 * 5000) this.volumetric.resetHistory(this.renderer);
+      // (Since 23 Dec from 300 m: their memory now fades slowly, and a jump left blocks of old cloud
+      // in the sky. A jet does 4 m a frame, 75 m in a long hitch.)
+      if (this.historyStale || this.lastCamPos.distanceToSquared(cam.position) > 300 * 300) this.volumetric.resetHistory(this.renderer);
     }
     // Same moments: the map is loading for a while, so slow frames then don't step the look down.
     if (this.historyStale || this.lastCamPos.distanceToSquared(cam.position) > 5000 * 5000) {

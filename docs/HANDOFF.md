@@ -4,8 +4,22 @@ Written at the end of the first stage of the "make the graphics excellent" work.
 first, then `docs/AUDIT.md` (what is and isn't realistic in the game, with a suggested order)
 and the model section of `docs/SETUP.md`.
 
-## Start here (state on 23 Dec 2026)
+## Start here (state on 24 Dec 2026)
 
+- **24 Dec 2026: tighter turns, calm cloud edges, small pictures in the clean view.** Owner: "Much better now." Then four things:
+  *Turn radius* ("I'm pretty sure the f16 turn radius isn't at full potential again. May want to verify that for the other
+  jets, too."). Two causes: (1) a stick moves in a circle, so pushed over and pulled back at the same time it gave 57 degrees of bank
+  instead of 80: a full circle at 450 kt took 109 s instead of 36 (every playne, controller and screen yoke). Now
+  `squareStick` (`src/input/pad.ts`): full bank at the rim whichever way is pushed most. (2) Free Flight capped the F-16 at 80 degrees (5.8 g) and
+  the jets at 60 (2 g): `tightestBank` (`src/sim/assist.ts`) lets them go to their g limit (9 g, 2.5 g) when fast enough for the
+  wing to hold it; pulling back as well never asks for more than the wing holds, so no height is lost. F-16 at 450 kt: 18-19 s
+  a circle at every stick angle; jets 24-30 s quicker at the diagonal. Tests: `turning.test.ts`. Shared code: also in /test/.
+  *Cloud edges* (`KEEP_GLSL` in `clouds3.ts`): the library held the clouds' memory to each frame's few noisy rays. Now it drifts
+  there over a quarter of a second. Edge points that jump: 1.5% -> 0.1% a frame, inner light flicker a third. Memory
+  is emptied after a jump of 300 m (was 5 km). Test2 and Test3.
+  *Clean view* (`src/ui/miniState.ts`): a wing with its flap, three wheels, a power bar, the air brake while it's out.
+  *Even more detail ahead?* Not changed. A third more pieces (448 instead of 336) makes the ground 1-3 km ahead 15-30% crisper in the headless
+  flight; whether the iPad keeps 60 fps with it is what the speed test's row "A third more map pieces" says.
 - **23 Dec 2026 (night): sharp ground ahead when flying low, and a clean view for the controller.** Owner: no stutters any
   more; but under about 1,800 ft "you only see good detail pretty close to the jet"; and "a feature on the hud to tap that
   toggles all the touch controls so we can have a clean view when using a controller".
@@ -958,11 +972,13 @@ and the model section of `docs/SETUP.md`.
         walking, the steps, and getting into the pilot's seat.
   - [ ] You: Free Flight with "Start outside your playne" on: is the distance right, for a small
         and a big playne?
-  - [ ] You: a fast, low F-16 flight (under 1,800 ft; Google mode, Sharper), then a few minutes over New York: is the
-        ground sharp far ahead of you now, is it still smooth, and does anything flicker or go missing (also
-        at the edges in a quick turn)? Then the speed test and a photo of the card.
-  - [ ] You: clean view: with the controller connected, tap the small hand button by the height gauge, flying and
-        walking. Is it in a good place, and is anything hidden that you miss?
+  - [ ] You: the speed test and a photo of the card: does the row "A third more map pieces" stay at 60 fps? Then
+        the detail ahead can go up another step.
+  - [ ] You: turns: the F-16 and a jet or two, stick all the way over, and over with some pull: as tight as they should
+        be, and still easy to fly?
+  - [ ] You: the cloud edges: is the flicker gone, flying straight and in turns, and do the clouds still look right?
+  - [ ] You: clean view with the controller: the small pictures of flaps, wheels and power in the corner: right size and
+        place?
   - [ ] You: is the ground ahead crisper in Google mode, and does Test3 feel smoother? Look at the clouds
         and the edges of the wings too: anything worse than before?
   *Test2 on the iPad (Google mode unless said):*

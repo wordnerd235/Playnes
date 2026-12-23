@@ -4,7 +4,9 @@
 import type { Line } from "../data/lines.ts";
 import type { Controls } from "../input/controls.ts";
 import { ICONS } from "./icons.ts";
+import { squareStick } from "../input/pad.ts";
 import { toggleCleanView } from "./cleanView.ts";
+import { MiniState } from "./miniState.ts";
 import { setAttr, setStyle, setText } from "./dom.ts";
 import { BigMap, Minimap, type MapState } from "./maps.ts";
 import type { Airport } from "../data/airports.ts";
@@ -241,7 +243,6 @@ export class Hud {
     slide.append(slideBtn(-1, "Slide", "◀"), slideBtn(1, "Slide", "▶"));
     rightCtl.append(btnCol, flaps, slide, this.lever);
 
-    this.cleanState = el("div", "clean-state");
     this.toastEl = el("div", "toast");
     this.whiteEl = el("div", "whiteout");
     this.warpEl = el("div", "warp", "▶▶ zooming");
@@ -331,7 +332,7 @@ export class Hud {
       e.preventDefault();
       this.onShare();
     });
-    this.root.append(top, this.caption, this.yoke, rightCtl, look, this.getOutBtn, this.shareBtn, this.minimap.el, this.namesBtn, this.groupBtn, this.sayBtn, this.toastEl, this.warpEl, this.hoopsEl, this.hintEl, this.cleanState);
+    this.root.append(top, this.caption, this.yoke, rightCtl, look, this.getOutBtn, this.shareBtn, this.minimap.el, this.namesBtn, this.groupBtn, this.sayBtn, this.toastEl, this.warpEl, this.hoopsEl, this.hintEl, this.miniState.el);
     parent.append(this.root, this.whiteEl);
   }
 
@@ -365,7 +366,8 @@ export class Hud {
   }
 
   /** Clean view: the lever and buttons are hidden, so power, wheels and flaps in one short line. */
-  private cleanState: HTMLElement;
+  /** Power, flaps and wheels in small, while the touch controls are hidden. */
+  private miniState = new MiniState();
   brakeHeld = false;
 
   /**
@@ -523,7 +525,8 @@ export class Hud {
       this.knob.style.transform = `translate(calc(-50% + ${ox + dx * rad}px), calc(-50% + ${oy + dy * rad}px)) rotate(${sx * 35}deg)`;
       // Dragging toward you (down the screen) = pull back = nose up.
       this.yokeDragged = true;
-      this.controls.setTouchYoke(sx, sy, true);
+      const out = squareStick({ x: sx, y: sy });
+      this.controls.setTouchYoke(out.x, out.y, true);
     };
     const end = (e: PointerEvent) => {
       if (active !== e.pointerId) return;
@@ -808,8 +811,15 @@ export class Hud {
     setStyle(this.leverHandle, "bottom", `calc(${thr}% * 0.86 + 2%)`);
     this.leverFill ??= this.lever.querySelector(".lever-fill") as HTMLElement;
     setStyle(this.leverFill, "height", `${thr}%`);
-    const flaps = ["", "Flaps 1", "Flaps 2", "Flaps full"][d.flaps] ?? "";
-    setText(this.cleanState, [`Power ${Math.round(Number(thr))}%`, d.fixedGear ? "" : d.gearDown ? "Wheels down" : "Wheels up", flaps, d.airbrake && !d.onGround ? "Air brake" : ""].filter(Boolean).join(" · "));
+    this.miniState.update({
+      power: Number(thr) / 100,
+      flaps: d.flaps,
+      flapsTooFast: d.flaps > 0 && !d.onGround && d.speedKt > d.flapLimitsKt[d.flaps - 1],
+      gearDown: d.gearDown,
+      fixedGear: d.fixedGear,
+      airbrake: !!d.airbrake && !d.onGround,
+      heli: this.root.classList.contains("heli"),
+    });
     this.buttons.gear.classList.toggle("on", d.gearDown);
     this.buttons.gear.classList.toggle("fixed", d.fixedGear);
     this.flapLevel = d.flaps;

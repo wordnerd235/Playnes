@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AIRCRAFT } from "../src/data/aircraft.ts";
-import { computeCommands, createMemory, type Guidance } from "../src/sim/assist.ts";
+import { squareStick } from "../src/input/pad.ts";
+import { computeCommands, createMemory, tightestBank, type Guidance } from "../src/sim/assist.ts";
 import { hoopGuidance, sTurnCourse } from "../src/sim/course.ts";
 import { angleDiff, bearing, DEG, distance } from "../src/sim/geo.ts";
 import { createState, densityRatio, indicated, perfFor, step } from "../src/sim/physics.ts";
@@ -77,5 +78,43 @@ describe("flight school turning course", () => {
       expect(r.passed, ac.id).toBeGreaterThanOrEqual(10);
     }
     console.log("slammer:", rows.join("  "));
+  });
+});
+
+describe("the tightest turn", () => {
+  /** Seconds for a full circle and the height lost, with the stick pushed as far as it goes, `deg` off to the side. */
+  const circle = (id: string, kt: number, deg: number) => {
+    const ac = AIRCRAFT.find((a) => a.id === id)!, p = perfFor(ac), alt = 900;
+    const s = createState({ lat: 40, lon: -75, alt, heading: 0, onGround: false, speed: (kt * 0.514444) / Math.sqrt(densityRatio(alt)), gearDown: ac.shape.fixedGear, flaps: 0, throttle: 1 });
+    const stick = squareStick({ x: Math.cos(deg * DEG), y: Math.sin(deg * DEG) }), mem = createMemory();
+    let turned = 0, t = 0, load = 0, low = alt;
+    for (; turned < 360 && t < 200; t += DT) {
+      const was = s.heading;
+      const g: Guidance = { targetHeading: null, targetVs: 0, targetSpeed: null, agl: alt, runwayAgl: null, landing: false, autoFlare: false, groundHeading: null, wantRotate: false, autoRotate: false, powerGlide: true, maxBank: tightestBank(s, p, ac.kind === "fighter" ? 80 : 60, stick.y) };
+      step(s, computeCommands(2, { roll: stick.x, pitch: stick.y, throttle: 1, brake: 0 }, g, s, p, mem, DT), p, { groundHeight: 0 }, DT);
+      turned += angleDiff(s.heading, was);
+      load = Math.max(load, s.load ?? 1);
+      low = Math.min(low, s.alt);
+    }
+    return { t, load, lost: alt - low };
+  };
+  it("the F-16 uses its 9 g, also with the stick pulled back a little (was 36 and 109 s)", () => {
+    for (const deg of [0, 20, 45]) {
+      const c = circle("f16", 450, deg);
+      expect(c.t, `${deg}`).toBeLessThan(22);
+      expect(c.load).toBeGreaterThan(8.5);
+      expect(c.load).toBeLessThanOrEqual(9.01);
+    }
+  });
+  it("the jets turn as hard as they may at every angle of the stick, and pulling never loses height", () => {
+    for (const ac of AIRCRAFT.filter((a) => a.kind !== "helicopter")) {
+      const p = perfFor(ac), slow = (p.vclimb / 0.514444) * 1.15, fast = (p.vmo / 0.514444) * 0.8;
+      const side = circle(ac.id, fast, 0);
+      if (ac.kind === "jet") expect(side.load, ac.id).toBeGreaterThan(2.4);
+      for (const deg of [20, 45]) {
+        expect(circle(ac.id, fast, deg).t, `${ac.id} ${deg}`).toBeLessThan(side.t * 1.1);
+        expect(circle(ac.id, slow, deg).lost, `${ac.id} ${deg}`).toBeLessThan(15);
+      }
+    }
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deadzone, HeldStick, lookScale, Pad, PB, shapeYoke } from "../src/input/pad.ts";
+import { deadzone, HeldStick, lookScale, Pad, PB, shapeYoke, squareStick } from "../src/input/pad.ts";
 
 describe("game controller (pad.ts)", () => {
   it("the yoke stays where the stick was let go, and comes back when brought back slowly", () => {
@@ -89,5 +89,19 @@ describe("game controller (pad.ts)", () => {
     expect(shapeYoke({ x: 0, y: 0 }, 5)).toEqual({ x: 0, y: 0 });
     expect(lookScale(1)).toBeCloseTo(0.4);
     expect(lookScale(10)).toBeCloseTo(1.6);
+  });
+
+  it("pushed over and pulled back at once still gives full bank (a stick's circle, stretched to a square)", () => {
+    const at = (deg: number, m = 1) => squareStick({ x: m * Math.cos((deg * Math.PI) / 180), y: m * Math.sin((deg * Math.PI) / 180) });
+    expect(at(0)).toEqual({ x: 1, y: 0 });
+    for (const d of [15, 30, 45]) expect(at(d).x).toBeCloseTo(1, 6);
+    expect(at(45).y).toBeCloseTo(1, 6);
+    expect(at(90).y).toBeCloseTo(1, 6);
+    expect(Math.abs(at(90).x)).toBeLessThan(1e-9);
+    expect(at(225).x).toBeCloseTo(-1, 6);
+    // Half a push stays gentle, and the middle stays the middle.
+    expect(at(0, 0.5).x).toBeCloseTo(0.5, 6);
+    expect(at(45, 0.5).x).toBeCloseTo(0.5, 6);
+    expect(squareStick({ x: 0, y: 0 })).toEqual({ x: 0, y: 0 });
   });
 });

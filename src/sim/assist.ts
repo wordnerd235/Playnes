@@ -109,6 +109,20 @@ function realStick(input: StickInput, g: Guidance, s: FlightState, p: Perf, mem:
 }
 
 
+/**
+ * Free Flight: the bank a full stick asks for. `usual` (60 degrees, the F-16 80); for a jet fast enough
+ * for its wing to hold it without sinking, as steep as its g limit allows: 66 degrees (2.5 g), the
+ * F-16 84 (9 g). Pulling back as well (`pull`, 0..1) means "don't lose height": when slow, no steeper than
+ * the wing can hold.
+ */
+export function tightestBank(s: FlightState, p: Perf, usual: number, pull = 0): number {
+  // (physics.ts holds the nose down below 1.2 x the turning stall speed, which grows with the root of g.)
+  const n = Math.min(p.gLimit, (indicated(s.speed, s.alt) / (p.vstall * (1 - 0.06 * s.flaps) * 1.23)) ** 2);
+  const holds = Math.max(25, n > 1 ? Math.acos(1 / n) / DEG : 0);
+  const most = p.kind === "jet" || p.kind === "fighter" ? Math.max(usual, holds) : usual;
+  return lerp(most, Math.min(most, holds), clamp(pull / 0.3, 0, 1));
+}
+
 /** Full stick = 45 degrees of bank: a "steep turn", the most a pilot normally uses. */
 export const MAX_BANK_ASSISTED = 45;
 

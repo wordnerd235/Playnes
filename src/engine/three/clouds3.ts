@@ -180,9 +180,7 @@ vec4 tCloud(vec4 v) { v = tSafe4(v); return vec4(max(v.rgb, vec3(0.0)), clamp(v.
  * So for the first 16 frames every point takes a smooth blend of the frame's points, averaged
  * over the frames so far; then the sharp points are eased in over the next 48. New sky coming in
  * at the edge of the screen starts from the same smooth blend, not from a square block.
- * From then on a fresh point is mixed half and half with what was there (the library puts it in
- * as it is): each point is a little noisy, which showed as a fine grain over the clouds.
- * (uSince: frames since the memory was emptied.)
+ * (uSince: frames since the memory was emptied.) From then on: KEEP_GLSL.
  */
 const SETTLE_GLSL = `  vec2 softUv = (gl_FragCoord.xy - jitterOffset) / (4.0 * vec2(textureSize(colorBuffer, 0)));
   vec4 soft = tCloud(texture(colorBuffer, softUv));
@@ -195,9 +193,24 @@ const SETTLE_GLSL = `  vec2 softUv = (gl_FragCoord.xy - jitterOffset) / (4.0 * v
     #endif // SHADOW_LENGTH
     return;
   }
-  float fresh = 0.5 * min(1.0, (uSince - 15.0) / 48.0);
+  float fresh = 0.2 * min(1.0, (uSince - 15.0) / 48.0);
 
   if (false) {`;
+
+/**
+ * Once settled. Each frame's points are few and noisy, most of all along thin cloud edges, where one ray
+ * finds a wisp and the next, a little further along, misses it. The library held every point to what this
+ * frame's five nearest rays saw: all missed, and the wisp was gone; next frame it was back. The edges
+ * flickered (owner, 23 Dec 2026: "distracting. It's been that way for a while"). Now the memory only
+ * drifts that way (6% a frame at 60 a second, about a quarter of a second at any frame rate: driftFor), and a fresh point counts for a fifth (it was
+ * half). Measured on the clouds' own picture, edge points that jump by more than a tenth from one frame
+ * to the next: 1.5% -> 0.1%, and the edges are nearer to what a long still look gives (3.1 -> 1.4% off).
+ * Where a hill or a tower is in front of the cloud, it goes at once, as before: no cloud trailing over it.
+ * (Tried: the memory read with a sharper filter: more flicker in turns and no nearer to the still look.)
+ */
+const KEEP_GLSL = `  bool covered = currentColor.a <= 0.0 && texelFetch(depthVelocityBuffer, lowResCoord, 0).r < 40000.0;
+  vec4 kept = mix(historyColor, clippedColor, covered ? 1.0 : uDrift);
+  outputColor = currentFrame ? mix(kept, currentColor, covered ? 1.0 : fresh) : kept;`;
 
 /**
  * (tCloud, 20 Dec: also held to what a cloud can be, light 0 or more and cover 0 to 1. The
@@ -239,9 +252,9 @@ function guardAgainstNaN(fx: CloudsEffect): void {
     ["outputShadowLength = shadowLength * METER_TO_LENGTH_UNIT;", "outputShadowLength = tSafe1(shadowLength * METER_TO_LENGTH_UNIT);"],
   ]);
   patch(cp.resolveMaterial, [
-    ["uniform vec2 jitterOffset;", "uniform vec2 jitterOffset;\nuniform float uSince;"],
+    ["uniform vec2 jitterOffset;", "uniform vec2 jitterOffset;\nuniform float uSince;\nuniform float uDrift;"],
     ["  if (currentFrame) {", SETTLE_GLSL],
-    ["  outputColor = clippedColor;", "  outputColor = currentFrame ? mix(clippedColor, currentColor, fresh) : clippedColor;"],
+    ["  outputColor = clippedColor;", KEEP_GLSL],
     [
       "    outputColor = currentColor;\n    #ifdef SHADOW_LENGTH\n    outputShadowLength = currentShadowLength.r;\n    #endif // SHADOW_LENGTH\n    return; // Rejection",
       "    outputColor = soft;\n    #ifdef SHADOW_LENGTH\n    outputShadowLength = currentShadowLength.r;\n    #endif // SHADOW_LENGTH\n    return; // Rejection",
@@ -269,6 +282,11 @@ function guardAgainstNaN(fx: CloudsEffect): void {
     ],
     "void cascade(",
   );
+}
+
+/** How far the clouds' memory moves towards this frame's points in a frame that took `dt` seconds (see KEEP_GLSL). */
+export function driftFor(dt: number): number {
+  return 1 - Math.pow(1 - 0.06, Math.max(0.5, Math.min(120, (dt || 1 / 60) * 60)));
 }
 
 /** Clouds casting shadows on the ground and the playne (off: see the constructor). */
@@ -335,8 +353,10 @@ export class VolumetricClouds {
     // Count the frames since the clouds' memory was emptied (see SETTLE_GLSL).
     const cp = fx.cloudsPass as unknown as { update: (r: WebGLRenderer, frame: number, dt: number) => void; setSize: (w: number, h: number) => void; width: number; height: number; resolveMaterial: { uniforms: Record<string, Uniform<unknown>> } };
     cp.resolveMaterial.uniforms.uSince = this.since;
+    cp.resolveMaterial.uniforms.uDrift = this.drift;
     const cloudUpdate = cp.update.bind(cp);
     cp.update = (r, frame, dt) => {
+      this.drift.value = driftFor(dt);
       cloudUpdate(r, frame, dt);
       this.since.value = Math.min(1000, this.since.value + 1);
     };
@@ -350,6 +370,7 @@ export class VolumetricClouds {
 
   /** Frames drawn since the clouds' memory was emptied. */
   private readonly since = new Uniform(0);
+  private readonly drift = new Uniform(0.06);
 
   private readonly fullPreset: "low" | "medium" | "high";
   /** The lighter look (owner, 22 Dec: on the iPad the 3D clouds cost ~7 ms of a 25 ms frame). */
