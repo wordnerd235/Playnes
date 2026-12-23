@@ -115,8 +115,8 @@ export class Screens {
 
   /**
    * Full screen (no Safari tabs or address bar). iPad Safari can do it for the page; iPhone
-   * Safari can't, so there the button explains Add to Home Screen. Hidden when already
-   * running from the Home Screen (it's full screen already).
+   * Safari can't, so there the button explains Add to Home Screen. Hidden in a Home Screen app that
+   * can't do it.
    */
   private fsButton: HTMLElement | null = null;
   private fsListening = false;
@@ -125,10 +125,11 @@ export class Screens {
 
   private fullscreenButton(): HTMLElement | null {
     const standalone = matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
-    if (standalone) return null;
     const doc = document as Document & { webkitFullscreenEnabled?: boolean; webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => void };
     const root = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
     const can = !!(doc.fullscreenEnabled || doc.webkitFullscreenEnabled);
+    // (On iPad the Home Screen app still shows the clock and battery: the button hides them too.)
+    if (standalone && !can) return null;
     const isFull = () => !!(doc.fullscreenElement || doc.webkitFullscreenElement);
     const expand = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     const shrink = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;

@@ -210,3 +210,8 @@ buttons are not affected. Compared side by side with real Sharper before it repl
   `reloadTiles`.
 - Memory: watch `$N/gl.cjs`-style totals (see HANDOFF, 22 Dec night) and the WebGL context.
 - Test2 shares this code: put each change behind a flag, on in Test3 first.
+
+**Fifth card (23 Dec, 7c8df6f, `pieces` 1.6): 51 / 59 / 58 fps (19.8 / 17.0 / 17.2 ms), processor 5 ms.** "A third more map
+pieces" 53 fps, 19.0 ms. So 1.6 is as far as this iPad goes: the step after it doesn't hold 60. More detail ahead has to come
+from cheaper frames first (the biggest single parts now: the clouds' inner shadows 2.7 ms, edge smoothing 2.0, sky and haze 1.9), not from more pieces.
+Only the first line was slow (51), as on the card before (56).

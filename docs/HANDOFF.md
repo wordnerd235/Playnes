@@ -6,6 +6,14 @@ and the model section of `docs/SETUP.md`.
 
 ## Start here (state on 24 Dec 2026)
 
+- **24 Dec 2026 (2): the blur at the top of the Home Screen app, and the fifth speed-test card.** Owner's photo: the top strip is
+  still blurred (the TEST3 label under the status bar too). It's iPadOS 26's own blur, but it does have an off switch: a solid
+  fixed bar over 10 points tall at the very top (`solidTop` in `src/ui/fullHeight.ts`, `.ios-top-bar`; it paints nothing). iPadOS should
+  then fill the status bar with its dark blue. Only an iPad can confirm it. If not: `apple-mobile-web-app-status-bar-style`
+  "default" is the next try (read when the icon is added, so the owner would have to add it again: save file first).
+  Second route: the full screen button now shows in the Home Screen app too, where the device allows it. Speed card: 1.6x pieces
+  is the most this iPad holds (PLAN-fps-and-detail.md, fifth card). Confirmed good by the owner: crisper ground ahead, LaGuardia
+  start, controller, long flight.
 - **The owner ticks items off on a private page** (claude.ai artifact "Playnes checklist", made 23 Dec 2026; find it with
   list_artifacts). Its database, collection `items`, holds one document per item: `text`, `section`, `order`, `done`, `note`
   (what the owner saw). Before each report: read it (db_list), take ticked items off the checklist below, act on the
@@ -976,45 +984,21 @@ and the model section of `docs/SETUP.md`.
         walking, the steps, and getting into the pilot's seat.
   - [ ] You: Free Flight with "Start outside your playne" on: is the distance right, for a small
         and a big playne?
-  - [ ] You: the speed test and a photo of the card: does the row "A third more map pieces" stay at 60 fps? Then
-        the detail ahead can go up another step.
   - [ ] You: turns: the F-16 and a jet or two, stick all the way over, and over with some pull: as tight as they should
         be, and still easy to fly?
   - [ ] You: the cloud edges: is the flicker gone, flying straight and in turns, and do the clouds still look right?
   - [ ] You: clean view with the controller: the small pictures of flaps, wheels and power in the corner: right size and
         place?
-  - [ ] You: is the ground ahead crisper in Google mode, and does Test3 feel smoother? Look at the clouds
-        and the edges of the wings too: anything worse than before?
   *Test2 on the iPad (Google mode unless said):*
   - [ ] You: Test2 with Test3's faster drawing and sharper map: a few minutes over New York at Sharper. Smoother, sharper,
         anything worse than before (clouds, wing edges, buttons)? Then its speed test and a photo of the card.
-  - [ ] You: start at LaGuardia, also right after a long flight somewhere else (Salt Lake City):
-        on the runway, never under it, and the loading screen about as quick as other airports
-        (fixed 21 Dec evening, see the entry at the top).
-  - [ ] You: the controller on the iPad, in the Home Screen app: flying (the yoke levels out
-        when let go; with real controls on it stays put; click to centre; bumpers tap and hold;
-        Y brakes / speedbrakes; RT map, LT names), the new stick sensitivity sliders in
-        Grown-up settings (default 5), pause is quiet, the screen stays awake, walking and
-        running, menus (yellow ring, A / B), big map (cross, A / X / Y), "?" then Controller
-        guide, hangar (A opens a card, LB / RB pages, B closes). Version 8e40512 or later.
-  - [ ] You: Home Screen app: the TEST2 label no longer blurred at the top, and no blue band
-        along the bottom (the game fills the whole screen).
-  - [ ] You: a long free flight on the iPad, once with the controller (using the bumpers for
-        power) and once with touch only: does it stay smooth, or still slow down more and more?
-        (Engine-sound pile-up fixed 22 Dec evening.) If it slows, send a screenshot of the
-        performance numbers, including the new "controller" line.
-  - [ ] You: avatars (Cessna door, Phenom door / steps / cabin, Stand up in flight); walk the
-        Falcon 8X, HondaJet and PC-12 cabins.
+  - [ ] You: Home Screen app (Test2 or Test3): is the top strip sharp now? If not, does the full screen button on
+        the home screen (top right) get rid of it?
   - [ ] You: My pilot screen: the 3D pilot always shows (or a "Tap to show your pilot" button
         that brings it back); the new long hair, front and back.
   - [ ] You: Grown-up settings > Progress: "Save to a file" (Save to Files), then "Load a save
         file" in the other one (Safari and the Home Screen app keep separate progress): Wings,
         playnes and your pilot come across.
-  - [ ] You: the new "Cloud look" (Grown-up settings): fly with "3D, smoother" (the new default)
-        and say if the clouds look worse than before.
-  - [ ] You: this round's fixes: no dot pattern in the clouds when the view starts or turns; the
-        PLAYNE123 lettering clean from behind and from the side; the HondaJet's is now on its
-        engines.
   *Test2 on the iPhone:*
   - [ ] You: speed test again on High graphics (should be much faster than 14-23 fps; Mpixels about
         1.3 instead of 5.3).

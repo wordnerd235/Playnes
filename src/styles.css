@@ -956,3 +956,9 @@ svg { display: block; }
 .clean-view .clean-btn, .clean-view #hud-pause { opacity: .55; }
 .hud.rider .clean-state { display: none !important; }
 .hud.rider .clean-btn { visibility: hidden; pointer-events: none; }
+
+/* The Home Screen app on iPad: the solid bar iPadOS looks for, or it blurs the top (fullHeight.ts). */
+.ios-top-bar {
+  position: fixed; top: 0; left: 0; right: 0; height: 12px; z-index: 2147483647; pointer-events: none;
+  background-color: #123e6b; -webkit-background-clip: text; background-clip: text;
+}
