@@ -13,8 +13,8 @@ and the model section of `docs/SETUP.md`.
   a group of 6-13 new pieces (up to 3 MB) went to the graphics chip in one frame; choosing the pieces took a
   third of the work of every frame; the map library sorted its whole memory after every hidden piece.
   *Done* (Test3, switch `steady`, `src/engine/three/mapPace.ts`): pieces go to the chip as they arrive, one or two a frame,
-  before they're shown (2 bursts left, in the first moment); pieces are chosen every second frame for a
-  slightly wider view (every frame in a fast turn); memory tidied 3 times a second; map photos are opened in the
+  before they're shown (0-2 bursts left); pieces are chosen every second frame for a
+  slightly wider and further view (no gaps in turns at 10-60 deg/s; faster: every frame); memory tidied 3 times a second; map photos are opened in the
   background worker (Safari opens them on the game's thread); quicker ground trees. Work a frame 12.3 -> 9.4 ms
   here with the same number of pieces; settled picture the same. *The piece limit* is back from 1.5 to 1.2 times `maxTiles`
   (377 at Sharper on a tablet): the higher one is what cost the iPad its 60 fps. The speed test has a new row, "Map's
