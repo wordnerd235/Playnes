@@ -213,6 +213,16 @@ The co-pilot uses the `af_heart` voice. The tower uses `am_michael` with a radio
 
 ### Headless checks (optional)
 
+All of them in one go (builds the game, serves it, plays it in a hidden browser, prints a pass or fail for each; about 25 minutes, or name the ones you want):
+
+```bash
+npm run check                        # Test3; or: npm run check -- test2 (test, main)
+npm run check -- test3 walk cabin    # only these
+npm run check -- --friends           # also the two-player ones
+```
+
+Words and pictures land in `checks/<copy>/`. One at a time by hand:
+
 ```bash
 npm run build
 python3 -m http.server 8765 &                                    # serve the repo root

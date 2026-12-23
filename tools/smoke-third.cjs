@@ -9,6 +9,7 @@ const path = require("path");
 (async () => {
   const [base, out, ...ids] = process.argv.slice(2);
   mkdirSync(out, { recursive: true });
+  if (!ids.length) ids.push("latitude", "g700", "ch47", "pc12", "f16", "c172"); // (one of each kind)
   const browser = await chromium.launch();
   let failed = false;
   for (const id of ids) {

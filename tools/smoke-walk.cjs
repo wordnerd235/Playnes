@@ -77,6 +77,8 @@ const path = require("path");
 
   // Walk forward (away from the playne) for a few seconds.
   const before = w;
+  // (Test3: you climb down backwards, and end up facing the playne: turn round first.)
+  await page.evaluate(() => { const w = window.playnes.flight.walker; w.yaw = w.heading = (w.playne.heading + 270) % 360; });
   // (Headless drawing can be one frame a second: walk until far enough, up to 60 s.)
   await page.keyboard.down("w");
   await page.waitForFunction((b) => {

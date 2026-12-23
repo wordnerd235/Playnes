@@ -295,6 +295,8 @@ interface Key {
   lift?: number;
   /** The right one, if not the same. */
   liftR?: number;
+  /** Over a step's edge: up first and then across, or across and then down. */
+  edge?: boolean;
 }
 
 /** The fastest a joint turns (radians a second): about a brisk stride's. */
@@ -351,7 +353,7 @@ function play(keys: Key[], dur: number, m: SeatMove, roof?: (hip: V3) => number)
       while (i < keys.length - 2 && T > keys[i + 1].t) i++;
       const a = keys[i], b = keys[i + 1], x = clamp((T - a.t) / Math.max(1e-6, b.t - a.t), 0, 1), e = ease(x);
       const step = (p: V3, q: V3, lift = b.lift ?? 0.09): V3 => { const far = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
-        const o = mix3(p, q, e); o[1] += Math.sin(Math.PI * x) * lift * clamp((far - 0.04) / 0.12, 0, 1); return o; };
+        const o = mix3(p, q, e); if (b.edge && Math.abs(q[1] - p[1]) > 0.03) o[1] = mix(p[1], q[1], ease(q[1] > p[1] ? x * 2 : x * 2 - 1)); o[1] += Math.sin(Math.PI * x) * lift * clamp((far - 0.04) / 0.12, 0, 1); return o; };
       const hold = (p?: V3, q?: V3): Hold | null => (p && q ? { at: mix3(p, q, e), w: 1 } : p ? { at: p, w: 1 - e } : q ? { at: q, w: e } : null);
       const sit = curve(keys.map((k) => k.sit ?? 0), i, x), hip: V3 = [0, 1, 2].map((n) => curve(keys.map((k) => k.hip[n]), i, x)) as V3;
       // (Bent far enough for the roof at every moment, not only at the keys.)
@@ -402,6 +404,10 @@ function seated(t: number, m: SeatMove): Key {
 
 /** How high a foot comes up over the cushion on its way to the pedals (scale 1). */
 const LIFT = 0.5;
+/** In front of the hips, where a foot goes down before it slides to its pedal (scale 1). */
+const SLOT = 0.36;
+/** Behind the spot between the seats, where you turn to the front (m); more if you stoop. */
+const TURN_BACK = 0.15;
 function sit(m: SeatMove): Script {
   const foothold = (p: V3): V3 => { const a = ANKLE * m.scale, q = clearFoot(m.cabin.room, [p[0], p[1] - a, p[2]], ahead(m.seat.facing), m.scale); return [q[0], q[1] + a, q[2]]; };
   const k = m.scale, s = m.seat, end = seated(1, m), f = ahead(s.facing), from = m.from, hip = s.hip as V3, floor = hip[1] - (s.floor ?? 0.5);
@@ -422,12 +428,15 @@ function sit(m: SeatMove): Script {
     const h1: V3 = [sd * 0.05, Math.min(start.hip[1], floor + (HIP_Y - 0.06) * k), hip[2] - 0.3];
     const h2: V3 = [hip[0] - sd * gap * 0.3, hip[1] + 0.34 * k, hip[2] - 0.05], h3: V3 = [hip[0] - sd * gap * 0.12, hip[1] + 0.14 * k, hip[2] - 0.01];
     const n = stay(0.08 * sd), o = stay(-0.08 * sd);
-    // (Turn to the front first, low, clear of the headrests.)
-    if (Math.abs(turnBy(m.yaw, 0)) > 20) out.push(stand(0.12, [sd * 0.03, from[1], from[2] - 0.05], 0, k, leanTo(Math.max(0, low - 0.5) / k), Math.min(low, 0.5)));
-    out.push({ t: 0.24, hip: h1, yaw: 0, lean: under(h1[1], roof, m, 0.2), ...both(n, o) });
-    out.push({ t: 0.5, hip: h2, yaw: 0, lean: under(h2[1], roof, m, 0.35), ...both(at(-sd * 0.02, 0.4, y), o), lift: LIFT * k });
-    out.push({ t: 0.66, hip: h3, yaw: 0, lean: under(h3[1], roof, m, 0.3), ...both(endNear, o), ...lap(h3, 0, k), sit: 0.2, lift: 0.05 });
-    out.push({ t: 0.86, hip: [hip[0], hip[1] + 0.05 * k, hip[2]], yaw: 0, lean: under(hip[1] + 0.05 * k, roof, m, 0.12), ...both(endNear, endFar), ...lap(hip, 0, k), sit: 0.45, lift: LIFT * k });
+    // (Turn to the front first, low, a step back from the headrests.)
+    if (Math.abs(turnBy(m.yaw, 0)) > 20) out.push(stand(0.12, [sd * 0.03, from[1], from[2] - TURN_BACK - Math.min(low, 0.5) * 0.3], 0, k, leanTo(Math.max(0, low - 0.5) / k), Math.min(low, 0.5)));
+    // Each foot goes down on the floor in front of the seat, then slides under the panel to its pedal.
+    const slot = (e: V3): V3 => [e[0], Math.min(e[1], y), Math.min(e[2], hip[2] + SLOT * k)], a1 = slot(endNear), a2 = slot(endFar);
+    out.push({ t: 0.22, hip: h1, yaw: 0, lean: under(h1[1], roof, m, 0.2), ...both(n, o) });
+    out.push({ t: 0.44, hip: h2, yaw: 0, lean: under(h2[1], roof, m, 0.35), ...both(a1, o), lift: LIFT * k });
+    out.push({ t: 0.56, hip: h3, yaw: 0, lean: under(h3[1], roof, m, 0.3), ...both(mix3(a1, endNear, 0.5), o), ...lap(h3, 0, k), sit: 0.2, lift: 0 });
+    const h4: V3 = [hip[0], hip[1] + 0.05 * k, hip[2]];
+    out.push({ t: 0.78, hip: h4, yaw: 0, lean: under(h4[1], roof, m, 0.12), ...both(endNear, a2), ...lap(hip, 0, k), sit: 0.45, lift: sd > 0 ? 0 : LIFT * k, liftR: sd > 0 ? LIFT * k : 0 });
     return play([...out, end], 2.6, m, over);
   }
   const front = (from[0] - hip[0]) * f[0] + (from[2] - hip[2]) * f[2];
@@ -441,9 +450,12 @@ function sit(m: SeatMove): Script {
   // Beside the seat, facing the way it does; bottom sideways onto the cushion; then slide in with
   // one leg after the other (under the table, if there is one).
   const far = Math.abs((hip[0] - from[0]) * L[0] + (hip[2] - from[2]) * L[2]), near = Math.min(far, 0.44), here = at(-sd * near, 0, from[1]);
-  if (Math.abs(turnBy(m.yaw, s.facing)) > 20 || far - near > 0.05) out.push(stand(0.24, here, s.facing, k, bent, sink));
+  if (Math.abs(turnBy(m.yaw, s.facing)) > 20 || far - near > 0.05) {
+    const g = stand(0.24, here, s.facing, k, bent, sink);
+    out.push({ ...g, l: foothold(g.l), r: foothold(g.r) }); // (toes clear of a raised floor's edge)
+  }
   const floorHere = (side: number) => (far - side > 0.02 && side > 0.3 ? aisleY : y);
-  const h1 = at(-sd * near * 0.72, -0.02, hip[1] + 0.27 * k), h2 = at(-sd * near * 0.42, 0, hip[1] + 0.06 * k), h3 = at(-sd * near * 0.1, 0, hip[1] + 0.02 * k);
+  const h1 = at(-sd * near * 0.72, -0.02, hip[1] + 0.27 * k), h2 = at(-sd * near * 0.42, 0, hip[1] + 0.04 * k), h3 = at(-sd * near * 0.1, 0, hip[1]);
   // (Up from a lower aisle, the foot has to clear the edge.)
   const over1 = Math.max(0.05, y - aisleY > 0.03 ? y - aisleY + 0.07 : 0);
   const foot = (side: number, fwd: number): V3 => foothold(place(side, fwd));
@@ -455,9 +467,10 @@ function sit(m: SeatMove): Script {
     return [Math.sign(p[0] || 1) * (low ? Math.min(x, e - 0.06) : Math.max(x, e + 0.08)), low ? aisleY : y, p[2]];
   };
   out.push({ t: 0.46, hip: h1, yaw: s.facing, lean: under(h1[1], roof, m, 0.5), ...both(foot(near + 0.04, 0.28 * k), foot(near + 0.17, 0.2 * k)), lift: over1 + 0.01 });
-  out.push({ t: 0.64, hip: h2, yaw: s.facing, lean: under(h2[1], roof, m, 0.34), ...both(foot(near * 0.45, 0.42 * k), foot(near + 0.1, 0.24 * k)), ...lap(h2, s.facing, k), sit: 0.2, lift: Math.max(0.05, over1 - 0.04) });
-  out.push({ t: 0.83, hip: h3, yaw: s.facing, lean: under(h3[1], roof, m, 0.14), ...both(endNear, foot(near * 0.62, 0.42 * k)), ...lap(h3, s.facing, k), sit: 0.55, lift: 0.05 });
-  return play([...out, end], 2.2, m, over);
+  out.push({ t: 0.64, hip: h2, yaw: s.facing, lean: under(h2[1], roof, m, 0.34), ...both(foot(near * 0.45, 0.42 * k), foot(near + 0.1, 0.24 * k)), ...lap(h2, s.facing, k), sit: 0.2, lift: 0.05, edge: true });
+  out.push({ t: 0.83, hip: h3, yaw: s.facing, lean: under(h3[1], roof, m, 0.14), ...both(endNear, foot(near * 0.62, 0.46 * k)), ...lap(h3, s.facing, k), sit: 0.55, lift: 0.03, edge: true });
+  // (The last foot slides in: lifted, the thigh would go up into the table.)
+  return play([...out, { ...end, lift: 0.02, edge: true }], 2.2, m, over);
 }
 
 /** The same thing on the playne's other side. */

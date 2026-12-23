@@ -6,6 +6,32 @@ and the model section of `docs/SETUP.md`.
 
 ## Start here (state on 23 Dec 2026)
 
+- **23 Dec 2026 (night): five jobs while the owner slept.** Owner: "Can't speed test right now. Anything you can
+  work on overnight?"
+  (1) *Runway lights* (Test2 and Test3, `POINT_VERT` in engine3.ts): plain lights now shrink and dim with
+  distance (as if 4.5 m across, never under 1.6 px) and add to what is behind them, so far away they are
+  separate dots, not a bar. The PAPI lights are as before.
+  (2) *Google data*: the sharper map took 19% more for one measured flight (table's notes in
+  docs/PLAN-fps-and-detail.md); piece limit raised by half so it never draws less than the old map did; packing a
+  picture is 40% faster.
+  (3) *Smaller playne files* (Test3): `scripts/next/squeeze.mjs` packs every playne's GLB when the site is built
+  (meshopt; public-next/ keeps the originals). All 15 within half a millimetre of the original. G700 4.2 to 1.9 MB
+  (as sent: 2.0 to 1.2 MB). Anything that loads a Test3 GLB needs `setMeshoptDecoder`.
+  *Far-away playnes*: beyond 200 m the cabin isn't drawn (`Placed.inside`, a third to a half of a jet's
+  triangles). A light pilot turned out not to be worth making: the whole pilot is 14,000 triangles, a jet up
+  to 169,000.
+  (4) *Cabins* (Test3): feet go down in front of the seat, then slide under the panel; the last foot slides in
+  under a table; feet step up over a raised floor's edge first and then across (`edge` in moves.ts); you turn to
+  the front a step back from the pilots' headrests; the doorway line of doors right behind the pilots
+  (Global 8000, a little in G700, G650ER, Falcon, PC-12) keeps clear of the seat backs. Walking check, 11
+  cabins, moments with 5 cm or more: legs 838 -> 496, arms 318 -> 214, heads 67 -> 64 (worst 23 -> 18 cm).
+  Tried and dropped: a lower foot lift or a nearer foothold (clear of the panel, but through the cushion;
+  walk.py doesn't count cushions, so check that too).
+  (5) *dompurify* updated to 3.5.2 (the game only shows its own fixed credit texts through it; the main game keeps
+  its pinned version until the next promotion). `npm run check` (`tools/check.mjs`) runs all the browser checks.
+  (6) *Painted clouds* (the low look, iPhones; Test2 and Test3): the dotted dark outline is gone. Half see-through
+  edges wrote a distance, so the sky was never painted behind them; they are now cut out cleanly.
+  Trap: the walking check writes gigabytes of poses; delete each playne's folder after scoring it.
 - **23 Dec 2026: 60 fps on the owner's iPad, and a really sharper map in Test3.** The second speed-test card
   (Test3 81d46d9): 59-60 fps over New York at Sharper, Safari's limit; the old way 40. Then plan step 6: the map was
   held back by memory, not by the detail setting. Map pictures are now packed (an eighth of the memory) and the
@@ -926,25 +952,21 @@ and the model section of `docs/SETUP.md`.
   *To build:*
   - [ ] Give Test2 the faster drawing and the sharper map too, once they have proven themselves in Test3
         (docs/PLAN-fps-and-detail.md).
-  - [ ] Runway lights from far away at sunset: they melt into one thick glowing bar.
   - [ ] Test2 Phase 2 remainder: home screen and hangar on the three.js engine, lighter haze over
         the photo map, screenshot set, speed test on the iPad.
   - [ ] Invite codes, daily flight counter, "resting" message (after the sharing decision).
-  - [ ] Town and city names on the cartoon and photo maps.
   - [ ] UI touch-up (owner to point out the worst spots).
   - [ ] Photo map realism steps if wanted (sharper photos, real roofs, laser-scan trees).
   - [ ] Offline cartoon map for the whole country; 3D buildings at more airports.
-  - [ ] Better pilots: a light version for far away (friends and passengers).
-  - [ ] Pilots inside the playnes, what is left: small touches of feet under the instrument panel and by
-        tables and cabinets, and the PC-12's headrest (up to about 17 cm for a moment).
-  - [ ] Smaller playne files (about a fifth of the size), checked by eye and in the game first.
-  - [ ] Safety update for one library the main game and /test/ use (dompurify, through Cesium):
-        check whether the game touches it, then update.
-  - [ ] Automatic tests for the biggest untested files, and one command for the browser checks now
-        run by hand.
+  - [ ] Pilots inside the playnes, what is left: brief touches of feet, arms and hats in the tighter
+        cabins (up to about 18 cm for a moment).
+  - [ ] Automatic tests for the biggest untested files.
   - [ ] Housekeeping: split src/game/flight.ts, a linter, shared test-script helpers, trim the site.
   - [ ] On hold: satellite map mode for iPads near big cities (see "iPad performance options").
 - **Done (moved off the checklist; details kept for reference, oldest first).**
+  - Runway lights at sunset, smaller playne files, far-away playnes, library safety update, one command for
+        the browser checks (23 Dec 2026); town names on the cartoon and photo maps (were already in Test2 and
+        Test3, seen working 23 Dec 2026).
   - Better playnes in Test3, inside and out: all 15 (22 Dec 2026).
   - Walking, doors and steps checked in every cabin; new climbing and jumping (Test3, 22 Dec 2026).
   - "Stand up" also in the Chinook (from 45 m up; the autopilot holds a hover) and while a

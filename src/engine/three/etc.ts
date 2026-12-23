@@ -104,7 +104,16 @@ export function encodeEtc(px: Uint8Array | Uint8ClampedArray, w: number, h: numb
           B[p] = px[i + 2];
         }
       let best = Infinity;
-      for (let flip = 0; flip < 2; flip++) {
+      // The way of halving whose halves are each more even inside (their averages differ more); trying
+      // both to the end took nearly twice as long for a picture no eye can tell apart.
+      let far = 0;
+      for (let c = 0; c < 3; c++) {
+        const P = c === 0 ? R : c === 1 ? G : B;
+        const a = P[0] + P[1] + P[4] + P[5], b = P[2] + P[3] + P[6] + P[7], d = P[8] + P[9] + P[12] + P[13], e = P[10] + P[11] + P[14] + P[15];
+        far += (a + d - b - e) ** 2 - (a + b - d - e) ** 2;
+      }
+      const flip = far > 0 ? 1 : 0;
+      {
         const half = HALVES[flip];
         // Both halves' average colours; 5 bits each if the second is close to the first, else 4.
         for (let s = 0; s < 2; s++) {
@@ -124,9 +133,7 @@ export function encodeEtc(px: Uint8Array | Uint8ClampedArray, w: number, h: numb
         const q1r = clamp(Math.round((base[3] * top) / 2040), top), q1g = clamp(Math.round((base[4] * top) / 2040), top), q1b = clamp(Math.round((base[5] * top) / 2040), top);
         const full = near ? (v: number) => (v << 3) | (v >> 2) : (v: number) => v * 17;
         const a = fitHalf(half[0], full(q0r), full(q0g), full(q0b));
-        if (a.err >= best) continue;
         const z = fitHalf(half[1], full(q1r), full(q1g), full(q1b));
-        if (a.err + z.err >= best) continue;
         best = a.err + z.err;
         if (near) {
           out[o] = (q0r << 3) | ((q1r - q0r) & 7);

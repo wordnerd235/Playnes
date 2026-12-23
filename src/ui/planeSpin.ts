@@ -5,6 +5,7 @@
 
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
 const MAX_PITCH = 1.25; // radians: nearly straight down or up at the belly
@@ -115,7 +116,10 @@ export function mountPlaneSpinner(host: HTMLElement, model: string | THREE.Objec
     }
   };
   if (typeof model === "string") {
-    new GLTFLoader().load(
+    const loader = new GLTFLoader();
+    // (Test3's playne files are packed: scripts/next/squeeze.mjs.)
+    if (__TEST3__) loader.setMeshoptDecoder(MeshoptDecoder);
+    loader.load(
       model,
       (g) => setModel(g.scene),
       undefined,

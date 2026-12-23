@@ -76,7 +76,7 @@ screen, the same at 10.5, 14 and 30. Now in Test3:
   for 12 s, keeps the pictures as they come. About 50 ms per 256 x 512 picture in the test computer.
 - `focusMap` (`detailShare.ts`): finer in the middle of the view and up to 1.5 km away, coarser at the
   edges and far off; loads for where the playne will be in 2.5 s; `RoomFit` eases the detail until the pieces asked for
-  fit the number the device may draw (tablet 175, at Sharper 210, at Sharpest 262; phone 135).
+  fit the number the device may draw (tablet 262, at Sharper 315, at Sharpest 394; phone 202).
 
 | Test browser, iPad size, 294 MB | 350 m, before | now | 900 m, before | now |
 |---|---|---|---|---|
@@ -90,7 +90,12 @@ letting the lowest coarse layer go (holes down to the sea, smeared far shores).
 Traps: `usedSet` also holds the map's lists of pieces still being fetched (count only `hasRenderableContent`);
 without ETC2's sloping mode dark water came out in brown patches.
 Not known yet: what twice the pieces cost on a real iPad (the speed test's "A third more map pieces" row
-shows what is left), and how much more Google data a flight uses.
+shows what is left).
+Google data, measured 23 Dec (one eight-stop flight, LaGuardia to lower Manhattan, one run each): the old map
+1,926 pieces and 139 MB, the new one 2,358 pieces and 165 MB (19% more), both with one billed map session. With the
+first, lower piece limit it was 131 MB, but the new map then drew fewer pieces than the old one low over the
+city, so the limit was raised by half.
+Packing one picture takes 21 ms instead of 36 (`etc.ts` picks each block's direction first; 33.0 against 33.2 dB).
 
 ## Where it stands (23 Dec 2026)
 

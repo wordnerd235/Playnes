@@ -12,3 +12,4 @@ __pycache__/
 dist-test/
 dist-test2/
 dist-test3/
+checks/

@@ -1671,7 +1671,10 @@ const vestX = Math.min(WELLX - 0.085, halfW(zc, AISLE + 1.0) - LIN - 0.02);
     for (const row of CB.rows) if ((!row.sides || row.sides.includes(1)) && row.z > dz[0] - 0.25 && row.z < dz[1] + 0.25) console.warn(`${ac.id}: a seat row at z ${row.z} is in front of the door`);
     // (The doorway: along its middle, marked 2, so shoulders and rails don't meet.)
     // Clear of the pilot's seat back where the door is right behind it.
-    const zm = Math.min((dz[0] + dz[1]) / 2, Math.max(dz[0] + 0.2, PZ - 1.4)), zs = clamp(PZ - 1.4, zc - Math.max(0.04, (D.z1 - D.z0) / 2 - 0.27), zc), dh = Math.max(0.03, (dz[1] - dz[0]) / 2 - 0.3), vh = Math.max(dh, (dz[1] - dz[0]) / 2 - 0.27);
+    const zm = Math.min((dz[0] + dz[1]) / 2, Math.max(dz[0] + 0.2, PZ - 1.4)), zw = clamp(PZ - 1.4, zc - Math.max(0.04, (D.z1 - D.z0) / 2 - 0.27), zc), dh = Math.max(0.03, (dz[1] - dz[0]) / 2 - 0.3), vh = Math.max(dh, (dz[1] - dz[0]) / 2 - 0.27);
+    // (A door right behind the pilots: you walk through its rear half, clear of their seat backs.)
+    const front = Math.max(PZ - 1.43, dz[0] + 0.34), zs = Math.min(zw, front - 0.04);
+    const back = front < zw + 0.04 ? Math.max(zs - dh, front - 0.12) : zs - dh; // (and clear of the wall behind it)
     // A sofa along one side: past it the way through is nearer the other side.
     const sofa = CB.divan, sofaIn = sofa ? Math.min(wallAt((sofa.z0 + sofa.z1) / 2), halfW((sofa.z0 + sofa.z1) / 2, LEDGE + 0.02) - LIN) - 0.72 : 1;
     const by = sofa && sofaIn < freeHalf - 0.05 ? sofa.side * ((sofaIn - freeHalf) / 2) : 0, byHalf = by ? Math.max(0.03, (sofaIn + freeHalf) / 2 - 0.26) : 0;
@@ -1687,14 +1690,14 @@ const vestX = Math.min(WELLX - 0.085, halfW(zc, AISLE + 1.0) - LIN - 0.02);
     }
     const floors = [
       ...lanes.map(([a, b, c, d, t]) => [a, b, c, d, L(AISLE), L(ceil), t]), // the aisle between the seats
-      [-walkHalf, Math.max(walkHalf, vestX - 0.2), zm - vh, zm + vh, L(AISLE), L(Math.min(ceil, D.y1 + 0.3)), 0], // inside the door
+      [-walkHalf, Math.max(walkHalf, vestX - 0.2), zm - vh, Math.min(zm + vh, front), L(AISLE), L(Math.min(ceil, D.y1 + 0.3)), 0], // inside the door
       [-0.09, 0.09, !RAISED && standZ >= CF0 ? Math.min(CF0 + 0.05, standZ) : Math.min(CK.bulkheadZ, standZ) - 0.1, standZ + 0.03, L(RAISED || standZ < CF0 ? AISLE : FY), L(cockCeil), 1], // behind the pilots' seats
     ];
     // The doorway (a step inside it if its sill is well below the cabin floor).
-    floors.push([Math.min(vestX - 0.25, 0), vestX, zm - dh, zs + dh, L(AISLE), L(Math.min(ceil, D.y1 + 0.3)), 2]);
-    if (WELLN === 2) floors.push([vestX - 0.05, HX - WD, zs - dh, zs + dh, L((AISLE + D.y0) / 2), L(D.y1), 2]);
-    if (!WELLN) floors.push([vestX - 0.05, sillX - 0.12, zs - dh, zs + dh, L(AISLE), L(D.y1), 2]);
-    floors.push([WELLN === 2 ? HX - WD : WELLN ? vestX - 0.05 : sillX - 0.17, sillX, zs - dh, zs + dh, L(D.y0), L(D.y1), 2]);
+    floors.push([Math.min(vestX - 0.25, 0), vestX, front < zw + 0.04 ? back : zm - dh, Math.min(zs + dh, Math.max(front, zs + 0.03)), L(AISLE), L(Math.min(ceil, D.y1 + 0.3)), 2]);
+    if (WELLN === 2) floors.push([vestX - 0.05, HX - WD, back, Math.min(zs + dh, Math.max(front, zs + 0.03)), L((AISLE + D.y0) / 2), L(D.y1), 2]);
+    if (!WELLN) floors.push([vestX - 0.05, sillX - 0.12, back, Math.min(zs + dh, Math.max(front, zs + 0.03)), L(AISLE), L(D.y1), 2]);
+    floors.push([WELLN === 2 ? HX - WD : WELLN ? vestX - 0.05 : sillX - 0.17, sillX, back, Math.min(zs + dh, Math.max(front, zs + 0.03)), L(D.y0), L(D.y1), 2]);
     const steps = doorRig.steps;
     const pax = [];
     for (const row of CB.rows) for (const side of [1, -1]) {
@@ -1710,7 +1713,7 @@ const vestX = Math.min(WELLX - 0.085, halfW(zc, AISLE + 1.0) - LIN - 0.02);
         kind: "airstair",
         parts: [{ node: "door", axis: "z", deg: doorRig.open }, { node: "doorStair", axis: "z", deg: 0, grow: true }],
         outside: [r3(Math.max(...steps.map((st) => st.x[1])) + 0.45), r3(zc)],
-        inside: [r3(vestX - 0.04), r3(zm)],
+        inside: [r3(vestX - 0.04), r3(Math.min(zm, front))],
       },
       seats: [
         { kind: "pilot", hip: [r3(CX), L(FY + 0.5), r3(PZ - 0.75)], facing: 0, rec: 0.2, stand: [0.07, r3(standZ)] },

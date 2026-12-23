@@ -97,7 +97,10 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
   // Test3: no more map than there is room for (detailShare.ts).
   const fit = new RoomFit();
   let fitT = 0;
-  let maxPieces = b.maxTiles;
+  // (device.ts counts for the Cesium engine, whose pieces cost far more. The old loading drew up to
+  // 310 here over lower Manhattan with the iPad at 60 fps, so the limit must not be below that.)
+  const most = b.maxTiles * 1.5;
+  let maxPieces = most;
   let benchPieces = 1;
   // The owner's map detail setting: sharper loads finer map pieces (and keeps more in memory).
   let userK = 1;
@@ -312,7 +315,7 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
     setMapDetail(level: number) {
       const l = Math.max(1, Math.min(5, Math.round(level)));
       fit.reset();
-      maxPieces = b.maxTiles * [0.7, 0.85, 1, 1.2, 1.5][l - 1];
+      maxPieces = most * [0.7, 0.85, 1, 1.2, 1.5][l - 1];
       userK = [1.5, 1.2, 1, 0.75, 0.55][l - 1];
       // (Sharper and Sharpest keep extra map memory for coming back to places: on iPads and
       // phones a little, since that memory is where the graphics chip ran out, 20 Dec.)

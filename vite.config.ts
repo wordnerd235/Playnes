@@ -2,17 +2,18 @@ import { defineConfig, type Plugin } from "vite";
 import { createHash } from "node:crypto";
 import { copyFileSync, cpSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { squeeze, SQUEEZE } from "./scripts/next/squeeze.mjs";
 
 // Content fingerprints for the playne models and pictures, so a changed file gets a new
 // address and no cache can keep showing the old one: the build writes each file a second time
 // under a name with its fingerprint ("models/ch47.glb" -> "models/ch47.1a2b3c4d.glb", see
 // src/assets.ts). Unchanged files keep their address (no re-download).
-function assetVersions(dir = "public/models", prefix = "models"): Record<string, string> {
+function assetVersions(dir = "public/models", prefix = "models", made = ""): Record<string, string> {
   const out: Record<string, string> = {};
   for (const name of readdirSync(dir)) {
     const full = join(dir, name);
-    if (statSync(full).isDirectory()) Object.assign(out, assetVersions(full, `${prefix}/${name}`));
-    else if (/\.(glb|webp)$/.test(name)) out[`${prefix}/${name}`] = createHash("sha1").update(readFileSync(full)).digest("hex").slice(0, 8);
+    if (statSync(full).isDirectory()) Object.assign(out, assetVersions(full, `${prefix}/${name}`, made));
+    else if (/\.(glb|webp)$/.test(name)) out[`${prefix}/${name}`] = createHash("sha1").update(readFileSync(full)).update(made).digest("hex").slice(0, 8);
   }
   return out;
 }
@@ -104,7 +105,7 @@ function testServiceWorker(): Plugin {
   };
 }
 
-const ASSET_V = { ...assetVersions(), ...assetVersions("public/sprites", "sprites"), ...(test3 ? assetVersions(`${NEXT_FILES}/models`) : {}) };
+const ASSET_V = { ...assetVersions(), ...assetVersions("public/sprites", "sprites"), ...(test3 ? assetVersions(`${NEXT_FILES}/models`, "models", SQUEEZE) : {}) };
 
 /** Write a copy of every fingerprinted file under its fingerprinted name. */
 function fingerprintedCopies(): Plugin {
@@ -115,8 +116,16 @@ function fingerprintedCopies(): Plugin {
     configResolved(c) {
       outDir = c.build.outDir;
     },
-    closeBundle() {
-      if (test3) cpSync(NEXT_FILES, outDir, { recursive: true });
+    async closeBundle() {
+      if (test3) {
+        cpSync(NEXT_FILES, outDir, { recursive: true });
+        // The playnes go out packed (about 40% less to download). The pilot kit has its own reader.
+        for (const name of readdirSync(`${NEXT_FILES}/models`)) {
+          if (!name.endsWith(".glb") || name === "pilot-kit.glb") continue;
+          const small = await squeeze(readFileSync(join(NEXT_FILES, "models", name)));
+          if (small) writeFileSync(join(outDir, "models", name), small);
+        }
+      }
       for (const [key, v] of Object.entries(ASSET_V)) {
         const from = join(outDir, key);
         if (existsSync(from)) copyFileSync(from, join(outDir, key.replace(/(\.[a-z0-9]+)$/i, `.${v}$1`)));

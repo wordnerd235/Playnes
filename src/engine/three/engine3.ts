@@ -44,12 +44,13 @@ import {
   type WebGLRenderTarget,
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { Line2 } from "three/examples/jsm/lines/Line2.js";
 import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { BlendFunction, BloomEffect, Effect, EffectComposer, EffectPass, FXAAEffect, HueSaturationEffect, Pass, RenderPass, SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode } from "postprocessing";
-import { Uniform } from "three";
+import { CustomBlending, OneFactor, OneMinusSrcAlphaFactor, Uniform } from "three";
 import type { Cartesian3 as CCartesian3, Color as CColor, Matrix4 as CMatrix4 } from "cesium";
 import { Matrix4 as CMat4 } from "cesium";
 import type {
@@ -160,7 +161,11 @@ interface Placed {
   near: boolean;
   /** Made for this one use (an avatar): its shapes and pictures are freed with it. */
   oneOff: boolean;
+  /** The cabin and its screens, left out from far away (Test3's playnes: a third to a half of their triangles). */
+  inside: Object3D[];
 }
+/** From this far (m) a cabin window is one or two pixels. */
+const INSIDE_M = 200;
 
 class ThreeModel implements EngineModel {
   private _matrix: CMatrix4 = CMat4.clone(CMat4.IDENTITY);
@@ -297,7 +302,6 @@ const BILLBOARD_FRAG = /* glsl */ `
 uniform sampler2D uMap;
 uniform vec3 uBright;
 uniform float uCut;
-uniform float uRamp;
 varying vec2 vUv;
 varying float vShade;
 varying float vAlpha;
@@ -305,10 +309,8 @@ void main() {
   vec4 t = texture2D(uMap, vUv);
   float a = t.a * vAlpha;
   if (a < uCut) discard;
-  // Soft pictures (clouds): a short soft edge just inside the cut-out.
-  if (uRamp > 0.0) a = smoothstep(uCut, uCut + uRamp, a);
   vec3 col = pow(t.rgb, vec3(2.2)) * vShade * uBright;
-  gl_FragColor = vec4(col, a);
+  gl_FragColor = vec4(col, 1.0);
 }`;
 
 interface BBGroup {
@@ -389,9 +391,9 @@ class ThreeBillboards implements BillboardSet {
         uBright: { value: this.engine.bright },
         // Soft pictures (the painted clouds) still write their distance: the haze pass paints
         // the sky over every pixel with nothing at a distance, and it wiped them out (owner,
-        // 20 Dec: no clouds on the low look). So they're cut out a little, with a short soft edge.
-        uCut: { value: soft ? 0.3 : 0.5 },
-        uRamp: { value: soft ? 0.3 : 0 },
+        // 20 Dec: no clouds on the low look). So they're cut out, with no half see-through edge:
+        // the sky isn't painted behind one, and it came out as a dotted black outline.
+        uCut: { value: soft ? 0.45 : 0.5 },
       },
       transparent: soft,
       depthWrite: true,
@@ -442,6 +444,8 @@ const POINT_VERT = /* glsl */ `
 attribute vec3 color;
 attribute float size;
 attribute float ring;
+uniform float uHalf;
+uniform float uSmall;
 varying vec3 vColor;
 varying float vRing;
 void main() {
@@ -449,6 +453,14 @@ void main() {
   vRing = ring;
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   gl_PointSize = size;
+  if (ring < 0.5) {
+    // Plain lights get smaller with distance (as if 4.5 m across, with their glow), then dimmer once
+    // they can't get smaller. At one size and brightness for every distance, a far runway's lights
+    // melted into one thick glowing bar.
+    float px = 4.5 * projectionMatrix[1][1] * uHalf / max(1.0, -mv.z);
+    gl_PointSize = clamp(px, uSmall, size);
+    vColor *= clamp(sqrt(px / uSmall), 0.25, 1.0);
+  }
   gl_Position = projectionMatrix * mv;
 }`;
 const POINT_FRAG = /* glsl */ `
@@ -463,7 +475,8 @@ void main() {
   // round light.
   if (vRing < 0.5 && r > 0.85) discard;
   vec3 c = vRing > 0.5 && r > 0.72 ? vec3(0.0) : vColor * uGain;
-  gl_FragColor = vec4(c, 1.0);
+  // (Plain lights add to what is behind them; ringed ones cover it.)
+  gl_FragColor = vec4(c, vRing > 0.5 ? 1.0 : 0.0);
 }`;
 
 // ---------------------------------------------------------------- labels (HTML)
@@ -590,7 +603,8 @@ export class ThreeEngine implements Engine {
   private nearSun = new DirectionalLight();
   private nearProbe = new LightProbe();
   private nearBounce = new AmbientLight(0xffffff, 1);
-  private loader = new GLTFLoader();
+  // (Test3's playne files are packed: scripts/next/squeeze.mjs.)
+  private loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   /** Every playne's wingtip lights, strobes and beacon draw with this (off in daylight). */
   private playneLights = playneLightMaterial();
   private gltfCache = new Map<string, Promise<Object3D>>();
@@ -1294,6 +1308,7 @@ export class ThreeEngine implements Engine {
       if (k !== 1) o.matrix.multiply(_m.makeScale(k, k, k));
       o.matrix.multiply(GLTF_TO_MODEL);
       o.matrixWorldNeedsUpdate = true;
+      if (p.inside.length && p.inside[0].visible !== d < INSIDE_M * k) for (const c of p.inside) c.visible = d < INSIDE_M * k;
       const near = d - p.radius * k < NEAR_PASS_M * (p.near ? 1.1 : 0.9);
       if (near !== p.near) {
         p.near = near;
@@ -1459,7 +1474,12 @@ export class ThreeEngine implements Engine {
     const radius = boundsRadius(obj);
     // Playnes: glowing dots on their navigation lights, strobes and beacon for dusk and night.
     if (!url.startsWith("blob:")) addPlayneLights(obj, this.playneLights);
-    const placed: Placed = { obj, from, radius, minPx: o.minimumPixelSize ?? 0, maxScale: o.maximumScale ?? 1, matrix: new Matrix4(), near: false, oneOff: url.startsWith("blob:") };
+    const inside: Object3D[] = [];
+    if (!url.startsWith("blob:")) obj.traverse((c) => {
+      const m = (c as Mesh).material as Material | undefined;
+      if (m?.name === "cabin") inside.push(c);
+    });
+    const placed: Placed = { inside, obj, from, radius, minPx: o.minimumPixelSize ?? 0, maxScale: o.maximumScale ?? 1, matrix: new Matrix4(), near: false, oneOff: url.startsWith("blob:") };
     this.scene.add(obj);
     this.placed.add(placed);
     return new ThreeModel(this, placed, o.color, o.colorMix);
@@ -1487,7 +1507,15 @@ export class ThreeEngine implements Engine {
     const items: EnginePoint[] = [];
     const rings: number[] = [];
     const geo = new BufferGeometry();
-    const mat = new ShaderMaterial({ vertexShader: POINT_VERT, fragmentShader: POINT_FRAG, uniforms: { uGain: { value: 1 } } });
+    const mat = new ShaderMaterial({
+      vertexShader: POINT_VERT,
+      fragmentShader: POINT_FRAG,
+      uniforms: { uGain: { value: 1 }, uHalf: { value: 1 }, uSmall: { value: 1.6 } },
+      transparent: true,
+      blending: CustomBlending,
+      blendSrc: OneFactor,
+      blendDst: OneMinusSrcAlphaFactor,
+    });
     const pts = new Points(geo, mat);
     pts.frustumCulled = false;
     pts.matrixAutoUpdate = false;
@@ -1500,6 +1528,8 @@ export class ThreeEngine implements Engine {
       // Lights glow: a few times brighter than the sunlit ground around them.
       mat.uniforms.uGain.value = Math.max(0.3, (bright.x + bright.y + bright.z) / 3) * 4;
       if (!pts.visible || !items.length) return;
+      mat.uniforms.uHalf.value = this.drawingSize().height / 2;
+      mat.uniforms.uSmall.value = 1.6 * ratio();
       if (!origin) {
         origin = v3(items[0].position);
         pts.matrix.makeTranslation(origin.x, origin.y, origin.z);
