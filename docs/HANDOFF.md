@@ -30,8 +30,10 @@ and the model section of `docs/SETUP.md`.
   no layout; the device voice is only stopped when it was used.
   *iPad blur*: `.ios-top-bar` is now really painted (WebKit looks for a solid fixed bar 4 px below the top edge).
 - **Map usage page**: `tools/usage/index.html`, on the site at /usage/. The owner signs in with Google; it reads this month's map openings from
-  Cloud Monitoring. Project ID and Client ID stay in their browser: never put them in the repo. The name of Google's 3D counter is a
-  guess (`/root|3d.../i`): if it is not recognised the page lists everything it got. Check: `tools/check-usage.cjs`. (Browser
+  Cloud Monitoring. Project ID and Client ID stay in their browser: never put them in the repo. First real use (23 Dec): the free map
+  pieces' counter has "3d" in its name too and was shown as 1.4 million openings and an $8,442 bill (Google's bill: $0). Now a
+  counter only counts as openings if it says "root" or has a limit per day, and no day is over that limit; otherwise the page shows
+  no cost and lists everything it got. The real counter names are still not confirmed. Check: `tools/check-usage.cjs`. (Browser
   checks with Google's map use the owner's key and count as openings too.)
 - **National photo map** (not in the game): `scripts/world/photo_us.py`, ESA WorldCover 2021, zoom 12. It was being built in a cloud
   container (about 3 GB in all; not kept when that ends; it can be stopped and started). Needs a place to live: Cloudflare R2, which the

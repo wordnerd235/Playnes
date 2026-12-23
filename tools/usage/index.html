@@ -71,7 +71,7 @@ const $ = (id) => document.getElementById(id), here = location.origin + location
 const read = (k) => { try { return JSON.parse(localStorage.getItem("mapUsage." + k)); } catch { return null; } };
 const write = (k, v) => { try { v === null ? localStorage.removeItem("mapUsage." + k) : localStorage.setItem("mapUsage." + k, JSON.stringify(v)); } catch { /* private browsing */ } };
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-const num = (n) => Math.round(n).toLocaleString("en-US"), money = (n) => "$" + (n ? n.toFixed(2) : "0");
+const num = (n) => Math.round(n).toLocaleString("en-US"), money = (n) => "$" + (n ? n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "0");
 let ids = read("ids") || { p: "", c: "" };
 
 // --- Google counts months and days in Pacific time ---
@@ -107,7 +107,23 @@ async function series(token, filter, group, from, to, aligner, period) {
 }
 
 /** Which of Google's counters is which. Only the 3D map's openings can cost the game money. */
-const is3d = (n) => /root|3d[_-]?tile|photorealistic|threed/i.test(n);
+const is3d = (n) => /root|3d|photorealistic|threed/i.test(n);
+/** Google allows at most this many openings a day unless the owner asked for more. */
+const DAY_MOST = 10000;
+/**
+ * Openings, or the map's free pieces? Both have "3d" in their names (23 Dec 2026: 1.4 million pieces were shown here as an
+ * $8,442 bill). Openings say "root" or are the ones with a limit per day, and no day can have more than that limit.
+ */
+function openings(quota, calls, limits, name) {
+  const daily = (s) => limits.filter((l) => name(l) === name(s) && /day/i.test(l.labels.limit_name || "")).map((l) => l.points[0]?.v).filter((v) => v > 0 && v < 1e9);
+  const fits = (s) => { const d = perDay(s), most = Math.max(DAY_MOST, ...daily(s)); return Object.values(d).every((v) => v <= most * 1.05); };
+  const all = [quota.filter((s) => /root/i.test(name(s))), quota.filter((s) => is3d(name(s)) && !/render|piece|file/i.test(name(s)) && daily(s).length), calls.filter((s) => /root/i.test(name(s)))];
+  // (Two counters of the same thing: the bigger one, not both.)
+  for (const list of all) { const good = list.filter(fits).sort((a, b) => total(b) - total(a)); if (good.length) return good[0]; }
+  return null;
+}
+const total = (s) => s.points.reduce((a, p) => a + p.v, 0);
+const perDay = (s) => { const d = {}; for (const p of s.points) { const k = pacific(p.t).day; d[k] = (d[k] || 0) + p.v; } return d; };
 
 async function load(token) {
   const now = Date.now(), from = monthStart(now), svc = 'resource.labels.service="tile.googleapis.com"', S = "serviceruntime.googleapis.com/";
@@ -116,13 +132,11 @@ async function load(token) {
   const calls = await series(token, `metric.type="${S}api/request_count" AND resource.type="consumed_api" AND ${svc}`, ["resource.labels.method"], from, now, "ALIGN_SUM", 3600);
   let limits = [];
   try { limits = await series(token, `metric.type="${S}quota/limit" AND resource.type="consumer_quota" AND ${svc}`, ["metric.labels.quota_metric", "metric.labels.limit_name"], now - 3 * 86400e3, now, "ALIGN_MAX", 86400); } catch { /* shown as unknown */ }
-  const name = (s) => s.labels.quota_metric || s.labels.method || "?", sum = (s) => s.points.reduce((a, p) => a + p.v, 0);
-  let own = quota.filter((s) => is3d(name(s)));
-  if (!own.length) own = calls.filter((s) => is3d(name(s)));
-  const days = {};
-  for (const s of own) for (const p of s.points) { const d = pacific(p.t).day; days[d] = (days[d] || 0) + p.v; }
-  const cap = limits.filter((s) => is3d(name(s)) && /day/i.test(s.labels.limit_name || "")).map((s) => s.points[0]?.v).filter((v) => v >= 0 && v < 1e9);
-  return { at: now, from, days, known: own.length > 0, any: quota.length + calls.length > 0, used: own.reduce((a, s) => a + sum(s), 0), cap: cap.length ? Math.min(...cap) : null, raw: [...quota, ...calls].map((s) => [name(s), sum(s)]).sort((a, b) => b[1] - a[1]) };
+  const name = (s) => s.labels.quota_metric || s.labels.method || "?";
+  const own = openings(quota, calls, limits, name);
+  const cap = limits.filter((s) => (own?.labels.quota_metric ? name(s) === name(own) : /root/i.test(name(s))) && /day/i.test(s.labels.limit_name || "")).map((s) => s.points[0]?.v).filter((v) => v >= 0 && v < 1e9);
+  const perLimit = (n) => limits.filter((l) => name(l) === n).map((l) => `${l.labels.limit_name}: ${l.points[0]?.v ?? "?"}`).join(", ");
+  return { at: now, from, days: own ? perDay(own) : {}, known: !!own, any: quota.length + calls.length > 0, used: own ? total(own) : 0, counter: own ? name(own) : "", cap: cap.length ? Math.min(...cap) : null, raw: [...quota, ...calls].map((s) => [name(s), total(s), perLimit(name(s))]).sort((a, b) => b[1] - a[1]) };
 }
 
 function show(d, example) {
@@ -133,7 +147,7 @@ function show(d, example) {
   out.replaceChildren(); out.hidden = false;
   const old = Date.now() - d.at > 5 * 60e3;
   if (!d.known) {
-    out.append(el("div", { className: "card" }, el("h2", { textContent: d.any ? "Connected, but I can't tell which count is the 3D map" : "Connected, but Google has no map activity to show this month" }), el("p", { className: "soft", textContent: d.any ? "Send Claude a screenshot of the list below and this page can be corrected." : "If you have been flying on the Google map, check that the Project ID is the project your maps key is in. New activity can take a few minutes to appear." })));
+    out.append(el("div", { className: "card" }, el("h2", { textContent: d.any ? "Connected, but I can't tell which number is your map openings" : "Connected, but Google has no map activity to show this month" }), el("p", { className: "soft", textContent: d.any ? "So there is no cost shown here: a guess could be badly wrong. Send Claude a screenshot of the list below and this page can be corrected. Until then, Google's own bill (link below) is the number to trust." : "If you have been flying on the Google map, check that the Project ID is the project your maps key is in. New activity can take a few minutes to appear." })));
   } else {
     const over = d.used > FREE, near = !over && (pace > FREE || d.used > FREE * 0.8);
     const [cls, mark, text] = over ? ["bad", "!", `Past the free amount: about ${money(cost(d.used))} so far`] : near ? ["warn", "!", pace > FREE ? "Free so far, but heading past the free amount" : "Free so far, but close to the limit"] : ["good", "✓", "All free. Nothing to pay"];
@@ -143,7 +157,8 @@ function show(d, example) {
       el("div", { className: "state" }, el("span", { className: "dot " + cls, textContent: mark }), el("span", { textContent: text })),
       el("div", { className: "big" }, num(d.used), el("small", { textContent: ` map openings in ${month}` })), meter,
       el("div", { className: "ends" }, el("span", { textContent: over ? `${num(d.used - FREE)} over the free amount` : `${num(FREE - d.used)} free ones left` }), el("span", { textContent: `${num(FREE)} free each month` })),
-      el("p", { className: "soft", style: "margin-top:12px", textContent: "One opening is one time somebody starts the game on the Google map. Flying around afterwards doesn't add more, except on very long visits." })));
+      el("p", { className: "soft", style: "margin-top:12px", textContent: "One opening is one time somebody starts the game on the Google map. Flying around afterwards doesn't add more, except on very long visits." }),
+      ...(over ? [el("p", { style: "margin-top:12px" }, "This is an estimate. ", el("a", { href: "https://console.cloud.google.com/billing", target: "_blank", rel: "noopener", textContent: "Google's own bill" }), " has the real amount, up to a day later.")] : [])));
     out.append(el("div", { className: "card pair" },
       el("div", {}, el("span", { className: "soft", textContent: "Cost so far (estimate)" }), el("b", { textContent: money(cost(d.used)) })),
       el("div", {}, el("span", { className: "soft", textContent: `By the end of ${month}` }), el("b", { textContent: money(cost(pace)) }), el("span", { className: "soft", textContent: `at this pace, about ${num(pace)} openings` }))));
@@ -154,18 +169,18 @@ function show(d, example) {
   out.append(el("div", { className: "card" }, el("h2", { textContent: safe ? "Your safety limit is on" : "Your safety limit" }),
     el("p", { textContent: safe ? `Google stops at ${num(d.cap)} openings a day, so this month can't go past the free amount.` : d.cap === null ? `This page couldn't read your daily limit. Set it to ${SAFE_DAY} a day and you can't be charged for the 3D map.` : `Google allows up to ${num(d.cap)} openings a day. If a key leaked, a whole month like that could cost about $${num(most)}. Set the limit to ${SAFE_DAY} a day and you can't be charged for the 3D map.` }),
     ...(safe ? [] : [el("p", { style: "margin-top:12px" }, el("a", { href: "https://console.cloud.google.com/apis/api/tile.googleapis.com/quotas" + (ids.p ? "?project=" + encodeURIComponent(ids.p) : ""), target: "_blank", rel: "noopener", textContent: "Open the limits page" }), " and edit the 3D tiles “per day” line. When the limit is reached, the Google map won't open again until the next day.")])));
-  const tb = el("table", {}, el("tr", {}, el("th", { textContent: "Google's name for it" }), el("th", { textContent: "This month" })), ...(d.raw || []).map(([a, b]) => el("tr", {}, el("td", { textContent: a }), el("td", { textContent: num(b) }))));
+  const tb = el("table", {}, el("tr", {}, el("th", { textContent: "Google's name for it" }), el("th", { textContent: "This month" })), ...(d.raw || []).map(([a, b, c]) => el("tr", {}, el("td", {}, a, ...(c ? [el("div", { className: "soft", textContent: c })] : [])), el("td", { textContent: num(b) }))));
   const link = el("button", { className: "quiet", textContent: "Copy a link that sets up my other devices" });
   link.onclick = () => copy(link, here + "#setup=" + encodeURIComponent(JSON.stringify(ids)));
   const again = el("button", { className: "quiet", textContent: "Change the setup" });
   again.onclick = () => { $("setup").hidden = false; $("setup").scrollIntoView(); };
-  out.append(el("details", { className: "card" }, el("summary", { textContent: "Everything Google counted" }), tb, el("p", { className: "soft", textContent: "The pieces that load while you fly are counted here too, but they're free. The final word on money is Google's own bill." }), el("p", {}, el("a", { href: "https://console.cloud.google.com/billing", target: "_blank", rel: "noopener", textContent: "Open Google's bill" })), ...(example ? [] : [el("p", {}, link), el("p", {}, again)])));
+  out.append(el("details", { className: "card", open: !d.known && d.any }, el("summary", { textContent: "Everything Google counted" }), tb, el("p", { className: "soft", textContent: (d.counter ? `Openings are read from “${d.counter}”. ` : "") + "The pieces that load while you fly are counted here too, but they're free. The final word on money is Google's own bill." }), el("p", {}, el("a", { href: "https://console.cloud.google.com/billing", target: "_blank", rel: "noopener", textContent: "Open Google's bill" })), ...(example ? [] : [el("p", {}, link), el("p", {}, again)])));
   out.append(el("p", { className: "soft", style: "text-align:center", textContent: (old ? "Last checked " : "Checked ") + new Date(d.at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) + (old ? ". Tap Check now for the latest." : ". Google's count runs a few minutes behind.") }));
 }
 
 function chart(d, today, inMonth, month) {
   const W = Math.max(260, Math.min(640, $("out").clientWidth) - 42), H = 170, L = 34, B = 22, T = 8, NS = "http://www.w3.org/2000/svg", s = (t, a, x) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (x !== undefined) e.textContent = x; return e; };
-  const top = Math.max(...Object.values(d.days), 4), step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find((x) => top / x <= 4) || 1e4, max = Math.ceil(top / step) * step;
+  const top = Math.max(...Object.values(d.days), 4), step = [0, 1, 2, 3, 4, 5, 6].flatMap((e) => [1, 2, 5].map((k) => k * 10 ** e)).find((x) => top / x <= 4) || top, max = Math.ceil(top / step) * step;
   const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Map openings on each day of ${month}` }), y = (v) => H - B - v / max * (H - B - T), bw = (W - L) / inMonth;
   for (let v = 0; v <= max; v += step) { svg.append(s("line", { x1: L, x2: W, y1: y(v), y2: y(v), stroke: v ? "var(--line)" : "var(--axis)" })); svg.append(s("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end" }, num(v))); }
   const tip = el("p", { className: "tip", textContent: "Tap a day to see its number." });
@@ -203,12 +218,12 @@ async function start() {
   if (h.has("setup")) { try { const v = JSON.parse(h.get("setup")); if (typeof v.p === "string" && typeof v.c === "string" && !ready()) { $("pid").value = v.p; $("cid").value = v.c; say("Setup filled in below. Tap Save and connect."); } } catch { /* not a setup link */ } }
   if (!$("pid").value) { $("pid").value = ids.p; $("cid").value = ids.c; }
   $("setup").hidden = ready(); $("go").hidden = !ready();
-  const last = read("last"); if (ready() && last) show(last);
+  write("last", null); const last = read("last2"); if (ready() && last) show(last);
   const token = h.get("access_token"), state = sessionStorage.getItem("mapUsage.state"); sessionStorage.removeItem("mapUsage.state");
   if (h.get("error")) return say(h.get("error") === "access_denied" ? "Sign-in was cancelled, or this Google address isn't under Test users yet (step 3 of the setup)." : "Google refused the sign-in: " + h.get("error"));
   if (!token || !state || h.get("state") !== state) return;
   say("Asking Google…"); $("go").disabled = true;
-  try { const d = await load(token); write("last", d); say(""); show(d); } catch (e) { say(explain(e)); if (e.status === 400 || e.status === 404) $("setup").hidden = false; }
+  try { const d = await load(token); write("last2", d); say(""); show(d); } catch (e) { say(explain(e)); if (e.status === 400 || e.status === 404) $("setup").hidden = false; }
   $("go").disabled = false;
 }
 $("go").onclick = connect;
@@ -218,7 +233,7 @@ $("save").onclick = () => {
   const p = $("pid").value.trim(), c = $("cid").value.trim();
   if (!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(p)) return say("That doesn't look like a Project ID. It's small letters, numbers and dashes, like my-project-123456."), scrollTo(0, 0);
   if (!/^[\w-]+\.apps\.googleusercontent\.com$/.test(c)) return say("That doesn't look like a Client ID. It ends in .apps.googleusercontent.com."), scrollTo(0, 0);
-  if (p !== ids.p) write("last", null);
+  if (p !== ids.p) write("last2", null);
   ids = { p, c }; write("ids", ids); connect();
 };
 start();

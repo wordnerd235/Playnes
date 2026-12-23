@@ -39,6 +39,16 @@ const { chromium } = require("playwright"), fs = require("fs"), path = require("
   ({ p } = await open(google(1500, 30), { colorScheme: "dark" })); await setup(p); await p.waitForSelector(".big"); t = await text(p);
   ok("over the free amount: 500 more = $3.00", t.includes("about $3.00 so far")); ok("a safe daily limit is recognised", t.includes("Your safety limit is on"));
   if (out) await p.screenshot({ path: out + "/dark.png", fullPage: true });
+  // What really happened, 23 Dec 2026: the free pieces' counter has "3d" in its name too, and was read as an $8,442 bill.
+  const real = (metrics, limits, calls = []) => (f) => ({ body: { timeSeries: (f.includes("net_usage") ? metrics : f.includes("request_count") ? calls : limits).map(([n, v, l]) => f.includes("request_count") ? { resource: { labels: { method: n } }, points: pts([[1, v]]) } : { metric: { labels: { quota_metric: "tile.googleapis.com/" + n, ...(l ? { limit_name: l } : {}) } }, points: pts([[1, v]]) }) } });
+  const see = async (answer) => { ({ p } = await open(answer)); await setup(p); await p.waitForSelector("#out .card"); return text(p); };
+  t = await see(real([["3d_tile_requests", 1408042]], [["3d_tile_requests", 12000, "PerMinutePerProject"]], [["Get3DTile", 1408042]]));
+  ok("only the pieces known: no bill made up, the list is open", !t.includes("$") && !t.includes("Past the free") && t.includes("can't tell which number") && t.includes("1,408,042") && t.includes("PerMinutePerProject"));
+  if (out) await p.screenshot({ path: out + "/unknown.png", fullPage: true });
+  t = await see(real([["3d_tile_requests", 1408042], ["3d_tiles", 212]], [["3d_tile_requests", 12000, "PerMinutePerProject"], ["3d_tiles", 10000, "PerDayPerProject"]]));
+  ok("pieces and openings: takes the one with a daily limit", /^212 /m.test(t) && !t.includes("Past the free"));
+  t = await see(real([["3d_root", 1408042]], [["3d_root", 10000, "PerDayPerProject"]]));
+  ok("more in a day than Google allows can't be openings", !t.includes("Past the free") && t.includes("can't tell which number"));
   ({ p } = await open(() => ({ body: {} }))); await setup(p); await p.waitForSelector("#out .card"); ok("no activity: says so, no made-up zero", (await text(p)).includes("no map activity"));
   ({ p } = await open(() => ({ status: 403, body: { error: { message: "Cloud Monitoring API has not been used in project 1 before or it is disabled" } } }))); await setup(p); await p.waitForFunction(() => document.querySelector("#msg").innerText.includes("still off")); ok("explains when the API is off", true);
   await b.close(); process.exit(bad ? 1 : 0);
