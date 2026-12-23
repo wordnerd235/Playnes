@@ -4,9 +4,12 @@ import { encodeWithCopies } from "./etc.ts";
 let canvas: OffscreenCanvas | null = null;
 const post = postMessage as unknown as (m: unknown, t?: Transferable[]) => void;
 
-onmessage = (e: MessageEvent<{ id: number; image: ImageBitmap }>) => {
-  const { id, image } = e.data;
+onmessage = async (e: MessageEvent<{ id: number; image: ImageBitmap | Blob }>) => {
+  const { id } = e.data;
+  let image: ImageBitmap | null = null;
   try {
+    // (A photo as it came, or one already opened.)
+    image = e.data.image instanceof Blob ? await createImageBitmap(e.data.image, { colorSpaceConversion: "none" }) : e.data.image;
     const { width: w, height: h } = image;
     canvas ??= new OffscreenCanvas(w, h);
     if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h];
@@ -17,6 +20,6 @@ onmessage = (e: MessageEvent<{ id: number; image: ImageBitmap }>) => {
   } catch (err) {
     post({ id, error: String(err) });
   } finally {
-    image.close();
+    image?.close();
   }
 };

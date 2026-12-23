@@ -18,7 +18,7 @@ import type { GroundFix, World, WorldOptions } from "../../world/types.ts";
 import { enuAxes, llhFromEcef } from "../geo.ts";
 import { ThreeEngine } from "./engine3.ts";
 import { GoogleTiles } from "./google.ts";
-import { fixKnown, TileGround } from "./groundIndex.ts";
+import { fixKnown, setQuickTrees, TileGround } from "./groundIndex.ts";
 
 /** Ellipsoid minus sea level, roughly, in the eastern US (only for first guesses). */
 const GEOID_GUESS = -32;
@@ -74,6 +74,8 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
   engine.scene.add(g.tiles.group);
   g.setSlant(engine.tune.slant, engine.renderer);
   g.setFocus(engine.tune.focusMap);
+  g.setSteady(engine.tune.steady);
+  setQuickTrees(engine.tune.steady);
   if (engine.tune.packed) g.packPictures(engine.renderer);
 
   // ---- Clouds, landmark stars and place names (no cartoon trees or houses here) ----
@@ -98,8 +100,9 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
   const fit = new RoomFit();
   let fitT = 0;
   // (device.ts counts for the Cesium engine, whose pieces cost far more. The old loading drew up to
-  // 310 here over lower Manhattan with the iPad at 60 fps, so the limit must not be below that.)
-  const most = b.maxTiles * 1.5;
+  // 310 here over lower Manhattan with the iPad at 60 fps, so the limit must not be below that. Half
+  // as many again cost the iPad 3 ms a frame, 23 Dec: 50-59 fps instead of 60. At Sharper this is 377.)
+  const most = b.maxTiles * 1.2;
   let maxPieces = most;
   let benchPieces = 1;
   // The owner's map detail setting: sharper loads finer map pieces (and keeps more in memory).
@@ -355,6 +358,7 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
       engine.setTune({ ...t, focusMap: engine.tune.focusMap, packed: engine.tune.packed });
       engine.setParts(parts);
       g.setSlant(engine.tune.slant, engine.renderer);
+      g.setSteady(engine.tune.steady);
       if (parts) mapLeftOut = parts.map === false;
       if (parts || mapLeftOut) g.tiles.group.visible = !mapLeftOut || !parts;
       if (!parts) mapLeftOut = false;

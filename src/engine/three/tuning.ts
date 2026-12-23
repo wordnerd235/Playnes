@@ -19,6 +19,8 @@ export interface Tuning {
   focusMap: boolean;
   /** Google's map pictures packed for the graphics chip, an eighth of the memory (when a flight starts). */
   packed: boolean;
+  /** Google's map: choosing, tidying and sending pieces spread over the frames (mapPace.ts). */
+  steady: boolean;
   /** The depth buffer read where it is instead of copied, and not kept when nobody reads it. */
   leanDepth: boolean;
   /** The glow worked out from half the picture's size (needs `merged`). */
@@ -44,9 +46,9 @@ export interface Parts {
 }
 
 /** Everything as it was before 22 Dec 2026 (and still is in Test2). */
-export const TUNE_BEFORE: Readonly<Tuning> = { merged: false, smallColour: false, lightClouds: false, edges: "smaa", slant: 1, focusMap: false, packed: false, leanDepth: false, smallGlow: false, flatGlass: false, sharpen: false };
+export const TUNE_BEFORE: Readonly<Tuning> = { merged: false, smallColour: false, lightClouds: false, edges: "smaa", slant: 1, focusMap: false, packed: false, steady: false, leanDepth: false, smallGlow: false, flatGlass: false, sharpen: false };
 /** Test3. */
-export const TUNE_TEST3: Readonly<Tuning> = { ...TUNE_BEFORE, merged: true, smallColour: true, lightClouds: true, edges: "fxaa", slant: 4, focusMap: true, packed: true, leanDepth: true, smallGlow: true, flatGlass: true };
+export const TUNE_TEST3: Readonly<Tuning> = { ...TUNE_BEFORE, merged: true, smallColour: true, lightClouds: true, edges: "fxaa", slant: 4, focusMap: true, packed: true, steady: true, leanDepth: true, smallGlow: true, flatGlass: true };
 export const ALL_PARTS: Readonly<Parts> = { cloudShadows: true, glow: true, edges: true, haze: true, playne: true, map: true };
 
 const TEST3 = typeof __TEST3__ !== "undefined" && __TEST3__;
@@ -58,7 +60,7 @@ export function defaultTuning(search = typeof location === "undefined" ? "" : lo
     const [k, v] = part.split(":");
     if (k === "edges") t.edges = v === "fxaa" ? "fxaa" : "smaa";
     else if (k === "slant") t.slant = Math.max(1, Math.min(16, Number(v) || 1));
-    else if (k === "merged" || k === "smallColour" || k === "lightClouds" || k === "focusMap" || k === "packed" || k === "leanDepth" || k === "smallGlow" || k === "flatGlass" || k === "sharpen") t[k] = v !== "0";
+    else if (k === "merged" || k === "smallColour" || k === "lightClouds" || k === "focusMap" || k === "packed" || k === "steady" || k === "leanDepth" || k === "smallGlow" || k === "flatGlass" || k === "sharpen") t[k] = v !== "0";
   }
   return t;
 }

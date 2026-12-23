@@ -6,6 +6,20 @@ and the model section of `docs/SETUP.md`.
 
 ## Start here (state on 23 Dec 2026)
 
+- **23 Dec 2026 (day): the stutter over New York, and the third speed-test card.** Owner's card (iPad, Test3 521755e):
+  50-59 fps, against 59-60 on the card before; and "every so often the game would stutter - perhaps while
+  loading more tiles? It was noticeable."
+  *Found* (same 60 s flight up Manhattan, drawing calls left out so this computer runs at full speed): 66 times
+  a group of 6-13 new pieces (up to 3 MB) went to the graphics chip in one frame; choosing the pieces took a
+  third of the work of every frame; the map library sorted its whole memory after every hidden piece.
+  *Done* (Test3, switch `steady`, `src/engine/three/mapPace.ts`): pieces go to the chip as they arrive, one or two a frame,
+  before they're shown (2 bursts left, in the first moment); pieces are chosen every second frame for a
+  slightly wider view (every frame in a fast turn); memory tidied 3 times a second; map photos are opened in the
+  background worker (Safari opens them on the game's thread); quicker ground trees. Work a frame 12.3 -> 9.4 ms
+  here with the same number of pieces; settled picture the same. *The piece limit* is back from 1.5 to 1.2 times `maxTiles`
+  (377 at Sharper on a tablet): the higher one is what cost the iPad its 60 fps. The speed test has a new row, "Map's
+  work in every frame". Not yet seen on a real iPad. Measuring script idea: replace gl.drawElements with an
+  empty function, then log every frame's uploads.
 - **23 Dec 2026 (night): five jobs while the owner slept.** Owner: "Can't speed test right now. Anything you can
   work on overnight?"
   (1) *Runway lights* (Test2 and Test3, `POINT_VERT` in engine3.ts): plain lights now shrink and dim with
@@ -898,9 +912,9 @@ and the model section of `docs/SETUP.md`.
         walking, the steps, and getting into the pilot's seat.
   - [ ] You: Free Flight with "Start outside your playne" on: is the distance right, for a small
         and a big playne?
-  - [ ] You: the sharper map: Google mode, Sharper, low over Manhattan and higher up. Are the buildings crisper,
-        is it still smooth, and does anything flicker, stay blurry or go missing (also after a quick turn)?
-        Then the speed test once more and a photo of the card (it has a new row for the map).
+  - [ ] You: a few minutes over New York in Google mode, Sharper: is the stutter gone, are the buildings crisp, and does anything
+        flicker, stay blurry or go missing (also at the edges in a quick turn)? Then the speed test once more
+        and a photo of the card.
   - [ ] You: is the ground ahead crisper in Google mode, and does Test3 feel smoother? Look at the clouds
         and the edges of the wings too: anything worse than before?
   *Test2 on the iPad (Google mode unless said):*

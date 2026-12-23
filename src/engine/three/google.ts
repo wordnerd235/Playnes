@@ -8,7 +8,8 @@ import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { TilesRenderer } from "3d-tiles-renderer";
 import { llhFromEcef } from "../geo.ts";
 import { detailWeight, lookAheadM, offMiddle, SHARE_FOCUS } from "./detailShare.ts";
-import { PicturePacker } from "./packPictures.ts";
+import { MapPace } from "./mapPace.ts";
+import { PicturePacker, type PictureParser } from "./packPictures.ts";
 import { GLTFExtensionsPlugin, GoogleCloudAuthPlugin, TilesFadePlugin, UnloadTilesPlugin } from "3d-tiles-renderer/plugins";
 
 /**
@@ -30,6 +31,7 @@ export class GoogleTiles {
   private lastCredits = "";
   private ray = new Raycaster();
   private unload: UnloadTilesPlugin;
+  private pace: MapPace;
   private mobile = false;
   /** When the map started loading again after a graphics reset (0: it isn't). */
   private reloading = 0;
@@ -57,10 +59,11 @@ export class GoogleTiles {
     const tiles = new TilesRenderer();
     tiles.registerPlugin(new GoogleCloudAuthPlugin({ apiToken: key, autoRefreshToken: true, useRecommendedSettings: true }));
     const draco = new DRACOLoader().setDecoderPath("./draco/");
-    tiles.registerPlugin(new GLTFExtensionsPlugin({ dracoLoader: draco }));
+    tiles.registerPlugin(new GLTFExtensionsPlugin({ dracoLoader: draco, plugins: [(parser: PictureParser) => ({ name: "PLAYNES_PICTURES", loadTexture: (i: number) => (this.pace.on && this.packer?.working ? this.packer.load(parser, i) : null) })] } as never));
     tiles.registerPlugin(new TilesFadePlugin({ fadeDuration: 300 }));
     this.unload = new UnloadTilesPlugin({ delay: 2000, bytesTarget: this.gpuKeepBytes(cacheMB) });
     tiles.registerPlugin(this.unload);
+    this.pace = new MapPace(tiles, (this.unload as unknown as { lruCache: ConstructorParameters<typeof MapPace>[1] }).lruCache);
     tiles.lruCache.minBytesSize = cacheMB * 0.75 * 1e6;
     tiles.lruCache.maxBytesSize = cacheMB * 1e6;
     // Spread tile work over frames (phones and iPads: 1 parse per frame).
@@ -218,11 +221,25 @@ export class GoogleTiles {
       if (t.parseQueue.maxJobs !== jobs) t.parseQueue.maxJobs = jobs;
     }
     if (this.focused) this.followView(camera);
-    t.setCamera(camera);
     // Detail in CSS pixels, like Cesium's, so changing the drawing resolution keeps the detail.
-    t.setResolution(camera, cssW, cssH);
+    const view = this.pace.on ? this.pace.view : camera, k = this.pace.on ? this.pace.look(camera) : 1;
+    if (this.view !== view) {
+      if (this.view) t.deleteCamera(this.view);
+      this.view = view;
+    }
+    t.setCamera(view);
+    t.setResolution(view, cssW * k, cssH * k);
     t.update();
-    void renderer;
+    if (this.pace.on) {
+      this.pace.done();
+      this.pace.send(renderer);
+    }
+  }
+
+  private view: PerspectiveCamera | null = null;
+  /** Test3 (`steady`): the map's work spread over the frames (mapPace.ts). */
+  setSteady(on: boolean): void {
+    if (on !== this.pace.on) this.pace.set(on);
   }
 
   private packer: PicturePacker | null = null;
@@ -292,6 +309,7 @@ export class GoogleTiles {
   dispose(): void {
     this.tiles.dispose();
     this.packer?.dispose();
+    this.pace.dispose();
     this.credits.remove();
   }
 }

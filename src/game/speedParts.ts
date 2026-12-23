@@ -50,6 +50,7 @@ export const PART_TESTS: readonly PartTest[] = [
   { group: COSTS, name: "Fewer pixels (Normal)", res: 0.8 },
   { name: "Test3 now, again", reference: true },
   { group: OLD, name: "Blur behind the buttons", tune: { flatGlass: false } },
+  { group: OLD, name: "Map's work in every frame", tune: { steady: false } },
   { group: OLD, name: "Depth copied and kept", tune: { leanDepth: false } },
   { group: OLD, name: "Full-size glow", big: true, tune: { smallGlow: false } },
   { group: OLD, name: "Clouds' inner shadows", big: true, tune: { lightClouds: false } },

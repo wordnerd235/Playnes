@@ -64,6 +64,14 @@ Sharper, 1.5 Mpixels, over New York. Test3 as it is: 59, 60, 60 fps (16.9, 16.6,
 full-size glow -0.6, three-step edges -0.6, the other two nothing by themselves. Finer map (a third): -1.2 ms
 (56 fps, 18.0 ms, processor 7). Draw at Normal and sharpen: +0.2, still not worth it.
 
+## The third card (iPad, Test3 521755e, 23 Dec 2026)
+
+With the piece limit at 1.5 times. Test3 as it is: 51, 59, 50 fps (19.8, 16.9, 20.1 ms; processor 6-7 ms), slower
+than the second card's steady 60. "All of it, as in Test2" 36 fps (27.7 ms). Without the map 60 and processor 1 ms: the
+map is nearly all of the processor's work. Back to the old way: full-size glow -3.2 ms, clouds' inner shadows
+-2.4, three-step edges -1.5, depth copied -1.0. A third more pieces -1.1 (48 fps). So: limit back to 1.2 times, and the
+map's own work spread out (`steady`, mapPace.ts), which is also the fix for the stutter the owner saw.
+
 ## Why the map wasn't sharper, whatever the setting (23 Dec 2026)
 
 **Memory, not the detail setting.** Low over Manhattan the view asks for more than 435 pieces. An iPad may keep
@@ -94,7 +102,7 @@ shows what is left).
 Google data, measured 23 Dec (one eight-stop flight, LaGuardia to lower Manhattan, one run each): the old map
 1,926 pieces and 139 MB, the new one 2,358 pieces and 165 MB (19% more), both with one billed map session. With the
 first, lower piece limit it was 131 MB, but the new map then drew fewer pieces than the old one low over the
-city, so the limit was raised by half.
+city, so the limit was raised by half (then set to 1.2 times after the third card).
 Packing one picture takes 21 ms instead of 36 (`etc.ts` picks each block's direction first; 33.0 against 33.2 dB).
 
 ## Where it stands (23 Dec 2026)
@@ -114,6 +122,7 @@ Each behind a switch in `src/engine/three/tuning.ts` (`?tune=slant:4,sharpen:1,e
 | - | `flatGlass`: no blur behind the buttons and dials (the browser redoes it every frame) | yes |
 | 5 | Draw at Normal, enlarge and sharpen (`sharpenPass.ts`) | no: won nothing |
 | 6 | `focusMap`, `packed`: detail where you look, load ahead, map pictures packed | yes (23 Dec) |
+| 7 | `steady`: choosing, tidying and sending map pieces spread over the frames | yes (23 Dec) |
 
 Test2 has the same code with every switch off. Full-screen draws in the test browser: 13 a frame before,
 5 now; pixels filled by them 4.32 -> 1.50 million (at 800x550). 
@@ -122,7 +131,7 @@ The clouds' inner shadow maps (two of 256 x 256, every other frame: about 65,000
 rays than the clouds on screen need; the "smoother" look never touched them, which may be why it
 barely helped. The speed test has a row for it.
 
-**Next:** the owner looks at the sharper map and runs the speed test once more; then all of it in Test2.
+**Next:** the owner checks the stutter and runs the speed test once more; then all of it in Test2.
 
 ## The steps, in order
 

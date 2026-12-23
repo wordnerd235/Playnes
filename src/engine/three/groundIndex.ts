@@ -79,6 +79,11 @@ const SETTLED_MS = 2500;
 export const SETTLED_FINAL_MAX_ERR = 40;
 
 const _s = new Sphere();
+let quickTrees = false;
+/** Test3: bounds trees that are quicker to build (a new piece under the playne: up to 7 ms in one frame), same answers. */
+export function setQuickTrees(on: boolean): void {
+  quickTrees = on;
+}
 /** Ray test for a map piece: a bounds tree is built the first time a ray reaches it. */
 function pieceRaycast(this: Mesh, raycaster: Raycaster, intersects: Intersection[]): void {
   const g = this.geometry as BufferGeometry & { boundsTree?: MeshBVH };
@@ -87,7 +92,7 @@ function pieceRaycast(this: Mesh, raycaster: Raycaster, intersects: Intersection
     _s.copy(g.boundingSphere!).applyMatrix4(this.matrixWorld);
     if (!raycaster.ray.intersectsSphere(_s)) return;
     // `indirect`: the piece's own triangle order is left alone (it may be on the graphics chip).
-    g.boundsTree = new MeshBVH(g, { indirect: true, targetLeafSize: 16 });
+    g.boundsTree = new MeshBVH(g, { indirect: true, targetLeafSize: quickTrees ? 40 : 16 });
   }
   acceleratedRaycast.call(this, raycaster, intersects);
 }

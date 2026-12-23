@@ -3,9 +3,23 @@
 // the map was. Here each picture is packed for the graphics chip in the background (etcWorker.ts) before
 // the piece is shown: an eighth of the memory, less to send to the chip and less for it to read.
 
-import { CompressedTexture, RGB_ETC2_Format, UnsignedByteType, type Mapping, type Material, type Mesh, type MeshBasicMaterial, type Object3D, type Texture, type WebGLRenderer } from "three";
+import { ClampToEdgeWrapping, CompressedTexture, LinearFilter, LinearMipmapLinearFilter, MirroredRepeatWrapping, NearestFilter, RepeatWrapping, RGB_ETC2_Format, UnsignedByteType, type Wrapping, type Mapping, type Material, type Mesh, type MeshBasicMaterial, type Object3D, type Texture, type WebGLRenderer } from "three";
 
 type Level = { data: Uint8Array; width: number; height: number };
+/** The parts of three's glTF loader used here (its own types leave them out). */
+export interface PictureParser {
+  json: { textures: { source?: number; sampler?: number; name?: string }[]; images: { uri?: string; bufferView?: number; mimeType?: string; name?: string }[]; samplers?: { magFilter?: number; wrapS?: number; wrapT?: number }[] };
+  textureLoader: unknown;
+  associations: Map<unknown, unknown>;
+  getDependency(type: "bufferView", index: number): Promise<ArrayBuffer>;
+  loadTextureImage(texture: number, source: number, loader: unknown): Promise<Texture | null>;
+}
+const WRAP: Record<number, Wrapping> = { 33071: ClampToEdgeWrapping, 33648: MirroredRepeatWrapping, 10497: RepeatWrapping };
+function compressed(levels: Level[]): CompressedTexture {
+  const p = new CompressedTexture(levels as unknown as ConstructorParameters<typeof CompressedTexture>[0], levels[0].width, levels[0].height, RGB_ETC2_Format, UnsignedByteType);
+  p.needsUpdate = true;
+  return p;
+}
 /** Pictures waiting and not one answer in this time: background work doesn't run here; they stay as they come. */
 const PATIENCE_MS = 12000;
 
@@ -60,7 +74,7 @@ export class PicturePacker {
     for (const id of [...this.waiting.keys()]) this.answer(id, null);
   }
 
-  private pack(image: ImageBitmap): Promise<Level[] | null> {
+  private pack(image: ImageBitmap | Blob): Promise<Level[] | null> {
     const id = this.next++;
     return new Promise((ok) => {
       if (!this.waiting.size) this.lastAnswer = performance.now();
@@ -69,6 +83,34 @@ export class PicturePacker {
       // (A copy goes over, so the picture is still there if this fails.)
       this.workers[id % this.workers.length].postMessage({ id, image });
     });
+  }
+
+  /**
+   * A piece's picture straight from the file to the background worker (`steady`): opening the photo there
+   * too, since Safari opens it on the game's own thread. Null: let the loader do it as usual.
+   */
+  load(parser: PictureParser, index: number): Promise<Texture | null> | null {
+    const json = parser.json, def = json.textures[index], source = json.images[def.source ?? -1];
+    if (!source || source.uri || source.bufferView === undefined) return null;
+    const usual = () => parser.loadTextureImage(index, def.source!, parser.textureLoader), t = performance.now();
+    return parser.getDependency("bufferView", source.bufferView).then(async (bytes) => {
+      const levels = this.broken ? null : await this.pack(new Blob([bytes], { type: source.mimeType })).catch(() => null);
+      if (!levels) return usual();
+      const s = json.samplers?.[def.sampler ?? -1] ?? {}, p = compressed(levels);
+      p.name = def.name || source.name || "";
+      p.wrapS = WRAP[s.wrapS ?? 10497];
+      p.wrapT = WRAP[s.wrapT ?? 10497];
+      p.magFilter = s.magFilter === 9728 ? NearestFilter : LinearFilter;
+      p.minFilter = LinearMipmapLinearFilter;
+      parser.associations.set(p, { textures: index });
+      this.count(t);
+      return p;
+    });
+  }
+
+  private count(t: number): void {
+    this.packed++;
+    this.ms += (performance.now() - t - this.ms) * 0.1;
   }
 
   /** Called by the map library for each new piece, before it is shown and counted. */
@@ -92,17 +134,22 @@ export class PicturePacker {
       this.giveUp();
     }
     if (!levels) return;
-    const p = new CompressedTexture(levels as unknown as ConstructorParameters<typeof CompressedTexture>[0], levels[0].width, levels[0].height, RGB_ETC2_Format, UnsignedByteType, map.mapping as Mapping, map.wrapS, map.wrapT, map.magFilter, map.minFilter, map.anisotropy, map.colorSpace);
+    const p = compressed(levels);
+    p.mapping = map.mapping as Mapping;
+    p.wrapS = map.wrapS;
+    p.wrapT = map.wrapT;
+    p.magFilter = map.magFilter;
+    p.minFilter = map.minFilter;
+    p.anisotropy = map.anisotropy;
+    p.colorSpace = map.colorSpace;
     p.offset.copy(map.offset);
     p.repeat.copy(map.repeat);
     p.rotation = map.rotation;
     p.channel = map.channel;
-    p.needsUpdate = true;
     m.map = p;
     map.dispose();
     image.close();
-    this.packed++;
-    this.ms += (performance.now() - t - this.ms) * 0.1;
+    this.count(t);
   }
 
   dispose(): void {
