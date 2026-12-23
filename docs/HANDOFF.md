@@ -33,11 +33,13 @@ and the model section of `docs/SETUP.md`.
   Cloud Monitoring. Project ID and Client ID stay in their browser: never put them in the repo. First real use (23 Dec): the free map
   pieces' counter has "3d" in its name too and was shown as 1.4 million openings and an $8,442 bill (Google's bill: $0). Now a
   counter only counts as openings if it says "root" or has a limit per day, and no day is over that limit; otherwise the page shows
-  no cost and lists everything it got. The real counter names are still not confirmed. Check: `tools/check-usage.cjs`. (Browser
-  checks with Google's map use the owner's key and count as openings too.)
+  no cost and lists everything it got. The right counter
+  is "3D Tiles root requests per day" (owner's screenshot, 23 Dec: about 460 in December, 126 on the 23rd, limit 10,000). Check: `tools/check-usage.cjs`. (Browser
+  checks with Google's map use the owner's key and count as openings too: 1,000 a month are free for everything together, so use the cartoon
+  or photo map for tests unless Google's map is what is being tested, and keep that to a few runs a day.)
 - **National photo map** (not in the game): `scripts/world/photo_us.py`, ESA WorldCover 2021, zoom 12. It was being built in a cloud
-  container (about 3 GB in all; not kept when that ends; it can be stopped and started). Needs a place to live: Cloudflare R2 (first 10 GB
-  free) or Backblaze B2; the owner has to open the account. It stops when the container restarts: run it again, finished blocks are kept.
+  container (about 3 GB in all; not kept when that ends; it can be stopped and started). Needs a place to live: Cloudflare R2 (owner's
+  choice, 23 Dec; first 10 GB free). The owner still has to switch it on in the Cloudflare dashboard (the API answers 10042 until then). It stops when the container restarts: run it again, finished blocks are kept.
 - **Physics fixes** (owner, 23 Dec: "Fix all the physics issues except don't do fuel/weight yet"). Shared code: /test/, Test2, Test3; the main
   game is pinned. All in `src/sim/physics.ts`, `assist.ts`, `src/data/aircraft.ts`; `tests/bookNumbers.test.ts` holds them to published numbers.
   - Lift-off, pull hint and lessons go by indicated airspeed (Denver, Aspen: a longer, faster roll).
@@ -1073,7 +1075,8 @@ and the model section of `docs/SETUP.md`.
         mobile data).
   - [ ] You: photo map test (Tri-Cities, New York): decide whether to grow it.
   *Decisions:*
-  - [ ] You: where the photo map of the whole country lives (Cloudflare R2: you switch it on), and how sharp it should be.
+  - [ ] You: switch on R2 in the Cloudflare dashboard (for the photo map of the whole country), and decide later how sharp
+        the map should be near airports.
   - [ ] You: the smaller physics items: playnes that take a moment to start rolling, hot and cold days, the Chinook's
         cushion of air near the ground. Wanted?
   - [ ] You: how to share the game with the Google map (plan: docs/PLAN-sharing-and-google-costs.md),
