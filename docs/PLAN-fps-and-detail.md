@@ -77,7 +77,8 @@ map's own work spread out (`steady`, mapPace.ts), which is also the fix for the 
 With `steady` and the piece limit at 1.2 times. Test3 as it is: 56, 61, 61 fps (17.8, 16.4, 16.4 ms), processor 6, then 4 ms (6-7
 before). The first row is measured soonest after loading. "All of it, as in Test2" 40 fps (25.2 ms). Nearly every row is at Safari's
 60 limit, so the small differences say nothing. **A third more map pieces: 60 fps, 16.6 ms, processor 5**, so there
-seems to be room for more map again (the third card's 1.5 times without `steady` was too much). Not changed yet.
+seems to be room for more map again (the third card's 1.5 times without `steady` was too much). Since that evening: 1.4 times in Test3, and Test2
+draws as this card did.
 
 ## Why the map wasn't sharper, whatever the setting (23 Dec 2026)
 
@@ -91,7 +92,7 @@ screen, the same at 10.5, 14 and 30. Now in Test3:
   for 12 s, keeps the pictures as they come. About 50 ms per 256 x 512 picture in the test computer.
 - `focusMap` (`detailShare.ts`): finer in the middle of the view and up to 1.5 km away, coarser at the
   edges and far off; loads for where the playne will be in 2.5 s; `RoomFit` eases the detail until the pieces asked for
-  fit the number the device may draw (tablet 262, at Sharper 315, at Sharpest 394; phone 202).
+  fit the number the device may draw (`pieces` in tuning.ts times device.ts's; at 1.2: tablet 210, at Sharper 252, at Sharpest 315; phone 162).
 
 | Test browser, iPad size, 294 MB | 350 m, before | now | 900 m, before | now |
 |---|---|---|---|---|
@@ -131,14 +132,14 @@ Each behind a switch in `src/engine/three/tuning.ts` (`?tune=slant:4,sharpen:1,e
 | 6 | `focusMap`, `packed`: detail where you look, load ahead, map pictures packed | yes (23 Dec) |
 | 7 | `steady`: choosing, tidying and sending map pieces spread over the frames | yes (23 Dec) |
 
-Test2 has the same code with every switch off. Full-screen draws in the test browser: 13 a frame before,
+Test2 has the same switches on since 23 Dec (evening), with `pieces` 1.2; Test3 1.4. Full-screen draws in the test browser: 13 a frame before,
 5 now; pixels filled by them 4.32 -> 1.50 million (at 800x550). 
 
 The clouds' inner shadow maps (two of 256 x 256, every other frame: about 65,000 rays a frame) are more
 rays than the clouds on screen need; the "smoother" look never touched them, which may be why it
 barely helped. The speed test has a row for it.
 
-**Next:** the owner says whether the stutter is gone; then, if they agree, all of it in Test2 and a little more map in Test3.
+**Next:** one speed-test card from each copy on the iPad, and one from the iPhone.
 
 ## The steps, in order
 

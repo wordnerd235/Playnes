@@ -96,13 +96,12 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
   let speedK = 1;
   let benchSse: number | null = null;
   let mapLeftOut = false;
-  // Test3: no more map than there is room for (detailShare.ts).
+  // No more map than there is room for (detailShare.ts).
   const fit = new RoomFit();
   let fitT = 0;
-  // (device.ts counts for the Cesium engine, whose pieces cost far more. The old loading drew up to
-  // 310 here over lower Manhattan with the iPad at 60 fps, so the limit must not be below that. Half
-  // as many again cost the iPad 3 ms a frame, 23 Dec: 50-59 fps instead of 60. At Sharper this is 377.)
-  const most = b.maxTiles * 1.2;
+  // (device.ts counts for the Cesium engine, whose pieces cost far more. The owner's iPad, 23 Dec, at
+  // Sharper: 1.5 times cost 3 ms a frame before `steady`; with it, 1.6 times still ran at 60 fps.)
+  const most = b.maxTiles * engine.tune.pieces;
   let maxPieces = most;
   let benchPieces = 1;
   // The owner's map detail setting: sharper loads finer map pieces (and keeps more in memory).
@@ -355,7 +354,7 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
     },
     tune(t, parts) {
       // How the map is loaded stays as this flight began: switching it would load the map again.
-      engine.setTune({ ...t, focusMap: engine.tune.focusMap, packed: engine.tune.packed });
+      engine.setTune({ ...t, focusMap: engine.tune.focusMap, packed: engine.tune.packed, pieces: engine.tune.pieces });
       engine.setParts(parts);
       g.setSlant(engine.tune.slant, engine.renderer);
       g.setSteady(engine.tune.steady);

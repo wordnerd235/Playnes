@@ -1,4 +1,4 @@
-// Google's map in even steps (Test3, `steady`). Owner, 23 Dec 2026, over New York: "every so often the
+// Google's map in even steps (`steady`). Owner, 23 Dec 2026, over New York: "every so often the
 // game would stutter - perhaps while loading more tiles?" Measured on the same flight: choosing which
 // pieces to draw took a quarter of every frame, sorting the map's whole memory up to 17 ms at
 // once, and a group of pieces that came on screen together (up to 45) was sent to the graphics

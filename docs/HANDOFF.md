@@ -6,6 +6,14 @@ and the model section of `docs/SETUP.md`.
 
 ## Start here (state on 23 Dec 2026)
 
+- **23 Dec 2026 (evening): Test2 draws like Test3 now, and Test3 has a little more map.** The owner's card: Test3 at 56, 61, 61
+  fps; they said yes to both. Test2's own choices (`TUNE_TEST2` in `src/engine/three/tuning.ts`) are what that card
+  measured: joined full-screen steps, lighter clouds' shadows, the packed, focused map in even steps, no blur
+  behind the buttons. Test3 is the same with `pieces` 1.4 instead of 1.2 (294 pieces at Sharper on a tablet; the card's "a
+  third more" was 336, at 60 fps). `TUNE_BEFORE` stays for the speed test's "as before 22 Dec" row and `?tune=`. The card
+  is now named after the copy it runs in. Test2 keeps its own playnes, pilots and cabins.
+  Low over Manhattan in Test2 (test browser, iPad size): 237 pieces instead of 155, 160 MB of map instead of 295, none
+  refused instead of 777. At iPhone size (low look): 170 pieces, no errors. Not yet seen on a real iPad or iPhone.
 - **23 Dec 2026 (day): the stutter over New York, and the third speed-test card.** Owner's card (iPad, Test3 521755e):
   50-59 fps, against 59-60 on the card before; and "every so often the game would stutter - perhaps while
   loading more tiles? It was noticeable."
@@ -17,7 +25,7 @@ and the model section of `docs/SETUP.md`.
   slightly wider and further view (no gaps in turns at 10-60 deg/s; faster: every frame); memory tidied 3 times a second; map photos are opened in the
   background worker (Safari opens them on the game's thread); quicker ground trees. Work a frame 12.3 -> 9.4 ms
   here with the same number of pieces; settled picture the same. *The piece limit* is back from 1.5 to 1.2 times `maxTiles`
-  (377 at Sharper on a tablet): the higher one is what cost the iPad its 60 fps. The speed test has a new row, "Map's
+  (252 at Sharper on a tablet): the higher one is what cost the iPad its 60 fps. The speed test has a new row, "Map's
   work in every frame". *Owner's next card (4846dd1): 56, 61, 61 fps, processor 4 ms.* Measuring script idea: replace gl.drawElements with an
   empty function, then log every frame's uploads.
 - **23 Dec 2026 (night): five jobs while the owner slept.** Owner: "Can't speed test right now. Anything you can
@@ -912,11 +920,14 @@ and the model section of `docs/SETUP.md`.
         walking, the steps, and getting into the pilot's seat.
   - [ ] You: Free Flight with "Start outside your playne" on: is the distance right, for a small
         and a big playne?
-  - [ ] You: a few minutes over New York in Google mode, Sharper: is the stutter gone, are the buildings crisp, and does anything
-        flicker, stay blurry or go missing (also at the edges in a quick turn)?
+  - [ ] You: a few minutes over New York in Google mode, Sharper: any stutter left, are the buildings crisp, and does
+        anything flicker, stay blurry or go missing (also at the edges in a quick turn)? Then the speed test and
+        a photo of the card (Test3 now draws a little more map).
   - [ ] You: is the ground ahead crisper in Google mode, and does Test3 feel smoother? Look at the clouds
         and the edges of the wings too: anything worse than before?
   *Test2 on the iPad (Google mode unless said):*
+  - [ ] You: Test2 with Test3's faster drawing and sharper map: a few minutes over New York at Sharper. Smoother, sharper,
+        anything worse than before (clouds, wing edges, buttons)? Then its speed test and a photo of the card.
   - [ ] You: start at LaGuardia, also right after a long flight somewhere else (Salt Lake City):
         on the runway, never under it, and the loading screen about as quick as other airports
         (fixed 21 Dec evening, see the entry at the top).
@@ -963,8 +974,6 @@ and the model section of `docs/SETUP.md`.
         with: map data and Google's terms, playne names and shapes, voices, sounds, fonts,
         models and code licences, children's privacy rules, app stores, running costs.
   *To build:*
-  - [ ] Give Test2 the faster drawing and the sharper map too, once they have proven themselves in Test3
-        (docs/PLAN-fps-and-detail.md).
   - [ ] Test2 Phase 2 remainder: home screen and hangar on the three.js engine, lighter haze over
         the photo map, screenshot set, speed test on the iPad.
   - [ ] Invite codes, daily flight counter, "resting" message (after the sharing decision).

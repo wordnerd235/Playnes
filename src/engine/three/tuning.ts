@@ -1,7 +1,7 @@
 // How Test2 and Test3 draw each frame: choices that trade graphics work for looks
 // (docs/PLAN-fps-and-detail.md), and the parts the speed test switches off one at a time to see
-// what each costs. Test2 keeps every choice as it was; Test3 uses all of them but `sharpen`, which
-// won nothing on the owner's iPad (speed test, 22 Dec).
+// what each costs. Both use all of them but `sharpen`, which won nothing on the owner's iPad (speed
+// test, 22 Dec). Test2 since 23 Dec, after the owner's iPad ran them at 60 fps in Test3.
 
 export interface Tuning {
   /** Glow, tone mapping and colour in one full-screen step instead of three (same picture). */
@@ -21,6 +21,8 @@ export interface Tuning {
   packed: boolean;
   /** Google's map: choosing, tidying and sending pieces spread over the frames (mapPace.ts). */
   steady: boolean;
+  /** Google's map: pieces that may be on screen, against device.ts's number (when a flight starts). */
+  pieces: number;
   /** The depth buffer read where it is instead of copied, and not kept when nobody reads it. */
   leanDepth: boolean;
   /** The glow worked out from half the picture's size (needs `merged`). */
@@ -45,20 +47,23 @@ export interface Parts {
   map: boolean;
 }
 
-/** Everything as it was before 22 Dec 2026 (and still is in Test2). */
-export const TUNE_BEFORE: Readonly<Tuning> = { merged: false, smallColour: false, lightClouds: false, edges: "smaa", slant: 1, focusMap: false, packed: false, steady: false, leanDepth: false, smallGlow: false, flatGlass: false, sharpen: false };
-/** Test3. */
-export const TUNE_TEST3: Readonly<Tuning> = { ...TUNE_BEFORE, merged: true, smallColour: true, lightClouds: true, edges: "fxaa", slant: 4, focusMap: true, packed: true, steady: true, leanDepth: true, smallGlow: true, flatGlass: true };
+/** Everything as it was before 22 Dec 2026. */
+export const TUNE_BEFORE: Readonly<Tuning> = { merged: false, smallColour: false, lightClouds: false, edges: "smaa", slant: 1, focusMap: false, packed: false, steady: false, pieces: 1, leanDepth: false, smallGlow: false, flatGlass: false, sharpen: false };
+/** Test2: as the owner's iPad ran it at 60 fps (the card of 23 Dec, 4846dd1). */
+export const TUNE_TEST2: Readonly<Tuning> = { ...TUNE_BEFORE, merged: true, smallColour: true, lightClouds: true, edges: "fxaa", slant: 4, focusMap: true, packed: true, steady: true, pieces: 1.2, leanDepth: true, smallGlow: true, flatGlass: true };
+/** Test3: a little more map (that card's "a third more pieces", 1.6, still ran at 60). */
+export const TUNE_TEST3: Readonly<Tuning> = { ...TUNE_TEST2, pieces: 1.4 };
 export const ALL_PARTS: Readonly<Parts> = { cloudShadows: true, glow: true, edges: true, haze: true, playne: true, map: true };
 
 const TEST3 = typeof __TEST3__ !== "undefined" && __TEST3__;
 
 /** The game's own choice; ?tune=slant:4,sharpen:1 changes it (test tools). */
 export function defaultTuning(search = typeof location === "undefined" ? "" : location.search, test3 = TEST3): Tuning {
-  const t: Tuning = { ...(test3 ? TUNE_TEST3 : TUNE_BEFORE) };
+  const t: Tuning = { ...(test3 ? TUNE_TEST3 : TUNE_TEST2) };
   for (const part of (new URLSearchParams(search).get("tune") ?? "").split(",")) {
     const [k, v] = part.split(":");
     if (k === "edges") t.edges = v === "fxaa" ? "fxaa" : "smaa";
+    else if (k === "pieces") t.pieces = Math.max(0.5, Math.min(4, Number(v) || 1));
     else if (k === "slant") t.slant = Math.max(1, Math.min(16, Number(v) || 1));
     else if (k === "merged" || k === "smallColour" || k === "lightClouds" || k === "focusMap" || k === "packed" || k === "steady" || k === "leanDepth" || k === "smallGlow" || k === "flatGlass" || k === "sharpen") t[k] = v !== "0";
   }

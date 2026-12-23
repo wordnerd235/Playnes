@@ -1,12 +1,12 @@
 // Speed test for Test2 and Test3 (grown-up settings, Google mode): where each frame's time goes.
 // Flies the same few hundred metres over New York again and again at Sharper, each time with one
 // part of the picture left out, or one of the faster ways to draw it (engine/three/tuning.ts)
-// switched back, and shows how many milliseconds each saves against "Test3 now". That one is
+// switched back, and shows how many milliseconds each saves against "Test3 now" (or Test2). That one is
 // measured at the start, in the middle and at the end, since an iPad slows down as it warms up.
 // About five minutes; the results card is meant to be screenshotted.
 
 import type { Parts, Tuning } from "../engine/three/tuning.ts";
-import { TUNE_BEFORE, TUNE_TEST3 } from "../engine/three/tuning.ts";
+import { defaultTuning, TUNE_BEFORE } from "../engine/three/tuning.ts";
 import { cloudPrefs } from "../world/cloudPrefs.ts";
 import { detailBudget, deviceClass } from "../world/device.ts";
 import { poseAt, SPEED_TEST_AIRPORT, type SpeedTestHost } from "./speedTest.ts";
@@ -18,7 +18,7 @@ interface PartTest {
   clouds?: boolean;
   res?: number;
   parts?: Partial<Parts>;
-  /** Changes to how Test3 draws. */
+  /** Changes to how the copy draws. */
   tune?: Partial<Tuning>;
   /** The buttons, dials and gauges (page elements the browser lays over the map). */
   hud?: boolean;
@@ -30,16 +30,19 @@ interface PartTest {
   big?: boolean;
 }
 
+/** Which copy this is: its name on the card, and how it draws. */
+const COPY = typeof __TEST3__ !== "undefined" && __TEST3__ ? "Test3" : "Test2";
+
 const COSTS = "What each part costs";
 const OLD = "One thing back to the old way";
 const TRY = "To try";
 
 // Version 2 (after the owner's first card, iPad, 22 Dec: 25.6 ms with everything on, 20.4 with all
-// the new ways to draw): measured against Test3 as it is now. New: the buttons laid over the map,
+// the new ways to draw): measured against the copy as it is now. New: the buttons laid over the map,
 // more map, and what each new way is worth on its own. (Since 23 Dec the number of pieces, not their
 // size, decides how fine the map is: detailShare.ts.)
 export const PART_TESTS: readonly PartTest[] = [
-  { name: "Test3 now", reference: true },
+  { name: `${COPY} now`, reference: true },
   { group: COSTS, name: "Without 3D clouds", big: true, clouds: false },
   { group: COSTS, name: "Without the clouds' inner shadows", big: true, parts: { cloudShadows: false } },
   { group: COSTS, name: "Without the glow", big: true, parts: { glow: false } },
@@ -48,17 +51,17 @@ export const PART_TESTS: readonly PartTest[] = [
   { group: COSTS, name: "Without the map", parts: { map: false } },
   { group: COSTS, name: "Without buttons and dials", hud: false },
   { group: COSTS, name: "Fewer pixels (Normal)", res: 0.8 },
-  { name: "Test3 now, again", reference: true },
+  { name: `${COPY} now, again`, reference: true },
   { group: OLD, name: "Blur behind the buttons", tune: { flatGlass: false } },
   { group: OLD, name: "Map's work in every frame", tune: { steady: false } },
   { group: OLD, name: "Depth copied and kept", tune: { leanDepth: false } },
   { group: OLD, name: "Full-size glow", big: true, tune: { smallGlow: false } },
   { group: OLD, name: "Clouds' inner shadows", big: true, tune: { lightClouds: false } },
   { group: OLD, name: "Three-step edge smoothing", big: true, tune: { edges: "smaa" } },
-  { group: OLD, name: "All of it, as in Test2", tune: TUNE_BEFORE },
+  { group: OLD, name: "All of it, as before 22 Dec", tune: TUNE_BEFORE },
   { group: TRY, name: "Draw at Normal, sharpen", tune: { sharpen: true } },
   { group: TRY, name: "A third more map pieces", pieces: 1.33 },
-  { name: "Test3 now, at the end", reference: true },
+  { name: `${COPY} now, at the end`, reference: true },
 ];
 
 export interface PartResult {
@@ -130,7 +133,7 @@ export async function runPartsTest(host: SpeedTestHost, progress: (msg: string) 
     w.benchmark({ sse, res: 1, fxaa: false });
     cloudPrefs.style = "light"; // (the default look; main.ts puts the owner's back afterwards)
     w.setClouds(true);
-    w.tune(TUNE_TEST3, {});
+    w.tune(defaultTuning(), {});
     // Fly the stretch once so its map pieces are in memory, then wait for the rest.
     progress("Loading the city...");
     await wait(SETTLE_MS + MEASURE_MS);
@@ -147,7 +150,7 @@ export async function runPartsTest(host: SpeedTestHost, progress: (msg: string) 
       progress(`Test ${i + 1} of ${tests.length}: ${p.name}`);
       w.setClouds(p.clouds ?? true);
       w.benchmark({ sse, pieces: p.pieces, res: p.res ?? 1, fxaa: false });
-      w.tune({ ...TUNE_TEST3, ...p.tune }, { ...p.parts });
+      w.tune({ ...defaultTuning(), ...p.tune }, { ...p.parts });
       document.documentElement.classList.toggle("no-hud", p.hud === false);
       if (p.pieces) {
         // The finer pieces have to arrive first (up to 20 s, round the same stretch).

@@ -80,7 +80,7 @@ export const SETTLED_FINAL_MAX_ERR = 40;
 
 const _s = new Sphere();
 let quickTrees = false;
-/** Test3: bounds trees that are quicker to build (a new piece under the playne: up to 7 ms in one frame), same answers. */
+/** `steady`: bounds trees that are quicker to build (a new piece under the playne: up to 7 ms in one frame), same answers. */
 export function setQuickTrees(on: boolean): void {
   quickTrees = on;
 }

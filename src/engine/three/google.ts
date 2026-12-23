@@ -136,7 +136,7 @@ export class GoogleTiles {
     renderer.state.unbindTexture();
   }
 
-  /** Test3 (`focusMap`): the detail goes where you look, and is loaded a little ahead (detailShare.ts). */
+  /** `focusMap`: the detail goes where you look, and is loaded a little ahead (detailShare.ts). */
   setFocus(on: boolean): void {
     this.focused = on;
   }
@@ -237,13 +237,13 @@ export class GoogleTiles {
   }
 
   private view: PerspectiveCamera | null = null;
-  /** Test3 (`steady`): the map's work spread over the frames (mapPace.ts). */
+  /** `steady`: the map's work spread over the frames (mapPace.ts). */
   setSteady(on: boolean): void {
     if (on !== this.pace.on) this.pace.set(on);
   }
 
   private packer: PicturePacker | null = null;
-  /** Test3 (`packed`): map pictures at an eighth of the memory, where the device can (packPictures.ts). */
+  /** `packed`: map pictures at an eighth of the memory, where the device can (packPictures.ts). */
   packPictures(renderer: WebGLRenderer): void {
     if (this.packer || !PicturePacker.works(renderer)) return;
     this.packer = new PicturePacker(2);
