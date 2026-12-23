@@ -58,9 +58,9 @@ describe("where the map's detail goes", () => {
     expect(v.update(p, now + 5).length()).toBe(0);
   });
 
-  it("looks ahead by speed, up to a kilometre", () => {
-    expect(lookAheadM(60)).toBe(240);
-    expect(lookAheadM(400)).toBe(1000);
+  it("looks ahead by speed, up to 750 m", () => {
+    expect(lookAheadM(60)).toBe(180);
+    expect(lookAheadM(400)).toBe(750);
     expect(lookAheadM(-5)).toBe(0);
   });
 });
