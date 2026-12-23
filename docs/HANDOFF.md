@@ -36,12 +36,22 @@ and the model section of `docs/SETUP.md`.
   no cost and lists everything it got. The real counter names are still not confirmed. Check: `tools/check-usage.cjs`. (Browser
   checks with Google's map use the owner's key and count as openings too.)
 - **National photo map** (not in the game): `scripts/world/photo_us.py`, ESA WorldCover 2021, zoom 12. It was being built in a cloud
-  container (about 3 GB in all; not kept when that ends; it can be stopped and started). Needs a place to live: Cloudflare R2, which the
-  owner has to switch on.
-- **Physics check** (report only; owner: "No action on findings yet tho"). Good: speeds, climb, ceilings, Cessna stall. Off: brakes 1.5-2 times too strong; big jets
-  take off in about 60% of the published distance; lift-off uses true instead of indicated speed (Denver, Aspen); PC-12 and PC-24 stall
-  figures are the full-flap ones; F-16 turns and pushes too well (always afterburner); Cessna best glide 81 kt instead of 68; no
-  weight or fuel; no roll or pitch inertia; no hot or cold days; no ground effect or vortex ring for the Chinook.
+  container (about 3 GB in all; not kept when that ends; it can be stopped and started). Needs a place to live: Cloudflare R2 (first 10 GB
+  free) or Backblaze B2; the owner has to open the account. It stops when the container restarts: run it again, finished blocks are kept.
+- **Physics fixes** (owner, 23 Dec: "Fix all the physics issues except don't do fuel/weight yet"). Shared code: /test/, Test2, Test3; the main
+  game is pinned. All in `src/sim/physics.ts`, `assist.ts`, `src/data/aircraft.ts`; `tests/bookNumbers.test.ts` holds them to published numbers.
+  - Lift-off, pull hint and lessons go by indicated airspeed (Denver, Aspen: a longer, faster roll).
+  - Takeoffs: `takeoffFt` (published, over 50 ft) sets `takeoffPush` per playne; the 1.3 x push in Easy is gone. The jets' published
+    figures allow for an engine failing, so the game aims at 80% of them. If speeds or thrust change, the test prints the new `takeoffPush`.
+    G650ER, G700 and (Telluride only) Falcon 8X can't lift off before the end of 9 short or high airline runways (Telluride, Jackson Hole...).
+  - Wheel brakes per kind (`BRAKES`), reversers 0.07 g: landings average the published distances, each within 35%.
+  - PC-12 and PC-24: flaps-up and takeoff-flap stall speeds of their own (`vstallClean`, `vstallTakeoff`; `stallSpeed()`). The PC-24's
+    flaps-up figure (104) is an estimate; the PC-12's come from 1.3 Vs in a Swiss handbook page. The hangar shows the flaps-down speed.
+  - F-16: thrust grows with speed (1.15 x its weight standing still), the afterburner is the last tenth of the lever (`BURNER_LEVER`),
+    hard turns cost speed (`HARD_TURN`): holds about 20 degrees a second at sea level, 15 at 15,000 ft (was 26 and 18).
+  - Cessna: best glide at 68 knots (`vglide`, `windmillK`: the propeller brakes at idle).
+  - Not done: fuel and weight (owner: not yet); roll and pitch inertia, hot and cold days, the Chinook's ground effect and vortex ring
+    (not asked about yet).
 
 - **23 Dec 2026 (UTC): commercial assessment written.** Owner: "Note, this is no longer a game targeted at children." New text and
   features are for a general audience from now on; the existing child wording stays until the owner says to change it. The
@@ -1015,6 +1025,8 @@ and the model section of `docs/SETUP.md`.
   - [ ] You: flying low and long near Mobile, and in a big jet: any graphics crash? If so, send a photo of the "GL lost"
         line in the performance numbers.
   - [ ] You: smooth now? Flaps up and down, lift-off, flying about 1,500 ft up, and when a message or the co-pilot comes on.
+  - [ ] You: the new flight physics: a big jet's takeoff and landing (longer), Denver or Aspen, the F-16's afterburner and hard
+        turns, gliding the Cessna at 68 knots. Realistic, and still fun?
   - [ ] You: the sea near Boston: are the gaps gone?
   - [ ] You: first person: look down in the cockpit, in the cabin and outside: is your own body right?
   - [ ] You: the Cessna's back seats: nothing sticks through any more?
@@ -1062,7 +1074,8 @@ and the model section of `docs/SETUP.md`.
   - [ ] You: photo map test (Tri-Cities, New York): decide whether to grow it.
   *Decisions:*
   - [ ] You: where the photo map of the whole country lives (Cloudflare R2: you switch it on), and how sharp it should be.
-  - [ ] You: which of the physics findings to fix.
+  - [ ] You: the smaller physics items: playnes that take a moment to start rolling, hot and cold days, the Chinook's
+        cushion of air near the ground. Wanted?
   - [ ] You: how to share the game with the Google map (plan: docs/PLAN-sharing-and-google-costs.md),
         then set Google's daily quota and budget alerts.
   - [ ] You: a version to sell: which map it uses, made-up playne names or not, and where it is sold

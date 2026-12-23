@@ -8,7 +8,7 @@ import type { DoorPart } from "../data/rigTypes.ts";
 import { RIGS } from "../data/rigs.ts";
 import type { AircraftDef } from "../data/aircraft.ts";
 import { angleDiff, clamp, DEG, destination, type LatLon } from "../sim/geo.ts";
-import { indicated, speedOfSound, type FlightState } from "../sim/physics.ts";
+import { BURNER_LEVER, indicated, speedOfSound, type FlightState } from "../sim/physics.ts";
 import type { World } from "../world/world.ts";
 import { MOVES } from "../avatar/moves.ts";
 import { AvatarActor } from "../avatar/actor.ts";
@@ -449,12 +449,12 @@ export class PlaneView {
       this.hinge(`spoiler${side}`, this.brakeT * 45); // jets: spoiler panels rise from the wing
       this.hinge(`brake${side}D`, -this.brakeT * 50);
     }
-    // Afterburner: lights at full power, flickering a little.
+    // Afterburner: lights in the last tenth of the lever, flickering a little.
     if (n.burner && this.originals.burner) {
-      const on = s.throttle > 0.93;
+      const on = s.throttle > BURNER_LEVER;
       n.burner.show = on;
       if (on) {
-        const k = 0.85 + 0.15 * Math.sin(this.time * 47) * Math.sin(this.time * 31) + (s.throttle - 0.93) * 2;
+        const k = 0.85 + 0.15 * Math.sin(this.time * 47) * Math.sin(this.time * 31) + (s.throttle - BURNER_LEVER) * 1.5;
         n.burner.matrix = Matrix4.multiply(this.originals.burner, Matrix4.fromScale(new Cartesian3(1, 1, k)), new Matrix4());
       }
     }

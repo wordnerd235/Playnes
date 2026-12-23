@@ -37,7 +37,7 @@ import { agreedOffset } from "./groundOffset.ts";
 import { fixKnown, plausibleRunwayHeight, startHeight, strikeCrashes, touchdownKind, type GroundRead } from "./ground.ts";
 import { Cockpit, PassengerWindow } from "../ui/cockpit.ts";
 import { HudGlass } from "../ui/hudGlass.ts";
-import { createState, densityRatio, indicated, perfFor, speedOfSound, step, type Commands, type FlightState, type Perf } from "../sim/physics.ts";
+import { createState, densityRatio, indicated, perfFor, speedOfSound, stallSpeed, step, type Commands, type FlightState, type Perf } from "../sim/physics.ts";
 import type { Hud, HudData, Prompt } from "../ui/hud.ts";
 import { gfxOn } from "../world/safety.ts";
 import type { World } from "../world/world.ts";
@@ -1497,7 +1497,7 @@ export class FlightSession {
 
   openMap(): void {
     if (this.mission.kind !== "sandbox" || !this.s) return;
-    this.autopilot = { heading: this.s.heading, alt: Math.max(this.s.alt, this.groundHeightAt(this.s) + 150), ias: Math.max(indicated(this.s.speed, this.s.alt), this.p.vapp * 1.1) };
+    this.autopilot = { heading: this.s.heading, alt: Math.max(this.s.alt, this.groundHeightAt(this.s) + 150), ias: Math.max(indicated(this.s.speed, this.s.alt), this.p.vapp * 1.1, stallSpeed(this.p, this.s.flaps) * 1.25) };
     if (!this.s.onGround) void this.say(LINES.mapAutopilot, true);
     this.d.hud.openBigMap({ pos: this.s, heading: this.s.heading, target: this.navTarget, route: this.route ? this.route.points.slice(this.routeIndex + 1) : null, direct: this.heli, turns: this.routeTurns() }, (a: Airport | null) => {
       this.setNavTarget(a);
@@ -1620,19 +1620,19 @@ export class FlightSession {
       // Centerline helper on a runway when the stick is centred (if the co-pilot helps).
       if (this.d.freeHelp && overRunway && rwHdg !== null && Math.abs(roll) < 0.1) g.groundHeading = rwHdg;
       // Taking off (power up, past rotation speed): hint to pull back.
-      if (s.speed > p.vr && c.throttle > 0.5 && !this.said.has("pullHint")) {
+      if (indicated(s.speed, s.alt) > p.vr && c.throttle > 0.5 && !this.said.has("pullHint")) {
         this.said.add("pullHint");
         void this.say(LINES.pullToTakeoff);
         this.hudPrompt("pull");
       }
-      if (c.throttle <= 0.5 || s.speed < p.vr * 0.8) this.hudPrompt(null);
+      if (c.throttle <= 0.5 || indicated(s.speed, s.alt) < p.vr * 0.8) this.hudPrompt(null);
       if (s.speed < 25 * KT) brake = Math.max(brake, c.throttle < 0.15 ? 0.4 : 0);
     } else {
       if (ap) {
         throttle = null; // autopilot holds the speed it had when the map opened
       } else if (this.d.autoSpeed) {
         // Optional kid mode: the lever chooses a speed and the co-pilot works the power.
-        const slow = p.vapp * 0.95;
+        const slow = Math.max(p.vapp * 0.95, stallSpeed(p, s.flaps) * 1.22);
         g.targetSpeed = slow + c.throttle * (p.speedLimit - slow);
         throttle = null;
       }
@@ -2721,12 +2721,12 @@ export class FlightSession {
         g.groundHeading = this.dep.heading;
         throttle = c.throttle;
         // Keep the lesson on the ground: ease off power near rotation speed.
-        if (s.speed > p.vr * 0.75) throttle = Math.min(throttle, 0.15);
+        if (indicated(s.speed, s.alt) > p.vr * 0.75) throttle = Math.min(throttle, 0.15);
         break;
       case "roll": {
         g.groundHeading = this.dep.heading;
         g.wantRotate = true;
-        const vrNear = s.speed >= p.vr * 0.97;
+        const vrNear = indicated(s.speed, s.alt) >= p.vr * 0.97;
         if (s.speed > 30 * KT && this.ac.kind !== "jet") this.sayOnce("alive", LINES.airspeedAlive);
         if (s.speed > 80 * KT && this.ac.kind === "jet") this.sayOnce("80", LINES.eightyKnots);
         if (vrNear && !this.said.has("rotate")) {

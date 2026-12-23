@@ -87,21 +87,24 @@ describe("the tightest turn", () => {
     const ac = AIRCRAFT.find((a) => a.id === id)!, p = perfFor(ac), alt = 900;
     const s = createState({ lat: 40, lon: -75, alt, heading: 0, onGround: false, speed: (kt * 0.514444) / Math.sqrt(densityRatio(alt)), gearDown: ac.shape.fixedGear, flaps: 0, throttle: 1 });
     const stick = squareStick({ x: Math.cos(deg * DEG), y: Math.sin(deg * DEG) }), mem = createMemory();
-    let turned = 0, t = 0, load = 0, low = alt;
+    let turned = 0, t = 0, load = 0, low = alt, quarter = 0;
     for (; turned < 360 && t < 200; t += DT) {
       const was = s.heading;
       const g: Guidance = { targetHeading: null, targetVs: 0, targetSpeed: null, agl: alt, runwayAgl: null, landing: false, autoFlare: false, groundHeading: null, wantRotate: false, autoRotate: false, powerGlide: true, maxBank: tightestBank(s, p, ac.kind === "fighter" ? 80 : 60, stick.y) };
       step(s, computeCommands(2, { roll: stick.x, pitch: stick.y, throttle: 1, brake: 0 }, g, s, p, mem, DT), p, { groundHeight: 0 }, DT);
       turned += angleDiff(s.heading, was);
+      if (!quarter && turned >= 90) quarter = t;
       load = Math.max(load, s.load ?? 1);
       low = Math.min(low, s.alt);
     }
-    return { t, load, lost: alt - low };
+    return { t, quarter, load, lost: alt - low };
   };
-  it("the F-16 uses its 9 g, also with the stick pulled back a little (was 36 and 109 s)", () => {
+  it("the F-16 uses its 9 g, also with the stick pulled back a little (was 36 and 109 s), then slows to what it can hold", () => {
     for (const deg of [0, 20, 45]) {
       const c = circle("f16", 450, deg);
-      expect(c.t, `${deg}`).toBeLessThan(22);
+      // (At 45 degrees it's also pulling up into a steep climb, which costs it its speed.)
+      expect(c.t, `${deg}`).toBeLessThan(deg < 45 ? 26 : 36);
+      expect(c.quarter, `${deg}`).toBeLessThan(5.2);
       expect(c.load).toBeGreaterThan(8.5);
       expect(c.load).toBeLessThanOrEqual(9.01);
     }
@@ -112,7 +115,7 @@ describe("the tightest turn", () => {
       const side = circle(ac.id, fast, 0);
       if (ac.kind === "jet") expect(side.load, ac.id).toBeGreaterThan(2.4);
       for (const deg of [20, 45]) {
-        expect(circle(ac.id, fast, deg).t, `${ac.id} ${deg}`).toBeLessThan(side.t * 1.1);
+        if (ac.kind !== "fighter") expect(circle(ac.id, fast, deg).t, `${ac.id} ${deg}`).toBeLessThan(side.t * 1.1);
         expect(circle(ac.id, slow, deg).lost, `${ac.id} ${deg}`).toBeLessThan(15);
       }
     }

@@ -7,7 +7,7 @@
 //                    back/forward = pitch rate (let go and it keeps that climb or descent,
 //                    as if trimmed). A steep bank without back pressure lets the nose drop.
 
-import { excessAccel, indicated, type Commands, type FlightState, type Perf } from "./physics.ts";
+import { excessAccel, indicated, stallMargin, stallSpeed, type Commands, type FlightState, type Perf } from "./physics.ts";
 import { angleDiff, clamp, lerp } from "./geo.ts";
 
 export interface StickInput {
@@ -117,7 +117,7 @@ function realStick(input: StickInput, g: Guidance, s: FlightState, p: Perf, mem:
  */
 export function tightestBank(s: FlightState, p: Perf, usual: number, pull = 0): number {
   // (physics.ts holds the nose down below 1.2 x the turning stall speed, which grows with the root of g.)
-  const n = Math.min(p.gLimit, (indicated(s.speed, s.alt) / (p.vstall * (1 - 0.06 * s.flaps) * 1.23)) ** 2);
+  const n = Math.min(p.gLimit, (indicated(s.speed, s.alt) / (stallSpeed(p, s.flaps) * 1.23)) ** 2);
   const holds = Math.max(25, n > 1 ? Math.acos(1 / n) / DEG : 0);
   const most = p.kind === "jet" || p.kind === "fighter" ? Math.max(usual, holds) : usual;
   return lerp(most, Math.min(most, holds), clamp(pull / 0.3, 0, 1));
@@ -191,8 +191,9 @@ export function computeCommands(
   // Speed protection: if the climb is bleeding off too much speed, climb less steeply. (With
   // real controls only close to the stall: holding a climb at low power slows the playne.)
   if (!s.onGround && targetVs > 0) {
-    const lo = p.vstall * (real ? 1.1 : 1.2);
-    const hi = real ? p.vstall * 1.3 : Math.max(lo + 1, p.vclimb * 0.85);
+    const vs = stallSpeed(p, s.flapsNow ?? s.flaps);
+    const lo = vs * (real ? Math.min(1.1, stallMargin(s, p)) : stallMargin(s, p));
+    const hi = real ? vs * 1.3 : Math.max(lo + 1, p.vclimb * 0.85);
     targetVs *= clamp((ias - lo) / (hi - lo), 0, 1);
   }
 

@@ -85,7 +85,7 @@ export interface StepEnv {
   /** What the wheels roll on (grass slows you down more). Default runway. */
   surface?: "runway" | "grass";
   /**
-   * Grown-up "Real controls": no extra push on the takeoff roll, and engines that take their
+   * Grown-up "Real controls": engines that take their
    * real time to wind up (a jet about 4 s from idle to full power).
    */
   real?: boolean;
@@ -107,7 +107,12 @@ export interface Perf {
   vr: number;
   vapp: number;
   vclimb: number;
+  /** Stall speed with the flaps up (see stallSpeed for the rest). */
   vstall: number;
+  /** Stall speeds with flaps 0, 1, 2 and 3. */
+  vstalls: readonly [number, number, number, number];
+  /** The flaps-up stall speed is the maker's own, not worked out from the flaps-down one. */
+  bookStall: boolean;
   /** Maximum operating indicated airspeed. */
   vmo: number;
   mmo: number;
@@ -125,6 +130,13 @@ export interface Perf {
   inducedK: number;
   /** Best glide ratio used for calibration. */
   glideRatio: number;
+  /** Drag of a propeller the air turns (power at idle), like dragK. 0 = none. */
+  windmillK: number;
+  /** Share of the climb's thrust there is on the takeoff roll (AircraftDef.takeoffPush). */
+  takeoffPush: number;
+  /** Wheel brakes at full, and what the spoilers add to them, in g. */
+  brakeG: number;
+  spoilerG: number;
   fixedGear: boolean;
   rollRate: number;
   /** Steepest flight path (sine of the angle) the playne will fly. */
@@ -183,6 +195,28 @@ const SPEED_LAPSE = 0.25;
 const CRUISE_POWER = 0.92;
 
 /**
+ * Engine thrust against speed (1 at the speeds a jet cruises at). The fighter's engine is fed by its own
+ * speed: standing still it gives 1.1 times the playne's weight, near the speed of sound a good half more.
+ */
+function speedShape(kind: AircraftDef["kind"], tas: number, h: number, cruiseTas: number): number {
+  const ram = kind === "fighter" ? 0.62 + 0.38 * clamp(tas / speedOfSound(h) / 0.9, 0, 1) : 1;
+  return ram * Math.max(0, 1 - SPEED_LAPSE * (tas / cruiseTas));
+}
+
+/** The F-16's lever: up to here without the afterburner, above it with. */
+export const BURNER_LEVER = 0.9;
+/** Thrust without the afterburner, as a share of the most (17,000 of 29,000 lb). */
+const DRY_THRUST = 0.59;
+/** Share of the engine's full thrust at a lever setting. */
+export function leverThrust(kind: AircraftDef["kind"], lever: number): number {
+  if (kind !== "fighter") return lever;
+  return lever <= BURNER_LEVER ? (lever / BURNER_LEVER) * DRY_THRUST : DRY_THRUST + ((lever - BURNER_LEVER) / (1 - BURNER_LEVER)) * (1 - DRY_THRUST);
+}
+
+/** Wheel brakes at full and what ground spoilers add, in g: fitted to the published landing distances (tests/bookNumbers.test.ts). */
+const BRAKES: Record<AircraftDef["kind"], [number, number]> = { piston: [0.17, 0], turboprop: [0.27, 0], jet: [0.24, 0.1], fighter: [0.2, 0.06], helicopter: [0.3, 0] };
+
+/**
  * Calibrated so that each aircraft
  *   1. climbs at its book climb rate at its climb speed at sea level (clean, full power), and
  *   2. cruises at its book true airspeed at its cruise altitude at 92% power.
@@ -197,14 +231,18 @@ export function perfFor(ac: AircraftDef): Perf {
   // Best glide ratio (lift / drag): about 9 for a Cessna, 13 for a turboprop, 14-18 for jets.
   const glideRatio = ac.kind === "piston" ? 9 : ac.kind === "turboprop" ? 13 : ac.kind === "fighter" ? 8 : 14 + clamp((ac.shape.length - 12) / 22, 0, 1) * 4;
   // Drag = Kp*EAS^2 + Ki/EAS^2 has its minimum 2*sqrt(Kp*Ki) = g / glideRatio.
-  const kiFor = (kp: number) => (G / glideRatio) ** 2 / (4 * kp);
+  // A propeller playne's glide is measured with the propeller turning in the wind, a brake of its own: its book
+  // best-glide speed gives the drag from lift, and the propeller is what is missing at idle (windmillK).
+  const vg = (ac.vglide ?? 0) * KT;
+  const kiGlide = (G / glideRatio / 2) * vg * vg;
+  const kiFor = (kp: number) => kiGlide || (G / glideRatio) ** 2 / (4 * kp);
   // Cruise balance gives thrust for a given Kp; then find Kp so the sea-level climb matches the book.
   const accelFor = (kp: number) => {
     const easC2 = sigC * vc * vc;
-    return (kp * easC2 + kiFor(kp) / easC2) / (CRUISE_POWER * (1 - SPEED_LAPSE) * sigC ** lapse);
+    return (kp * easC2 + kiFor(kp) / easC2) / (CRUISE_POWER * speedShape(ac.kind, vc, ac.cruiseAltFt * 0.3048, vc) * sigC ** lapse);
   };
   const climbResidual = (kp: number) =>
-    accelFor(kp) * (1 - SPEED_LAPSE * (vclimb / vc)) - kp * vclimb * vclimb - kiFor(kp) / (vclimb * vclimb) - (G * climbMax) / vclimb;
+    accelFor(kp) * speedShape(ac.kind, vclimb, 0, vc) - kp * vclimb * vclimb - kiFor(kp) / (vclimb * vclimb) - (G * climbMax) / vclimb;
   // Find where the climb residual changes sign (scan Kp in log space, keep the largest-Kp
   // crossing: parasite drag dominates at cruise, as on real aircraft), then bisect.
   let lo = 0;
@@ -227,11 +265,16 @@ export function perfFor(ac: AircraftDef): Perf {
     else hi = mid;
   }
   const dragK = Math.sqrt(lo * hi);
+  const flaps0 = ac.vstallClean ?? ac.vstall;
+  // (Flaps lower the stall speed by about 6% a step, or by what the maker says.)
+  const stalls = ac.vstallClean ? [flaps0, ac.vstallTakeoff ?? flaps0 * 0.86, ac.vstall * 1.03, ac.vstall] : [0, 1, 2, 3].map((n) => flaps0 * (1 - 0.06 * n));
   return {
     vr: ac.vr * KT,
     vapp: ac.vapp * KT,
     vclimb,
-    vstall: ac.vstall * KT,
+    vstall: flaps0 * KT,
+    bookStall: !!ac.vstallClean,
+    vstalls: stalls.map((v) => v * KT) as [number, number, number, number],
     vmo: ac.vmo * KT,
     mmo: ac.mmo,
     cruiseTas: vc,
@@ -241,6 +284,10 @@ export function perfFor(ac: AircraftDef): Perf {
     dragK,
     inducedK: kiFor(dragK),
     glideRatio,
+    windmillK: vg ? Math.max(0, G / glideRatio / 2 / (vg * vg) - dragK) : 0,
+    takeoffPush: ac.takeoffPush ?? 1,
+    brakeG: BRAKES[ac.kind][0],
+    spoilerG: BRAKES[ac.kind][1],
     fixedGear: ac.shape.fixedGear,
     rollRate: ac.rollRate,
     speedbrakes: ac.kind === "jet" || ac.kind === "fighter",
@@ -269,7 +316,23 @@ export function perfFor(ac: AircraftDef): Perf {
 
 /** Engine thrust (as acceleration) at a speed, height and lever setting. */
 export function thrustAccel(p: Perf, throttle: number, tas: number, h: number): number {
-  return p.accel * throttle * densityRatio(h) ** p.lapse * Math.max(0, 1 - SPEED_LAPSE * (tas / p.cruiseTas));
+  return p.accel * leverThrust(p.kind, throttle) * densityRatio(h) ** p.lapse * speedShape(p.kind, tas, h, p.cruiseTas);
+}
+
+/** Stall speed (indicated, m/s) with this much flap (0..3, also in between). */
+export function stallSpeed(p: Perf, flaps: number): number {
+  const f = clamp(flaps, 0, 3), i = Math.min(2, Math.floor(f));
+  return p.vstalls[i] + (p.vstalls[i + 1] - p.vstalls[i]) * (f - i);
+}
+
+/**
+ * How far above the stall speed the co-pilot keeps the wing: 1.2 times, but less in the first seconds after
+ * lift-off (playnes leave the runway at about 1.1 times and speed up from there). Where the maker gives the
+ * flaps-up stall speed, 1.1 times is enough with the flaps up: a PC-12 raises them at about 100 knots.
+ */
+export function stallMargin(s: FlightState, p: Perf): number {
+  const steady = p.bookStall ? 1.1 + 0.1 * clamp(s.flapsNow ?? s.flaps, 0, 1) : 1.2;
+  return 1.07 + (steady - 1.07) * clamp(((s.aloft ?? 99) - 6) / 6, 0, 1);
 }
 
 /** How far past Vmo/Mmo (0 = at or under, 1 = well over). */
@@ -280,7 +343,10 @@ function overspeed(p: Perf, ias: number, mach: number): number {
 /** Deceleration from fully extended speedbrakes, m/s². */
 const SPEEDBRAKE_DECEL = 0.16 * G;
 /** Deceleration from thrust reversers on the landing roll, m/s². */
-const REVERSER_DECEL = 0.12 * G;
+const REVERSER_DECEL = 0.07 * G;
+
+/** The fighter's small wing makes much more drag the harder it pulls: it holds about 19 degrees a second, not 26. */
+const HARD_TURN = 0.04;
 
 /**
  * Aerodynamic drag as a deceleration (parasite + induced), m/s². `n` is the g being pulled:
@@ -290,7 +356,10 @@ const REVERSER_DECEL = 0.12 * G;
 function dragAccel(s: FlightState, p: Perf, n = 1): number {
   const sigma = densityRatio(s.alt);
   const eas2 = Math.max(sigma * s.speed * s.speed, (p.vstall * 0.8) ** 2);
-  return p.dragK * sigma * s.speed * s.speed * dragFactor(s, p) + (s.onGround ? 0 : (p.inducedK * n * n) / eas2);
+  const lift = p.kind === "fighter" ? n * n * (1 + HARD_TURN * Math.max(0, n - 2) ** 2) : n * n;
+  // (At idle the air turns the propeller; from a fifth of the power it pulls again.)
+  const windmill = s.onGround ? 0 : p.windmillK * clamp(1 - s.throttle / 0.2, 0, 1);
+  return sigma * s.speed * s.speed * (p.dragK * dragFactor(s, p) + windmill) + (s.onGround ? 0 : (p.inducedK * lift) / eas2);
 }
 
 /** The g of a steady level turn at the current bank. */
@@ -320,9 +389,6 @@ export function spoolRate(p: Perf, now: number, up: boolean, real: boolean): num
   if (p.kind === "fighter") return up ? 0.2 + 0.5 * now : 0.6;
   return up ? 0.12 + 0.35 * now : 0.5;
 }
-
-/** Extra push on the takeoff roll so a 5-year-old isn't waiting 40 seconds for rotation. */
-export const GROUND_ACCEL_BOOST = 1.3;
 
 const FT_PER_MIN = 0.3048 / 60;
 
@@ -372,7 +438,9 @@ export function step(s: FlightState, cmd: Commands, p: Perf, env: StepEnv, dt: n
   // Overspeed protection (like fly-by-wire): at Vmo/Mmo the engines pull back to idle and the
   // speedbrakes come out. It never climbs on its own (that would look like a runaway altimeter).
   const over = overspeed(p, ias, mach);
-  const thrust = thrustAccel(p, s.throttle, s.speed, s.alt) * (1 - over);
+  // (From the runway's thrust to the climb's over the first seconds in the air.)
+  const push = s.onGround ? p.takeoffPush : p.takeoffPush + (1 - p.takeoffPush) * clamp(((s.aloft ?? 99) - 1) / 10, 0, 1);
+  const thrust = thrustAccel(p, s.throttle, s.speed, s.alt) * (1 - over) * push;
   const spoilers = p.speedbrakes ? clamp(cmd.spoilers ?? 0, 0, 1) : 0;
   // Speedbrakes bite harder the faster you go (they work on the air rushing past).
   const brakesOut = Math.max(over, spoilers * clamp((ias / p.vclimb) ** 2, 0.35, 1.2));
@@ -380,11 +448,11 @@ export function step(s: FlightState, cmd: Commands, p: Perf, env: StepEnv, dt: n
 
   if (s.onGround) {
     // Ground spoilers dump the lift so the wheel brakes grip; reversers push the air forward.
-    const rolling = (env.surface === "grass" ? 0.05 : 0.015) * G + cmd.brake * (0.3 + 0.15 * spoilers) * G;
+    const rolling = (env.surface === "grass" ? 0.05 : 0.015) * G + cmd.brake * (p.brakeG + p.spoilerG * spoilers) * G;
     const reverser = cmd.reverse && p.reversers && s.speed > 12 ? REVERSER_DECEL * p.reverserShare : 0;
     // F-16 aerobraking: nose held high after touchdown, the whole underside braking on the air.
     const aero = env.realism && cmd.aerobrake && p.kind === "fighter" && s.speed > 25 ? 0.13 * G * clamp(s.pitch / 13, 0, 1) * clamp(s.speed / p.vapp, 0, 1.2) ** 2 : 0;
-    const a = thrust * (env.real ? 1 : GROUND_ACCEL_BOOST) - drag - aero - (s.speed > 0.1 ? rolling + reverser : 0);
+    const a = thrust - drag - aero - (s.speed > 0.1 ? rolling + reverser : 0);
     s.speed = Math.max(0, s.speed + a * dt);
     s.bank = approach(s.bank, 0, 20 * dt);
     s.gamma = 0;
@@ -410,12 +478,12 @@ export function step(s: FlightState, cmd: Commands, p: Perf, env: StepEnv, dt: n
     const aerobraking = env.realism && cmd.aerobrake && p.kind === "fighter" && s.speed > 25;
     if (aerobraking) {
       s.pitch = approach(s.pitch, 13, 4 * dt);
-    } else if (cmd.rotate && s.speed >= p.vr * 0.95) {
+    } else if (cmd.rotate && ias >= p.vr * 0.95) {
       s.pitch = approach(s.pitch, 9, 3.5 * dt);
     } else {
       s.pitch = approach(s.pitch, 0, 3 * dt);
     }
-    if (s.pitch >= 6 && s.speed >= p.vr && !aerobraking) {
+    if (s.pitch >= 6 && ias >= p.vr && !aerobraking) {
       // Off the ground a little at a time, with the nose just where it was: the climb and the flying attitude
       // follow from there (it used to jump to a 2 degree climb and a new attitude in one frame).
       s.onGround = false;
@@ -442,11 +510,11 @@ export function step(s: FlightState, cmd: Commands, p: Perf, env: StepEnv, dt: n
     const ceilBand = Math.max(457, p.ceiling * 0.05);
     if (targetVs > 0) targetVs *= clamp((p.ceiling - s.alt) / ceilBand, 0, 1);
     if (s.alt > p.ceiling) targetVs = Math.min(targetVs, -clamp((s.alt - p.ceiling) * 0.05, 1, 15));
-    // Flaps lower the stall speed (about 6% per notch, ~18% at full flaps).
-    const vsEff = p.vstall * (1 - 0.06 * s.flapsNow);
+    // Flaps lower the stall speed.
+    const vsEff = stallSpeed(p, s.flapsNow);
     // ...and turning raises it: a wing pulling n g stalls at sqrt(n) times the speed.
     const vsTurn = vsEff * Math.sqrt(nTurn);
-    const lowSpeed = clamp((vsTurn * 1.2 - ias) / (vsEff * 0.12), 0, 1);
+    const lowSpeed = clamp((vsTurn * stallMargin(s, p) - ias) / (vsEff * 0.12), 0, 1);
     let stallGamma: number | null = null;
     let stallDrag = 0;
     if (!env.realStall) {

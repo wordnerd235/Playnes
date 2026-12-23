@@ -84,7 +84,7 @@ describe("real controls", () => {
 });
 
 describe("real takeoff roll", () => {
-  it("takes longer than the Easy one (no extra push for grown-ups)", () => {
+  it("has the same push as Easy, and only the engine winding up on top (Easy had a third more, until 23 Dec 2026)", () => {
     const roll = (realRoll: boolean) => {
       const ac = AIRCRAFT.find((a) => a.id === "c172")!;
       const p = perfFor(ac);
@@ -97,7 +97,8 @@ describe("real takeoff roll", () => {
       return t;
     };
     const easy = roll(false), real = roll(true);
-    expect(real).toBeGreaterThan(easy * 1.15);
+    expect(real).toBeGreaterThanOrEqual(easy);
+    expect(real).toBeLessThan(easy * 1.2);
     expect(real).toBeLessThan(40);
   });
 });
