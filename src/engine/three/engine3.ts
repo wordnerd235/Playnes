@@ -397,6 +397,14 @@ class ThreeBillboards implements BillboardSet {
       if (g.dirty) {
         g.dirty = false;
         const n = g.data.shade.length;
+        // A new shape each time: three.js never draws more copies than the first set of numbers had
+        // (neighbourhoods stayed bare of trees after a start on a runway), nor frees the old ones.
+        const old = g.geo;
+        g.geo = new InstancedBufferGeometry();
+        for (const k of ["position", "uv"]) g.geo.setAttribute(k, old.getAttribute(k));
+        g.geo.setIndex(old.getIndex());
+        g.mesh.geometry = g.geo;
+        old.dispose();
         g.geo.instanceCount = n;
         g.geo.setAttribute("iPos", new InstancedBufferAttribute(new Float32Array(g.data.pos), 3));
         g.geo.setAttribute("iSize", new InstancedBufferAttribute(new Float32Array(g.data.size), 2));

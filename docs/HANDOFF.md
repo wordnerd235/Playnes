@@ -6,7 +6,7 @@ and the model section of `docs/SETUP.md`.
 
 ## Start here (state on 24 Dec 2026)
 
-- **Live on /test/, /test2/, /test3/: 0bf55d7** (24 Dec: folding jet stairs in Test3).
+- **Live on /test/, /test2/, /test3/**: the newest commit named "Test3 photo map: all the trees" or later (24 Dec: the Mobile test area).
 - **24 Dec 2026 (3): the owner's list of 23 Dec.** All on the branch; new models and pilot movement are Test3 only, the rest is shared.
   *Pilot movement* (`src/next/moves.ts`, `walker.ts`, `pose.ts`): new gait on steps (one foot per step, a hand on the forward rail),
   no joint turns faster than a person's, turns go the short way round. Cockpit seats: forward between the seats as far as the console allows
@@ -57,6 +57,8 @@ and the model section of `docs/SETUP.md`.
     Trees are planted a little each frame (25 ms in one go before, 3 ms now).
   - *Shared fix (Test2 too)*: the photo map's first rough pieces put the playne 6 m under Mobile's runway, 12 m over Tri-Cities'; on a runway the exact height is
     used now (`runwayGround`).
+  - *Trees missing after a start on a runway* (Test2 and cartoon map too): three.js caps an instanced shape at the first count it was drawn with
+    (`_maxInstanceCount`). `ThreeBillboards.frame` makes a new shape each time, which also frees the old buffers.
   - Pictures: `tools/shot-photo3.cjs`. Doing the same (1 m within ~17 km) at all 424 airports is more than the plan below: about $1.1 a month.
 - **National photo map** (not in the game): `scripts/world/photo_us.py`, ESA WorldCover 2021, zoom 12. **Finished 24 Dec 2026**: the 48 states,
   186,519 tiles, 7.3 GB, every file checked whole, all in R2 (about 9 GB with the lower zooms: make it smaller before adding those). Next: smaller files, lower
