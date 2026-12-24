@@ -1002,3 +1002,4 @@ label.check input { flex: none; }
 .ask-card h2 { margin: 0; font-size: 26px; }
 .ask-buttons { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: center; }
 .ask-buttons .btn:not(.link) { min-width: 110px; }
+.ask-buttons .btn.link { color: var(--ink); }
