@@ -217,7 +217,7 @@ class PadNav {
   private focusDefault(layer: HTMLElement): void {
     const list = items(layer);
     let pick: HTMLElement | undefined;
-    for (const sel of [".big-go", ".plane-card.selected", ".btn.primary", ".home-grid button, .home-grid [role=button]", ".btn"]) {
+    for (const sel of [".big-go", ".free-resume-go", ".plane-card.selected", ".btn.primary", ".home-grid button, .home-grid [role=button]", ".btn"]) {
       pick = list.find((e) => e.matches(sel));
       if (pick) break;
     }

@@ -70,6 +70,13 @@ and the model section of `docs/SETUP.md`.
     an 8 cm strip down the middle counted as the steps. Now you curve in to the middle, get on at the foot, and the sides are solid. And in the
     over-the-shoulder view forward no longer turns sideways at the foot (an old camera direction in `stick.was`). `tests/steps.test.ts` (every jet, from
     nine places), `tools/smoke-steps.cjs` (look at its pictures too).
+  - Size of buttons and text (`src/ui/pageSize.ts`, `uiSize`; Test2, Test3; owner: "The phone web app in iOS zoom setting is too high"): the page's viewport tag
+    draws the whole page smaller, as Safari's page zoom does; Automatic = 75% on phones (100% if Safari's own zoom is already on), 100% elsewhere; 50 to 100% in
+    Grown-up settings. The 3D picture keeps its pixels (engine `pageZoom`). The compact phone layout now goes up to 670 page points high, phones only.
+    `tools/smoke-phone.cjs`. Not seen on a real iPhone yet: check the notch side in the Home Screen app.
+  - Settings: going back (B or the arrow) with something changed asks "Save your changes?", Yes picked (`leave()` in screens.ts `parentCorner`). Free Flight with a
+    saved flight: the controller starts on "Keep flying" (padNav.ts). A resumed flight plans its route again, so the pink line comes back
+    (`applySnapshot`). Another page starts at its top (`show()`). `tools/smoke-pad.cjs`, `smoke-resume.cjs`, `smoke-phone.cjs`.
   - Owner's card, Test3 c8f317b, iPad, Sharper: 60-61 fps in every row, also "A third more map pieces" (448 instead of 336; cpu 5 ms instead of 3);
     "as before 22 Dec" 41. (May have been flown with sunset or an outside start.) Next step if the owner wants it: `pieces` up by a third in Test3, after the
     crash near Mobile is cleared up.
@@ -1055,6 +1062,12 @@ and the model section of `docs/SETUP.md`.
   *Test3 on the iPad (new models):*
   - [ ] You: flying low and long near Mobile, and in a big jet: any graphics crash? If so, send a photo of the "GL lost"
         line in the performance numbers.
+  - [ ] You: the steps of the Global 8000 and another jet or two: walk up from in front, from the side and from behind.
+  - [ ] You: the iPhone Home Screen app: buttons and text are smaller now (75%). Right size, and nothing hidden by the notch?
+        (Grown-up settings > Size of buttons and text: 50% to full size.)
+  - [ ] You: after a landing, do the engines fade out behind the card?
+  - [ ] You: controller: "Keep flying" picked on the Free Flight page, the pink line after resuming, and "Save your changes?" when you
+        press B in the settings.
   - [ ] You: smooth now? Flaps up and down, lift-off, flying about 1,500 ft up, and when a message or the co-pilot comes on.
   - [ ] You: the new flight physics: a big jet's takeoff and landing (longer), Denver or Aspen, the F-16's afterburner and hard
         turns, gliding the Cessna at 68 knots. Realistic, and still fun?
@@ -1093,7 +1106,7 @@ and the model section of `docs/SETUP.md`.
         that brings it back); the new long hair, front and back.
   - [ ] You: Grown-up settings > Progress: "Save to a file" (Save to Files), then "Load a save
         file" in the other one (Safari and the Home Screen app keep separate progress): Wings,
-        playnes and your pilot come across.
+        playnes, your pilot and your settings come across (make a new save file first).
   *Test2 on the iPhone:*
   - [ ] You: F-16 takeoff (chase camera jumping?); photo map around LaGuardia; big map button;
         F-16 cockpit view; general feel and any UI bugs.

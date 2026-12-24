@@ -68,6 +68,8 @@ export interface Settings {
    *  right = looking round. */
   leftStick?: number;
   rightStick?: number;
+  /** Test2 and Test3: how big the buttons and text are, 0.5 to 1; unset or 0 = automatic (pageSize.ts). */
+  uiSize?: number;
   /** Test2: map detail 1 (smoothest) to 5 (sharpest); 3 is the default. */
   mapDetail?: number;
 }
@@ -144,9 +146,10 @@ const SAVED: { [K in Exclude<keyof Settings, "googleKey" | "ionToken">]-?: "yes/
   leftStick: [1, 10],
   rightStick: [1, 10],
   mapDetail: [1, 5],
+  uiSize: [0, 1],
 };
 /** Set for how fast the device is: kept as they are when the save comes from another kind of device. */
-const DEVICE_ONLY = ["quality", "mapDetail", "cloudStyle"];
+const DEVICE_ONLY = ["quality", "mapDetail", "cloudStyle", "uiSize"];
 
 /** The settings for a save file, or from one: known ones with sensible values only, no map keys. */
 export function settingsForSave(raw: unknown, sameDevice = true): Partial<Settings> {

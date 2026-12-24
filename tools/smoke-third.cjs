@@ -27,8 +27,7 @@ const path = require("path");
       p.selectedPlane = id;
       localStorage.setItem("playnes.freeSave.v1", ""); window.playnes.freeSave = null;
     }, id);
-    await page.click(".home-card.free", { force: true });
-    await page.click(".airport-card:has-text('TRI')", { force: true });
+    await page.evaluate(() => window.playnes.startMission({ kind: "sandbox", airport: "TRI" })); // (the cards don't fit in so small a window)
     await page.waitForFunction(() => window.playnes.flight && window.playnes.flight.phase === "free");
     await page.waitForTimeout(1500);
     await page.evaluate((heli) => {

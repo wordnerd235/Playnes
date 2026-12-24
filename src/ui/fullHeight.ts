@@ -3,6 +3,8 @@
 // the screen was left empty (a plain blue band, owner 22 Dec 2026). There, the page's height
 // is set to the real screen height (--app-h in styles.css).
 
+import { pageSize } from "./pageSize.ts";
+
 export function fillStandaloneScreen(): void {
   if (typeof window === "undefined") return;
   const nav = navigator as Navigator & { standalone?: boolean };
@@ -12,11 +14,12 @@ export function fillStandaloneScreen(): void {
   let last = "";
   const apply = () => {
     const landscape = innerWidth > innerHeight;
-    const fullW = landscape ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
-    const fullH = landscape ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
+    const k = pageSize(); // (buttons and text drawn smaller: more page points on the same screen)
+    const fullW = (landscape ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height)) / k;
+    const fullH = (landscape ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height)) / k;
     const gap = fullH - innerHeight;
     // Only for the whole-screen app, short by about a status bar (not a window beside another).
-    const v = Math.abs(innerWidth - fullW) < 2 && gap > 0 && gap <= 60 ? `${fullH}px` : "";
+    const v = Math.abs(innerWidth - fullW) < 2 && gap > 0 && gap <= 60 / k ? `${Math.round(fullH * 10) / 10}px` : "";
     if (v === last) return;
     last = v;
     if (v) document.documentElement.style.setProperty("--app-h", v);

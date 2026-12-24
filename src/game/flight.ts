@@ -1389,6 +1389,7 @@ export class FlightSession {
       this.d.hud.setRoute("FREE", this.navTarget ? this.navTarget.code : "—");
       // Resumed: count the trip from where it started, if we know it.
       if (this.navTarget) this.navStartDist = Math.max(distance(this.freeFrom ?? s, this.navTarget), distance(s, this.navTarget), 1);
+      this.planRouteTo(this.navTarget); // (the route on the map and the pink line come back with it)
     }
     this.d.hud.setRouteShown(this.navTarget !== null);
   }

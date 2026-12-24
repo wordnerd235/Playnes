@@ -50,6 +50,36 @@ const path = require("path");
   await page.waitForFunction(() => window.playnes.flight && window.playnes.flight.phase === "free" && window.playnes.flight.freeReady !== false);
   await page.waitForTimeout(1500);
 
+  // Settings, B with something changed: asks to save, with Yes picked; B again keeps editing; A saves.
+  const ring = () => look(() => document.querySelector(".pad-focus")?.textContent.trim().slice(0, 30) ?? "");
+  const settings = () => look(() => { const g = window.playnes; g.flight.setPaused(true); g.screens.parentCorner(() => { window.__left = (window.__left ?? 0) + 1; g.screens.root.hidden = true; }); });
+  await settings();
+  await press(1);
+  check(await soon(() => look(() => window.__left === 1)), "settings, nothing changed: B just goes back");
+  await settings();
+  await look(() => (document.querySelector("#set-minutes").value = "20"));
+  await press(1);
+  check(await soon(async () => (await ring()) === "Yes"), `settings changed: B asks, with "${await ring()}" picked`);
+  await page.screenshot({ path: path.join(out, "0-save-question.png") });
+  await press(1);
+  check(await look(() => !document.querySelector(".ask-save") && window.__left === 1 && document.querySelector("#set-minutes").value === "20"), "B on the question: back to the settings, nothing lost");
+  await press(1);
+  await soon(async () => (await ring()) === "Yes");
+  await press(0);
+  check(await soon(() => look(() => window.__left === 2 && window.playnes.settings.sessionMinutes === 20)), "A on Yes: saved, and back");
+  await settings();
+  await look(() => (document.querySelector("#set-minutes").value = "45"));
+  await page.click('.parent [aria-label="Close"]');
+  await page.click(".ask-save .btn.secondary");
+  check(await look(() => window.__left === 3 && window.playnes.settings.sessionMinutes === 20), "No: back without saving");
+  await look(() => { window.playnes.settings.sessionMinutes = 0; window.playnes.flight.setPaused(false); });
+
+  // Free Flight's page with a saved flight: "Keep flying" is the button picked.
+  await look(() => { const g = window.playnes; g.flight.setPaused(true); g.freeSave = g.flight.snapshot(); g.screens.freeFlight(); });
+  check(await soon(async () => (await ring()).startsWith("Keep flying")), `Free Flight with a saved flight: "${await ring()}" is picked`);
+  await page.screenshot({ path: path.join(out, "0-keep-flying.png") });
+  await look(() => { const g = window.playnes; g.freeSave = null; g.screens.root.hidden = true; g.flight.setPaused(false); });
+
   // The card after landing: B closes it, and the playne hasn't moved.
   await look(() => { window.__at = { ...window.playnes.flight.s }; window.playnes.flight.onArrived(window.playnes.flight.dep.airport); window.playnes.flight.setPaused(true); });
   await page.waitForSelector(".arrival-close");

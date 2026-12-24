@@ -120,7 +120,12 @@ export class Screens {
     this.root.hidden = false;
     clear(this.layer);
     this.layer.append(content);
+    // Another page starts at its top (it kept the last one's place); the same one drawn again stays where it is.
+    const page = `${content.className} ${content.querySelector("h1")?.textContent ?? ""}`;
+    if (page !== this.shown) this.root.scrollTop = 0;
+    this.shown = page;
   }
+  private shown = "";
 
   /**
    * Full screen (no Safari tabs or address bar). iPad Safari can do it for the page; iPhone
@@ -1024,6 +1029,7 @@ export class Screens {
     };
     const leftStick = stickRow("set-left-stick", s.leftStick ?? 5);
     const rightStick = stickRow("set-right-stick", s.rightStick ?? 5);
+    const uiSize = sel("set-uisize", String(s.uiSize ?? 0), [["0", "Automatic (smaller on phones)"], ["1", "Full size"], ["0.9", "90%"], ["0.8", "80%"], ["0.7", "70%"], ["0.6", "60%"], ["0.5", "50%"]]);
     const homeCartoon = check("set-home-cartoon", s.homeCartoon !== false);
     const menuStill = check("set-menu-still", s.menuStill !== false);
     const freeTips = check("set-freetips", s.freeTips === true);
@@ -1089,6 +1095,7 @@ export class Screens {
       s.clouds = clouds.checked;
       if (__ENGINE__ === "three") s.cloudStyle = cloudStyle.value as Settings["cloudStyle"];
       if (__ENGINE__ === "three") s.mapDetail = Number(mapDetail.value);
+      if (__ENGINE__ === "three") s.uiSize = Number(uiSize.value);
       s.freeTips = freeTips.checked;
       s.perfStats = perf.checked;
       s.leftStick = Number(leftStick.r.value);
@@ -1096,6 +1103,30 @@ export class Screens {
       s.volume = Number(volume.value);
       s.sessionMinutes = Number(minutes.value);
       return worldChanged;
+    };
+    const asPicked = () => {
+      const t = { ...s };
+      pick(t);
+      return JSON.stringify(t);
+    };
+    const opened = asPicked();
+    /** Back: ask first when something was changed and not saved. */
+    const leave = () => {
+      if (asPicked() === opened && unlock.checked === p.unlockAll) return onClose();
+      const shut = () => ask.remove();
+      const yes = h("button.btn.primary", { type: "button", onclick: () => { shut(); save(); } }, "Yes");
+      const ask = h("div.plane-sheet.ask-save", { role: "dialog", "aria-label": "Save your changes?", onclick: (e: Event) => e.target === ask && shut() }, [
+        h("div.ask-card", {}, [
+          h("h2", {}, "Save your changes?"),
+          h("div.ask-buttons", {}, [
+            yes,
+            h("button.btn.secondary", { type: "button", onclick: () => { shut(); onClose(); } }, "No"),
+            h("button.btn.link", { type: "button", onclick: shut }, "Keep editing"),
+          ]),
+        ]),
+      ]);
+      this.layer.append(ask);
+      yes.focus({ preventScroll: true });
     };
     const save = () => {
       const worldChanged = pick(s);
@@ -1114,6 +1145,7 @@ export class Screens {
       }
       Object.assign(p, { wings: 0, planes: ["c172"], selectedPlane: "c172", lessonsDone: [], graduated: false, airportsVisited: ["TRI"], airportsDeparted: [], chartersDone: [], landedAt: [], freeLandedAt: [], tourDone: false, heliTourDone: false, currentAirport: "TRI", flights: 0, butterLandings: 0, unlockAll: false });
       this.host.saveProgress();
+      unlock.checked = false;
       msg.textContent = "Progress reset.";
       resetBtn.textContent = "Reset all progress";
       resetArmed = false;
@@ -1121,7 +1153,7 @@ export class Screens {
 
     this.show(
       h("div.parent", {}, [
-        h("div.topbar", {}, [h("button.round-btn", { type: "button", "aria-label": "Close", html: ICONS.back, onclick: onClose }), h("h1.screen-title", {}, "Grown-up settings"), h("div.round-spacer")]),
+        h("div.topbar", {}, [h("button.round-btn", { type: "button", "aria-label": "Close", html: ICONS.back, onclick: leave }), h("h1.screen-title", {}, "Grown-up settings"), h("div.round-spacer")]),
         h("div.parent-body", {}, [
           h("section", {}, [
             h("h2", {}, "World map"),
@@ -1130,6 +1162,7 @@ export class Screens {
             field("Google Maps API key", gkey, "See docs/SETUP.md. Restrict the key to https://<you>.github.io/* and the Map Tiles API."),
             field("Cesium ion token (optional)", ion),
             field("Graphics quality", quality),
+            __ENGINE__ === "three" ? field("Size of buttons and text", uiSize, "Smaller leaves more room for the view. The 3D picture stays as sharp.") : null,
             h("label.check", {}, [clouds, "Clouds (puffy clouds and the cloud layer on long charters)"]),
             __ENGINE__ === "three"
               ? field("Cloud look", cloudStyle, "Test2, iPads and computers (phones always use painted clouds). Smoother: real 3D clouds drawn more lightly, a little softer. Full detail: the 3D clouds as before, slower on an iPad. Painted: the flat painted clouds, fastest.")

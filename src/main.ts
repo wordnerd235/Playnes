@@ -8,6 +8,7 @@ import { aircraftById, isHelicopter } from "./data/aircraft.ts";
 import { AIRPORTS, ALL_AIRPORTS, airportByCode, isPlayable, nearestAirport, playableBounds, setPlayableArea, type Airport } from "./data/airports.ts";
 import { LINES, type Line } from "./data/lines.ts";
 import { fillStandaloneScreen } from "./ui/fullHeight.ts";
+import { applyPageSize } from "./ui/pageSize.ts";
 import { Audio } from "./audio/audio.ts";
 import { FlightSession, type FlightResult, type FreeLanding, type FreeSnapshot, type Mission } from "./game/flight.ts";
 import { charterKey, charterPlaneId, charterRewards, freeLandingRewards, landedBefore, landingRewards, loadProgress, recordLanding, REWARDS, ringRewards, takeoffBonus, total, requestPersistence, saveProgress, type Progress, type Reward } from "./game/progress.ts";
@@ -503,6 +504,7 @@ class Game implements ScreenHost {
   saveSettings(reloadWorld: boolean): void {
     saveSettings(this.settings);
     this.audio.setVolume(this.settings.volume);
+    if (__ENGINE__ === "three") applyPageSize(this.settings.uiSize);
     this.applyControlSettings();
     this.world?.setClouds(this.cloudsOn());
     this.homeWorld?.setClouds(this.cloudsOn());
@@ -1136,6 +1138,7 @@ function recordFrameError(err: unknown): void {
   }
 }
 
+if (__ENGINE__ === "three") applyPageSize(loadSettings().uiSize);
 fillStandaloneScreen();
 const game = new Game();
 (window as unknown as { playnes: Game }).playnes = game;

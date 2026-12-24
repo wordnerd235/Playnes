@@ -671,7 +671,7 @@ label.check input { flex: none; }
 .bigmap-route { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
 
 /* Meet your playne on short screens (phone held sideways): bigger picture, smaller tap spots. */
-@media (max-height: 520px) {
+@media (max-height: 520px), (max-height: 670px) and (max-device-width: 500px), (max-height: 670px) and (max-device-height: 500px) {
   .lesson-meet { gap: 6px !important; }
   .meet-stage { width: min(94vw, calc((100dvh - 130px) * 1400 / 760)); }
   .meet-spot { width: 40px; height: 40px; margin: -20px 0 0 -20px; border-width: 3px; }
@@ -693,8 +693,9 @@ label.check input { flex: none; }
 .slide-btn.on { background: rgba(255, 204, 0, .85); color: #10233a; }
 @media (max-height: 700px) { .slide-btn { width: 68px; height: 64px; } }
 
-/* Phone held sideways (short screens): a compact flying layout so nothing overlaps. */
-@media (max-height: 520px) {
+/* Phone held sideways (short screens): a compact flying layout so nothing overlaps. Up to 670 on phones only, for
+   smaller buttons and text (pageSize.ts): a small iPad keeps its own layout. */
+@media (max-height: 520px), (max-height: 670px) and (max-device-width: 500px), (max-height: 670px) and (max-device-height: 500px) {
   .minimap { width: 108px; height: 108px; top: calc(100px + var(--safe-t)); }
   .names-btn { top: calc(216px + var(--safe-t)); width: 56px; height: 50px; border-radius: 14px; }
   .group-hud-btn { top: calc(216px + var(--safe-t)); right: calc(max(16px, var(--safe-r)) + 64px); width: 56px; height: 50px; border-radius: 14px; }
@@ -725,6 +726,7 @@ label.check input { flex: none; }
   .slide-btn { width: 56px; height: 52px; }
   .lever-notches { font-size: 12px; }
 }
+@media (max-height: 450px) { .lever { height: 136px; } }
 
 /* Optional performance readout (grown-up setting): top middle, under the route bar, clear of the controls. */
 .perf-stats { position: fixed; left: 50%; top: calc(var(--safe-t, 0px) + 66px); transform: translateX(-50%); margin: 0; padding: 4px 8px; border-radius: 8px; background: rgba(0,0,0,.55); color: #fff; font: 600 10px/1.35 ui-monospace, Menlo, monospace; pointer-events: none; z-index: 50;
@@ -830,7 +832,7 @@ label.check input { flex: none; }
 @media (max-height: 700px) {
   .getout-btn { left: calc(max(18px, var(--safe-l)) + 145px); bottom: calc(249px + var(--safe-b)); }
 }
-@media (max-height: 520px) {
+@media (max-height: 520px), (max-height: 670px) and (max-device-width: 500px), (max-height: 670px) and (max-device-height: 500px) {
   .getout-btn { left: calc(max(18px, var(--safe-l)) + 120px); bottom: calc(185px + var(--safe-b)); padding: 7px 14px 7px 10px; font-size: 16px; gap: 6px; }
   .getout-btn svg { width: 22px; height: 22px; }
   .look:has(.look-reset:not([hidden])) ~ .getout-btn { margin-left: 58px; }
@@ -994,3 +996,9 @@ label.check input { flex: none; }
   position: fixed; top: 0; left: 0; right: 0; height: max(12px, var(--safe-t)); z-index: 2147483647;
   background: #123e6b;
 }
+
+/* "Save your changes?" on leaving the settings. */
+.ask-card { background: var(--card); color: var(--ink); border-radius: 28px; padding: 22px 28px; box-shadow: 0 8px 0 rgba(0,0,0,.15); display: grid; gap: 16px; justify-items: center; }
+.ask-card h2 { margin: 0; font-size: 26px; }
+.ask-buttons { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: center; }
+.ask-buttons .btn:not(.link) { min-width: 110px; }
