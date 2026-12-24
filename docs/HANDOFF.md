@@ -6,6 +6,7 @@ and the model section of `docs/SETUP.md`.
 
 ## Start here (state on 24 Dec 2026)
 
+- **Live on /test/, /test2/, /test3/: 0bf55d7** (24 Dec: folding jet stairs in Test3).
 - **24 Dec 2026 (3): the owner's list of 23 Dec.** All on the branch; new models and pilot movement are Test3 only, the rest is shared.
   *Pilot movement* (`src/next/moves.ts`, `walker.ts`, `pose.ts`): new gait on steps (one foot per step, a hand on the forward rail),
   no joint turns faster than a person's, turns go the short way round. Cockpit seats: forward between the seats as far as the console allows
