@@ -370,7 +370,7 @@ export class Walker {
     // (Whichever is nearer: the Chinook's last troop seats are close to its ramp.)
     const seat = this.nearSeat();
     const inside = cabin.door.inside;
-    const dDoor = inside && !this.link!.flying() ? Math.hypot(this.local[0] - inside[0], this.local[2] - inside[1]) : Infinity;
+    const dDoor = inside && !this.link!.flying() ? Math.hypot(this.local[0] - Math.min(inside[0], this.stairsRoom()), this.local[2] - inside[1]) : Infinity;
     const dSeat = seat?.stand ? Math.hypot(this.local[0] - seat.stand[0], this.local[2] - seat.stand[1]) : Infinity;
     if (seat && dSeat <= dDoor + (MOVES ? 0.1 : 0)) return seat.kind === "pilot" && !this.link!.guest ? "Fly" : "Sit";
     if (dDoor < 0.75) return open ? "Close door" : "Open door";
@@ -666,6 +666,12 @@ export class Walker {
     return { x: q.x, z: inside ? q.z + Math.sign(side - q.z) * Math.min(Math.abs(side - q.z), 1.5 * dt) : side };
   }
 
+  /** How near the shut (or closing) door you can stand, with its stairs folded away on the inside (x; Test3). */
+  private stairsRoom(): number {
+    const d = this.link?.cabin?.door;
+    return d?.stowed === undefined || this.link!.door() >= 0.6 ? Infinity : Math.max(d.stowed - 0.2 * this.scale, Math.min(d.inside?.[0] ?? 0.1, 0.1));
+  }
+
   /** The foot of the steps: walking past it puts you back on the ground. */
   private stairsEnd(): number {
     const st = this.link?.cabin?.stairs;
@@ -733,6 +739,14 @@ export class Walker {
           }
           break;
         }
+      }
+    }
+    // The stairs folded away on the inside of a shut (or closing) door: stay clear of them.
+    const most = this.stairsRoom(), rail = this.link!.cabin!.stairs?.rail;
+    if (most < Infinity && rail && z > rail.z[0] - 0.15 && z < rail.z[1] + 0.15) {
+      if (x > most) {
+        const q = Math.max(most, this.local[0] - 1.1 * dt), f = q < x ? ok(q, z) : null;
+        if (f) [x, fl] = [q, f];
       }
     }
     if (mag <= 0.05) this.bumped = 0;

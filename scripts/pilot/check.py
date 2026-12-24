@@ -19,11 +19,11 @@ def playne(id, opened=()):
     # (MODELS=<folder>: unpainted builds, whose named materials tell a seat from a wall)
     f = next(p for p in (os.environ.get("MODELS", "-") + f"/{id}.glb", f"public-next/models/{id}.glb", f"public/models/{id}.glb") if os.path.exists(p)); J, B = load(f); 
     for q in opened or ():   # the door open
-        a = np.radians(q["deg"]) / 2; nd = next(x for x in J["nodes"] if x.get("name") == q["node"]); nd["rotation"] = [np.sin(a) * (q["axis"] == k) for k in "xyz"] + [np.cos(a)]
+        a = np.radians(q["deg"]) / 2; nd = next(x for x in J["nodes"] if x.get("name") == q["node"]); R = tr({"rotation": [np.sin(a) * (q["axis"] == k) for k in "xyz"] + [np.cos(a)], "translation": [q.get("slide", 0), 0, 0]}); nd["matrix"] = (tr(nd) @ R).T.reshape(-1).tolist()
     par = {c: i for i, nd in enumerate(J["nodes"]) for c in nd.get("children", [])}
     W = lambda i: (W(par[i]) if i in par else np.eye(4)) @ tr(J["nodes"][i]); V, F, T, o = [], [], [], 0
     for i, nd in enumerate(J["nodes"]):
-        if nd.get("name") in ("doorStair", "ladder") and not opened: continue   # (only there while the door is open)
+        if nd.get("name") == "ladder" and not opened: continue   # (only there while the door is open)
         if "mesh" not in nd or nd.get("name") in ("pilot", "propDisc", "prop", "burner"): continue
         for pr in J["meshes"][nd["mesh"]]["primitives"]:
             p = acc(J, B, pr["attributes"]["POSITION"]); M = W(i); V.append(p @ M[:3, :3].T + M[:3, 3]); t = acc(J, B, pr["indices"]).astype(int).reshape(-1, 3) if "indices" in pr else np.arange(len(p)).reshape(-1, 3); F.append(t + o); o += len(p); T += [f"{nd.get('name')}/{J['materials'][pr['material']].get('name')}"] * len(t)

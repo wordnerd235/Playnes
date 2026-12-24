@@ -71,6 +71,13 @@ and the model section of `docs/SETUP.md`.
     an 8 cm strip down the middle counted as the steps. Now you curve in to the middle, get on at the foot, and the sides are solid. And in the
     over-the-shoulder view forward no longer turns sideways at the foot (an old camera direction in `stick.was`). `tests/steps.test.ts` (every jet, from
     nine places), `tools/smoke-steps.cjs` (look at its pictures too).
+  - Folding jet stairs (Test3's 12 jets; owner: "They seem to grow and shrink from nowhere during the animation"): the stairs were one piece scaled up
+    from nothing. Now solid pieces, as real ones: frame fixed to the door, lower part folded back over it on a hinge, treads flat against the frame,
+    handrails lying across them (`piece()` in `scripts/next/jet-kit.mjs`; saved in the model as stowed). `DoorPart` got `when` (its part of the door's
+    travel), `slide` and `stow` (drawn only while open or with the camera close); `door.stowed` = how far in the folded pile reaches, and the walker keeps
+    out of it (`stairsRoom()`). Door 4.5 s (was 2.4). Falcon, G650ER, G700, Global: stairs 12-17 cm narrower, or folded they are in the left pilot's head.
+    Look: `tools/preview-door.cjs` (`KIT_FOLDS=1` prints its input, and `POKES`: stowed pieces through the skin). `tests/foldingSteps.test.ts`.
+    Real ones, sources: Airstair (Wikipedia), US11186353 (Bombardier: the door drives the handrail, which drives the lower step), US20230242238 (Textron, bifold).
   - Size of buttons and text (`src/ui/pageSize.ts`, `uiSize`; Test2, Test3; owner: "The phone web app in iOS zoom setting is too high"): the page's viewport tag
     draws the whole page smaller, as Safari's page zoom does; Automatic = 75% on phones (100% if Safari's own zoom is already on), 100% elsewhere; 50 to 100% in
     Grown-up settings. The 3D picture keeps its pixels (engine `pageZoom`). The compact phone layout now goes up to 670 page points high, phones only.
@@ -1064,6 +1071,8 @@ and the model section of `docs/SETUP.md`.
   - [ ] You: flying low and long near Mobile, and in a big jet: any graphics crash? If so, send a photo of the "GL lost"
         line in the performance numbers.
   - [ ] You: the steps of the Global 8000 and another jet or two: walk up from in front, from the side and from behind.
+  - [ ] You: a big and a small jet: watch the door open and close, from outside and from inside: do the stairs unfold believably, and is
+        the speed right?
   - [ ] You: the iPhone Home Screen app: buttons and text are smaller now (75%). Right size, and nothing hidden by the notch?
         (Grown-up settings > Size of buttons and text: 50% to full size.)
   - [ ] You: after a landing, do the engines fade out behind the card?

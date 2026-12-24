@@ -162,9 +162,72 @@ export const HONDAJET: Rig = {
           "node": "doorStair",
           "axis": "z",
           "deg": 0,
-          "grow": true
+          "stow": true
+        },
+        {
+          "node": "doorStairLow",
+          "axis": "z",
+          "deg": -178,
+          "when": [
+            0.34,
+            0.9
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorTread1",
+          "axis": "z",
+          "deg": 38,
+          "when": [
+            0.3,
+            0.85
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorTread2",
+          "axis": "z",
+          "deg": 38,
+          "when": [
+            0.3,
+            0.85
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorTread3",
+          "axis": "z",
+          "deg": 38,
+          "when": [
+            0.72,
+            0.98
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorRailA",
+          "axis": "x",
+          "deg": -90,
+          "when": [
+            0.72,
+            1
+          ],
+          "slide": -0.159,
+          "stow": true
+        },
+        {
+          "node": "doorRailB",
+          "axis": "x",
+          "deg": 87.5,
+          "when": [
+            0.72,
+            1
+          ],
+          "slide": -0.159,
+          "stow": true
         }
       ],
+      "stowed": 0.327,
       "outside": [
         1.947,
         2.49

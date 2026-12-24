@@ -200,9 +200,15 @@ export class PlaneView {
     this.updateGuestDoor(dt);
     const door = RIGS[this.ac.id]?.cabin?.door;
     if (!door) return;
-    const dur = door.kind === "airstair" ? 2.4 : door.kind === "ramp" ? 3.2 : 0.9;
+    // (Test3's stairs unfold as the door comes down: real ones take their time, this is a brisk one.)
+    const dur = door.kind === "airstair" ? (door.stowed === undefined ? 2.4 : 4.5) : door.kind === "ramp" ? 3.2 : 0.9;
     const step = dt > 0 ? dt / dur : 1;
     this.doorT = this.doorWant > this.doorT ? Math.min(this.doorWant, this.doorT + step) : Math.max(this.doorWant, this.doorT - step);
+    if (door.stowed !== undefined) {
+      // Folded away inside the shut door, the stairs only need drawing for someone in there (you, or a friend's guest).
+      const show = this.doorT > 0 || Cartesian3.distance(this.world.engine.camera.position, Matrix4.getTranslation(this.model!.modelMatrix, new Cartesian3())) < this.ac.shape.length * 0.6;
+      for (const p of door.parts) if (p.stow && this.nodes[p.node]) this.nodes[p.node]!.show = show;
+    }
     if (this.doorT === this.doorPlaced) return;
     this.doorPlaced = this.doorT;
     this.placeDoor(door.parts, this.doorT);
@@ -219,9 +225,10 @@ export class PlaneView {
         node.matrix = Matrix4.multiplyByUniformScale(orig, Math.max(0.02, e), new Matrix4());
         continue;
       }
-      const a = p.deg * e * DEG;
+      const [from, to] = p.when ?? [0, 1], k = p.when ? clamp((t - from) / (to - from), 0, 1) : 0;
+      const own = p.when ? k * k * (3 - 2 * k) : e, a = p.deg * own * DEG;
       const r = p.axis === "x" ? Matrix3.fromRotationX(a) : p.axis === "y" ? Matrix3.fromRotationY(a) : Matrix3.fromRotationZ(a);
-      node.matrix = Matrix4.multiply(orig, Matrix4.fromRotation(r), new Matrix4());
+      node.matrix = Matrix4.multiply(orig, Matrix4.fromRotationTranslation(r, new Cartesian3((p.slide ?? 0) * own, 0, 0), new Matrix4()), new Matrix4());
     }
   }
 

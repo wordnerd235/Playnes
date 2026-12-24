@@ -27,6 +27,12 @@ export interface DoorPart {
   axis: "x" | "y" | "z";
   deg: number;
   grow?: boolean;
+  /** Which part of the door's travel it turns in, 0 to 1 (all of it unless given). */
+  when?: number[];
+  /** Metres it slides along its own x axis as it turns. */
+  slide?: number;
+  /** Folded away on the inside of the shut door: not drawn then, unless the camera is close. */
+  stow?: boolean;
 }
 
 export interface CabinSeat {
@@ -56,6 +62,8 @@ export interface CabinRig {
     outside: number[];
     /** Inside, by the door (x, z): where you open it from (walk-in cabins). */
     inside?: number[];
+    /** Folding stairs (Test3's jets): how far in they reach (x) while the door is shut. */
+    stowed?: number;
     /** "car": feet positions from outside to just before the seat: [x, y, z, how far sat down]. */
     path?: number[][];
     /** A ladder: its rungs from the bottom up [x, y], where it is along the playne, and the rail it hooks over. */

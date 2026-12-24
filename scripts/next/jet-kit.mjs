@@ -1036,32 +1036,84 @@ export function buildJet(ac, kit, S) {
     if (lie > 50) { let u = -95, v = hi; for (let i = 0; i < 40; i++) { const m = (u + v) / 2; if (under(m) < 0.12) u = m; else v = m; } OPEN = v; }
     OPEN = +OPEN.toFixed(1);
     const n = clamp(Math.round(drop / 0.215) - 1, 3, 9), rise = drop / (n + 1), run = rise * (cs / sn);
-    const steps = [], SD = 0.24, ST = 0.03, SWD = w.z1 - w.z0 - 0.08;
-    // The stair frame: two side plates, treads with a bright nosing, a handrail each side. It is one
-    // piece that slides out of the door as the door comes down (a "grow" part, hidden when shut).
-    const sp = [], add2 = (g, m, c, o) => sp.push(part(g, m, c, o)), at2 = (t) => [X0 + t * cs, -t * sn], len = drop / sn;
-    const beam = (t0, t1, up, h, th, z) => { const p = at2((t0 + t1) / 2); return new THREE.BoxGeometry(t1 - t0, h, th).applyMatrix4(new THREE.Matrix4().makeRotationZ(-Math.atan2(sn, cs))).applyMatrix4(T(p[0] + sn * up, p[1] + cs * up, z)); };
-    for (const sd of [-1, 1]) add2(beam(0.02, len - 0.03, -0.035, 0.12, 0.022, sd * (SWD / 2 - 0.011)), MAT.metal, C("#b9bec4"));
-    for (let k = 0; k < n; k++) {
-      const [x, y] = at2(((k + 1) * rise) / sn), x0 = x - 0.1, x1 = x0 + SD;
-      add2(new THREE.BoxGeometry(SD, ST, SWD - 0.044).applyMatrix4(T((x0 + x1) / 2, y - ST / 2, 0)), MAT.metal, C("#4b5056"));
-      add2(new THREE.BoxGeometry(0.022, ST + 0.006, SWD - 0.044).applyMatrix4(T(x1 - 0.011, y - ST / 2, 0)), MAT.metal, C("#d9b640"));
-      steps.push({ x: [+(hinge.x + x0).toFixed(3), +(hinge.x + x1).toFixed(3)], y: +(hinge.y + y).toFixed(3) });
+    const SD = 0.24, ST = 0.03, sz0 = w.z0 + 0.04, sz1 = Math.min(w.z1 - 0.04, S.cockpit.panelZ - 1.01), SWD = sz1 - sz0, sm = (sz0 + sz1) / 2;
+    // (Folded away behind the shut door, they must clear the left pilot's head and arm: where that seat is beside the
+    // door's front edge, the stairs are a little narrower, and toward the tail.)
+    // The stairs, as real ones are: solid pieces that fold, stowed on the inside of the door. The treads lie flat against
+    // the frame and swing out level, the handrails lie across the treads and swing up, and where the stairs are longer
+    // than the door, their lower part is folded back over the rest and swings out. Everything is modelled here as it
+    // is when open, each piece about its own pivot, and saved in the model as it is stowed; `folds` says how it opens.
+    // Stair space: u down the slope from the sill, n square to it (up), z along the fuselage.
+    const len = drop / sn, at2 = (u, n = 0) => [X0 + u * cs + n * sn, -u * sn + n * cs];
+    const doorLen = Math.hypot(...face(D.y1 - 0.01)), HR = 0.84, rz = SWD / 2 - 0.012;
+    const xTop = Math.max(0.14, halfW(zc, D.y0 + HR) - hinge.x + 0.07), tTop = (xTop - X0) / cs, back = Math.max(0, 0.1 - (tTop - sn * HR));
+    // (Stowed, the rails end inside the door: `back` is how far they slide up it to clear the sill.)
+    const room = doorLen - 0.1 - back, tBot = Math.min(len - 0.1, tTop + doorLen - 0.06, room + sn * HR);
+    const ts = Array.from({ length: n }, (_, k) => ((k + 1) * rise) / sn);
+    // The joint: between two treads, inside the door's length.
+    let joint = null;
+    if (len > doorLen) for (let k = 0; k < n - 1; k++) { const u = (ts[k] + ts[k + 1]) / 2 + 0.02; if (u <= doorLen - 0.02) joint = u; }
+    const SM = new THREE.Matrix4().makeBasis(V(cs, -sn, 0), V(sn, cs, 0), V(0, 0, 1)).setPosition(X0, 0, sm - zc);
+    const deg2 = Math.PI / 180, folds = [], NR0 = 0.022, NJ = 0.045; // (NR0: the rails' pivots above the stair line; NJ: the joint's)
+    const inv = (m) => m.clone().invert(), shift = (u, nn, z) => new THREE.Matrix4().makeTranslation(u, nn, z);
+    const turnZ = (a) => new THREE.Matrix4().makeRotationZ(a * deg2), turnX = (a) => new THREE.Matrix4().makeRotationX(a * deg2);
+    const ride = new THREE.Matrix4().makeRotationZ(-OPEN * deg2).multiply(SM); // stair space, seen from the door
+    const pose = (m) => { const t = V(), q = new THREE.Quaternion(), k = V(); m.decompose(t, q, k); return { translation: t.toArray(), rotation: q.toArray() }; };
+    /** A solid piece: its parts in stair space, its frame there (`at`), its parent's frame, and the turn that opens it. */
+    const piece = (name, parent, parentAt, at, axis, deg, when, parts, slide = 0) => {
+      const stow = (axis === "z" ? turnZ(-deg) : turnX(-deg)).multiply(shift(slide, 0, 0)), local = inv(parentAt).multiply(at);
+      for (const pt of parts) { pt.geo.applyMatrix4(inv(at)); pt.noAO = pt.noOcclude = true; } // (no baked shadows: they would be those of the folded pile)
+      nodes[name] = { parts, ...pose(local.multiply(stow)), parent, moving: true };
+      folds.push({ node: name, axis, deg, when, ...(slide ? { slide: -slide } : {}), stow: true });
+    };
+    const beam = (u0, u1, h, th, z) => new THREE.BoxGeometry(u1 - u0, h, th).applyMatrix4(shift((u0 + u1) / 2, -0.03, z));
+    const plates = (u0, u1) => [-1, 1].map((sd) => part(beam(u0, u1, 0.08, 0.022, sd * (SWD / 2 - 0.011)), MAT.metal, C("#b9bec4")));
+    const treadAt = (u) => { // (level in the world: turned back by the slope in stair space)
+      const m = shift(u, 0, 0).multiply(turnZ(SLOPE)), at = (x, y, z) => m.clone().multiply(shift(x, y, z));
+      return [part(new THREE.BoxGeometry(SD, ST, SWD - 0.044).applyMatrix4(at(0.02, -ST / 2, 0)), MAT.metal, C("#4b5056")), part(new THREE.BoxGeometry(0.022, ST + 0.006, SWD - 0.044).applyMatrix4(at(0.129, -ST / 2, 0)), MAT.metal, C("#d9b640"))];
+    };
+    const up = V(-sn * HR, cs * HR, 0); // (straight up, in stair space)
+    const railAt = (u0, u1, sd, posts) => {
+      const foot = (u) => V(u, 0, sd * rz), out3 = [];
+      for (const u of posts) out3.push(part(cylinderBetween(foot(u), foot(u).add(up), 0.012, 8), MAT.metal, cMetal));
+      out3.push(part(cylinderBetween(foot(u0).add(up), foot(u1).add(up), 0.017, 10), MAT.metal, cMetal));
+      out3.push(part(cylinderBetween(foot(Math.max(u0, posts[0])).addScaledVector(up, 0.5), foot(Math.min(u1, posts[posts.length - 1])).addScaledVector(up, 0.5), 0.008, 6), MAT.metal, cMetal));
+      return out3;
+    };
+    const I = new THREE.Matrix4();
+    // Rails: they lie across the treads (one a little over the other), slid down the frame so they clear the sill.
+    const rails = (tag, parent, at, u0, u1, posts, when) => {
+      for (const sd of [-1, 1]) piece(`${tag}${sd < 0 ? "A" : "B"}`, parent, at, shift(0, NR0, sd * rz), "x", sd < 0 ? -90 : 87.5, when, railAt(u0, u1, sd, posts), back);
+    };
+    const steps = [], uEnd = joint ?? len - 0.03, mainFrame = I;
+    nodes.doorStair = { parts: plates(0.02, uEnd), ...pose(ride), parent: "door", moving: true };
+    for (const pt of nodes.doorStair.parts) pt.noAO = pt.noOcclude = true;
+    folds.push({ node: "doorStair", axis: "z", deg: 0, stow: true });
+    const lowAt = joint === null ? null : shift(joint, NJ, 0);
+    if (lowAt) {
+      const hinges = [-1, 1].map((sd) => part(new THREE.BoxGeometry(0.05, NJ + 0.05, 0.014).applyMatrix4(shift(joint + 0.028, NJ / 2, sd * (SWD / 2 - 0.03))), MAT.metal, C("#8e949b")));
+      piece("doorStairLow", "doorStair", mainFrame, lowAt, "z", -178, [0.34, 0.9], [...plates(joint + 0.004, len - 0.03), ...hinges]);
     }
-    const HR = 0.84, xTop = Math.max(0.14, halfW(zc, D.y0 + HR) - hinge.x + 0.07), tTop = (xTop - X0) / cs, tBot = len - 0.1;
-    const rz = SWD / 2 - 0.012, top = at2(tTop), bot = at2(tBot);
-    for (const sd of [-1, 1]) {
-      const foot = (t) => V(at2(t)[0], at2(t)[1], sd * rz), head = (t) => foot(t).add(V(0, HR, 0));
-      for (const t of [tTop + 0.04, (tTop + tBot) / 2, tBot - 0.02]) add2(cylinderBetween(foot(t), head(t), 0.012, 8), MAT.metal, cMetal);
-      add2(cylinderBetween(head(tTop), head(tBot), 0.017, 10), MAT.metal, cMetal);
-      add2(cylinderBetween(foot(tTop + 0.04).add(V(0, HR * 0.5, 0)), foot(tBot - 0.02).add(V(0, HR * 0.5, 0)), 0.008, 6), MAT.metal, cMetal);
-    }
-    const back = new THREE.Matrix4().makeRotationZ((-OPEN * Math.PI) / 180);
-    for (const pt of sp) pt.geo.applyMatrix4(back);
-    nodes.doorStair = { parts: sp, translation: [0, 0, 0], parent: "door", moving: true };
-    const rail = { z: [+(zc - rz).toFixed(3), +(zc + rz).toFixed(3)], from: [+(hinge.x + top[0]).toFixed(3), +(hinge.y + top[1] + HR).toFixed(3)], to: [+(hinge.x + bot[0]).toFixed(3), +(hinge.y + bot[1] + HR).toFixed(3)] };
-    if (process.env.KIT_CABIN) console.log(`STAIR ${ac.id} slope ${SLOPE.toFixed(0)} door ${OPEN} treads ${n} rise ${rise.toFixed(3)} run ${run.toFixed(3)} width ${SWD.toFixed(2)}`);
-    doorRig = { hinge: [hinge.x, hinge.y, hinge.z], z: [w.z0, w.z1], open: OPEN, steps, rail };
+    ts.forEach((u, k) => {
+      const low = joint !== null && u > joint, x = at2(u)[0], y = at2(u)[1];
+      piece(`doorTread${k + 1}`, low ? "doorStairLow" : "doorStair", low ? lowAt : mainFrame, shift(u, 0, 0), "z", SLOPE, low ? [0.72, 0.98] : [0.3, 0.85], treadAt(u));
+      steps.push({ x: [+(hinge.x + x - 0.1).toFixed(3), +(hinge.x + x - 0.1 + SD).toFixed(3)], y: +(hinge.y + y).toFixed(3) });
+    });
+    const top = at2(tTop), bot = at2(tBot);
+    // (One rail a side, on the upper part: it reaches out over the lower one.)
+    const last = Math.min(tBot - 0.02, uEnd - 0.04, room);
+    rails("doorRail", "doorStair", mainFrame, tTop, tBot, [tTop + 0.04, (tTop + last) / 2, last], joint === null ? [0.55, 1] : [0.72, 1]);
+    // How far in the folded stairs reach, with the door shut (people keep clear of them).
+    let stowed = Infinity;
+    const pokes = {};
+    const worldOf = (nm) => { const q = nodes[nm], m = new THREE.Matrix4().compose(V(...q.translation), new THREE.Quaternion(...(q.rotation ?? [0, 0, 0, 1])), V(1, 1, 1)); return q.parent ? worldOf(q.parent).multiply(m) : m; };
+    for (const f of folds) { const m = worldOf(f.node); for (const pt of nodes[f.node].parts) { const P = pt.geo.attributes.position; for (let i = 0; i < P.count; i++) { const q = V().fromBufferAttribute(P, i).applyMatrix4(m); stowed = Math.min(stowed, q.x); if (process.env.KIT_FOLDS) { const o = q.x - (halfW(q.z, q.y, 0) || 0) + 0.02; if (o > (pokes[f.node]?.[0] ?? 0)) pokes[f.node] = [+o.toFixed(3), +(q.y - D.y1).toFixed(2)]; } } } }
+    if (process.env.KIT_FOLDS) console.log(`POKES ${ac.id} ${JSON.stringify(pokes)}`); // (stowed pieces through the skin)
+    const rail = { z: [+(sm - rz).toFixed(3), +(sm + rz).toFixed(3)], from: [+(hinge.x + top[0]).toFixed(3), +(hinge.y + top[1] + HR).toFixed(3)], to: [+(hinge.x + bot[0]).toFixed(3), +(hinge.y + bot[1] + HR).toFixed(3)] };
+    if (process.env.KIT_CABIN) console.log(`STAIR ${ac.id} slope ${SLOPE.toFixed(0)} door ${OPEN} treads ${n} rise ${rise.toFixed(3)} run ${run.toFixed(3)} width ${SWD.toFixed(2)} stairs ${len.toFixed(2)} door ${doorLen.toFixed(2)} joint ${joint?.toFixed(2)}`);
+    if (process.env.KIT_FOLDS) console.log(`FOLDS ${JSON.stringify([{ node: "door", axis: "z", deg: OPEN }, ...folds])}`); // (for tools/preview-door.cjs)
+    if (process.env.KIT_FOLDS) console.log(`HINGE ${hinge.x} ${hinge.y} ${hinge.z} ${-LIFT}`);
+    doorRig = { hinge: [hinge.x, hinge.y, hinge.z], z: [w.z0, w.z1], open: OPEN, steps, rail, folds, stowed: +stowed.toFixed(3) };
   }
   // The picture of the skin is shared by both sides, with the left's windows painted on it: a
   // window only the right side has gets its polished rim and dark seal as thin rings.
@@ -1730,7 +1782,8 @@ const vestX = Math.min(WELLX - 0.085, halfW(zc, AISLE + 1.0) - LIN - 0.02);
       stairs: { z: [r3(zs - 0.04), r3(zs + 0.04)], steps: steps.map((st) => ({ x: st.x, y: L(st.y) })), sill: [r3(sillX), L(D.y0)], rail: { z: doorRig.rail.z.map(r3), from: [r3(doorRig.rail.from[0]), L(doorRig.rail.from[1])], to: [r3(doorRig.rail.to[0]), L(doorRig.rail.to[1])] } },
       door: {
         kind: "airstair",
-        parts: [{ node: "door", axis: "z", deg: doorRig.open }, { node: "doorStair", axis: "z", deg: 0, grow: true }],
+        parts: [{ node: "door", axis: "z", deg: doorRig.open }, ...doorRig.folds.map((f) => ({ ...f, deg: r3(f.deg), ...(f.slide ? { slide: r3(f.slide) } : {}) }))],
+        stowed: doorRig.stowed,
         outside: [r3(Math.max(...steps.map((st) => st.x[1])) + 0.45), r3(zc)],
         inside: [r3(vestX - 0.04), r3(Math.min(zm, front))],
       },

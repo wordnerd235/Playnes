@@ -199,7 +199,7 @@ export const G700: Rig = {
       "rail": {
         "z": [
           13.272,
-          14.018
+          13.898
         ],
         "from": [
           1.378,
@@ -223,9 +223,120 @@ export const G700: Rig = {
           "node": "doorStair",
           "axis": "z",
           "deg": 0,
-          "grow": true
+          "stow": true
+        },
+        {
+          "node": "doorStairLow",
+          "axis": "z",
+          "deg": -178,
+          "when": [
+            0.34,
+            0.9
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorTread1",
+          "axis": "z",
+          "deg": 50,
+          "when": [
+            0.3,
+            0.85
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorTread2",
+          "axis": "z",
+          "deg": 50,
+          "when": [
+            0.3,
+            0.85
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorTread3",
+          "axis": "z",
+          "deg": 50,
+          "when": [
+            0.3,
+            0.85
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorTread4",
+          "axis": "z",
+          "deg": 50,
+          "when": [
+            0.3,
+            0.85
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorTread5",
+          "axis": "z",
+          "deg": 50,
+          "when": [
+            0.3,
+            0.85
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorTread6",
+          "axis": "z",
+          "deg": 50,
+          "when": [
+            0.3,
+            0.85
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorTread7",
+          "axis": "z",
+          "deg": 50,
+          "when": [
+            0.72,
+            0.98
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorTread8",
+          "axis": "z",
+          "deg": 50,
+          "when": [
+            0.72,
+            0.98
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorRailA",
+          "axis": "x",
+          "deg": -90,
+          "when": [
+            0.72,
+            1
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorRailB",
+          "axis": "x",
+          "deg": 87.5,
+          "when": [
+            0.72,
+            1
+          ],
+          "stow": true
         }
       ],
+      "stowed": 0.533,
       "outside": [
         2.833,
         13.645

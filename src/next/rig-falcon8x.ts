@@ -178,7 +178,7 @@ export const FALCON8X: Rig = {
       "rail": {
         "z": [
           8.752,
-          9.488
+          9.339
         ],
         "from": [
           1.37,
@@ -202,9 +202,92 @@ export const FALCON8X: Rig = {
           "node": "doorStair",
           "axis": "z",
           "deg": 0,
-          "grow": true
+          "stow": true
+        },
+        {
+          "node": "doorStairLow",
+          "axis": "z",
+          "deg": -178,
+          "when": [
+            0.34,
+            0.9
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorTread1",
+          "axis": "z",
+          "deg": 43.905,
+          "when": [
+            0.3,
+            0.85
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorTread2",
+          "axis": "z",
+          "deg": 43.905,
+          "when": [
+            0.3,
+            0.85
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorTread3",
+          "axis": "z",
+          "deg": 43.905,
+          "when": [
+            0.3,
+            0.85
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorTread4",
+          "axis": "z",
+          "deg": 43.905,
+          "when": [
+            0.3,
+            0.85
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorTread5",
+          "axis": "z",
+          "deg": 43.905,
+          "when": [
+            0.72,
+            0.98
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorRailA",
+          "axis": "x",
+          "deg": -90,
+          "when": [
+            0.72,
+            1
+          ],
+          "slide": -0.035,
+          "stow": true
+        },
+        {
+          "node": "doorRailB",
+          "axis": "x",
+          "deg": 87.5,
+          "when": [
+            0.72,
+            1
+          ],
+          "slide": -0.035,
+          "stow": true
         }
       ],
+      "stowed": 0.763,
       "outside": [
         2.64,
         9.12
