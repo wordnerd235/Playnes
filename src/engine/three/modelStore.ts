@@ -41,8 +41,23 @@ export function sendOnce(o: Object3D): void {
   }
 }
 
-/** Small things (the shadow, a ring) stay: only files with this many picture points or more are given back. */
-const BIG = 1_000_000;
+/** Small things (the shadow, a ring) stay: only files that take this much of the graphics chip (bytes) or more are given back. */
+const BIG = 400_000;
+
+/** About how much a file takes there: its pictures (with their smaller copies) and its shapes. */
+function weight(o: Object3D): number {
+  let n = 0;
+  for (const t of picturesOf(o)) n += ((opened(t)?.width ?? 0) * (opened(t)?.height ?? 0) * 16) / 3;
+  const seen = new Set<unknown>();
+  o.traverse((c) => {
+    const g = (c as Mesh).geometry;
+    if (!g || seen.has(g)) return;
+    seen.add(g);
+    for (const a of Object.values(g.attributes)) n += a.count * a.itemSize * 4;
+    n += (g.index?.count ?? 0) * 2;
+  });
+  return n;
+}
 
 export class ModelStore {
   private files = new Map<string, Promise<Object3D>>();
@@ -62,9 +77,7 @@ export class ModelStore {
     let src = this.files.get(url);
     if (!src) {
       src = this.read(url).then((o) => {
-        let n = 0;
-        for (const t of picturesOf(o)) n += (opened(t)?.width ?? 0) * (opened(t)?.height ?? 0);
-        if (this.files.get(url) === src) this.size.set(url, n);
+        if (this.files.get(url) === src) this.size.set(url, weight(o));
         sendOnce(o);
         return o;
       });

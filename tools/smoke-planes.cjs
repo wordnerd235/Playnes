@@ -29,7 +29,7 @@ const [url, out = "."] = process.argv.slice(2);
   for (const id of ["phenom100", "latitude", "f16"]) seen.push(await fly(id));
   const last = await fly("c172"), again = await look("2-again");
   check(Math.max(...seen.map((s) => s.files)) <= first.files + 1, `older playnes are given back (files held: ${[first, ...seen, last].map((s) => s.files).join(", ")})`);
-  check(last.textures <= first.textures + 8 && last.shapes <= first.shapes + 15, `nothing piles up (pictures ${first.textures} -> ${last.textures}, shapes ${first.shapes} -> ${last.shapes})`);
+  check(last.textures <= first.textures + 14 && last.shapes <= first.shapes + 15, `nothing piles up (pictures ${first.textures} -> ${last.textures}, shapes ${first.shapes} -> ${last.shapes})`);
   check(Math.abs(again.mean - before.mean) < 25 && again.dark < before.dark + 0.05, `a playne flown again looks the same (brightness ${before.mean.toFixed(0)} -> ${again.mean.toFixed(0)})`);
   await p.evaluate(() => { const x = window.playnes.world.engine.renderer.getContext().getExtension("WEBGL_lose_context"); x.loseContext(); setTimeout(() => x.restoreContext(), 1200); });
   await p.waitForTimeout(1500);

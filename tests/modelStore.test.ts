@@ -1,6 +1,6 @@
 // Playnes flown before are given back (24 Dec 2026: each one flown stayed on the graphics chip until the page was
 // reloaded, and an iPad takes the graphics away from a page that holds too much).
-import { BufferGeometry, Mesh, MeshStandardMaterial, Object3D, Texture } from "three";
+import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, Object3D, Texture } from "three";
 import { describe, expect, it } from "vitest";
 import { ModelStore, picturesOf, sendOnce } from "../src/engine/three/modelStore.ts";
 
@@ -55,6 +55,19 @@ describe("playne files", () => {
     await settle();
     expect(log).toContain("picture a");
     expect(log).not.toContain("picture b");
+  });
+  it("gives back playnes without pictures too (Test2's)", async () => {
+    const used = new Set<string>(), store = new ModelStore(async () => {
+      const g = new BufferGeometry();
+      g.setAttribute("position", new BufferAttribute(new Float32Array(3 * 40_000), 3));
+      return new Object3D().add(new Mesh(g, new MeshStandardMaterial()));
+    }, (u) => used.has(u));
+    for (const p of ["a", "b", "c"]) {
+      await store.take(p, () => used.add(p));
+      used.delete(p);
+      store.tidy();
+    }
+    expect(store.count).toBe(1);
   });
   it("doesn't pile up over many flights", async () => {
     const { store, fly, leave } = setup();
