@@ -43,6 +43,21 @@ and the model section of `docs/SETUP.md`.
   is "3D Tiles root requests per day" (owner's screenshot, 23 Dec: about 460 in December, 126 on the 23rd, limit 10,000). Check: `tools/check-usage.cjs`. (Browser
   checks with Google's map use the owner's key and count as openings too: 1,000 a month are free for everything together, so use the cartoon
   or photo map for tests unless Google's map is what is being tested, and keep that to a few runs a day.)
+- **1 m photo-map test area: Mobile (MOB), Test3 only** (24 Dec 2026; owner: "I want a 1m test area to try. Make it as realistic as possible"). In the
+  map option "Real photos (test)", next to Tri-Cities and New York. About 46 x 33 km: 1 m photos over the middle 34 x 22 km (0.5 m over the airport),
+  fading into the national 15 m satellite layer; 153,474 buildings, heights and trees from the USGS laser scan, 87 bridges.
+  - *Files*: a second list on the map host under `next/` (its own patches.json and tex/; `PHOTO_LISTS` in photoData.ts; only Test3 reads it; if one
+    list can't load the other still works). 335 MB; the KV store is now at about 885 MB of 1 GB, so the next area must go to R2.
+  - *Build*: `photo_airport.py <out> MOB <national layer>` (needs rasterio; 3,740 photos in ~7 min with 4x4 pieces, then ~4 min), `photo_textures.py`,
+    `photo_lidar.py <out> MOB AL_SWCentral_1_B22 10 9` (~9 min; `roof_heights()` picks the roof out of the branches), `photo_trees.py <out> tidy MOB` (after every
+    lidar run), `photo_buildings.py`, `photo_bridges.py`, `photo_runways.py <out> MOB`. Upload: `PREFIX=next/ CF_ACCOUNT=<id> python scripts/world/photo_upload.py <out>`.
+  - *In the game (Test3)*: photos at half brightness (`PHOTO_GAIN`: about Google's level; New York 0.85), fine grain under 900 m (not on the low look), baked real-looking
+    trees with groves in woods (`tools/bake-trees.html`), crisp runway markings exactly over the photo's (`runwayPaint.ts`, ends measured by photo_runways.py),
+    the cartoon ground round an area in natural colours (`uPlain`), pictures packed (`PicturePacker.photo`: 24-65 MB at iPad size), credits line.
+    Trees are planted a little each frame (25 ms in one go before, 3 ms now).
+  - *Shared fix (Test2 too)*: the photo map's first rough pieces put the playne 6 m under Mobile's runway, 12 m over Tri-Cities'; on a runway the exact height is
+    used now (`runwayGround`).
+  - Pictures: `tools/shot-photo3.cjs`. Doing the same (1 m within ~17 km) at all 424 airports is more than the plan below: about $1.1 a month.
 - **National photo map** (not in the game): `scripts/world/photo_us.py`, ESA WorldCover 2021, zoom 12. **Finished 24 Dec 2026**: the 48 states,
   186,519 tiles, 7.3 GB, every file checked whole, all in R2 (about 9 GB with the lower zooms: make it smaller before adding those). Next: smaller files, lower
   zooms, the owner's choice of sharpness near airports, then a way for the game to read it. Tiles are kept in Cloudflare R2 (switched on 23 Dec), private bucket `playnes-maps`, under
@@ -1078,6 +1093,8 @@ and the model section of `docs/SETUP.md`.
   drifted after a chat summary, 22 Dec 2026). Details for each are in
   the dated entries above.
   *Test3 on the iPad (new models):*
+  - [ ] You: the 1 m test area: Grown-up settings > map "Real photos (test)", then Free Flight from Mobile Regional (MOB). Fly over the homes, downtown and
+        the bay, land, then the same with Google's map. Sharp and lifelike enough? Smooth?
   - [ ] You: fly several playnes one after another, then low and long near Mobile and in a big jet: any graphics crash? If so, send a
         photo of the "GL lost" line in the performance numbers.
   - [ ] You: the steps of the Global 8000 and another jet or two: walk up from in front, from the side and from behind.
@@ -1138,7 +1155,7 @@ and the model section of `docs/SETUP.md`.
         mobile data).
   - [ ] You: photo map test (Tri-Cities, New York): decide whether to grow it.
   *Decisions:*
-  - [ ] You: photo map: decide how sharp it should be near airports: 2 m, 1 m or 0.5 m photos (about $0.43, $0.55 or $0.62 a month,
+  - [ ] You: photo map: after trying Mobile, decide how sharp it should be near airports: 2 m, 1 m or 0.5 m photos (about $0.43, $0.55 or $0.62 a month,
         and 6 to 11 days of building).
   - [ ] You: how to share the game with the Google map (plan: docs/PLAN-sharing-and-google-costs.md),
         then set Google's daily quota and budget alerts.
@@ -1151,7 +1168,6 @@ and the model section of `docs/SETUP.md`.
         the photo map, screenshot set, speed test on the iPad.
   - [ ] Invite codes, daily flight counter, "resting" message (after the sharing decision).
   - [ ] UI touch-up (owner to point out the worst spots).
-  - [ ] Photo map realism steps if wanted (sharper photos, real roofs, laser-scan trees).
   - [ ] Offline cartoon map for the whole country; 3D buildings at more airports.
   - [ ] Pilots inside the playnes, what is left: brief touches of feet, arms and hats in the tighter
         cabins (up to about 18 cm for a moment).

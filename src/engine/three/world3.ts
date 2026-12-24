@@ -52,6 +52,8 @@ function tileY(lat: number, z: number): number {
  * (measured over Mobile, 24 Dec 2026). Test2 keeps its look.
  */
 const PHOTO_GAIN = typeof __TEST3__ !== "undefined" && __TEST3__ ? 0.5 : 1;
+/** The New York photos are darker themselves. */
+const DARK_GAIN = 0.85;
 
 export async function createWorld(container: HTMLElement, kind: WorldKind, opts: WorldOptions): Promise<World> {
   if (kind === "ion") throw new Error("Test2 doesn't show Cesium ion's map");
@@ -123,11 +125,14 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
     buildings.onLoaded = () => scenery.refreshProps();
   }
 
+  // How bright the photos here are shown (by the nearest area: areas are far apart).
+  let gain = PHOTO_GAIN;
   // Whose photos and data these are (shown on the map, as their licences ask).
   let credits: HTMLElement | null = null;
   let packer: PicturePacker | null = null;
   if (photo && terrain) {
-    terrain.water.uPhoto.value = PHOTO_GAIN;
+    terrain.water.uPhoto.value = gain;
+    if (PHOTO_GAIN !== 1) terrain.water.uPlain.value = 1;
     if (PHOTO_GAIN !== 1) {
       if (engine.tier !== "low") terrain.water.uGrain.value = 0.55;
       if (PicturePacker.works(engine.renderer)) packer = terrain.packer = new PicturePacker(touch ? 1 : 2);
@@ -166,7 +171,7 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
           }
           const m = (o as Mesh).material as MeshBasicMaterial | undefined;
           if (m?.isMeshBasicMaterial) {
-            m.color.setRGB(engine.bright.x, engine.bright.y, engine.bright.z).multiplyScalar(PHOTO_GAIN);
+            m.color.setRGB(engine.bright.x, engine.bright.y, engine.bright.z).multiplyScalar(gain);
             unlit.add(m);
           }
         });
@@ -207,7 +212,7 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
     }
     if (unlit.size && litAt.distanceTo(engine.bright) > engine.bright.length() * 0.01) {
       litAt.copy(engine.bright);
-      for (const m of unlit) m.color.setRGB(litAt.x, litAt.y, litAt.z).multiplyScalar(PHOTO_GAIN);
+      for (const m of unlit) m.color.setRGB(litAt.x, litAt.y, litAt.z).multiplyScalar(gain);
     }
     for (const t of towers) {
       if (!t.group.visible) continue;
@@ -291,6 +296,13 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
     exclude: [],
     cartoon,
     updateScenery(p, alt, agl) {
+      if (photo && PHOTO_GAIN !== 1 && terrain) {
+        const g = photo.darkNear(p.lat, p.lon) ? DARK_GAIN : PHOTO_GAIN;
+        if (g !== gain) {
+          gain = terrain.water.uPhoto.value = g;
+          litAt.set(-1, -1, -1); // (the buildings follow)
+        }
+      }
       scenery.setPaintedClouds(!engine.volumetricClouds);
       scenery.update(p, alt, agl);
       buildings?.update(p);

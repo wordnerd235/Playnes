@@ -178,6 +178,7 @@ uniform sampler2D ovMap;
 uniform float ovOn;
 uniform float uPhoto;
 uniform float uGrain;
+uniform float uPlain;
 varying vec2 vOvUv;
 #endif
 // The cartoon map's two water colours (fill and shoreline, as in src/world/watermask.ts).
@@ -220,6 +221,12 @@ vec3 tRippleSlope(vec3 p, float t) {
 const WATER_MASK = /* glsl */ `
 float tWater = tWaterMask(diffuseColor.rgb) * uWaterOn;
 #ifdef T_OVERLAY
+if (uPlain > 0.0) {
+  // Round the photos: the cartoon's bright green toned to a satellite photo's average, its water to the sea's.
+  float lum = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
+  vec3 land = vec3(0.17, 0.22, 0.12) * uPhoto * clamp(lum / 0.42, 0.6, 1.6);
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(land, vec3(0.05, 0.1, 0.13) * uPhoto * 1.6, tWater), uPlain);
+}
 if (ovOn > 0.5) {
   vec4 ov = texture2D(ovMap, vOvUv);
   vec3 ph = ov.rgb * uPhoto;
@@ -316,6 +323,8 @@ export class QuadTerrain {
     uPhoto: { value: 1 },
     /** Fine grain on the photos close to the eye, where a photo's own dots are as big as plates (0 = none). */
     uGrain: { value: 0 },
+    /** Photo map in Test3: the cartoon ground round the photos in natural colours (0 to 1). */
+    uPlain: { value: 0 },
   };
 
   material(tex: Texture | null): MeshLambertMaterial {

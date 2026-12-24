@@ -255,6 +255,16 @@ export class PhotoPatches {
     return outside();
   }
 
+  /** Whether the nearest area's photos are dark ones (New York's). */
+  darkNear(lat: number, lon: number): boolean {
+    let best: Patch | null = null, d = Infinity;
+    for (const p of this.patches) {
+      const [w, s, e, n] = p.info.box, q = (lat - (s + n) / 2) ** 2 + (lon - (w + e) / 2) ** 2;
+      if (q < d) (best = p), (d = q);
+    }
+    return best?.code === "NYC";
+  }
+
   /** An airport's runway markings on the photo here (the airport list's order of ends), or null. */
   runway(code: string): { ends: [number, number][]; bars: boolean[] } | null {
     for (const p of this.patches) {
