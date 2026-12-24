@@ -13,3 +13,8 @@ workers_dev = true
 [[kv_namespaces]]
 binding = "MAPS"
 id = "8675a7888bdd478787c68e4975dc589a"
+
+# Areas in pieces: private bucket; the Worker only hands out what is under areas/.
+[[r2_buckets]]
+binding = "AREAS"
+bucket_name = "playnes-maps"

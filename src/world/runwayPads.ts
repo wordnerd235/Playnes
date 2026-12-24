@@ -28,8 +28,8 @@ const PAD_BLEND = 450; // distance over which the flat pad blends back into the 
 export class RunwayPads {
   private pads: RunwayPad[] = [];
 
-  /** `terrain`: the natural ground height (m) the pads are cut into. */
-  constructor(airports: Airport[], terrain: (lat: number, lon: number) => number) {
+  /** `terrain`: the natural ground height (m) the pads are cut into. `ends`: heights at the runways' ends known beforehand. */
+  constructor(airports: Airport[], terrain: (lat: number, lon: number) => number, ends: Record<string, [number, number]> = {}) {
     for (const a of airports) {
       const [e0, e1] = a.runway.ends;
       const kx = 111320 * Math.cos((e0.lat * Math.PI) / 180);
@@ -46,8 +46,8 @@ export class RunwayPads {
         uy: dy / length,
         length,
         half,
-        h0: terrain(e0.lat, e0.lon),
-        h1: terrain(e1.lat, e1.lon),
+        h0: ends[a.code]?.[0] ?? terrain(e0.lat, e0.lon),
+        h1: ends[a.code]?.[1] ?? terrain(e1.lat, e1.lon),
         box: {
           s: Math.min(e0.lat, e1.lat) - reach / 111320,
           n: Math.max(e0.lat, e1.lat) + reach / 111320,

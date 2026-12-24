@@ -5,6 +5,7 @@
 
 import { ALL_AIRPORTS, type Airport } from "../data/airports.ts";
 import type { LatLon } from "../sim/geo.ts";
+import { HeightGrid, Pieces, type PiecesInfo, type Tall } from "./photoPieces.ts";
 import { RunwayPads } from "./runwayPads.ts";
 
 /** Where the patches live (a Cloudflare Worker serving static files; overridable for testing). */
@@ -12,7 +13,7 @@ export const PHOTO_BASE: string =
   new URLSearchParams(location.search).get("photomaps") ?? (import.meta.env.VITE_PHOTO_MAPS_URL as string | undefined) ?? "https://maps.playnes-relay.workers.dev/";
 
 /** Lists of areas to load: Test3 also tries the ones built the way the whole country would be (scripts/world/photo_airport.py). */
-export const PHOTO_LISTS: readonly string[] = typeof __TEST3__ !== "undefined" && __TEST3__ ? [PHOTO_BASE, `${PHOTO_BASE}next/`] : [PHOTO_BASE];
+export const PHOTO_LISTS: readonly string[] = typeof __TEST3__ !== "undefined" && __TEST3__ ? [PHOTO_BASE, `${PHOTO_BASE}areas/`] : [PHOTO_BASE];
 
 type Box = [number, number, number, number]; // west, south, east, north
 
@@ -22,9 +23,14 @@ interface PatchInfo {
   fadeM: number;
   /** Photo tile ranges: [zoom, x0, x1, y0, y1] (512-pixel Web Mercator tiles). */
   tiles: [number, number, number, number, number][];
-  grid: { west: number; north: number; stepLon: number; stepLat: number; width: number; height: number };
+  /** Its files' folder, if not its code. */
+  dir?: string;
+  /** The whole area's heights in one file... */
+  grid?: { west: number; north: number; stepLon: number; stepLat: number; width: number; height: number };
+  /** ...or everything in pieces, loaded as you fly (photoPieces.ts). */
+  pieces?: PiecesInfo;
   /** `v` changes with every build: added to the address so browsers don't keep old tiles. */
-  buildings?: { tileset: string; tall: string; count: number; v?: number };
+  buildings?: { tileset: string; tall?: string; count: number; v?: number };
   /** Raised bridge decks (scripts/world/photo_bridges.py). */
   bridges?: { tileset: string; count: number; v?: number };
   runways?: Record<string, { ends: [number, number][]; bars: boolean[] }>;
@@ -32,21 +38,16 @@ interface PatchInfo {
   trees?: { file: string; west: number; north: number; stepLon: number; stepLat: number; width: number; height: number; heights?: string };
 }
 
-interface Tall {
-  lon: Float64Array;
-  lat: Float64Array;
-  r: Float32Array;
-  top: Float32Array;
-  /** Buildings by 250 m square (key: column * 100000 + row), for quick lookups. */
-  cells: Map<number, number[]>;
-}
+/** Buildings by 250 m square (key: column * 100000 + row), for quick lookups. */
+type Filed = Tall & { cells: Map<number, number[]> };
 const CELL_M = 250;
 
 class Patch {
   private pads: RunwayPads;
   /** Metres per degree of longitude. */
   private kx: number;
-  tall: Tall | null = null;
+  tall: Filed | null = null;
+  private filed = new WeakMap<Tall, Filed>();
   /** Tree canopy bits (packed, most significant bit first), once loaded. */
   trees: Uint8Array | null = null;
   /** Tree height per square from laser scans (metres; 0 = not known), once loaded. */
@@ -55,7 +56,7 @@ class Patch {
   constructor(
     readonly code: string,
     readonly info: PatchInfo,
-    private dem: Int16Array,
+    private dem: Int16Array | Pieces,
     /** Where its files are. */
     readonly base = PHOTO_BASE,
   ) {
@@ -64,7 +65,12 @@ class Patch {
     this.pads = new RunwayPads(
       ALL_AIRPORTS.filter((a) => this.weight(a.lat, a.lon) >= 1 && a.lat > s && a.lat < n && a.lon > w && a.lon < e),
       (lat, lon) => this.terrain(lat, lon),
+      info.pieces?.ends,
     );
+  }
+
+  get pieces(): Pieces | null {
+    return this.dem instanceof Pieces ? this.dem : null;
   }
 
   get box(): Box {
@@ -87,14 +93,15 @@ class Patch {
 
   /** Natural ground height (m) from the patch's grid, bilinear. */
   terrain(lat: number, lon: number): number {
-    const g = this.info.grid;
+    const d = this.dem;
+    if (d instanceof Pieces) return d.height(lat, lon);
+    const g = this.info.grid!;
     const x = Math.max(0, Math.min(g.width - 1.001, (lon - g.west) / g.stepLon));
     const y = Math.max(0, Math.min(g.height - 1.001, (g.north - lat) / g.stepLat));
     const x0 = Math.floor(x);
     const y0 = Math.floor(y);
     const fx = x - x0;
     const fy = y - y0;
-    const d = this.dem;
     const i = y0 * g.width + x0;
     return (d[i] * (1 - fx) + d[i + 1] * fx) * (1 - fy) + (d[i + g.width] * (1 - fx) + d[i + g.width + 1] * fx) * fy;
   }
@@ -109,6 +116,7 @@ class Patch {
 
   /** Trees here? null: no; otherwise their height in metres (0: not known). */
   treeAt(lat: number, lon: number): number | null {
+    if (this.pieces) return this.pieces.tree(lat, lon);
     const t = this.info.trees;
     const bits = this.trees;
     if (!t || !bits) return null;
@@ -125,7 +133,10 @@ class Patch {
     return [Math.floor(((lon - this.info.box[0]) * this.kx) / CELL_M), Math.floor(((lat - this.info.box[1]) * 111320) / CELL_M)];
   }
 
-  setTall(lon: Float64Array, lat: Float64Array, r: Float32Array, top: Float32Array): void {
+  private file(t: Tall): Filed {
+    const had = this.filed.get(t);
+    if (had) return had;
+    const { lon, lat } = t;
     const cells = new Map<number, number[]>();
     for (let i = 0; i < lon.length; i++) {
       const [c, w] = this.cellOf(lat[i], lon[i]);
@@ -134,13 +145,25 @@ class Patch {
       if (list) list.push(i);
       else cells.set(k, [i]);
     }
-    this.tall = { lon, lat, r, top, cells };
+    const f = { ...t, cells };
+    this.filed.set(t, f);
+    return f;
+  }
+
+  setTall(t: Tall): void {
+    this.tall = this.file(t);
   }
 
   tallTop(p: LatLon, radius: number): number | null {
-    const t = this.tall;
-    if (!t) return null;
     let best: number | null = null;
+    if (this.pieces) {
+      for (const t of this.pieces.tall()) best = this.tallIn(this.file(t), p, radius, best);
+      return best;
+    }
+    return this.tall && this.tallIn(this.tall, p, radius, best);
+  }
+
+  private tallIn(t: Filed, p: LatLon, radius: number, best: number | null): number | null {
     const kx = this.kx;
     // Footprints are at most 200 m across (radius): look one square further.
     const reach = Math.ceil((radius + 200) / CELL_M);
@@ -183,8 +206,12 @@ export class PhotoPatches {
     const index = (await res.json()) as { attribution: string; patches: Record<string, PatchInfo> };
     const patches = await Promise.all(
       Object.entries(index.patches).map(async ([code, info]) => {
+        if (info.pieces) {
+          const at = `${base}${info.dir ?? code}/`;
+          return new Patch(code, info, new Pieces(info.pieces, new HeightGrid(await gunzip(`${at}ground.gz`)), (f) => gunzip(at + f), onTrees), base);
+        }
         const raw = new Int16Array(await gunzip(`${base}${code}/dem.bin.gz`));
-        const { width: W, height: H } = info.grid;
+        const { width: W, height: H } = info.grid!;
         const dem = new Int16Array(W * H);
         for (let r = 0; r < H; r++) {
           let v = 0;
@@ -194,7 +221,7 @@ export class PhotoPatches {
           }
         }
         const patch = new Patch(code, info, dem, base);
-        if (info.buildings) {
+        if (info.buildings?.tall) {
           void gunzip(`${base}${info.buildings.tall}`)
             .then((buf) => {
               const a = new Int32Array(buf);
@@ -206,7 +233,7 @@ export class PhotoPatches {
                 r[i] = a[i * 4 + 2];
                 top[i] = a[i * 4 + 3];
               }
-              patch.setTall(lon, lat, r, top);
+              patch.setTall({ lon, lat, r, top });
             })
             .catch(() => undefined);
         }
@@ -255,6 +282,16 @@ export class PhotoPatches {
     return outside();
   }
 
+  /** Whether the ground's exact height is here for this map square (areas in pieces: it is asked for). */
+  heightReady(z: number, x: number, y: number): boolean {
+    return this.patches.every((p) => !p.pieces || p.pieces.ready(z, x, y));
+  }
+
+  /** The playne is here: areas in pieces get what stands near it. */
+  near(at: LatLon): void {
+    for (const p of this.patches) if (p.pieces && p.weight(at.lat, at.lon) > 0) p.pieces.near(at);
+  }
+
   /** Whether the nearest area's photos are dark ones (New York's). */
   darkNear(lat: number, lon: number): boolean {
     let best: Patch | null = null, d = Infinity;
@@ -301,7 +338,7 @@ export class PhotoPatches {
   /** The patches' photo tile address, or null where there is none (z/x/y, 512-pixel Web Mercator tiles). */
   tileUrl(x: number, y: number, z: number): string | null {
     for (const p of this.patches) {
-      if (p.info.tiles.some(([rz, x0, x1, y0, y1]) => rz === z && x >= x0 && x <= x1 && y >= y0 && y <= y1)) return `${p.base}${p.code}/img/${z}/${x}/${y}.webp`;
+      if (p.info.tiles.some(([rz, x0, x1, y0, y1]) => rz === z && x >= x0 && x <= x1 && y >= y0 && y <= y1)) return `${p.base}${p.info.dir ?? p.code}/img/${z}/${x}/${y}.webp`;
     }
     return null;
   }

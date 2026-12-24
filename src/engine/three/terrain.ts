@@ -25,6 +25,8 @@ import { ecefFromLLH, enuAxes } from "../geo.ts";
 export interface TerrainSource {
   /** Ground height (m) at lat/lon. */
   height(lat: number, lon: number): number;
+  /** False while this tile's exact heights are still coming (it waits, and the bigger tile above it shows). */
+  heightReady?(z: number, x: number, y: number): boolean;
   /** Is there a map picture for this tile? */
   imageAvailable(x: number, y: number, z: number): boolean;
   imageUrl(x: number, y: number, z: number): string;
@@ -478,7 +480,7 @@ export class QuadTerrain {
       let n = 0;
       for (const t of want) {
         if (n >= 8 || (n >= this.buildPerFrame && gap(t) > 0)) break;
-        if (!t.mesh) {
+        if (!t.mesh && (this.src.heightReady?.(t.z, t.x, t.y) ?? true)) {
           this.build(t);
           n++;
         }

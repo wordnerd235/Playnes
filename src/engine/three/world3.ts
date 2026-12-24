@@ -90,6 +90,7 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
     terrain = new QuadTerrain(
       {
         height: ground,
+        heightReady: photo ? (z, x, y) => photo.heightReady(z, x, y) : undefined,
         imageAvailable: (x, y, z) => data.tileAvailable(x, y, z),
         imageUrl: (x, y, z) => `./world/tiles/${z}/${x}/${y}.webp`,
         roots,
@@ -296,6 +297,7 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
     exclude: [],
     cartoon,
     updateScenery(p, alt, agl) {
+      photo?.near(p);
       if (photo && PHOTO_GAIN !== 1 && terrain) {
         const g = photo.darkNear(p.lat, p.lon) ? DARK_GAIN : PHOTO_GAIN;
         if (g !== gain) {

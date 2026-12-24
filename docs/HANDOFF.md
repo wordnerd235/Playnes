@@ -6,7 +6,7 @@ and the model section of `docs/SETUP.md`.
 
 ## Start here (state on 24 Dec 2026)
 
-- **Live on /test/, /test2/, /test3/**: the newest commit named "Test3 photo map: all the trees" or later (24 Dec: the Mobile test area).
+- **Live on /test/, /test2/, /test3/**: the newest commit named "Test3 photo map: all the trees" or later (24 Dec: the Mobile test area), then "Photo map in pieces".
 - **24 Dec 2026 (3): the owner's list of 23 Dec.** All on the branch; new models and pilot movement are Test3 only, the rest is shared.
   *Pilot movement* (`src/next/moves.ts`, `walker.ts`, `pose.ts`): new gait on steps (one foot per step, a hand on the forward rail),
   no joint turns faster than a person's, turns go the short way round. Cockpit seats: forward between the seats as far as the console allows
@@ -46,8 +46,17 @@ and the model section of `docs/SETUP.md`.
 - **1 m photo-map test area: Mobile (MOB), Test3 only** (24 Dec 2026; owner: "I want a 1m test area to try. Make it as realistic as possible"). In the
   map option "Real photos (test)", next to Tri-Cities and New York. About 46 x 33 km: 1 m photos over the middle 34 x 22 km (0.5 m over the airport),
   fading into the national 15 m satellite layer; 153,474 buildings, heights and trees from the USGS laser scan, 87 bridges.
-  - *Files*: a second list on the map host under `next/` (its own patches.json and tex/; `PHOTO_LISTS` in photoData.ts; only Test3 reads it; if one
-    list can't load the other still works). 335 MB; the KV store is now at about 885 MB of 1 GB, so the next area must go to R2.
+  - *Files*: a second list on the map host (`PHOTO_LISTS` in photoData.ts; only Test3 reads it; if one list can't load the other still works).
+    Since "Photo map in pieces" that is `areas/`, in R2. The first copy is still in KV under `next/` (335 MB, no longer read by any copy; it can be
+    deleted to make room, KV is at about 885 MB of 1 GB).
+  - ***Areas in pieces*, for areas of any size** (24 Dec): only what is near the playne is loaded, in zoom 11 map squares (14-16 km).
+    `scripts/world/photo_split.py <built folder> CODE <out> --name=MOB1` cuts a finished area up; `CLOUDFLARE_ACCOUNT_ID=<id> python
+    scripts/world/photo_r2.py <out>` sends it to R2 (changed files only, refuses to go past 9 GB in the bucket). A rebuilt area needs a new name (MOB2),
+    because browsers keep files for a week. Game: `src/world/photoPieces.ts` (small map squares wait for their exact heights; trees and tall buildings within
+    5 km; a rough height grid of the whole area is always there). Worker: serves only `areas/` from the private bucket, photos from zoom 11 down out of
+    one pack per square. On this computer: `node tools/serve-maps.mjs <out> 8953 <older list's folder>` and `?photomaps=http://127.0.0.1:8953/`.
+    Checked: heights, trees and tall buildings the same as the whole area's at 200,000 / 120,000 / 18,000 random places; as fast as KV; `smoke-pieces.cjs`
+    flies 250 m/s at 150 m across the squares. Not done yet for big areas: the *builder* still makes an area in one go in memory (build in blocks).
   - *Build*: `photo_airport.py <out> MOB <national layer>` (needs rasterio; 3,740 photos in ~7 min with 4x4 pieces, then ~4 min), `photo_textures.py`,
     `photo_lidar.py <out> MOB AL_SWCentral_1_B22 10 9` (~9 min; `roof_heights()` picks the roof out of the branches), `photo_trees.py <out> tidy MOB` (after every
     lidar run), `photo_buildings.py`, `photo_bridges.py`, `photo_runways.py <out> MOB`. Upload: `PREFIX=next/ CF_ACCOUNT=<id> python scripts/world/photo_upload.py <out>`.

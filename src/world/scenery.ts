@@ -272,8 +272,11 @@ export class Scenery {
       const climbed = Math.abs(alt - this.propAlt) > Math.max(25, heightAgl * 0.2);
       if (near && (!this.propCenter || distance(p, this.propCenter) > 450 || climbed) && !(this.planting && this.propCenter && distance(p, this.propCenter) < 3000)) this.buildProps(p, alt);
       if (this.planting) {
-        // (The first ones quickly: the flight is still behind the loading screen.)
-        const until = performance.now() + (this.spare ? 1.2 : 12);
+        // 7% of a frame's time (1.2 ms at 60 a second; a slow device draws few, so more in each). The first ones
+        // quickly: the flight is still behind the loading screen.
+        const t = performance.now(), frame = Math.min(400, t - this.plantedAt);
+        const until = t + (this.spare ? Math.max(1.2, frame * 0.07) : 12);
+        this.plantedAt = t;
         while (this.planting && performance.now() < until) if (this.planting.next().done) this.planting = null;
       }
     }
@@ -355,6 +358,7 @@ export class Scenery {
    * place (25 ms here, every 450 m). So a little each frame, into a second set that takes over when ready.
    */
   private planting: Generator<void> | null = null;
+  private plantedAt = 0;
   private spare: BillboardSet | null = null;
   private *plant(p: LatLon, alt: number): Generator<void> {
     const near: PropNear[] = [];
