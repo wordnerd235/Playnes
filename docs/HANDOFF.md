@@ -37,8 +37,9 @@ and the model section of `docs/SETUP.md`.
   is "3D Tiles root requests per day" (owner's screenshot, 23 Dec: about 460 in December, 126 on the 23rd, limit 10,000). Check: `tools/check-usage.cjs`. (Browser
   checks with Google's map use the owner's key and count as openings too: 1,000 a month are free for everything together, so use the cartoon
   or photo map for tests unless Google's map is what is being tested, and keep that to a few runs a day.)
-- **National photo map** (not in the game): `scripts/world/photo_us.py`, ESA WorldCover 2021, zoom 12. It was being built in a cloud
-  container (about 7 GB in all, about 9 with the lower zooms: make it smaller before adding those). Finished tiles are kept in Cloudflare R2 (switched on 23 Dec), private bucket `playnes-maps`, under
+- **National photo map** (not in the game): `scripts/world/photo_us.py`, ESA WorldCover 2021, zoom 12. **Finished 24 Dec 2026**: the 48 states,
+  186,519 tiles, 7.3 GB, every file checked whole, all in R2 (about 9 GB with the lower zooms: make it smaller before adding those). Next: smaller files, lower
+  zooms, the owner's choice of sharpness near airports, then a way for the game to read it. Tiles are kept in Cloudflare R2 (switched on 23 Dec), private bucket `playnes-maps`, under
   `build/us-z12/`: `scripts/world/r2_store.py save US` / `load US` (needs CLOUDFLARE_ACCOUNT_ID; refuses to go past 9 GB, free is 10).
   Costs: Cloudflare has no hard cap for R2 (budget alerts only e-mail). When the game reads it: keep the bucket private and go through the
   `maps` worker, which on the free Workers plan stops at 100,000 requests a day (about 3 million a month; R2 gives 10 million reads free). The container is
