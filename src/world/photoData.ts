@@ -11,6 +11,9 @@ import { RunwayPads } from "./runwayPads.ts";
 export const PHOTO_BASE: string =
   new URLSearchParams(location.search).get("photomaps") ?? (import.meta.env.VITE_PHOTO_MAPS_URL as string | undefined) ?? "https://maps.playnes-relay.workers.dev/";
 
+/** Lists of areas to load: Test3 also tries the ones built the way the whole country would be (scripts/world/photo_airport.py). */
+export const PHOTO_LISTS: readonly string[] = typeof __TEST3__ !== "undefined" && __TEST3__ ? [PHOTO_BASE, `${PHOTO_BASE}next/`] : [PHOTO_BASE];
+
 type Box = [number, number, number, number]; // west, south, east, north
 
 interface PatchInfo {
@@ -24,6 +27,7 @@ interface PatchInfo {
   buildings?: { tileset: string; tall: string; count: number; v?: number };
   /** Raised bridge decks (scripts/world/photo_bridges.py). */
   bridges?: { tileset: string; count: number; v?: number };
+  runways?: Record<string, { ends: [number, number][]; bars: boolean[] }>;
   /** Tree canopy, one bit per square (see scripts/world/photo_trees.py). */
   trees?: { file: string; west: number; north: number; stepLon: number; stepLat: number; width: number; height: number; heights?: string };
 }
@@ -52,6 +56,8 @@ class Patch {
     readonly code: string,
     readonly info: PatchInfo,
     private dem: Int16Array,
+    /** Where its files are. */
+    readonly base = PHOTO_BASE,
   ) {
     const [w, s, e, n] = info.box;
     this.kx = 111320 * Math.cos((((s + n) / 2) * Math.PI) / 180);
@@ -72,6 +78,11 @@ class Patch {
     if (d <= 0) return 0;
     const t = Math.min(1, d / this.info.fadeM);
     return t * t * (3 - 2 * t);
+  }
+
+  /** Where an airport's runway markings are on the photo (photo_runways.py), if they were found. */
+  runway(code: string): { ends: [number, number][]; bars: boolean[] } | null {
+    return this.info.runways?.[code] ?? null;
   }
 
   /** Natural ground height (m) from the patch's grid, bilinear. */
@@ -157,6 +168,15 @@ export class PhotoPatches {
     readonly base: string,
   ) {}
 
+  /** Every list of areas; one that can't be had is left out (all missing: an error). */
+  static async loadAll(onTrees?: () => void, bases: readonly string[] = PHOTO_LISTS): Promise<PhotoPatches> {
+    const got = await Promise.allSettled(bases.map((b) => PhotoPatches.load(b, onTrees)));
+    const ok = got.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+    if (!ok.length) throw (got[0] as PromiseRejectedResult).reason;
+    const credits = [...new Set(ok.flatMap((p) => p.attribution.match(/[^.]+?: .+?\.(?= |$)/g) ?? [p.attribution]).map((c) => c.trim()))];
+    return new PhotoPatches(ok.flatMap((p) => p.patches), credits.join(" "), ok[0].base);
+  }
+
   static async load(base = PHOTO_BASE, onTrees?: () => void): Promise<PhotoPatches> {
     const res = await fetch(`${base}patches.json`, { cache: "no-cache" });
     if (!res.ok) throw new Error(`map patches: ${res.status}`);
@@ -173,7 +193,7 @@ export class PhotoPatches {
             dem[r * W + c] = v;
           }
         }
-        const patch = new Patch(code, info, dem);
+        const patch = new Patch(code, info, dem, base);
         if (info.buildings) {
           void gunzip(`${base}${info.buildings.tall}`)
             .then((buf) => {
@@ -235,6 +255,15 @@ export class PhotoPatches {
     return outside();
   }
 
+  /** An airport's runway markings on the photo here (the airport list's order of ends), or null. */
+  runway(code: string): { ends: [number, number][]; bars: boolean[] } | null {
+    for (const p of this.patches) {
+      const r = p.runway(code);
+      if (r) return r;
+    }
+    return null;
+  }
+
   /** Trees here (well inside a patch only)? null: no; else their height in metres (0: not known). */
   treeAt(lat: number, lon: number): number | null {
     for (const p of this.patches) {
@@ -262,7 +291,7 @@ export class PhotoPatches {
   /** The patches' photo tile address, or null where there is none (z/x/y, 512-pixel Web Mercator tiles). */
   tileUrl(x: number, y: number, z: number): string | null {
     for (const p of this.patches) {
-      if (p.info.tiles.some(([rz, x0, x1, y0, y1]) => rz === z && x >= x0 && x <= x1 && y >= y0 && y <= y1)) return `${this.base}${p.code}/img/${z}/${x}/${y}.webp`;
+      if (p.info.tiles.some(([rz, x0, x1, y0, y1]) => rz === z && x >= x0 && x <= x1 && y >= y0 && y <= y1)) return `${p.base}${p.code}/img/${z}/${x}/${y}.webp`;
     }
     return null;
   }
@@ -275,7 +304,7 @@ export class PhotoPatches {
   /** 3D Tiles of the patches' buildings and bridges (address with its version). */
   tilesetUrls(): string[] {
     const out: string[] = [];
-    for (const p of this.patches) for (const set of [p.info.buildings, p.info.bridges]) if (set) out.push(`${this.base}${set.tileset}${set.v ? `?v=${set.v}` : ""}`);
+    for (const p of this.patches) for (const set of [p.info.buildings, p.info.bridges]) if (set) out.push(`${p.base}${set.tileset}${set.v ? `?v=${set.v}` : ""}`);
     return out;
   }
 }

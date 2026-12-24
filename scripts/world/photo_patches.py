@@ -52,6 +52,15 @@ PATCHES = {
         "core": (-74.04, 40.62, -73.74, 40.84),
         "detail": [(-73.873, 40.777, 2.0), (-73.786, 40.640, 3.0)],
     },
+    # Built the way the whole country would be (photo_airport.py): 1 m photos, 2 m round them, then the
+    # national satellite layer ("wide").
+    "MOB": {
+        "name": "Mobile",
+        "outer": (-88.42, 30.55, -87.94, 30.85),
+        "core": (-88.36, 30.60, -88.00, 30.80),
+        "detail": [(-88.246, 30.6928, 2.6)],  # the runways and the terminal
+        "wide": (-88.62, 30.37, -87.74, 31.03),
+    },
 }
 Z_MIN, Z_OUTER, Z_CORE, Z_DETAIL = 9, 15, 16, 17
 FADE_M = 700.0  # photos fade into the map around them over this distance at the outer edge
@@ -220,12 +229,12 @@ def despike(g):
     return np.where(spike, med, g)
 
 
-def terrain_grid(p):
+def terrain_grid(p, step=DEM_STEP_M):
     """Heights (m) on a regular lat/lon grid over the outer box, from Terrarium z14 tiles."""
     w, s, e, n = p["outer"]
     lat0 = (s + n) / 2
-    step_lat = DEM_STEP_M / 111320
-    step_lon = DEM_STEP_M / (111320 * math.cos(math.radians(lat0)))
+    step_lat = step / 111320
+    step_lon = step / (111320 * math.cos(math.radians(lat0)))
     W = int(round((e - w) / step_lon)) + 1
     H = int(round((n - s) / step_lat)) + 1
     z = 14
@@ -240,6 +249,13 @@ def terrain_grid(p):
     with ThreadPoolExecutor(16) as ex:
         for x, y, h in ex.map(fetch, [(x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]):
             mos[(y - y0) * 256 : (y - y0 + 1) * 256, (x - x0) * 256 : (x - x0 + 1) * 256] = h
+    # A few broken points (32,767 m high): the nearest good one's height. (No US ground is over 4,500 m.)
+    bad = (mos > 4500) | (mos < -500)
+    if bad.any():
+        from scipy.ndimage import binary_dilation, distance_transform_edt
+
+        near = distance_transform_edt(binary_dilation(bad, iterations=2), return_distances=False, return_indices=True)
+        mos = mos[near[0], near[1]]
     lons = w + np.arange(W) * step_lon
     lats = n - np.arange(H) * step_lat
     n2 = 2**z
@@ -258,7 +274,7 @@ def terrain_grid(p):
 
 def main():
     out = Path(sys.argv[1])
-    codes = sys.argv[2:] or list(PATCHES)
+    codes = sys.argv[2:] or [c for c, p in PATCHES.items() if "wide" not in p]
     index_f = out / "patches.json"
     index = json.loads(index_f.read_text()) if index_f.exists() else {"patches": {}}
     index["attribution"] = (

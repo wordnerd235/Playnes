@@ -10,7 +10,8 @@
 import { Cartesian3 } from "cesium";
 import type { BillboardSet, Engine } from "../engine/types.ts";
 import { asset } from "../assets.ts";
-import { PROP_SHEET, PROP_SPRITES } from "../data/propSprites.ts";
+import { PROP_SHEET, PROP_SPRITES, type PropSprite } from "../data/propSprites.ts";
+import { TREE_SHEET, TREE_SPRITES } from "../data/treeSprites.ts";
 import { destination, distance, type LatLon } from "../sim/geo.ts";
 import { LAND, type CartoonDataCore as CartoonData } from "./cartoonData.ts";
 import { gfxOn } from "./safety.ts";
@@ -31,8 +32,17 @@ interface Prop {
   /** Darkest grey the picture is tinted with (up to 27 lighter, per tree). */
   shade: number;
 }
+interface PropNear {
+  pr: Prop;
+  d2: number;
+  gx: number;
+  gy: number;
+}
 /** Grid spacing for trees and houses, meters. */
 const PROP_CELL = 46;
+const REAL = "real:";
+/** Where to look for more trees round a tree (m east, north), to know it stands inside woods. */
+const WOODS_ROUND = [[13, 4], [-4, 13], [-13, -4], [4, -13]] as const;
 
 function frac(v: number): number {
   return v - Math.floor(v);
@@ -177,6 +187,15 @@ export class Scenery {
   /** 0..1 detail scale from the graphics setting. */
   /** Real buildings to keep clear of (airport terminals and hangars): (lat, lon, radius m) => taken? */
   blocked: (lat: number, lon: number, r: number) => boolean = () => false;
+  /**
+   * Real-looking trees on the photo map (Test3): their own pictures, in the photos' greens. Their kinds
+   * are named "real:roundA" and so on, next to the cartoon ones. Set before the first update.
+   */
+  set realTrees(on: boolean) {
+    if (on && !this.real) this.loadSheet(TREE_SHEET, TREE_SPRITES, REAL);
+    this.real = on;
+  }
+  private real = false;
   /** The photo map, where real tree canopy (from the aerial photos) decides where trees stand. */
   photo: { covers(lat: number, lon: number): boolean; tree(lat: number, lon: number): number | null; ground(lat: number, lon: number): number } | null = null;
 
@@ -185,7 +204,7 @@ export class Scenery {
     this.propCenter = null;
   }
 
-  constructor(engine: Engine, private data: CartoonData | null, private detail = 1) {
+  constructor(private engine: Engine, private data: CartoonData | null, private detail = 1) {
     this.clouds = engine.billboards();
     this.cloudPics = [1, 2, 3, 4].map((k) => cloudSprite(k).toDataURL());
     this.props = engine.billboards();
@@ -209,6 +228,7 @@ export class Scenery {
   }
 
   disableProps(): void {
+    this.planting = null;
     this.props.removeAll();
     this.props.show = false;
   }
@@ -250,23 +270,32 @@ export class Scenery {
       const near = heightAgl < 1500;
       this.props.show = near;
       const climbed = Math.abs(alt - this.propAlt) > Math.max(25, heightAgl * 0.2);
-      if (near && (!this.propCenter || distance(p, this.propCenter) > 450 || climbed)) this.buildProps(p, alt);
+      if (near && (!this.propCenter || distance(p, this.propCenter) > 450 || climbed) && !(this.planting && this.propCenter && distance(p, this.propCenter) < 3000)) this.buildProps(p, alt);
+      if (this.planting) {
+        // (The first ones quickly: the flight is still behind the loading screen.)
+        const until = performance.now() + (this.spare ? 1.2 : 12);
+        while (this.planting && performance.now() < until) if (this.planting.next().done) this.planting = null;
+      }
     }
   }
 
   /** Cut the baked sheet into one small picture per kind and angle. */
   private loadSprites(): void {
+    this.loadSheet(PROP_SHEET, PROP_SPRITES, "");
+  }
+
+  private loadSheet(sheet: { file: string; cell: number }, kinds: Record<string, PropSprite>, prefix: string): void {
     const img = new Image();
     img.onload = () => {
-      const c = PROP_SHEET.cell;
-      for (const [kind, sp] of Object.entries(PROP_SPRITES)) {
-        this.sprites[kind] = sp.frames.map((_, i) =>
+      const c = sheet.cell;
+      for (const [kind, sp] of Object.entries(kinds)) {
+        this.sprites[prefix + kind] = sp.frames.map((_, i) =>
           sprite(c, c, (ctx) => ctx.drawImage(img, i * c, sp.row * c, c, c, 0, 0, c, c)).toDataURL(),
         );
       }
       this.refreshProps();
     };
-    img.src = asset(PROP_SHEET.file);
+    img.src = asset(sheet.file);
   }
 
   private buildClouds(p: LatLon): void {
@@ -305,17 +334,75 @@ export class Scenery {
   private buildProps(p: LatLon, alt = this.propAlt): void {
     this.propCenter = { ...p };
     this.propAlt = alt;
+    if (this.real) {
+      this.planting = this.plant({ ...p }, alt);
+      return;
+    }
     this.props.removeAll();
-    const R = 1400 + 900 * this.detail;
+    const near: PropNear[] = [];
+    for (const _ of this.gather(p, near)) void _;
+    // Too many (thick woods on the photo map): keep the nearest.
+    const limit = this.propLimit;
+    if (near.length > limit) {
+      near.sort((a, b) => a.d2 - b.d2);
+      near.length = limit;
+    }
+    for (const n of near) this.addProp(this.props, n, alt);
+  }
+
+  /**
+   * Real woods are some thirty thousand places to look at: done in one go, a dropped frame at each new
+   * place (25 ms here, every 450 m). So a little each frame, into a second set that takes over when ready.
+   */
+  private planting: Generator<void> | null = null;
+  private spare: BillboardSet | null = null;
+  private *plant(p: LatLon, alt: number): Generator<void> {
+    const near: PropNear[] = [];
+    yield* this.gather(p, near);
+    // Too many: the nearest, by how many there are in each ring.
+    let most = Infinity;
+    if (near.length > this.propLimit) {
+      const rings = new Uint32Array(200), wide = this.propReach ** 2 / 200;
+      for (const n of near) rings[Math.min(199, Math.floor(n.d2 / wide))]++;
+      let sum = 0, i = 0;
+      while (i < 200 && sum + rings[i] <= this.propLimit) sum += rings[i++];
+      most = i * wide;
+    }
+    yield;
+    const next = (this.spare ??= this.engine.billboards());
+    next.show = false;
+    next.removeAll();
+    let k = 0;
+    for (const n of near) {
+      if (n.d2 > most) continue;
+      this.addProp(next, n, alt);
+      if (++k % 60 === 0) yield;
+    }
+    const old = this.props;
+    this.props = next;
+    next.show = old.show;
+    old.show = false;
+    this.spare = old;
+  }
+
+  private get propReach(): number {
+    return 1400 + 900 * this.detail;
+  }
+  private get propLimit(): number {
+    return 2500 + 2500 * this.detail;
+  }
+
+  /** Everything standing within reach, a few cells at a time. */
+  private *gather(p: LatLon, near: PropNear[]): Generator<void> {
+    const R = this.propReach;
     const cell = PROP_CELL;
     const mx0 = p.lon * 111320 * COS35;
     const my0 = p.lat * 111320;
-    const baked = Object.keys(this.sprites).length > 0;
-    const angles = PROP_SHEET.elevations;
-    const near: { pr: Prop; d2: number; gx: number; gy: number }[] = [];
+    let k = 0;
     for (let gx = Math.floor((mx0 - R) / cell); gx <= Math.floor((mx0 + R) / cell); gx++) {
       for (let gy = Math.floor((my0 - R) / cell); gy <= Math.floor((my0 + R) / cell); gy++) {
         if (((gx + 0.5) * cell - mx0) ** 2 + ((gy + 0.5) * cell - my0) ** 2 > (R + cell) ** 2) continue;
+        if (++k % 40 === 0) yield;
         for (const pr of this.propsAt(gx, gy)) {
           const mx = pr.lon * 111320 * COS35;
           const my = pr.lat * 111320;
@@ -324,42 +411,38 @@ export class Scenery {
         }
       }
     }
-    // Too many (thick woods on the photo map): keep the nearest.
-    const limit = 2500 + 2500 * this.detail;
-    if (near.length > limit) {
-      near.sort((a, b) => a.d2 - b.d2);
-      near.length = limit;
-    }
-    for (const { pr, d2, gx, gy } of near) {
-      const sp = PROP_SPRITES[pr.kind];
-      if (baked && sp) {
-        // How steeply this one is looked down on from the playne picks its picture.
-        const elev = Math.atan2(alt - pr.base, Math.sqrt(d2)) * (180 / Math.PI);
-        let i = 0;
-        while (i < angles.length - 1 && elev > (angles[i] + angles[i + 1]) / 2) i++;
-        const f = sp.frames[i];
-        const size = f.size * pr.scale;
-        const v = pr.shade + Math.floor(hash(gx * 3301 + gy * 9001, 13) * 27);
-        this.props.add({
-          position: Cartesian3.fromDegrees(pr.lon, pr.lat, pr.base + (f.origin === "bottom" ? -0.3 : 0.2)),
-          image: this.sprites[pr.kind][i],
-          width: size,
-          height: size,
-          bottom: f.origin === "bottom",
-          // A picture centred on the ground would be cut by the ground in front of it: bring
-          // it toward the eye by about the depth of its footprint.
-          towardEye: f.origin === "bottom" ? 0 : sp.radius * pr.scale * Math.sin((angles[i] * Math.PI) / 180) * 1.2 + 0.5,
-          shade: v,
-        });
-      } else {
-        this.props.add({
-          position: Cartesian3.fromDegrees(pr.lon, pr.lat, pr.base - 1.2),
-          image: pr.image,
-          width: pr.width,
-          height: pr.height,
-          bottom: true,
-        });
-      }
+  }
+
+  private addProp(set: BillboardSet, { pr, d2, gx, gy }: PropNear, alt: number): void {
+    const angles = PROP_SHEET.elevations;
+    const sp = pr.kind.startsWith(REAL) ? TREE_SPRITES[pr.kind.slice(REAL.length)] : PROP_SPRITES[pr.kind];
+    if (sp && this.sprites[pr.kind]) {
+      // How steeply this one is looked down on from the playne picks its picture.
+      const elev = Math.atan2(alt - pr.base, Math.sqrt(d2)) * (180 / Math.PI);
+      let i = 0;
+      while (i < angles.length - 1 && elev > (angles[i] + angles[i + 1]) / 2) i++;
+      const f = sp.frames[i];
+      const size = f.size * pr.scale;
+      const v = pr.shade + Math.floor(hash(gx * 3301 + gy * 9001, 13) * 27);
+      set.add({
+        position: Cartesian3.fromDegrees(pr.lon, pr.lat, pr.base + (f.origin === "bottom" ? -0.3 : 0.2)),
+        image: this.sprites[pr.kind][i],
+        width: size,
+        height: size,
+        bottom: f.origin === "bottom",
+        // A picture centred on the ground would be cut by the ground in front of it: bring
+        // it toward the eye by about the depth of its footprint.
+        towardEye: f.origin === "bottom" ? 0 : sp.radius * pr.scale * Math.sin((angles[i] * Math.PI) / 180) * 1.2 + 0.5,
+        shade: v,
+      });
+    } else {
+      set.add({
+        position: Cartesian3.fromDegrees(pr.lon, pr.lat, pr.base - 1.2),
+        image: pr.image,
+        width: pr.width,
+        height: pr.height,
+        bottom: true,
+      });
     }
   }
 
@@ -374,7 +457,8 @@ export class Scenery {
       const lat = ((gy + 0.5) * PROP_CELL) / 111320;
       if (ph.covers(lat, lon)) {
         const out: Prop[] = [];
-        if (!this.sprites.roundA) return out; // the baked tree pictures (not loaded yet)
+        const real = this.real;
+        if (!this.sprites[real ? `${REAL}roundA` : "roundA"]) return out; // the baked tree pictures (not loaded yet)
         for (let q = 0; q < 4; q++) {
           const k = gx * 3301 + gy * 9001 + q * 77;
           const tx = (gx + (q & 1) * 0.5 + 0.08 + hash(k, 1) * 0.34) * PROP_CELL;
@@ -384,14 +468,17 @@ export class Scenery {
           const known = ph.tree(tlat, tlon);
           if (known === null) continue;
           const base = ph.ground(tlat, tlon);
-          const pine = hash(k, 10) < (base > 700 ? 0.5 : 0.18);
+          const pine = hash(k, 10) < (base > 700 ? 0.5 : real && tlat < 33.5 ? 0.6 : 0.18); // (the Gulf coast's woods are mostly pine)
           const variant = hash(k, 11) < 0.5 ? 0 : 1;
-          const kind = (pine ? "pine" : "round") + (variant ? "B" : "A");
+          let kind = (pine ? "pine" : "round") + (variant ? "B" : "A");
+          // Inside woods (trees on every side): a picture of a whole piece of them, so the canopy closes.
+          const woods = real && WOODS_ROUND.every(([dx, dy]) => ph.tree(tlat + dy / 111320, tlon + dx / (111320 * COS35)) !== null);
+          if (woods) kind = pine ? "woodsA" : "woodsB";
           // The laser-scanned height where there is one (a little variety within the square).
-          const size = known > 0 ? Math.min(2.4, Math.max(0.45, (known * (0.85 + hash(k, 9) * 0.25)) / (pine ? 18 : 15))) : 0.75 + hash(k, 9) * 0.55;
-          const height = (pine ? 18 : 15) * size;
+          const size = known > 0 ? Math.min(2.4, Math.max(0.45, (known * (0.85 + hash(k, 9) * 0.25)) / (pine || woods ? 18 : 15))) : 0.75 + hash(k, 9) * 0.55;
+          const height = (pine || woods ? 18 : 15) * size;
           // A little darker than the cartoon trees, to sit with the real photos.
-          out.push({ lat: tlat, lon: tlon, base, width: 11 * size, height, image: this.trees[(pine ? 2 : 0) + variant], kind, scale: height / PROP_SPRITES[kind].height, shade: 170 });
+          out.push({ lat: tlat, lon: tlon, base, width: 11 * size, height, image: this.trees[(pine ? 2 : 0) + variant], kind: real ? REAL + kind : kind, scale: height / (real ? TREE_SPRITES : PROP_SPRITES)[kind].height, shade: real ? 135 : 170 });
         }
         return out;
       }
@@ -474,6 +561,7 @@ export class Scenery {
   destroy(): void {
     this.clouds.destroy();
     this.props.destroy();
+    this.spare?.destroy();
   }
 }
 

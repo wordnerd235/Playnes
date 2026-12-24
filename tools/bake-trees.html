@@ -1,0 +1,224 @@
+<!doctype html>
+<!-- Dev tool (used by tools/bake-props.cjs trees): builds real-looking 3D trees (Test3's photo map), lights them
+     once, and renders each from four heights (side-on to nearly overhead) into one sprite
+     sheet. The game draws them as camera-facing pictures, picking the picture that matches
+     how steeply each one is being looked down on, so they read as solid 3D objects at the
+     cost of flat pictures. window.__sheet = PNG data URL, window.__manifest = sizes. -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>bake</title>
+<style>html,body{margin:0;background:#789}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+
+const CELL = 256;
+/** Looking-down angles the pictures are made for (degrees above the horizon). */
+const ELEVATIONS = [8, 40, 65, 85];
+
+// ---------------------------------------------------------------- helpers
+let seed = 7;
+const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const C = (hex) => new THREE.Color(hex);
+/** Colour every vertex with fn(position, normal) -> Color. */
+function paint(geo, fn) {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  g.computeVertexNormals();
+  const p = g.attributes.position, n = g.attributes.normal;
+  const col = new Float32Array(p.count * 3);
+  const P = new THREE.Vector3(), N = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    const c = fn(P.fromBufferAttribute(p, i), N.fromBufferAttribute(n, i));
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  g.deleteAttribute("uv");
+  return g;
+}
+const at = (geo, x, y, z) => geo.translate(x, y, z);
+const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+const mesh = (geos) => new THREE.Mesh(mergeGeometries(geos), mat);
+
+// ---------------------------------------------------------------- trees
+// Real-looking ones: a bare trunk and branches, and a crown of thousands of small leaf cards. Each card is
+// darker the deeper it sits in the crown and lit by which way its clump faces.
+const leafMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+const SUN = new THREE.Vector3(-0.45, 0.8, 0.4).normalize();
+function limb(a, b, r0, r1, color) {
+  const d = new THREE.Vector3().subVectors(b, a);
+  const g = new THREE.CylinderGeometry(r1, r0, d.length(), 7).translate(0, d.length() / 2, 0);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize())).translate(a.x, a.y, a.z);
+  const c = C(color);
+  return paint(g, (p, n) => c.clone().multiplyScalar(0.5 + 0.5 * Math.max(0, n.dot(SUN))));
+}
+/** clumps: [x, y, z, rx, ry]; leaves per cubic metre of clump surface; size of a card (m). */
+function leaves(clumps, count, size, dark, light, centre, reach, flat = 0.5) {
+  const pos = new Float32Array(count * 9), col = new Float32Array(count * 9), nor = new Float32Array(count * 9);
+  const D = C(dark), L = C(light), v = new THREE.Vector3(), n = new THREE.Vector3(), u = new THREE.Vector3(), w = new THREE.Vector3(), k = new THREE.Color();
+  const area = clumps.map((q) => q[3] * q[4]), all = area.reduce((s, x) => s + x, 0);
+  for (let i = 0; i < count; i++) {
+    let t = rnd() * all, j = 0;
+    while (j < clumps.length - 1 && (t -= area[j]) > 0) j++;
+    const [x, y, z, rx, ry] = clumps[j];
+    do n.set(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1); while (n.lengthSq() > 1 || n.lengthSq() < 0.01);
+    n.normalize();
+    const r = 1 - 0.55 * rnd() ** 2.2 + (rnd() < 0.12 ? 0.14 * rnd() : 0); // (most near the outside, a few sticking out)
+    v.set(x + n.x * rx * r, y + n.y * ry * r, z + n.z * rx * r);
+    // How deep in the crown, and which way it faces: the light it gets.
+    const out = Math.min(1.1, Math.hypot((v.x - centre[0]) / reach[0], (v.y - centre[1]) / reach[1], (v.z - centre[2]) / reach[0]));
+    const under = Math.max(0, Math.min(1, 0.5 + n.y * 0.5));
+    const lit = Math.max(0, n.dot(SUN)) * 0.62 + under * 0.3 + rnd() * 0.16;
+    k.copy(D).lerp(L, Math.max(0, Math.min(1, lit * (0.35 + 0.65 * out ** 1.6) * (0.55 + 0.45 * r ** 3)))).multiplyScalar(0.88 + rnd() * 0.24);
+    // The card: a small triangle, turned any way but mostly facing out.
+    u.set(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).addScaledVector(n, -flat * n.dot(u)).normalize();
+    w.crossVectors(n, u).normalize();
+    const s = size * (0.6 + rnd() * 0.8);
+    for (let c = 0; c < 3; c++) {
+      const a = (c / 3) * Math.PI * 2;
+      pos.set([v.x + (u.x * Math.cos(a) + w.x * Math.sin(a)) * s, v.y + (u.y * Math.cos(a) + w.y * Math.sin(a)) * s, v.z + (u.z * Math.cos(a) + w.z * Math.sin(a)) * s], (i * 3 + c) * 3);
+      col.set([k.r, k.g, k.b], (i * 3 + c) * 3);
+      nor.set([n.x, n.y, n.z], (i * 3 + c) * 3);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  g.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
+  g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  return g;
+}
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+/** An oak or maple: a wide, lumpy crown on a short trunk. */
+function broadleaf(dark, light, wide, n, bark = "#6a5a48") {
+  const clumps = [], geos = [limb(V(0, 0, 0), V(0.2, 5.5, 0), 0.5, 0.32, bark)];
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.4 + rnd() * 0.7, h = i / (n - 1), y = 4.6 + h * 8.4 + rnd() * 0.8;
+    const at = Math.sin(Math.min(1, 0.32 + h * 0.8) * Math.PI) * wide * (0.62 + rnd() * 0.36);
+    const r = 1.5 + rnd() * 0.9 + (1 - Math.abs(h - 0.45)) * 0.7;
+    clumps.push([Math.cos(a) * at, y, Math.sin(a) * at, r, r * 0.78]);
+    if (i % 3 === 0) geos.push(limb(V(0.1, 3 + h * 3, 0), V(Math.cos(a) * at * 0.8, y - 0.4, Math.sin(a) * at * 0.8), 0.2, 0.07, bark));
+  }
+  clumps.push([0, 9.2, 0, wide * 0.6, 3.6], [0.3, 12.6, 0.2, 2.2, 1.7]);
+  geos.push(leaves(clumps, 15000, 0.3, dark, light, [0, 8.8, 0], [wide + 1.6, 6]));
+  return { mesh: new THREE.Mesh(mergeGeometries(geos), leafMat), height: 15.2, radius: wide + 2 };
+}
+/** A tall southern pine: a long bare trunk, with loose flat tufts of needles near the top. */
+function tallPine(dark, light, bark = "#7a6250") {
+  const clumps = [], geos = [limb(V(0, 0, 0), V(0.1, 17.6, 0), 0.34, 0.1, bark)];
+  for (let i = 0; i < 30; i++) {
+    const a = i * 2.4 + rnd(), h = i / 29, y = 8.2 + h * 9.6, at = (1 - h * 0.78) * (0.55 + rnd() * 0.45) * 3.3, r = 0.75 + (1 - h) * 0.55 + rnd() * 0.35;
+    clumps.push([Math.cos(a) * at, y + at * 0.12, Math.sin(a) * at, r, r * 0.62]);
+    geos.push(limb(V(0.05, y - 0.5, 0), V(Math.cos(a) * at, y, Math.sin(a) * at), 0.09, 0.03, bark));
+  }
+  clumps.push([0.1, 18, 0, 0.8, 1.1]);
+  geos.push(leaves(clumps, 12000, 0.24, dark, light, [0, 13, 0], [4, 6.4]));
+  return { mesh: new THREE.Mesh(mergeGeometries(geos), leafMat), height: 19.2, radius: 4.4 };
+}
+/** A cedar or young pine: leafy to the ground, narrowing to the top. */
+function cedar(dark, light, bark = "#5d4c3c") {
+  const clumps = [], geos = [limb(V(0, 0, 0), V(0, 17, 0), 0.32, 0.06, bark)];
+  for (let i = 0; i < 46; i++) {
+    const a = i * 2.4 + rnd() * 0.8, h = (i / 45) ** 0.85, y = 1.7 + h * 16, at = (1 - h) * (0.62 + rnd() * 0.32) * 3.7, r = 0.6 + (1 - h) * 0.85 + rnd() * 0.25;
+    clumps.push([Math.cos(a) * at, y, Math.sin(a) * at, r, r * 0.8]);
+  }
+  clumps.push([0, 18.2, 0, 0.35, 0.9]);
+  geos.push(leaves(clumps, 14000, 0.24, dark, light, [0, 7, 0], [4.4, 11]));
+  return { mesh: new THREE.Mesh(mergeGeometries(geos), leafMat), height: 19.2, radius: 4.4 };
+}
+
+seed = 11;
+const TYPES = {
+  roundA: broadleaf("#182014", "#5f7549", 3.6, 24),
+  roundB: broadleaf("#1c2517", "#718455", 3.1, 20),
+  pineA: tallPine("#182115", "#5a6e4a"),
+  pineB: cedar("#151d13", "#4e623f"),
+};
+// A piece of woods: several trees close together, for the inside of a forest (one picture covers what
+// would take six). `reach`: how far from its middle the trees stand (m).
+function grove(list, reach) {
+  const g = new THREE.Group();
+  list.forEach(([kind, size], i) => {
+    const m = TYPES[kind].mesh.clone(), a = i * 2.4 + rnd() * 0.5, r = i === 0 ? 0 : reach * Math.sqrt((i + 0.2) / list.length);
+    m.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+    m.rotation.y = rnd() * 6;
+    m.scale.setScalar(size);
+    g.add(m);
+  });
+  return { mesh: g, height: 19.2, radius: reach + 4 };
+}
+TYPES.woodsA = grove([["pineA", 1], ["pineA", 0.88], ["roundA", 0.95], ["pineB", 0.8], ["pineA", 0.94], ["roundB", 0.85], ["pineA", 0.8], ["pineB", 0.7]], 10.5);
+TYPES.woodsB = grove([["roundA", 1.2], ["roundB", 1.12], ["roundA", 1.05], ["pineA", 0.95], ["roundB", 1.2], ["roundA", 0.95], ["roundB", 0.95]], 10.5);
+
+// ---------------------------------------------------------------- render the sheet
+const names = Object.keys(TYPES);
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(CELL * ELEVATIONS.length, CELL * names.length);
+renderer.setClearColor(0x000000, 0);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.autoClear = false;
+document.body.appendChild(renderer.domElement);
+renderer.clear();
+
+// A soft round shadow on the ground under each thing.
+const shadowTex = (() => {
+  const cv = document.createElement("canvas");
+  cv.width = cv.height = 128;
+  const c = cv.getContext("2d");
+  const g = c.createRadialGradient(64, 64, 6, 64, 64, 64);
+  g.addColorStop(0, "rgba(10,25,15,0.3)");
+  g.addColorStop(0.65, "rgba(10,25,15,0.16)");
+  g.addColorStop(1, "rgba(10,25,15,0)");
+  c.fillStyle = g;
+  c.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(cv);
+})();
+
+const manifest = { cell: CELL, elevations: ELEVATIONS, types: {} };
+names.forEach((name, row) => {
+  const t = TYPES[name];
+  manifest.types[name] = { row, height: +t.height.toFixed(2), radius: +t.radius.toFixed(2), frames: [] };
+  ELEVATIONS.forEach((elev, col) => {
+    const scene = new THREE.Scene();
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x9fb49a, 1.55));
+    // The sun comes from the upper left of the picture, a little toward the viewer.
+    const e = (elev * Math.PI) / 180;
+    const dir = new THREE.Vector3(0, Math.sin(e), Math.cos(e));
+    const right = new THREE.Vector3(1, 0, 0);
+    const up = new THREE.Vector3().crossVectors(dir, right);
+    const sun = new THREE.DirectionalLight(0xfff4dc, 2.1);
+    sun.position.copy(new THREE.Vector3().addScaledVector(right, -0.7).addScaledVector(up, 0.9).addScaledVector(dir, 0.55).add(new THREE.Vector3(0, 0.6, 0)));
+    scene.add(sun);
+    scene.add(t.mesh);
+    const sh = new THREE.Mesh(new THREE.CircleGeometry(t.radius * 1.08, 32), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
+    sh.rotation.x = -Math.PI / 2;
+    sh.position.y = 0.03;
+    // (No shadow on the ground: the photos have their own.)
+    
+    // The frame: side-on pictures stand on their bottom edge; the others are centred on the
+    // spot the thing stands on.
+    const half = t.radius * 1.3;
+    const tall = t.height * Math.cos(e) + t.radius * Math.sin(e) + 0.4;
+    // Square frame, w metres on a side.
+    const w = col === 0 ? Math.max(half * 2, tall) : 2 * Math.max(tall, t.radius * 1.25 * Math.sin(e) + 0.3, half * 0.82);
+    const cam = col === 0 ? new THREE.OrthographicCamera(-w / 2, w / 2, w, 0, 0.1, 500) : new THREE.OrthographicCamera(-w / 2, w / 2, w / 2, -w / 2, 0.1, 500);
+    cam.position.copy(dir).multiplyScalar(200);
+    cam.up.copy(up);
+    cam.lookAt(0, 0, 0);
+    renderer.setViewport(col * CELL, (names.length - 1 - row) * CELL, CELL, CELL);
+    renderer.setScissor(col * CELL, (names.length - 1 - row) * CELL, CELL, CELL);
+    renderer.setScissorTest(true);
+    renderer.render(scene, cam);
+    scene.remove(t.mesh);
+    manifest.types[name].frames.push({ size: +w.toFixed(2), origin: col === 0 ? "bottom" : "centre" });
+  });
+});
+window.__manifest = manifest;
+window.__sheet = renderer.domElement.toDataURL("image/png");
+document.title = "ready";
+</script>
+</body>
+</html>

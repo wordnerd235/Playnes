@@ -4,6 +4,7 @@
 // Heights come from the same function the physics uses, so the drawn ground is the flight
 // ground, runway pads included.
 
+import type { PicturePacker } from "./packPictures.ts";
 import {
   BufferAttribute,
   BufferGeometry,
@@ -175,6 +176,8 @@ uniform vec3 uCamFrac;
 #ifdef T_OVERLAY
 uniform sampler2D ovMap;
 uniform float ovOn;
+uniform float uPhoto;
+uniform float uGrain;
 varying vec2 vOvUv;
 #endif
 // The cartoon map's two water colours (fill and shoreline, as in src/world/watermask.ts).
@@ -183,6 +186,20 @@ float tWaterMask(vec3 lin) {
   float d1 = dot(abs(c - vec3(72.0, 156.0, 222.0) / 255.0), vec3(1.0));
   float d2 = dot(abs(c - vec3(150.0, 205.0, 240.0) / 255.0), vec3(1.0));
   return 1.0 - smoothstep(0.14, 0.24, min(d1, d2));
+}
+// Soft random dots of a size (m; 1,024 must be a whole number of them).
+float tHash(vec3 c) {
+  c = fract(c * vec3(0.1031, 0.1030, 0.0973));
+  c += dot(c, c.yxz + 33.33);
+  return fract((c.x + c.y) * c.z);
+}
+float tNoise(vec3 p, float size) {
+  float n = 1024.0 / size;
+  vec3 q = p / size, i = floor(q), f = q - i;
+  f = f * f * (3.0 - 2.0 * f);
+  vec3 a = mod(i, n), b = mod(i + 1.0, n);
+  return mix(mix(mix(tHash(a), tHash(vec3(b.x, a.yz)), f.x), mix(tHash(vec3(a.x, b.y, a.z)), tHash(vec3(b.xy, a.z)), f.x), f.y),
+             mix(mix(tHash(vec3(a.xy, b.z)), tHash(vec3(b.x, a.y, b.z)), f.x), mix(tHash(vec3(a.x, b.yz)), tHash(b), f.x), f.y), f.z);
 }
 // Small waves: a few sines on world axes, with whole numbers of waves per 1,024 m (so they
 // line up with uCamFrac's wrap). Returns the slope (world axes).
@@ -205,7 +222,20 @@ float tWater = tWaterMask(diffuseColor.rgb) * uWaterOn;
 #ifdef T_OVERLAY
 if (ovOn > 0.5) {
   vec4 ov = texture2D(ovMap, vOvUv);
-  diffuseColor.rgb = mix(diffuseColor.rgb, ov.rgb, ov.a);
+  vec3 ph = ov.rgb * uPhoto;
+  float nearD = length(vViewPosition);
+  if (uGrain > 0.0 && nearD < 900.0) {
+    // (On world axes; repeats every 1,024 m, like uCamFrac.)
+    vec3 gp = uCamFrac + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
+    float g = 0.0;
+    if (nearD < 90.0) g += (tNoise(gp, 0.125) - 0.5) * 0.9 * (1.0 - smoothstep(25.0, 90.0, nearD));
+    if (nearD < 300.0) g += (tNoise(gp, 0.5) - 0.5) * 0.7 * (1.0 - smoothstep(90.0, 300.0, nearD));
+    g += (tNoise(gp, 2.0) - 0.5) * 0.5 * (1.0 - smoothstep(300.0, 900.0, nearD));
+    // Grass and leaves are rougher than tarmac.
+    float leafy = clamp((2.0 * ov.g - ov.r - ov.b) * 6.0, 0.0, 1.0);
+    ph *= 1.0 + g * uGrain * mix(0.45, 1.0, leafy);
+  }
+  diffuseColor.rgb = mix(diffuseColor.rgb, ph, ov.a);
   // Real photos already show the water: a lighter touch (and the cartoon shoreline may be off).
   tWater *= 1.0 - 0.45 * ov.a;
 }
@@ -255,6 +285,8 @@ export class QuadTerrain {
   pictureBudgetMB = Infinity;
   /** Detail easing for memory: 1 = full detail. */
   memScale = 1;
+  /** Packs the photo map's pictures to an eighth of the memory (null: they stay as they come). */
+  packer: PicturePacker | null = null;
   /** Graphics memory the map pictures use now (bytes). */
   pictureBytes = 0;
   /** Pieces within 3 km of the camera are split down to at least this zoom. */
@@ -280,6 +312,10 @@ export class QuadTerrain {
     uRipple: { value: 0 },
     uTime: { value: 0 },
     uCamFrac: { value: new Vector3() },
+    /** How bright the photo map's photos are shown (1 = as they are). */
+    uPhoto: { value: 1 },
+    /** Fine grain on the photos close to the eye, where a photo's own dots are as big as plates (0 = none). */
+    uGrain: { value: 0 },
   };
 
   material(tex: Texture | null): MeshLambertMaterial {
@@ -472,7 +508,9 @@ export class QuadTerrain {
     this.stats.textures += sign;
     // Picture plus its smaller copies (mipmaps): about 4/3 of the picture.
     const img = tex.userData.size as { w: number; h: number } | undefined;
-    if (img) this.pictureBytes += sign * img.w * img.h * 4 * (4 / 3);
+    const packed = tex.userData.bytes as number | undefined;
+    if (packed) this.pictureBytes += sign * packed;
+    else if (img) this.pictureBytes += sign * img.w * img.h * 4 * (4 / 3);
   }
 
   /** Let go of everything but the coarsest tiles (a sleeping world keeps little memory). */
@@ -654,15 +692,12 @@ export class QuadTerrain {
     const url = this.src.overlay!.url(from.x, from.y, from.z);
     if (!url) return;
     from.loadingOverlay = true;
-    this.loader.load(
-      url,
-      (bmp) => {
+    const have = (tex: Texture) => {
         from.loadingOverlay = false;
         if (!t.mesh) {
-          bmp.close?.();
+          tex.dispose();
           return;
         }
-        const tex = uploadOnce(bmp);
         tex.anisotropy = this.maxAniso;
         from.ovTexture = tex;
         from.ovFrom = from;
@@ -677,12 +712,14 @@ export class QuadTerrain {
           }
         };
         fix(from);
-      },
-      undefined,
-      () => {
-        from.loadingOverlay = false;
-      },
-    );
+    };
+    const usual = () => this.loader.load(url, (bmp) => (t.mesh ? have(uploadOnce(bmp)) : ((from.loadingOverlay = false), bmp.close?.())), undefined, () => (from.loadingOverlay = false));
+    if (!this.packer?.working) return void usual();
+    this.packer.photo(url).then((p) => {
+      if (!p) return usual();
+      p.texture.userData.bytes = p.bytes;
+      have(p.texture);
+    }, usual);
   }
 
   private useTexture(t: Tile, from: Tile): void {

@@ -105,6 +105,11 @@ export interface World {
   /** Photo map (test): is this point on a public-data photo patch (real ground photos, no
    *  drawn runways)? Undefined in the other maps. */
   photoCovers?(lat: number, lon: number): boolean;
+  /** Photo map (three.js): the exact ground on a runway, whatever piece of the map is drawn there now. */
+  runwayGround?(p: LatLon): number;
+  /** Photo map in Test3: where this airport's runway markings are on the photo, and the ground there;
+   *  null where they weren't found (the photo shows alone). */
+  photoRunway?(code: string): { ends: [number, number][]; bars: boolean[]; ground(lat: number, lon: number): number } | null;
   /** Photo map (test): the patches' boxes (they're playable beside the offline map's area). */
   photoAreas?: { south: number; north: number; west: number; east: number }[];
   /** Photo map (test): top of a tall building (15 m and up) within `r` m of p, or null. */

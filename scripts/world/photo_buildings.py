@@ -272,6 +272,17 @@ def build(out, code):
     rows = read_rows(box)
     parts = read_rows(box, "building_part")
     print(f"  {len(rows)} buildings and {len(parts)} building parts read, {time.time() - t0:.0f} s", flush=True)
+    # Measured heights (photo_lidar.py) before the ones guessed from pictures.
+    f = folder / "_heights.json"
+    measured = json.loads(f.read_text()) if f.exists() else {}
+    for row in rows:
+        if row.get("id") in measured:
+            h = max(2.5, measured[row["id"]])
+            # A house-sized footprint and tall: branches over it after all, unless the map says so too.
+            if h > 9.5 and wkb.loads(row["geometry"]).area * 111320**2 * math.cos(math.radians(box[1])) < 250:
+                h = min(h, max(9.0, row.get("height") or 0))
+            row["height"] = h
+    print(f"  {len(measured)} heights from the laser scan", flush=True)
     city = code == "NYC"
     parts_of = {}
     for pr in parts:

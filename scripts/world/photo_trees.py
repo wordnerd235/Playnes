@@ -9,6 +9,9 @@ pictures on these squares near the playne, so woods and street trees get some he
                               (row-major, packed with numpy.packbits)
 
 Usage: python scripts/world/photo_trees.py <out> [CODE ...]
+       python scripts/world/photo_trees.py <out> tidy <CODE>   after photo_lidar.py: lamp posts and
+           parked cars came out of the laser scan as little trees; gone where the photo shows
+           bright, grey ground (tarmac, concrete, sand)
 """
 
 import gzip
@@ -105,8 +108,37 @@ def build(out, code):
     (out / "patches.json").write_text(json.dumps(index, indent=1))
 
 
+def tidy(out, code):
+    t = json.loads((out / "patches.json").read_text())["patches"][code]["trees"]
+    W, H = t["width"], t["height"]
+    folder = out / code
+    trees = np.unpackbits(np.frombuffer(gzip.decompress((folder / "trees.bin.gz").read_bytes()), np.uint8))[: W * H].reshape(H, W).astype(bool)
+    tall = np.frombuffer(gzip.decompress((folder / "treeh.bin.gz").read_bytes()), np.uint8).reshape(H, W)
+    bare = np.zeros((H, W), bool)
+    zn = 2**Z_OUTER
+    rows, cols = np.arange(H), np.arange(W)
+    lats, lons = t["north"] - (rows + 0.5) * t["stepLat"], t["west"] + (cols + 0.5) * t["stepLon"]
+    px = (lons + 180) / 360 * zn * 512
+    py = (1 - np.arcsinh(np.tan(np.radians(lats))) / math.pi) / 2 * zn * 512
+    for tx in np.unique(px.astype(int) // 512):
+        for ty in np.unique(py.astype(int) // 512):
+            f = folder / "_raw" / str(Z_OUTER) / str(tx) / f"{ty}.jpg"
+            if not f.exists():
+                continue
+            a = np.asarray(Image.open(f).convert("RGB"), np.float32)
+            lum, green = uniform_filter(a.mean(2), 5), uniform_filter(2 * a[..., 1] - a[..., 0] - a[..., 2], 5)
+            i, j = np.flatnonzero(px.astype(int) // 512 == tx), np.flatnonzero(py.astype(int) // 512 == ty)
+            at = np.ix_(py[j].astype(int) % 512, px[i].astype(int) % 512)
+            bare[np.ix_(j, i)] = (lum[at] > 118) & (green[at] < 14)
+    gone = trees & bare & (tall < 12)
+    print(f"  {gone.sum()} of {trees.sum()} trees were lamp posts, cars and the like", flush=True)
+    (folder / "trees.bin.gz").write_bytes(gzip.compress(np.packbits(trees & ~gone, axis=None).tobytes(), 9))
+
+
 def main():
     out = Path(sys.argv[1])
+    if sys.argv[2:3] == ["tidy"]:
+        return tidy(out, sys.argv[3])
     for code in sys.argv[2:] or list(PATCHES):
         print(code, flush=True)
         build(out, code)

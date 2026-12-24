@@ -10,6 +10,7 @@ import { deliverSave, makeSave, readSave } from "../game/saveFile.ts";
 import { buy, canBuy, charterKey, charterPlaneId, charterRewards, REWARDS, landedBefore, owns, waitingForOthers, type Progress, type Reward } from "../game/progress.ts";
 import type { Settings } from "../game/settings.ts";
 import { deviceClass } from "../world/device.ts";
+import { PHOTO_LISTS } from "../world/photoData.ts";
 import type { AirTemp } from "../sim/physics.ts";
 import type { TimeOfDay } from "../engine/types.ts";
 import { distance, NM } from "../sim/geo.ts";
@@ -995,7 +996,7 @@ export class Screens {
       const e = h("select", { id }, opts.map(([v, t]) => h("option", { value: v, selected: v === value }, t)));
       return e;
     };
-    const world = sel("set-world", s.world, [["auto", "Automatic (Google if a key is set)"], ["google", "Google Photorealistic 3D"], ["ion", "Cesium ion"], ["basic", "Cartoon world (no key, works offline)"], ["photo", "Real photos, test (Tri-Cities and New York; no key)"]]);
+    const world = sel("set-world", s.world, [["auto", "Automatic (Google if a key is set)"], ["google", "Google Photorealistic 3D"], ["ion", "Cesium ion"], ["basic", "Cartoon world (no key, works offline)"], ["photo", PHOTO_LISTS.length > 1 ? "Real photos, test (Tri-Cities, New York and Mobile; no key)" : "Real photos, test (Tri-Cities and New York; no key)"]]);
     const gkey = h("input", { id: "set-gkey", type: "password", value: s.googleKey, placeholder: "Google Maps Platform API key", autocomplete: "off", spellcheck: false });
     const ion = h("input", { id: "set-ion", type: "password", value: s.ionToken, placeholder: "Cesium ion access token", autocomplete: "off", spellcheck: false });
     const quality = sel("set-quality", s.quality, [["auto", "Automatic"], ["high", "High (computer)"], ["low", "Low (older iPad)"]]);
@@ -1270,7 +1271,7 @@ export class Screens {
             resetBtn,
           ]),
           h("div.parent-actions", {}, [h("button.btn.primary", { type: "button", onclick: save }, "Save")]),
-          h("p.field-help", {}, `Playnes is a private family game. Map data © Google or Cesium as credited on screen; offline map from AWS Terrain Tiles and Natural Earth; airport buildings © OpenStreetMap contributors via Overture Maps; town and city names from GeoNames (CC BY 4.0). Version ${__BUILD__}.`),
+          h("p.field-help", {}, `Playnes is a private family game. Map data © Google or Cesium as credited on screen; offline map from AWS Terrain Tiles and Natural Earth; airport buildings © OpenStreetMap contributors via Overture Maps; town and city names from GeoNames (CC BY 4.0).${PHOTO_LISTS.length > 1 ? " Real photos: aerial photos USDA NAIP; buildings © OpenStreetMap contributors and others via Overture Maps (ODbL); beyond the photos © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021)." : ""} Version ${__BUILD__}.`),
         ]),
       ]),
     );

@@ -3,7 +3,7 @@
 // the map was. Here each picture is packed for the graphics chip in the background (etcWorker.ts) before
 // the piece is shown: an eighth of the memory, less to send to the chip and less for it to read.
 
-import { ClampToEdgeWrapping, CompressedTexture, LinearFilter, LinearMipmapLinearFilter, MirroredRepeatWrapping, NearestFilter, RepeatWrapping, RGB_ETC2_Format, UnsignedByteType, type Wrapping, type Mapping, type Material, type Mesh, type MeshBasicMaterial, type Object3D, type Texture, type WebGLRenderer } from "three";
+import { ClampToEdgeWrapping, CompressedTexture, LinearFilter, LinearMipmapLinearFilter, MirroredRepeatWrapping, NearestFilter, RepeatWrapping, RGB_ETC2_Format, SRGBColorSpace, UnsignedByteType, type Wrapping, type Mapping, type Material, type Mesh, type MeshBasicMaterial, type Object3D, type Texture, type WebGLRenderer } from "three";
 
 type Level = { data: Uint8Array; width: number; height: number };
 /** The parts of three's glTF loader used here (its own types leave them out). */
@@ -14,6 +14,7 @@ export interface PictureParser {
   getDependency(type: "bufferView", index: number): Promise<ArrayBuffer>;
   loadTextureImage(texture: number, source: number, loader: unknown): Promise<Texture | null>;
 }
+const NOTHING = new Uint8Array(0);
 const WRAP: Record<number, Wrapping> = { 33071: ClampToEdgeWrapping, 33648: MirroredRepeatWrapping, 10497: RepeatWrapping };
 function compressed(levels: Level[]): CompressedTexture {
   const p = new CompressedTexture(levels as unknown as ConstructorParameters<typeof CompressedTexture>[0], levels[0].width, levels[0].height, RGB_ETC2_Format, UnsignedByteType);
@@ -74,14 +75,14 @@ export class PicturePacker {
     for (const id of [...this.waiting.keys()]) this.answer(id, null);
   }
 
-  private pack(image: ImageBitmap | Blob): Promise<Level[] | null> {
+  private pack(image: ImageBitmap | Blob, solid = false): Promise<Level[] | null> {
     const id = this.next++;
     return new Promise((ok) => {
       if (!this.waiting.size) this.lastAnswer = performance.now();
       this.waiting.set(id, ok);
       this.keepWatch();
       // (A copy goes over, so the picture is still there if this fails.)
-      this.workers[id % this.workers.length].postMessage({ id, image });
+      this.workers[id % this.workers.length].postMessage({ id, image, solid });
     });
   }
 
@@ -111,6 +112,26 @@ export class PicturePacker {
   private count(t: number): void {
     this.packed++;
     this.ms += (performance.now() - t - this.ms) * 0.1;
+  }
+
+  /** The photo map's pictures: packed, or null for one with see-through edges (or where packing doesn't work). */
+  async photo(url: string): Promise<{ texture: CompressedTexture; bytes: number } | null> {
+    if (this.broken) return null;
+    const t = performance.now(), r = await fetch(url);
+    if (!r.ok) throw new Error(`${r.status}`);
+    const levels = await this.pack(await r.blob(), true).catch(() => null);
+    if (!levels) return null;
+    const p = compressed(levels);
+    p.magFilter = LinearFilter;
+    p.minFilter = LinearMipmapLinearFilter;
+    p.colorSpace = SRGBColorSpace;
+    // The graphics chip keeps it; the copy here isn't needed after it's sent.
+    const bytes = levels.reduce((n, l) => n + l.data.byteLength, 0);
+    p.onUpdate = () => {
+      for (const l of levels) l.data = NOTHING;
+    };
+    this.count(t);
+    return { texture: p, bytes };
   }
 
   /** Called by the map library for each new piece, before it is shown and counted. */

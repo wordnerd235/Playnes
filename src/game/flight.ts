@@ -52,6 +52,7 @@ import { loadLook } from "../avatar/look.ts";
 import { playneFootprint, type Footprint } from "../avatar/footprint.ts";
 import { WalkPad } from "../ui/walkPad.ts";
 import { makeRunway, onPavedRunway, onRunwayArea, pickEnd, runwayCoords, runwayHeight, runwayPoint, type RunwayInUse } from "./runway.ts";
+import { endPaint } from "./runwayPaint.ts";
 
 /** Instruction lines the co-pilot keeps to itself on a solo charter. */
 const SOLO_QUIET = new Set<Line>([
@@ -75,6 +76,8 @@ const RUNWAY_LIFT = 0.12;
 
 const RUNWAY_ASPHALT = Color.fromCssColorString("#44484f");
 const RUNWAY_PAINT = Color.fromCssColorString("#f4f4f0");
+/** Worn white, as bright as the photos show it. */
+const PHOTO_PAINT = Color.fromCssColorString("#e9e9e4");
 
 export type LessonId = "l2" | "l3" | "l4" | "l5";
 
@@ -786,8 +789,8 @@ export class FlightSession {
    * shape is a tall invisible volume, and a cockpit camera inside it smears the whole sky.
    */
   private addRunwayVisuals(r: RunwayInUse): void {
-    if (!this.drawsRunwaysAt(r.end)) return;
     if (!gfxOn("groundPolys")) return;
+    if (!this.drawsRunwaysAt(r.end)) return this.addPhotoPaint(r);
     const w = r.airport.runway.widthFt * FT;
     const asphaltParts: { positions: Cartesian3[]; color: Color }[] = [];
     const paintParts: { positions: Cartesian3[]; color: Color }[] = [];
@@ -817,6 +820,30 @@ export class FlightSession {
     }
     for (const [parts, pull] of [[asphaltParts, 1], [paintParts, 1.15]] as const) this.runwayPrims.push(this.d.world.engine.flatShapes(parts, pull));
   }
+
+  /** The photo map (Test3): crisp markings exactly on top of the photo's own. */
+  private addPhotoPaint(r: RunwayInUse): void {
+    const a = r.airport, on = this.d.world.photoRunway?.(a.code);
+    if (!on || this.photoPaint.has(a.code)) return;
+    const parts: { positions: Cartesian3[]; color: Color }[] = [];
+    for (const i of [0, 1]) {
+      const [la, lo] = on.ends[i], [lb, lp] = on.ends[1 - i];
+      const kx = 111320 * Math.cos((la * Math.PI) / 180), dx = (lp - lo) * kx, dy = (lb - la) * 111320, length = Math.hypot(dx, dy);
+      const ux = dx / length, uy = dy / length;
+      const at = (s: number, x: number) => {
+        const lat = la + (uy * s - ux * x) / 111320, lon = lo + (ux * s + uy * x) / kx;
+        return Cartesian3.fromDegrees(lon, lat, on.ground(lat, lon) + 0.04);
+      };
+      for (const shape of endPaint(a.runway.ends[i].id, a.runway.widthFt, length, on.bars[i])) {
+        // Long ones in pieces, to follow the ground.
+        const s0 = Math.min(...shape.map((p) => p[0])), s1 = Math.max(...shape.map((p) => p[0]));
+        if (s1 - s0 <= 60) parts.push({ positions: shape.map(([s, x]) => at(s, x)), color: PHOTO_PAINT });
+        else for (let s = s0; s < s1; s += 60) parts.push({ positions: [at(s, shape[0][1]), at(Math.min(s1, s + 60), shape[1][1]), at(Math.min(s1, s + 60), shape[2][1]), at(s, shape[3][1])], color: PHOTO_PAINT });
+      }
+    }
+    this.photoPaint.set(a.code, this.d.world.engine.flatShapes(parts, 1.15));
+  }
+  private photoPaint = new Map<string, FlatShapes>();
 
   /**
    * Runway lights for dusk and night (Test2, whose sun can be low): white edge lights every
@@ -2578,6 +2605,9 @@ export class FlightSession {
         known = fixKnown(f);
       } else {
         h = w.groundHeight(p);
+        // The photo map's first, rough pieces sit metres off a runway, and the playne started on them
+        // (6 m under Mobile's runway, 12 m over Tri-Cities': 24 Dec 2026). The runway itself is known exactly.
+        if (onRunway && w.runwayGround && w.photoCovers?.(p.lat, p.lon)) h = w.runwayGround(p);
         known = h !== undefined && Number.isFinite(h);
       }
       gc.frame = this.frame;
@@ -4167,6 +4197,7 @@ export class FlightSession {
     this.runwayLights.clear();
     this.lightSpots.clear();
     for (const p of this.runwayPrims) p.destroy();
+    for (const p of this.photoPaint.values()) p.destroy();
     this.d.world.exclude.length = 0;
     this.clouds.destroy();
     this.skyGuide?.destroy();

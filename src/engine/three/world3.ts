@@ -12,6 +12,7 @@ import { Scenery } from "../../world/scenery.ts";
 import { AirportBuildings } from "../../world/buildings.ts";
 import { cloudPrefs } from "../../world/cloudPrefs.ts";
 import { qualityLevel, type World, type WorldKind, type WorldOptions } from "../../world/types.ts";
+import { PicturePacker } from "./packPictures.ts";
 import { PhotoPatches } from "../../world/photoData.ts";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { Vector3, type Mesh, type MeshBasicMaterial, type Object3D } from "three";
@@ -45,6 +46,13 @@ function tileY(lat: number, z: number): number {
   return Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z);
 }
 
+/**
+ * How bright the photo map's photos and roofs are shown. The sun is already in the photos, so lighting
+ * them again washed towns out to near white: about twice as bright as Google's map of the same place
+ * (measured over Mobile, 24 Dec 2026). Test2 keeps its look.
+ */
+const PHOTO_GAIN = typeof __TEST3__ !== "undefined" && __TEST3__ ? 0.5 : 1;
+
 export async function createWorld(container: HTMLElement, kind: WorldKind, opts: WorldOptions): Promise<World> {
   if (kind === "ion") throw new Error("Test2 doesn't show Cesium ion's map");
   const q = qualityLevel(opts.quality);
@@ -52,7 +60,7 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
   const cartoon = await loadCartoon();
   if (kind === "google") return createGoogleWorld3(container, opts, q, cartoon);
   let treesArrived = (): void => undefined;
-  const photo = kind === "photo" ? await PhotoPatches.load(undefined, () => treesArrived()).catch((e) => (console.warn("photo map unavailable", e), null)) : null;
+  const photo = kind === "photo" ? await PhotoPatches.loadAll(() => treesArrived()).catch((e) => (console.warn("photo map unavailable", e), null)) : null;
   const cartoonGround = (lat: number, lon: number): number => (cartoon ? cartoon.height(lat, lon) : 0);
   const ground = photo ? (lat: number, lon: number) => photo.height(lat, lon, () => cartoonGround(lat, lon)) : cartoonGround;
   const engine = new ThreeEngine(container, { quality: q, ground });
@@ -103,6 +111,7 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
   const pins = new LandmarkPins(engine, ground);
   const places = new PlaceNames(engine, ground);
   if (photo) {
+    scenery.realTrees = PHOTO_GAIN !== 1;
     scenery.photo = { covers: onPhoto, tree: (lat, lon) => photo.treeAt(lat, lon), ground };
     treesArrived = () => scenery.refreshProps();
   }
@@ -112,6 +121,21 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
     if (photo) buildings.skip = onPhoto;
     scenery.blocked = (lat, lon, r) => onPhoto(lat, lon) || buildings.occupied(lat, lon, r);
     buildings.onLoaded = () => scenery.refreshProps();
+  }
+
+  // Whose photos and data these are (shown on the map, as their licences ask).
+  let credits: HTMLElement | null = null;
+  let packer: PicturePacker | null = null;
+  if (photo && terrain) {
+    terrain.water.uPhoto.value = PHOTO_GAIN;
+    if (PHOTO_GAIN !== 1) {
+      if (engine.tier !== "low") terrain.water.uGrain.value = 0.55;
+      if (PicturePacker.works(engine.renderer)) packer = terrain.packer = new PicturePacker(touch ? 1 : 2);
+    }
+    credits = document.createElement("div");
+    credits.className = "t2-credits";
+    credits.textContent = photo.attribution;
+    container.append(credits);
   }
 
   // ---- The photo map's real buildings and bridges (3D Tiles) ----
@@ -142,7 +166,7 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
           }
           const m = (o as Mesh).material as MeshBasicMaterial | undefined;
           if (m?.isMeshBasicMaterial) {
-            m.color.setRGB(engine.bright.x, engine.bright.y, engine.bright.z);
+            m.color.setRGB(engine.bright.x, engine.bright.y, engine.bright.z).multiplyScalar(PHOTO_GAIN);
             unlit.add(m);
           }
         });
@@ -183,7 +207,7 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
     }
     if (unlit.size && litAt.distanceTo(engine.bright) > engine.bright.length() * 0.01) {
       litAt.copy(engine.bright);
-      for (const m of unlit) m.color.setRGB(litAt.x, litAt.y, litAt.z);
+      for (const m of unlit) m.color.setRGB(litAt.x, litAt.y, litAt.z).multiplyScalar(PHOTO_GAIN);
     }
     for (const t of towers) {
       if (!t.group.visible) continue;
@@ -223,6 +247,11 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
     ...(photo
       ? {
           photoCovers: onPhoto,
+          runwayGround: (p: LatLon) => ground(p.lat, p.lon),
+          photoRunway: (code: string) => {
+            const r = PHOTO_GAIN !== 1 ? photo.runway(code) : null;
+            return r && { ...r, ground };
+          },
           photoAreas: photo.boxes(),
           photoTallTop: (p: LatLon, r: number) => photo.tallTop(p, r),
           photoTree: (lat: number, lon: number) => photo.treeAt(lat, lon),
@@ -298,6 +327,8 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
       buildings?.destroy();
       clearInterval(sleepCheck);
       for (const t of towers) t.dispose();
+      credits?.remove();
+      packer?.dispose();
       engine.destroy();
     },
   };

@@ -17,6 +17,7 @@ from pathlib import Path
 import requests
 
 API = "https://api.cloudflare.com/client/v4"
+PREFIX = os.environ.get("PREFIX", "")  # "next/": a separate list (see photo_airport.py)
 HDR = {"Authorization": "Bearer proxy-injected"}
 
 
@@ -42,10 +43,11 @@ def main():
         if "_raw" in Path(d).parts:
             continue
         for f in sorted(fs):
-            if f.endswith(".tmp") or f.startswith("."):
+            if f.endswith((".tmp", ".log")) or f.startswith((".", "_")):
                 continue
             rel = os.path.relpath(os.path.join(d, f), out).replace(os.sep, "/")
             key, name = bundle_key(rel)
+            key = (PREFIX + ("" if key == "/" else key)).rstrip("/") if PREFIX else key
             groups.setdefault(key, []).append((name, os.path.join(d, f)))
     manifest_f = out / ".uploaded.json"
     done = json.loads(manifest_f.read_text()) if manifest_f.exists() else {}
