@@ -9,6 +9,7 @@ import type { FlightResult, FreeSnapshot, LessonId, Mission } from "../game/flig
 import { deliverSave, makeSave, readSave } from "../game/saveFile.ts";
 import { buy, canBuy, charterKey, charterPlaneId, charterRewards, REWARDS, landedBefore, owns, waitingForOthers, type Progress, type Reward } from "../game/progress.ts";
 import type { Settings } from "../game/settings.ts";
+import { deviceClass } from "../world/device.ts";
 import type { AirTemp } from "../sim/physics.ts";
 import type { TimeOfDay } from "../engine/types.ts";
 import { distance, NM } from "../sim/geo.ts";
@@ -981,7 +982,7 @@ export class Screens {
     );
   }
 
-  parentCorner(onClose: () => void): void {
+  parentCorner(onClose: () => void, note = ""): void {
     const s = this.host.settings;
     const p = this.host.progress;
     const field = (label: string, input: HTMLElement, help?: string) => h("label.field", {}, [h("span.field-label", {}, label), input, help ? h("span.field-help", {}, help) : null]);
@@ -1030,30 +1031,40 @@ export class Screens {
     const unlock = check("set-unlock", p.unlockAll);
     const volume = h("input", { id: "set-volume", type: "range", min: "0", max: "1", step: "0.05", value: String(s.volume) });
     const minutes = sel("set-minutes", String(s.sessionMinutes), [["0", "Off"], ["15", "15 minutes"], ["20", "20 minutes"], ["30", "30 minutes"], ["45", "45 minutes"]]);
-    const msg = h("p.field-msg", { role: "status" });
+    const msg = h("p.field-msg", { role: "status" }, note);
     // Load a save file (or a text file holding an old backup code).
     const fileIn = h("input", { type: "file", accept: ".json,application/json,.txt,text/plain", hidden: true }) as HTMLInputElement;
     fileIn.addEventListener("change", async () => {
       const f = fileIn.files?.[0];
       fileIn.value = "";
       if (!f) return;
-      const got = readSave(await f.text().catch(() => ""));
+      const got = readSave(await f.text().catch(() => ""), deviceClass());
       if (!got) {
         msg.textContent = "That file isn't a Playnes save.";
         return;
       }
       const g = got.progress;
-      if (!confirm(`Load this save? ${g.wings} Wings, ${g.planes.length} playnes, ${g.flights} flights${got.pilot ? `, pilot ${got.pilot.name}` : ""}. It replaces the progress on this device.`)) return;
+      if (!confirm(`Load this save? ${g.wings} Wings, ${g.planes.length} playnes, ${g.flights} flights${got.pilot ? `, pilot ${got.pilot.name}` : ""}${got.settings ? ", and its settings" : ""}. It replaces ${got.settings ? "what is" : "the progress"} on this device.`)) return;
       Object.assign(p, g);
       unlock.checked = p.unlockAll;
       this.host.saveProgress();
       if (got.pilot) saveLook(got.pilot);
       if (got.pilots) storePilots(got.pilots);
+      if (got.settings) {
+        const was = { world: s.world, quality: s.quality, homeCartoon: s.homeCartoon };
+        Object.assign(s, got.settings);
+        const reload = was.world !== s.world || was.quality !== s.quality || (was.homeCartoon !== false) !== (s.homeCartoon !== false);
+        this.host.saveSettings(reload);
+        // This page again, showing them (a new map goes back to the home screen by itself).
+        if (!reload) this.parentCorner(onClose, "Save loaded, with its settings.");
+        return;
+      }
       msg.textContent = "Save loaded.";
     });
     const offlineMsg = h("p.field-msg", { role: "status" }, "Downloads about 25 MB so the cartoon world works in the car or on a playne. Install to the Home Screen first.");
 
-    const save = () => {
+    /** Everything as picked on this page, put into `s`. Says whether the map has to load again. */
+    const pick = (s: Settings): boolean => {
       const worldChanged = world.value !== s.world || gkey.value !== s.googleKey || ion.value !== s.ionToken || quality.value !== s.quality || homeCartoon.checked !== (s.homeCartoon !== false);
       s.homeCartoon = homeCartoon.checked;
       s.menuStill = menuStill.checked;
@@ -1084,6 +1095,10 @@ export class Screens {
       s.rightStick = Number(rightStick.r.value);
       s.volume = Number(volume.value);
       s.sessionMinutes = Number(minutes.value);
+      return worldChanged;
+    };
+    const save = () => {
+      const worldChanged = pick(s);
       p.unlockAll = unlock.checked;
       this.host.saveProgress();
       this.host.saveSettings(worldChanged);
@@ -1207,14 +1222,16 @@ export class Screens {
               h("button.btn.secondary", {
                 type: "button",
                 onclick: async () => {
-                  const how = await deliverSave(makeSave(p, loadLook(), loadPilots()));
+                  const now = { ...s }; // (also what was changed on this page and not saved yet)
+                  pick(now);
+                  const how = await deliverSave(makeSave(p, loadLook(), loadPilots(), new Date(), now, deviceClass()));
                   msg.textContent =
                     how === "cancelled" ? "Not saved." : how === "shared" ? "Save file made. Keep it somewhere safe (Files is a good place)." : "Save file downloaded. Keep it somewhere safe.";
                 },
               }, "Save to a file"),
               h("button.btn.secondary", { type: "button", onclick: () => fileIn.click() }, "Load a save file"),
             ]),
-            h("p.field-help", {}, "The file holds Wings, playnes, lessons, flights and your pilot. Use it to move to another iPad, or between Safari and the Home Screen app (they keep separate progress). Old backup codes in a text file work too."),
+            h("p.field-help", {}, "The file holds Wings, playnes, lessons, flights, your pilots and these settings (never the map keys). Use it to move to another iPad, or between Safari and the Home Screen app (they keep separate progress). Old backup codes in a text file work too."),
             fileIn,
             msg,
             resetBtn,

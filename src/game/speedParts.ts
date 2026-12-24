@@ -9,7 +9,7 @@ import type { Parts, Tuning } from "../engine/three/tuning.ts";
 import { defaultTuning, TUNE_BEFORE } from "../engine/three/tuning.ts";
 import { cloudPrefs } from "../world/cloudPrefs.ts";
 import { detailBudget, deviceClass } from "../world/device.ts";
-import { poseAt, SPEED_TEST_AIRPORT, type SpeedTestHost } from "./speedTest.ts";
+import { poseAt, SPEED_TEST_AIRPORT, TestStopped, waiter, type SpeedTestHost } from "./speedTest.ts";
 
 interface PartTest {
   name: string;
@@ -107,7 +107,7 @@ export async function runPartsTest(host: SpeedTestHost, progress: (msg: string) 
   const w = host.world;
   if (w.kind !== "google" || !w.benchmark || !w.tune) return null;
   const sse = detailBudget(host.quality).tilesSse * 0.75; // (Sharper's)
-  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const wait = waiter(host);
   progress("Getting to New York...");
   if (!(await host.startFlight(SPEED_TEST_AIRPORT))) return null;
   let t = FROM_S;
@@ -145,7 +145,6 @@ export async function runPartsTest(host: SpeedTestHost, progress: (msg: string) 
     const tests = PART_TESTS.filter((p) => !p.big || look !== "low");
     let part = "";
     for (let i = 0; i < tests.length; i++) {
-      if (!host.stillFlying()) return null;
       const p = tests[i];
       progress(`Test ${i + 1} of ${tests.length}: ${p.name}`);
       w.setClouds(p.clouds ?? true);
@@ -177,6 +176,9 @@ export async function runPartsTest(host: SpeedTestHost, progress: (msg: string) 
       });
       part = kind;
     }
+  } catch (e) {
+    if (e instanceof TestStopped) return null;
+    throw e;
   } finally {
     offPre();
     offPost();

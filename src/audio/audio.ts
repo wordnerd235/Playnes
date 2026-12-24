@@ -439,6 +439,12 @@ export class Audio {
     if (p) this.stopVoice();
   }
 
+  /** Engines and wind fade out (true) or come back; the co-pilot keeps talking. For the cards after a landing. */
+  hushEngines(quiet: boolean): void {
+    const b = this.bus();
+    if (b && this.ctx) glide(b.gain, quiet ? 0 : 1, this.ctx.currentTime, quiet ? 0.4 : 0.15);
+  }
+
   startEngine(kind: "piston" | "turboprop" | "jet" | "fighter" | "helicopter"): void {
     if (!this.ctx || !this.master) return;
     this.stopEngine();

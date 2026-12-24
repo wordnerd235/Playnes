@@ -21,6 +21,22 @@ export interface SpeedTestHost {
   mapDetail: number;
 }
 
+/** The player left the test's flight. */
+export class TestStopped extends Error {}
+
+/** Waits; throws TestStopped within a tenth of a second when the player leaves the test's flight. */
+export function waiter(host: Pick<SpeedTestHost, "stillFlying">): (ms: number) => Promise<void> {
+  return async (ms) => {
+    const end = performance.now() + ms;
+    for (;;) {
+      if (!host.stillFlying()) throw new TestStopped();
+      const left = end - performance.now();
+      if (left <= 0) return;
+      await new Promise((r) => setTimeout(r, Math.min(100, left)));
+    }
+  };
+}
+
 interface Phase {
   name: string;
   set: BenchSettings;
@@ -113,7 +129,7 @@ export async function runSpeedTest(host: SpeedTestHost, progress: (msg: string) 
     t += dt;
     host.setPose(poseAt(t));
   });
-  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const wait = waiter(host);
   const results: PhaseResult[] = [];
   try {
     // Let the city load first (up to 40 s).
@@ -123,7 +139,6 @@ export async function runSpeedTest(host: SpeedTestHost, progress: (msg: string) 
     while (!w.groundReady() && performance.now() - t0 < 40_000) await wait(500);
     await wait(4000);
     for (let i = 0; i < phases.length; i++) {
-      if (!host.stillFlying()) return null;
       const ph = phases[i];
       if (!ph.ground && !flying) {
         flying = true;
@@ -141,7 +156,6 @@ export async function runSpeedTest(host: SpeedTestHost, progress: (msg: string) 
           return m ? Number(m[1]) / Number(m[2]) : 0;
         };
         while (used() < 0.95 && performance.now() - t1 < 180_000) {
-          if (!host.stillFlying()) return null;
           progress(`Filling the map memory... ${Math.round(used() * 100)}%`);
           await wait(1000);
         }
@@ -169,6 +183,9 @@ export async function runSpeedTest(host: SpeedTestHost, progress: (msg: string) 
         tileMB: Number(stats.match(/tiles,? (\d+)\//)?.[1] ?? 0),
       });
     }
+  } catch (e) {
+    if (e instanceof TestStopped) return null;
+    throw e;
   } finally {
     offPre();
     offPost();

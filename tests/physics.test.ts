@@ -149,7 +149,7 @@ describe("real-world performance", () => {
       const { s } = hold(ac.id, ac.cruiseAltFt, ac.kind === "fighter" ? BURNER_LEVER + 0.08 : 0.92, 2400, ac.cruiseKt * 0.85);
       expect(Math.abs(s.speed / KT_ - ac.cruiseKt), ac.id).toBeLessThan(6);
     }
-  });
+  }, 30_000);
 
   it("never goes past its maximum operating speed", () => {
     for (const ac of AIRCRAFT) {

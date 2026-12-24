@@ -58,6 +58,21 @@ and the model section of `docs/SETUP.md`.
     The takeoffs are measured with the stick back and the co-pilot's own climb (as the game flies them); the reduced takeoff thrust
     ends 3 s after lift-off. Check on it: the Cessna at 95 F needs 1,855 ft (handbook about 1,880).
   - Not done: fuel and weight (owner: not yet).
+- **Speed test, landing sound, settings in the save file** (owner, 24 Dec; shared code: /test/, Test2, Test3):
+  - The speed test flies the same way every time (`speedTestSettings()`, `SPEED_TEST_PLANE` in settings.ts): F-16, midday, calm, in the
+    cockpit seat, no place names, friends, tour or performance numbers. It had used whatever was last picked (outside start, sunset). Quitting
+    stops it within a tenth of a second (`waiter()` in speedTest.ts); it used to finish its step, then throw you to the home screen, even out of a new
+    flight. `tools/smoke-speedtest.cjs` (cartoon map dressed up as Google's: no opening used).
+  - Engines fade out behind the cards after a landing or crash (`stopFor()` in flight.ts, `hushEngines()`), the co-pilot talks on. `tools/smoke-landsound.cjs`.
+  - Save files hold the settings (`settingsForSave()`: known ones with sensible values), never the map keys; graphics quality, map detail and cloud look
+    only between the same kind of device. `tools/smoke-save.cjs`.
+  - Jets' open steps (`toTheFoot()` in walker.ts; owner: on the Global 8000 the pilot walked through the bottom of the steps, then jumped up halfway): only
+    an 8 cm strip down the middle counted as the steps. Now you curve in to the middle, get on at the foot, and the sides are solid. And in the
+    over-the-shoulder view forward no longer turns sideways at the foot (an old camera direction in `stick.was`). `tests/steps.test.ts` (every jet, from
+    nine places), `tools/smoke-steps.cjs` (look at its pictures too).
+  - Owner's card, Test3 c8f317b, iPad, Sharper: 60-61 fps in every row, also "A third more map pieces" (448 instead of 336; cpu 5 ms instead of 3);
+    "as before 22 Dec" 41. (May have been flown with sunset or an outside start.) Next step if the owner wants it: `pieces` up by a third in Test3, after the
+    crash near Mobile is cleared up.
 - **Three flying options** (owner, 23 Dec; all off / Normal to begin with, and then exactly as before; `tests/options.test.ts`,
   `tools/smoke-options.cjs`; in /test/, Test2 and Test3):
   - "Weight in the controls" (settings, `heavy`, `StepEnv.heavy`): roll and pitch rates build up and die away (`weighty()`, `Perf.rollLag`,

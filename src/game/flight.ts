@@ -1431,7 +1431,7 @@ export class FlightSession {
   flyAgainFromHere(): void {
     // The Chinook just lifts off again from where it landed.
     if (this.heli) {
-      this.paused = false;
+      this.stopFor(false);
       return;
     }
     if (!this.arrivedRunway) return;
@@ -1758,14 +1758,14 @@ export class FlightSession {
       const a = this.arrival;
       this.arrival = null;
       this.arrivedRunway = a.runway;
-      this.paused = true;
+      this.stopFor(true);
       this.onArrived(a.airport);
     }
     if (this.arrival && !s.onGround) this.arrival = null;
     if (this.fieldStop && s.onGround && s.speed < 0.5 && this.phase === "free") {
       const earned = this.fieldStop.earned;
       this.fieldStop = null;
-      this.paused = true;
+      this.stopFor(true);
       this.onFieldStop(this.nearestAirport(), earned);
     }
     if (this.fieldStop && !s.onGround) this.fieldStop = null;
@@ -1934,7 +1934,7 @@ export class FlightSession {
       this.arrival = r ? { airport, runway: r } : null;
       this.onLanded({ airport, stars, landing, from, distanceNm: from ? distance(from, airport) / NM : 0 });
       if (!r) {
-        this.paused = true;
+        this.stopFor(true);
         this.onArrived(airport);
       }
       return;
@@ -2137,7 +2137,7 @@ export class FlightSession {
     if (this.onCrashed) {
       if (this.crashAsked) return;
       this.crashAsked = true;
-      this.paused = true;
+      this.stopFor(true);
       this.onCrashed(this.nearestAirport());
       return;
     }
@@ -2210,7 +2210,7 @@ export class FlightSession {
   /** Free Flight, after an emergency landing: carry on, taking off from the field. */
   continueFromField(): void {
     this.fieldRoll = true;
-    this.paused = false;
+    this.stopFor(false);
   }
 
   // ------------------------------------------------------------------ controls
@@ -4124,6 +4124,13 @@ export class FlightSession {
       }
     }
     return best;
+  }
+
+  /** The cards after a landing or a crash: the game waits and the engines fade out (owner, 24 Dec 2026: they
+   *  went on behind the card); the co-pilot's words go on. */
+  private stopFor(card: boolean): void {
+    this.paused = card;
+    this.d.audio.hushEngines(card);
   }
 
   setPaused(p: boolean): void {

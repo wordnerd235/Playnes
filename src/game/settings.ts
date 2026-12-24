@@ -103,6 +103,63 @@ export const DEFAULT_SETTINGS: Settings = {
   walkStart: false,
 };
 
+/** The speed test always flies the same way, whatever was last picked, so that its results can be compared: this
+ *  playne, a calm midday, sitting in it on the runway, no names or numbers over the picture. */
+export const SPEED_TEST_PLANE = "f16";
+export function speedTestSettings(): Settings {
+  return { ...DEFAULT_SETTINGS, timeOfDay: "midday" };
+}
+
+/** What a save file may set, and to what (a number pair is a range). Never the map keys. */
+const SAVED: { [K in Exclude<keyof Settings, "googleKey" | "ionToken">]-?: "yes/no" | [number, number] | string[] } = {
+  world: ["auto", "google", "ion", "basic", "photo"],
+  quality: ["auto", "high", "low"],
+  tilt: "yes/no",
+  invertPitch: "yes/no",
+  tiltFlipPitch: "yes/no",
+  volume: [0, 1],
+  assistLevel: [1, 2],
+  sessionMinutes: [0, 240],
+  crashes: "yes/no",
+  freeAutoSpeed: "yes/no",
+  soloCharters: "yes/no",
+  freeLandingHelp: "yes/no",
+  realControls: "yes/no",
+  realStalls: "yes/no",
+  wind: ["off", "light", "strong"],
+  realism: "yes/no",
+  heavy: "yes/no",
+  rotorAir: "yes/no",
+  airTemp: ["cold", "normal", "hot"],
+  freeTips: "yes/no",
+  clouds: "yes/no",
+  cloudStyle: ["light", "full", "painted"],
+  homeCartoon: "yes/no",
+  menuStill: "yes/no",
+  cleanView: "yes/no",
+  perfStats: "yes/no",
+  placeNames: "yes/no",
+  walkStart: "yes/no",
+  timeOfDay: ["midday", "sunset", "now"],
+  leftStick: [1, 10],
+  rightStick: [1, 10],
+  mapDetail: [1, 5],
+};
+/** Set for how fast the device is: kept as they are when the save comes from another kind of device. */
+const DEVICE_ONLY = ["quality", "mapDetail", "cloudStyle"];
+
+/** The settings for a save file, or from one: known ones with sensible values only, no map keys. */
+export function settingsForSave(raw: unknown, sameDevice = true): Partial<Settings> {
+  const out: Record<string, unknown> = {};
+  if (typeof raw !== "object" || !raw) return {};
+  for (const [k, rule] of Object.entries(SAVED)) {
+    const v = (raw as Record<string, unknown>)[k];
+    if (!sameDevice && DEVICE_ONLY.includes(k)) continue;
+    if (rule === "yes/no" ? typeof v === "boolean" : typeof rule[0] === "number" ? typeof v === "number" && v >= rule[0] && v <= (rule[1] as number) : (rule as string[]).includes(v as string)) out[k] = v;
+  }
+  return out as Partial<Settings>;
+}
+
 export function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem(KEY);

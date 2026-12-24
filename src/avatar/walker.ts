@@ -522,6 +522,7 @@ export class Walker {
       this.climbOut();
     }
     if (this.where !== "seat") this.outWhenOpen = false;
+    if (this.where !== "cabin") this.stick.was = NaN;
     if (this.where === "move") this.updateMove(dt);
     else if (this.where === "cabin") this.updateCabin(dt, input);
     else if (this.where === "seat") this.pose(seatPose(this.seat!, this.scale, this.seat!.kind === "pilot" ? (this.link?.seat ?? undefined) : undefined, this.view === "third" ? 0 : -this.pitch * 0.3 * DEG, this.look.hat));
@@ -644,6 +645,27 @@ export class Walker {
     return !!r && q.x >= r.x[0] && q.x <= r.x[1] && q.z > r.foot[0] - 0.25 && q.z < r.top[0];
   }
 
+  /**
+   * On the ground near the open steps (playne frame): going from `p` to `q`. You get on at the foot, walking round
+   * to their middle on the way; from the sides they are solid. (Owner, 24 Dec 2026, the Global 8000: a little off
+   * the middle you walked through the lowest steps, then jumped up onto them halfway.)
+   */
+  private toTheFoot(p: { x: number; z: number }, q: { x: number; z: number }, dt: number): { x: number; z: number } {
+    const st = this.link?.cabin?.stairs;
+    if (!st) return q;
+    const mid = (st.z[0] + st.z[1]) / 2, foot = this.stairsEnd() - 0.01, body = 0.2 * this.scale;
+    const lo = (st.rail?.z[0] ?? mid - 0.35) - body, hi = (st.rail?.z[1] ?? mid + 0.35) + body;
+    if (q.z <= lo || q.z >= hi || q.x <= st.sill[0]) return q;
+    const off = mid - q.z, towards = (m: number) => q.z + Math.sign(off) * Math.min(Math.abs(off), m);
+    // Coming up to them: curve in to the middle.
+    if (q.x >= foot) return p.x - q.x > Math.abs(q.z - p.z) * 0.7 && q.x < foot + 1 ? { x: q.x, z: towards((p.x - q.x) * 0.9) } : q;
+    // At the foot: onto them from the middle only (a side step first, if need be).
+    if (p.x >= foot - 0.02) return Math.abs(off) < 0.03 && !this.airborne ? { x: q.x, z: mid } : { x: foot, z: towards(1.1 * dt) };
+    // Beside or under them: out on the nearer side (gently, if they have just come down round you).
+    const side = q.z < mid ? lo : hi, inside = p.z > lo + 0.02 && p.z < hi - 0.02;
+    return { x: q.x, z: inside ? q.z + Math.sign(side - q.z) * Math.min(Math.abs(side - q.z), 1.5 * dt) : side };
+  }
+
   /** The foot of the steps: walking past it puts you back on the ground. */
   private stairsEnd(): number {
     const st = this.link?.cabin?.stairs;
@@ -662,6 +684,8 @@ export class Walker {
     let from = this.yaw;
     if (this.view === "third" && this.camYaw !== null) {
       // (The camera can swap ends in the doorway: keep going the way you were pushing.)
+      // (Just in from outside: from the way you were going. It was an old one, and forward went sideways into the rail.)
+      if (Number.isNaN(this.stick.was)) this.stick = { was: this.yaw, off: 0 };
       const jump = ((this.camYaw - this.stick.was + 540) % 360) - 180;
       this.stick.off = mag <= 0.05 ? 0 : Math.abs(jump) > 35 ? this.stick.off - jump : this.stick.off;
       this.stick.was = this.camYaw;
@@ -802,9 +826,10 @@ export class Walker {
     let nlon = this.lon + (this.vel.e * dt) / (M_PER_DEG * cosLat);
 
     // ---- onto the open door's steps: inside from here on (the playne's frame)
-    if (this.playne && (this.link?.cabin?.stairs || this.link?.cabin?.ramp) && this.link.door() > 0.97 && !this.airborne) {
-      const q = this.toPlayne(nlat, nlon);
-      if (this.ontoTheSteps(q)) {
+    if (this.playne && (this.link?.cabin?.stairs || this.link?.cabin?.ramp) && this.link.door() > 0.97) {
+      const at = this.toPlayne(nlat, nlon), q = this.toTheFoot(this.toPlayne(this.lat, this.lon), at, dt);
+      if (q.x !== at.x || q.z !== at.z) ({ lat: nlat, lon: nlon } = this.fromPlayne(q.x, q.z));
+      if (!this.airborne && this.ontoTheSteps(q)) {
         const f = this.floorAt(q.x, q.z);
         if (f) {
           this.where = "cabin";

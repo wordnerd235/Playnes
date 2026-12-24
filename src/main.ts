@@ -11,7 +11,7 @@ import { fillStandaloneScreen } from "./ui/fullHeight.ts";
 import { Audio } from "./audio/audio.ts";
 import { FlightSession, type FlightResult, type FreeLanding, type FreeSnapshot, type Mission } from "./game/flight.ts";
 import { charterKey, charterPlaneId, charterRewards, freeLandingRewards, landedBefore, landingRewards, loadProgress, recordLanding, REWARDS, ringRewards, takeoffBonus, total, requestPersistence, saveProgress, type Progress, type Reward } from "./game/progress.ts";
-import { googleKey, ionToken, loadSettings, resolveWorld, saveSettings, type Settings } from "./game/settings.ts";
+import { googleKey, ionToken, loadSettings, resolveWorld, saveSettings, SPEED_TEST_PLANE, speedTestSettings, type Settings } from "./game/settings.ts";
 import { Controls } from "./input/controls.ts";
 import { destination, distance } from "./sim/geo.ts";
 import { Hud } from "./ui/hud.ts";
@@ -362,7 +362,7 @@ class Game implements ScreenHost {
   private gameMs = 0;
 
   private updatePerf(now: number, frameMs: number): void {
-    if (!this.settings.perfStats || !this.world) {
+    if (!this.settings.perfStats || this.speedTesting || !this.world) {
       this.perfEl?.remove();
       this.perfEl = null;
       return;
@@ -590,11 +590,12 @@ class Game implements ScreenHost {
 
   startMission(m: Mission): void {
     if (!this.world) return;
-    if (this.breakDue()) return;
-    this.lastMission = m;
-    if (m.kind === "sandbox" && this.net.status === "ready") this.groupFlown = this.net.code;
+    if (!this.speedTesting && this.breakDue()) return;
+    const st = this.speedTesting ? speedTestSettings() : this.settings;
+    if (!this.speedTesting) this.lastMission = m;
+    if (m.kind === "sandbox" && !this.speedTesting && this.net.status === "ready") this.groupFlown = this.net.code;
     this.screens.loading(m.kind === "charter" ? `Flying to ${airportByCode(m.to).spoken}...` : m.kind === "sandbox" ? "Getting ready for free flight..." : "Heading to the runway...");
-    const planeId = m.kind === "lesson" ? "c172" : m.kind === "sandbox" ? (m.resume ? m.resume.aircraft : this.progress.selectedPlane) : charterPlaneId(this.progress);
+    const planeId = this.speedTesting ? SPEED_TEST_PLANE : m.kind === "lesson" ? "c172" : m.kind === "sandbox" ? (m.resume ? m.resume.aircraft : this.progress.selectedPlane) : charterPlaneId(this.progress);
     const ac = aircraftById(planeId);
     // Free Flight from an airport: that's where you are now (the home screen, the menus'
     // map and "Near you" follow it). Not for the speed test, which always starts at LGA.
@@ -603,7 +604,7 @@ class Game implements ScreenHost {
       this.saveProgress();
     }
     const flight = new FlightSession(
-      { world: this.world, audio: this.audio, controls: this.controls, hud: this.hud, aircraft: ac, assistLevel: this.settings.assistLevel, crashes: this.settings.crashes, autoSpeed: this.settings.freeAutoSpeed, solo: m.kind === "charter" && this.settings.soloCharters !== false && landedBefore(this.progress, m.to), firstLanding: (code) => !this.progress.freeLandedAt.includes(code), freeHelp: this.settings.freeLandingHelp === true, realControls: this.settings.realControls === true, realStalls: this.settings.realStalls === true, realism: this.settings.realism === true, heavy: this.settings.heavy === true && m.kind !== "lesson", rotorAir: this.settings.rotorAir === true, airTemp: m.kind === "sandbox" ? this.settings.airTemp : "normal", wind: this.settings.wind ?? "off", freeTips: this.settings.freeTips === true, walkStart: m.kind === "sandbox" && !m.resume && !this.joiningFriend && this.settings.walkStart === true, net: m.kind === "sandbox" ? this.net : null, spawnSlot: m.kind === "sandbox" && this.net.status === "ready" ? this.net.slot : 0, announceWhere: !this.joiningFriend },
+      { world: this.world, audio: this.audio, controls: this.controls, hud: this.hud, aircraft: ac, assistLevel: st.assistLevel, crashes: st.crashes, autoSpeed: st.freeAutoSpeed, solo: m.kind === "charter" && st.soloCharters !== false && landedBefore(this.progress, m.to), firstLanding: (code) => !this.progress.freeLandedAt.includes(code), freeHelp: st.freeLandingHelp === true, realControls: st.realControls === true, realStalls: st.realStalls === true, realism: st.realism === true, heavy: st.heavy === true && m.kind !== "lesson", rotorAir: st.rotorAir === true, airTemp: m.kind === "sandbox" ? st.airTemp : "normal", wind: st.wind ?? "off", freeTips: st.freeTips === true, walkStart: m.kind === "sandbox" && !m.resume && !this.joiningFriend && st.walkStart === true, net: m.kind === "sandbox" && !this.speedTesting ? this.net : null, spawnSlot: m.kind === "sandbox" && !this.speedTesting && this.net.status === "ready" ? this.net.slot : 0, announceWhere: !this.joiningFriend },
       m,
     );
     this.flight = flight;
@@ -617,8 +618,8 @@ class Game implements ScreenHost {
     flight.onHelp = () => void this.showHelp();
     // Town and city names (Google mode): the "Names" button, remembered between flights.
     const names = this.world?.placeNames ?? null;
-    names?.setVisible(this.settings.placeNames === true);
-    this.hud.setPlaceNames(names !== null, this.settings.placeNames === true);
+    names?.setVisible(st.placeNames === true);
+    this.hud.setPlaceNames(names !== null, st.placeNames === true);
     this.hud.onPlaceNames = () => {
       if (!names) return;
       this.audio.sfx("click");
@@ -636,7 +637,7 @@ class Game implements ScreenHost {
         if (this.flight !== flight) return;
         this.screens.hide();
         // First flight ever: show what everything on the screen does.
-        if (!this.progress.tourDone && !(m.kind === "sandbox" && m.resume)) {
+        if (!this.speedTesting && !this.progress.tourDone && !(m.kind === "sandbox" && m.resume)) {
           void this.showTour();
           return;
         }
@@ -663,6 +664,7 @@ class Game implements ScreenHost {
     const world = this.world;
     if (!world || world.kind !== "google" || this.speedTesting) return;
     this.speedTesting = true;
+    world.engine.timeOfDay = speedTestSettings().timeOfDay;
     const status = document.createElement("div");
     status.className = "speed-test-status";
     app.append(status);
@@ -671,9 +673,13 @@ class Game implements ScreenHost {
       status.remove();
       this.speedTestFrame = null;
       world.setClouds(this.cloudsOn()); // (also puts the owner's Cloud look back)
-      this.endFlight(); // (still marked as testing: the test flight isn't saved)
+      world.engine.timeOfDay = this.settings.timeOfDay ?? "midday";
+      // Left in the middle: stay where the player went. Otherwise the test's flight ends here
+      // (still marked as testing, so it isn't saved).
+      const over = this.flight !== null && this.flight === flight;
+      if (over) this.endFlight();
       this.speedTesting = false;
-      this.screens.home();
+      if (over || !flight) this.screens.home();
     };
     const failed = (e: unknown) => {
       console.error("speed test failed", e);
