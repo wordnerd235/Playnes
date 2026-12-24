@@ -38,7 +38,7 @@ and the model section of `docs/SETUP.md`.
   checks with Google's map use the owner's key and count as openings too: 1,000 a month are free for everything together, so use the cartoon
   or photo map for tests unless Google's map is what is being tested, and keep that to a few runs a day.)
 - **National photo map** (not in the game): `scripts/world/photo_us.py`, ESA WorldCover 2021, zoom 12. It was being built in a cloud
-  container (about 3 GB in all). Finished tiles are kept in Cloudflare R2 (switched on 23 Dec), private bucket `playnes-maps`, under
+  container (about 7 GB in all, about 9 with the lower zooms: make it smaller before adding those). Finished tiles are kept in Cloudflare R2 (switched on 23 Dec), private bucket `playnes-maps`, under
   `build/us-z12/`: `scripts/world/r2_store.py save US` / `load US` (needs CLOUDFLARE_ACCOUNT_ID; refuses to go past 9 GB, free is 10).
   Costs: Cloudflare has no hard cap for R2 (budget alerts only e-mail). When the game reads it: keep the bucket private and go through the
   `maps` worker, which on the free Workers plan stops at 100,000 requests a day (about 3 million a month; R2 gives 10 million reads free). The container is
@@ -1080,8 +1080,6 @@ and the model section of `docs/SETUP.md`.
         file" in the other one (Safari and the Home Screen app keep separate progress): Wings,
         playnes and your pilot come across.
   *Test2 on the iPhone:*
-  - [ ] You: speed test again on High graphics (should be much faster than 14-23 fps; Mpixels about
-        1.3 instead of 5.3).
   - [ ] You: F-16 takeoff (chase camera jumping?); photo map around LaGuardia; big map button;
         F-16 cockpit view; general feel and any UI bugs.
   *Other checks:*
