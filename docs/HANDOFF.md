@@ -25,9 +25,14 @@ and the model section of `docs/SETUP.md`.
   *Flying*: flaps move over a second or two, lift-off without a jump (`smoothFlying.test.ts`); the pink path turns no tighter than the
   playne (`route.ts`); "speed brakes out" only when they open; the controller view shows flap speeds and the brakes; X gets
   out, stands up; the landing card can be closed; airports can be picked on a map.
-  *Graphics crashes* (a big jet at a few thousand feet; Mobile): cause NOT found. 4.5 minutes round Mobile here: memory
+  *Graphics crashes, 24 Dec*: a real pile-up found (likely, not proven, cause: it can only be confirmed on the owner's iPad). Every playne flown stayed
+  on the graphics chip until the page was reloaded, with its opened pictures in ordinary memory. Eight flights near LGA at iPad size: 390 MB + 193 MB
+  before, 184 MB + 2 MB now. `src/engine/three/modelStore.ts` keeps only the last big file, and closes pictures once they are sent. Tests:
+  `modelStore.test.ts`, `tools/smoke-planes.cjs` (also: pictures come back after a graphics reset). Still possible: pack the playnes' pictures (one 2048 x 2048
+  is 22 MB; check the lettering).
+  *Graphics crashes, 23 Dec* (a big jet at a few thousand feet; Mobile): cause NOT found then. 4.5 minutes round Mobile here: memory
   level (170-208 MB), no leak. What was done: after a graphics reset the device keeps 20% (then 34%) less map for five days (`glCare.ts`).
-  *Stutter at 1,500 ft and with messages*: not reproduced here. Detail no longer goes back and forth at the piece limit; pop-ups cost
+  *Stutter at 1,500 ft and with messages*: not reproduced here. (24 Dec: nor is any shader or big picture prepared for the first time in flight, cartoon or Google.) Detail no longer goes back and forth at the piece limit; pop-ups cost
   no layout; the device voice is only stopped when it was used.
   *iPad blur*: `.ios-top-bar` is now really painted (WebKit looks for a solid fixed bar 4 px below the top edge).
 - **Map usage page**: `tools/usage/index.html`, on the site at /usage/. The owner signs in with Google; it reads this month's map openings from
@@ -45,6 +50,10 @@ and the model section of `docs/SETUP.md`.
   Costs: Cloudflare has no hard cap for R2 (budget alerts only e-mail). When the game reads it: keep the bucket private and go through the
   `maps` worker, which on the free Workers plan stops at 100,000 requests a day (about 3 million a month; R2 gives 10 million reads free). The container is
   switched off when the chat is idle, which stops the build: run it as a tracked background job; finished blocks are kept.
+  *Sizes and cost* (24 Dec, estimates from the TRI and NYC pictures; 424 airports; R2 is $0.015 per GB a month above 10 GB): 2 m photos within 12 km of
+  every airport about 29 GB; plus 1 m within 5 km, 37 GB; plus 0.5 m within 2.5 km, 42 GB. With the base layer (7.3 GB, about 2.4 more for the lower zooms) that is
+  $0.43, $0.55 or $0.62 a month. The slow part is fetching: 540,000 to 960,000 pictures, 6 to 11 days at the 1 a second seen before. The base re-saved
+  as AVIF would be about 44% of its size (slightly softer): not needed at these prices.
 - **Physics fixes** (owner, 23 Dec: "Fix all the physics issues except don't do fuel/weight yet"). Shared code: /test/, Test2, Test3; the main
   game is pinned. All in `src/sim/physics.ts`, `assist.ts`, `src/data/aircraft.ts`; `tests/bookNumbers.test.ts` holds them to published numbers.
   - Lift-off, pull hint and lessons go by indicated airspeed (Denver, Aspen: a longer, faster roll).
@@ -1069,8 +1078,8 @@ and the model section of `docs/SETUP.md`.
   drifted after a chat summary, 22 Dec 2026). Details for each are in
   the dated entries above.
   *Test3 on the iPad (new models):*
-  - [ ] You: flying low and long near Mobile, and in a big jet: any graphics crash? If so, send a photo of the "GL lost"
-        line in the performance numbers.
+  - [ ] You: fly several playnes one after another, then low and long near Mobile and in a big jet: any graphics crash? If so, send a
+        photo of the "GL lost" line in the performance numbers.
   - [ ] You: the steps of the Global 8000 and another jet or two: walk up from in front, from the side and from behind.
   - [ ] You: a big and a small jet: watch the door open and close, from outside and from inside: do the stairs unfold believably, and is
         the speed right?
@@ -1129,7 +1138,8 @@ and the model section of `docs/SETUP.md`.
         mobile data).
   - [ ] You: photo map test (Tri-Cities, New York): decide whether to grow it.
   *Decisions:*
-  - [ ] You: photo map: decide how sharp it should be near airports (storage on R2 is switched on).
+  - [ ] You: photo map: decide how sharp it should be near airports: 2 m, 1 m or 0.5 m photos (about $0.43, $0.55 or $0.62 a month,
+        and 6 to 11 days of building).
   - [ ] You: how to share the game with the Google map (plan: docs/PLAN-sharing-and-google-costs.md),
         then set Google's daily quota and budget alerts.
   - [ ] You: a version to sell: which map it uses, made-up playne names or not, and where it is sold

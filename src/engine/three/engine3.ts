@@ -8,9 +8,11 @@
 // to a centre) and get their ECEF placement from object matrices, which three computes in
 // float64 on the CPU, so nothing jitters far from the Earth's centre.
 
+import { ModelStore, sendOnce } from "./modelStore.ts";
 import { noteGlLost, readGlLost } from "./glCare.ts";
 import {
   AmbientLight,
+  type SkinnedMesh,
   BufferAttribute,
   BufferGeometry,
   Color,
@@ -588,7 +590,8 @@ export class ThreeEngine implements Engine {
   private loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   /** Every playne's wingtip lights, strobes and beacon draw with this (off in daylight). */
   private playneLights = playneLightMaterial();
-  private gltfCache = new Map<string, Promise<Object3D>>();
+  /** Model files, kept for next time (modelStore.ts). */
+  private files = new ModelStore((url) => this.loader.loadAsync(url).then((g) => g.scene), (url) => [...this.placed].some((p) => p.from === url));
   private date = new Date();
   /** Midday (the main game's sun), sunset where the camera is, or the device clock. */
   timeOfDay: TimeOfDay = "midday";
@@ -798,8 +801,7 @@ export class ThreeEngine implements Engine {
    * avatar then stayed black"). Their files are read again, and the fresh pictures take over.
    */
   private async reloadPictures(): Promise<void> {
-    const cached = [...this.gltfCache.keys()];
-    this.gltfCache.clear();
+    const cached = this.files.forget();
     const files = new Map<string | Promise<Blob>, Placed[]>();
     for (const u of cached) files.set(u, []);
     for (const p of this.placed) files.set(p.from, [...(files.get(p.from) ?? []), p]);
@@ -808,11 +810,12 @@ export class ThreeEngine implements Engine {
       try {
         let fresh: Object3D;
         if (typeof from === "string") {
-          fresh = await this.fetchModel(from);
+          fresh = await this.files.get(from);
         } else {
           const url = URL.createObjectURL(await from);
           try {
             fresh = (await this.loader.loadAsync(url)).scene;
+            sendOnce(fresh);
           } finally {
             URL.revokeObjectURL(url);
           }
@@ -1418,29 +1421,21 @@ export class ThreeEngine implements Engine {
 
   // ------------------------------------------------------------ Engine
 
-  /** A model file, loaded once and kept for next time. */
-  private fetchModel(url: string): Promise<Object3D> {
-    let src = this.gltfCache.get(url);
-    if (!src) {
-      src = this.loader.loadAsync(url).then((g) => g.scene);
-      this.gltfCache.set(url, src);
-      src.catch(() => this.gltfCache.delete(url));
-    }
-    return src;
-  }
-
   async loadModel(url: string, o: ModelOptions = {}): Promise<EngineModel> {
-    let obj: Object3D;
     let from: Placed["from"] = url;
     if (url.startsWith("blob:")) {
       // Avatars come from one-off blob addresses: used once, not kept (but its file is, in case
       // its pictures must be read again).
       from = fetch(url).then((r) => r.blob());
       from.catch(() => {});
-      obj = (await this.loader.loadAsync(url)).scene;
-    } else {
-      obj = cloneSkinned(await this.fetchModel(url));
+      const obj = (await this.loader.loadAsync(url)).scene;
+      sendOnce(obj);
+      return this.place(obj, url, from, o);
     }
+    return this.files.take(url, (file) => this.place(cloneSkinned(file), url, from, o));
+  }
+
+  private place(obj: Object3D, url: string, from: Placed["from"], o: ModelOptions): EngineModel {
     obj.matrixAutoUpdate = false;
     obj.traverse((c) => {
       c.frustumCulled = false;
@@ -1473,16 +1468,18 @@ export class ThreeEngine implements Engine {
     this.placed.delete(p);
     // Free the shapes made just for this model: a one-off avatar's, and a playne's light dots.
     // Left behind, every flight added about 15 for good (22 Dec). A playne's own shapes are
-    // shared with the copy kept for next time (gltfCache), and materials keep their compiled
+    // shared with the copy kept for next time (this.files, tidied below), and materials keep their compiled
     // shaders ready for the next flight, so neither is freed here.
     p.obj.traverse((o) => {
       const m = o as Mesh;
+      (o as Partial<SkinnedMesh>).skeleton?.dispose(); // each copy has its own (a small picture of its bones)
       if (m.geometry && (p.oneOff || (o as Points).isPoints)) m.geometry.dispose();
       if (!p.oneOff || !m.isMesh) return;
       for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
         for (const v of Object.values(mat)) if ((v as Texture | null)?.isTexture) (v as Texture).dispose();
       }
     });
+    this.files.tidy();
   }
 
   points(): PointSet {
