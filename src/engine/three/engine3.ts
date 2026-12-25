@@ -88,6 +88,7 @@ import { gfxOn } from "../../world/safety.ts";
 import { ALL_PARTS, defaultTuning, type Parts, type Tuning } from "./tuning.ts";
 import { SharpenPass } from "./sharpenPass.ts";
 
+const TEST3 = typeof __TEST3__ !== "undefined" && __TEST3__;
 /** iPads and phones (where the graphics chip, not the processor, sets the frame rate). */
 const TOUCH = typeof navigator !== "undefined" && navigator.maxTouchPoints > 1;
 /**
@@ -169,7 +170,18 @@ class ThreeModel implements EngineModel {
       const cloned = list.map((m) => m.clone());
       mesh.material = Array.isArray(mesh.material) ? cloned : cloned[0];
       for (const m of cloned) {
-        const c = (m as { color?: Color }).color;
+        // (Test3: the cockpit's screens share one brightness, set each frame against the exposure.)
+        const lit = TEST3 && m.name === "display";
+        if (lit) (m as MeshBasicMaterial).color = engine.screenGlow;
+        // Its walls and panels get the daylight that comes in at the windows and bounces round inside.
+        if (TEST3 && m.name === "cabin") {
+          m.onBeforeCompile = (sh) => {
+            sh.uniforms.uCabinGlow = engine.cabinGlow;
+            sh.fragmentShader = `uniform float uCabinGlow;\n${sh.fragmentShader}`.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * uCabinGlow;");
+          };
+          m.customProgramCacheKey = () => "cabin";
+        }
+        const c = lit ? undefined : (m as { color?: Color }).color;
         this.mats.push({ m, color: c ? c.clone() : null, opacity: m.opacity, seeThrough: m.transparent });
       }
     });
@@ -605,6 +617,10 @@ export class ThreeEngine implements Engine {
   timeOfDay: TimeOfDay = "midday";
   private exposure = 5.5;
   private exposureAt = 0;
+  /** Brightness of the cockpits' screens (shared by their materials). */
+  readonly screenGlow = new Color(1, 1, 1);
+  /** Daylight bounced round inside the cabins (shared likewise). */
+  readonly cabinGlow = { value: 0 };
   private middayT = 0;
   private sunsetAt: { t: number; lat: number; lon: number; at: number } | null = null;
   private raf = 0;
@@ -1282,6 +1298,10 @@ export class ThreeEngine implements Engine {
     this.playneLights.visible = night > 0.02;
     this.playneLights.uniforms.uGain.value = (night * 4.5) / this.exposure;
     this.playneLights.uniforms.uRatio.value = this.pixelRatio;
+    // Cockpit screens: as bright as a real display, dimmed after dark. (They took the whole exposure: washed
+    // out by day, plain white at night.)
+    this.cabinGlow.value = (0.4 - 0.3 * Math.min(1, night)) / this.exposure;
+    this.screenGlow.setScalar((1.35 - 0.75 * Math.min(1, night)) / this.exposure);
 
     // Models: close pass or world pass, and the minimum on-screen size.
     const screenH = this.container.clientHeight || innerHeight;

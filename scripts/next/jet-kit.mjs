@@ -365,6 +365,65 @@ export function buildJet(ac, kit, S) {
     return pts;
   };
   /** Split long edges (flat z, v layout) so shapes laid on the curved skin follow it. */
+  /**
+   * A flat cut-up shape with no point lying part-way along a neighbour's edge: the triangulator leaves such points
+   * out where they're in line, and once bent round the hull each one opened a hairline crack (white specks round
+   * the windshields). Each such edge is split at the point.
+   */
+  const conform = (g) => {
+    const P = g.attributes.position, n = P.count, X = (i) => P.getX(i), Y = (i) => P.getY(i), todo = [], idx = [];
+    // (Points at the same place count as one.)
+    const at = new Map(), one = Array.from({ length: n }, (_, i) => { const k = `${X(i).toFixed(6)},${Y(i).toFixed(6)}`; if (!at.has(k)) at.set(k, i); return at.get(k); }), pts = [...new Set(one)];
+    for (let i = 0; i < g.index.count; i += 3) todo.push([0, 1, 2].map((k) => one[g.index.getX(i + k)]));
+    const area = (a, b, c) => (X(b) - X(a)) * (Y(c) - Y(a)) - (X(c) - X(a)) * (Y(b) - Y(a));
+    const on = (a, b) => {
+      const dx = X(b) - X(a), dy = Y(b) - Y(a), L2 = dx * dx + dy * dy;
+      for (const p of pts) {
+        if (p === a || p === b) continue;
+        const t = ((X(p) - X(a)) * dx + (Y(p) - Y(a)) * dy) / L2;
+        if (t > 1e-6 && t < 1 - 1e-6 && Math.abs(area(a, b, p)) / Math.sqrt(L2) < 2e-6) return p;
+      }
+      return -1;
+    };
+    while (todo.length) {
+      const [a, b, c] = todo.pop();
+      if (a === b || b === c || c === a) continue;
+      const long = Math.max(Math.hypot(X(a) - X(b), Y(a) - Y(b)), Math.hypot(X(b) - X(c), Y(b) - Y(c)), Math.hypot(X(c) - X(a), Y(c) - Y(a)));
+      if (Math.abs(area(a, b, c)) / long < 2e-6) continue;
+      let p;
+      if ((p = on(a, b)) >= 0) todo.push([a, p, c], [p, b, c]);
+      else if ((p = on(b, c)) >= 0) todo.push([a, b, p], [a, p, c]);
+      else if ((p = on(c, a)) >= 0) todo.push([a, b, p], [p, b, c]);
+      else idx.push(a, b, c);
+    }
+    g.setIndex(idx);
+    return g;
+  };
+  /**
+   * The same flat shape without needle-thin triangles: two neighbours swap the edge between them whenever that makes
+   * them fatter (Delaunay). Needles along a curved window edge stood on edge once bent round the hull: they glinted
+   * and left slits.
+   */
+  const fatten = (g) => {
+    const P = g.attributes.position, X = (i) => P.getX(i), Y = (i) => P.getY(i), T = [], N = 1e6;
+    const area = (a, b, c) => (X(b) - X(a)) * (Y(c) - Y(a)) - (X(c) - X(a)) * (Y(b) - Y(a));
+    for (let i = 0; i < g.index.count; i += 3) { const t = [0, 1, 2].map((k) => g.index.getX(i + k)); T.push(area(...t) < 0 ? [t[0], t[2], t[1]] : t); }
+    const cot = (a, b, c) => ((X(a) - X(c)) * (X(b) - X(c)) + (Y(a) - Y(c)) * (Y(b) - Y(c))) / Math.max(1e-14, area(a, b, c)); // of the angle at c
+    for (let pass = 0, moved = 1; moved && pass < 60; pass++) {
+      moved = 0;
+      const side = new Map(), used = new Set();
+      T.forEach((t, i) => { for (let k = 0; k < 3; k++) side.set(t[k] * N + t[(k + 1) % 3], [i, k]); });
+      for (const [key, [i, k]] of side) {
+        const a = Math.floor(key / N), b = key % N, other = side.get(b * N + a);
+        if (!other || a > b || used.has(i) || used.has(other[0])) continue;
+        const c = T[i][(k + 2) % 3], d = T[other[0]][(other[1] + 2) % 3];
+        if (cot(a, b, c) + cot(b, a, d) > -1e-7 || area(c, a, d) < 1e-12 || area(d, b, c) < 1e-12) continue;
+        T[i] = [c, a, d]; T[other[0]] = [d, b, c]; used.add(i).add(other[0]); moved++;
+      }
+    }
+    g.setIndex(T.flat());
+    return g;
+  };
   const refine = (g, maxLen) => {
     const pos = [...g.attributes.position.array];
     let idx = [...g.index.array];
@@ -414,7 +473,7 @@ export function buildJet(ac, kit, S) {
     return pts;
   };
   const onSkin = (shape, inset, want, maxLen = 0.13) => {
-    const g = refine(new THREE.ShapeGeometry(shape, 8), maxLen);
+    const g = fatten(refine(fatten(conform(new THREE.ShapeGeometry(shape, 8))), maxLen));
     const pos = g.attributes.position;
     for (let i = 0; i < pos.count; i++) { const p = ringPt(pos.getX(i), pos.getY(i) / RV, inset); pos.setXYZ(i, p.x, p.y, p.z); }
     g.deleteAttribute("uv");
@@ -472,7 +531,7 @@ export function buildJet(ac, kit, S) {
       add("body", part(onSkin(frame, 0.03, inn, 0.17), XMAT.fabric, cCock, INSIDE));
       {
         // (A dark strip behind the seam between this and the rest of the lining: the white paint's back glittered through.)
-        const d = 0.012, e = Math.min(M, 0.03), band = new THREE.Shape(densRect(w.z0 - M - d, w.z1 + M + d, v0 - M - d, v1 + M + d, 0.08));
+        const d = 0.012, e = Math.min(M, 0.03), band = new THREE.Shape(densRect(w.z0 - M - d, w.z1 + M + 0.1, v0 - M - d, v1 + M + d, 0.08)); // (far forward: you look along the nose)
         band.holes.push(new THREE.Path(densRect(w.z0 - M + e, w.z1 + M - e, v0 - M + e, v1 + M - e, 0.08)));
         add("body", part(onSkin(band, 0.017, inn, 0.17), XMAT.fabric, cCock, INSIDE));
       }
