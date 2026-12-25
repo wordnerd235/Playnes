@@ -42,7 +42,20 @@ and the model section of `docs/SETUP.md`.
   seats; PC-12 floor; F-16 sill rails, one nose-gear door (its side is from memory, not confirmed) and gear doors clear of the legs; Chinook ceiling panel the right way round.
   Pictures of unpublished models: `preview-model.cjs ... from=<folder>`; doors part open: `preview-moves.cjs ... open=0.5`.
   Left: short touches of the tallest pilot in the small cabins (head on the other seat's headrest while sliding into the Phenom 100's seat).
-  **Next (BIG, the owner, 25 Dec): "make cockpit control layouts specific to the real aircraft. Check lots of sources to get it right."** All 15 playnes. Not started.
+- **25 Dec 2026 (4): cockpits laid out like the real aircraft** (the owner: "make cockpit control layouts specific to the real aircraft. Check lots of
+  sources to get it right."). Test3 only, all 15.
+  *Jets*: `scripts/next/cockpits.mjs` describes each one (screens, standby, yoke or side-stick, levers, gear handle, centre console, hood), `cockpit.mjs`
+  builds it, `cockpit_paint.py` paints it. Its header says what comes from makers' photos (Phenom 100EX and 300E, Praetor 600, PC-12 NGX, PC-24, Latitude,
+  Falcon 8X) and what only from written descriptions (HondaJet, Challenger 3500, G650ER, G700, Global 8000). Corrected: the G650ER has yokes, the Global 8000
+  side-sticks. *Cessna* (`c172.mjs`, `paint_c172.py`): today's Skyhawk from Textron's photo. *F-16* (`f16.mjs`): from descriptions. *Chinook* (`ch47.mjs`): five
+  equal upright displays, two standby displays, fire handles on the centre panel, two control units, engine levers overhead: from descriptions; switch
+  names on its small panels are plausible, not copied. An open simulator guide with its cockpit overview is on www.digitalcombatsimulator.com (not reachable here).
+  *Light* (`engine3.ts`, Test3): the screens ("display" material) and the cabin's own daylight ("cabin") are set against the exposure each frame; the screens
+  used to wash out by day and go white after dark, and the panels were nearly black.
+  *Builder* (`jet-kit.mjs`): `conform` and `fatten`: no needle-thin triangles round the windshields (they left white specks; the Falcon is 38,000 triangles lighter too).
+  *New checks*: `barehull.py` (what the pilots see that is outside skin), `gearfloor.py` (wheels through a floor; from inside, a leg is hidden once half
+  folded, `planeView.ts`). `tools/shot-cockpits.cjs` photographs every cockpit in the real game.
+  Left: feet brush the centre console for a moment getting up in the Challenger and Gulfstreams (5-8 cm).
 - **24 Dec 2026 (3): the owner's list of 23 Dec.** All on the branch; new models and pilot movement are Test3 only, the rest is shared.
   *Pilot movement* (`src/next/moves.ts`, `walker.ts`, `pose.ts`): new gait on steps (one foot per step, a hand on the forward rail),
   no joint turns faster than a person's, turns go the short way round. Cockpit seats: forward between the seats as far as the console allows
@@ -1149,6 +1162,8 @@ and the model section of `docs/SETUP.md`.
         map "Real photos (test)", then Free Flight from Mobile Regional (MOB). Sharp and lifelike enough? Smooth in the Bombardier?
   - [ ] You: doors, in the Phenom 100, the PC-12, the Cessna and a big jet: open and close them from inside and from outside. Does your pilot always
         stay clear, and do the rails fold without touching anything? (Two things in reach: two buttons; B on the controller is the second one.)
+  - [ ] You: the new cockpits, all 15 (each now laid out like the real aircraft), by day and after dark: which look wrong, and can you read the
+        screens and switches?
   - [ ] You: up and down a jet's steps in third person: do the hands hold the handrails now, and is the shaking by the door gone?
   - [ ] You: walk a narrow aisle (Phenom 100, HondaJet, PC-12): hands on the seat backs. Natural? And slide into the pilot's seat.
   - [ ] You: run outside: does it look like a person running?
@@ -1198,7 +1213,6 @@ and the model section of `docs/SETUP.md`.
   - [ ] You: ask Google about using its map in a flight game, and book a short talk with a games or
         trademark lawyer.
   *To build:*
-  - [ ] BIG: cockpit controls laid out as in each real aircraft, all 15 playnes (next).
   - [ ] Test2 Phase 2 remainder: home screen and hangar on the three.js engine, lighter haze over
         the photo map, screenshot set, speed test on the iPad.
   - [ ] Invite codes, daily flight counter, "resting" message (after the sharing decision).
