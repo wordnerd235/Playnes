@@ -56,6 +56,19 @@ and the model section of `docs/SETUP.md`.
   *New checks*: `barehull.py` (what the pilots see that is outside skin), `gearfloor.py` (wheels through a floor; from inside, a leg is hidden once half
   folded, `planeView.ts`). `tools/shot-cockpits.cjs` photographs every cockpit in the real game.
   Left: feet brush the centre console for a moment getting up in the Challenger and Gulfstreams (5-8 cm).
+- **25 Dec 2026 (5): cabins like each jet's own.** (The owner: "I'd like the jet interiors to match unique offerings specific to the jet models. And an
+  attempt to make them look as fancy and impressive as pictures can show them.") Test3 only, the 12 jets.
+  *Files*: `scripts/next/cabins.mjs`: `CABINS[id]` = what each cabin has (seats, tables for four, sofas, beds, cabinets, wardrobes, walls with screens, colours,
+  patterns) and `buildCabin` (furniture, lit ceiling rails, side ledges, small things on the tables). `cabin_look.py`: paints leather, stitching, carpet, wood, stone.
+  The inside picture is now 2048 x 2048 (`atlas.mjs`). `engine3.ts`: polished things indoors mirror a cream ceiling, not the blue sky.
+  *From makers' or operators' photos*: Latitude, PC-12, PC-24, Praetor 600, Phenom 100, Phenom 300, HondaJet, G650ER, G700, Falcon 8X. *From written descriptions
+  only*: Challenger 3500, Global 8000. Colours and patterns are one real choice each (buyers pick their own); no makers' logos.
+  *Walking*: the way through may swing from side to side past a bed or a table for four (`laneAt` in `jet-kit.mjs`; `aisleCamera` in `walker.ts` follows it).
+  A stand-up spot outside that lane let the pilot sink half a metre into the floor: `stand()` keeps it inside.
+  `soft(..., { even: true })`: for blocks bent afterwards; without it slits open along their edges (`holes.py` finds them).
+  The ceiling rail stops at the entry door (its posts swing through there: `rails.py`).
+  *Pictures from the real game*: `tools/shot-cabins.cjs`. Files are 6-15% bigger, the number of draws is the same to +1.
+  Left: at tables for four only the aisle seats can be sat in; hands brush seat backs for a moment in narrow places.
 - **24 Dec 2026 (3): the owner's list of 23 Dec.** All on the branch; new models and pilot movement are Test3 only, the rest is shared.
   *Pilot movement* (`src/next/moves.ts`, `walker.ts`, `pose.ts`): new gait on steps (one foot per step, a hand on the forward rail),
   no joint turns faster than a person's, turns go the short way round. Cockpit seats: forward between the seats as far as the console allows
@@ -1164,6 +1177,8 @@ and the model section of `docs/SETUP.md`.
         stay clear, and do the rails fold without touching anything? (Two things in reach: two buttons; B on the controller is the second one.)
   - [ ] You: the new cockpits, all 15 (each now laid out like the real aircraft), by day and after dark: which look wrong, and can you read the
         screens and switches?
+  - [ ] You: the new cabins of the 12 jets: walk through each, sit on the sofas and the beds (G650ER, G700, Global 8000), by day and after dark. Fancy enough,
+        does each feel like its own jet, and is it still smooth?
   - [ ] You: up and down a jet's steps in third person: do the hands hold the handrails now, and is the shaking by the door gone?
   - [ ] You: walk a narrow aisle (Phenom 100, HondaJet, PC-12): hands on the seat backs. Natural? And slide into the pilot's seat.
   - [ ] You: run outside: does it look like a person running?

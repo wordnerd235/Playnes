@@ -320,13 +320,13 @@ export const PHENOM100: Rig = {
         "hip": [
           0.409,
           1.66,
-          1.63
+          1.6
         ],
         "facing": 180,
         "rec": 0.22,
         "stand": [
           0.018,
-          1.6
+          1.57
         ],
         "headroom": 2.445
       },
@@ -335,13 +335,13 @@ export const PHENOM100: Rig = {
         "hip": [
           -0.409,
           1.66,
-          1.63
+          1.6
         ],
         "facing": 180,
         "rec": 0.22,
         "stand": [
           -0.018,
-          1.6
+          1.57
         ],
         "headroom": 2.445
       },

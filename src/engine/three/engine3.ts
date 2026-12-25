@@ -178,6 +178,8 @@ class ThreeModel implements EngineModel {
           m.onBeforeCompile = (sh) => {
             sh.uniforms.uCabinGlow = engine.cabinGlow;
             sh.fragmentShader = `uniform float uCabinGlow;\n${sh.fragmentShader}`.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * uCabinGlow;");
+            // (Polished things in here mirror the cream ceiling, not the blue sky.)
+            sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\n  reflectedLight.indirectSpecular = dot(reflectedLight.indirectSpecular, vec3(0.3, 0.5, 0.2)) * vec3(0.92, 0.85, 0.76);");
           };
           m.customProgramCacheKey = () => "cabin";
         }

@@ -10,6 +10,7 @@ import { clearances } from "./clearances.mjs";
 import { buildCockpit } from "./cockpit.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { CABINS, buildCabin } from "./cabins.mjs";
 import { IN, IN_SPOTS, OUT, OUT_SPOTS, inPlace, layOn, onSpot, repeat, spot } from "./atlas.mjs";
 import { LIVERIES } from "./liveries.mjs";
 
@@ -82,6 +83,9 @@ function pc12Front(S) {
   };
 }
 
+/** How long one repeat of each carpet pattern is, metres (the rest 0.6). */
+const CARPET_M = { marble: 1.5, swirl: 1.4, shard: 1.2, ripple: 1.2, bamboo: 0.9 };
+
 export function buildJet(ac, kit, S) {
   // Room to come in behind the pilot: the door 22 cm and the four cabin seats 30 cm further back.
   if (ac.id === "hondajet") S = { ...S, door: { ...S.door, z0: S.door.z0 - 0.22, z1: S.door.z1 - 0.22 }, cabin: { ...S.cabin, rows: S.cabin.rows.map((q) => ({ ...q, z: q.z - 0.3 })), tables: S.cabin.tables.map((z) => z - 0.3), windowSeat: S.cabin.windowSeat - 0.3 } };
@@ -94,6 +98,8 @@ export function buildJet(ac, kit, S) {
   if (ac.id === "falcon8x") S = { ...S, tailplane: { ...S.tailplane, y: 4.75, rootLE: -6.2, root: 3.0, tipX: 4.5, tipLE: -10.1, tip: 1.45, tipDy: -0.7 } };
   // The small cabins' seats are slim, as the real ones are: room to walk between them.
   if (SLIM[ac.id]) S = { ...S, cabin: { ...S.cabin, seatWidth: SLIM[ac.id] } };
+  // Its own cabin, like the real one's (cabins.mjs).
+  S = { ...S, cabin: { ...S.cabin, divan: undefined, ...CABINS[ac.id] } };
   const { THREE, V, C, T, RY, RZ, lerp, MAT, MATERIALS, loft, smooth, surface, controlSurface, lathe, cylinderBetween, registration, REGISTRATION, part, curve, asNode, mergeVertices } = kit;
   const DEG = Math.PI / 180;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -132,16 +138,16 @@ export function buildJet(ac, kit, S) {
   // ---- colours
   const cWhite = C("#ffffff"), cStripe = C(S.stripe?.colour ?? ac.livery.stripe), cAccent = C(S.stripe?.accent ?? ac.livery.accent);
   const cWing = C(S.wingColour ?? "#eceef0"), cMetal = C("#a3a8ae"), cBlack = C("#151719"), cTyre = C("#1c1d1f"), cSeam = C("#8d939a");
-  const PAL = { leather: "#cdbb9c", trim: "#9c8566", crew: "#4a4d52", wood: "#74503a", carpet: "#6b635a", wall: "#ddd4c3", dado: "#7d6b59", ...(LV.cabin ?? {}) };
+  const PAL = { leather: "#cdbb9c", trim: "#9c8566", crew: "#4a4d52", wood: "#74503a", carpet: "#6b635a", wall: "#ddd4c3", dado: "#7d6b59", ...(LV.cabin ?? {}), ...S.cabin.pal, look: S.cabin.look };
   const cBelly = C(paintOf(LV.belly?.colour ?? "body"));
-  const cHead = C("#efeae0"), cSide = C(PAL.wall), cDado = C(PAL.dado), cCarpet = C(PAL.carpet), cCock = C("#43474c"), cOne = C("#ffffff");
+  const cHead = C("#efeae0"), cSide = C(PAL.wall), cDado = C(PAL.dado), cCarpet = C("#ffffff"), cCock = C("#43474c"), cOne = C("#ffffff");
   const cLeather = C(PAL.leather), cLeatherDk = C(PAL.trim), cPilotSeat = C(PAL.crew), cWood = C(PAL.wood);
   /** A part laid on the inside picture in its own space (before it is put in place). */
   const laid = (geo, colour, tex, opts = {}) => { const pt = part(geo, opts.mat ?? XMAT.fabric, colour, { ...INSIDE, ...opts }); layOn(pt, tex); pt.laid = true; return pt; };
   const plainIn = (name) => { const uv = spot(IN, IN_SPOTS, name); return () => [uv, uv, uv]; };
   /** One face ("z" front or "y" top) of a block w x h shows a place of the picture, the rest a plain spot. */
   const faceOn = (place, face, w, h, other = "leather") => { const o = spot(IN, IN_SPOTS, other); return (q, c, n) => (n[face] > 0.55 ? q.map((p) => inPlace(IN, IN[place], p.x / w + 0.5, face === "z" ? 0.5 - p.y / h : 0.5 - p.z / h)) : [o, o, o]); };
-  const CARPET = repeat(IN, IN.carpet, 0.5, 0.5), RUBBER = repeat(IN, IN.rubber, 0.3, 0.3), WOODZ = repeat(IN, IN.wood, 1.2, 0.5);
+  const CARPET = repeat(IN, IN.carpet, CARPET_M[PAL.look.carpet] ?? 0.6, CARPET_M[PAL.look.carpet] ?? 0.6), RUBBER = repeat(IN, IN.rubber, 0.3, 0.3);
   const skinColor = cWhite;
 
   // ---------------------------------------------------------------- fuselage
@@ -619,8 +625,11 @@ export function buildJet(ac, kit, S) {
     const dw = Math.min(0.6, 2 * (Math.min(halfW(zL, LEDGE + 0.02), halfW(zL + 0.03, LEDGE + 0.02)) - LIN) - 0.12); // door width (narrow at a tapering wall)
     let dh = Math.min(1.85, HEADY - 0.1 - LEDGE);
     while (dh > 1.0 && Math.min(halfW(zL, LEDGE + dh), halfW(zL + 0.03, LEDGE + dh)) - LIN < dw / 2 + 0.06) dh -= 0.02;
-    add("body", part(flatAt(crossSection(zL, LIN - 0.01, AISLE - 0.01), zL), XMAT.wood, cSide, { ...INSIDE, spot: "fabric" }));
-    { const d = laid(new THREE.BoxGeometry(dw, dh, 0.02), cWood, faceOn("lavDoor", "z", dw, dh, "wood"), { mat: XMAT.wood }); d.geo.applyMatrix4(T(0, LEDGE + dh / 2, zL + 0.012)); add("body", d); }
+    // (Its wall: wood in the long cabins, black marble in the HondaJet's brochure theme, pale in the others.)
+    const back = S.cabin.look.tableStone ? "stone" : S.cabin.walls?.length || S.cabin.sofas ? "panel" : null, g = flatAt(crossSection(zL, LIN - 0.01, AISLE - 0.01), zL);
+    if (back) add("body", laid(g, cOne, (q) => q.map((p) => inPlace(IN, IN[back], 0.5 + p.x / 2.9, 0.98 - (0.96 * (p.y - AISLE)) / (TOP - AISLE))), { mat: XMAT.wood }));
+    else add("body", part(g, XMAT.wood, cSide, { ...INSIDE, spot: "fabric" }));
+    { const d = laid(new THREE.BoxGeometry(dw, dh, 0.02), cOne, faceOn("lavDoor", "z", dw, dh, "wood"), { mat: XMAT.wood }); d.geo.applyMatrix4(T(0, LEDGE + dh / 2, zL + 0.012)); add("body", d); }
     for (const x of [dw / 2, -dw / 2]) add("body", part(new THREE.BoxGeometry(0.012, dh, 0.012).applyMatrix4(T(x, LEDGE + dh / 2, zL + 0.024)), MAT.metal, cMetal, INSIDE));
     add("body", part(new THREE.BoxGeometry(dw, 0.012, 0.012).applyMatrix4(T(0, LEDGE + dh, zL + 0.024)), MAT.metal, cMetal, INSIDE));
     add("body", part(new THREE.BoxGeometry(0.03, 0.12, 0.03).applyMatrix4(T(-dw / 2 + 0.08, LEDGE + 0.72, zL + 0.035)), MAT.metal, cMetal, INSIDE));
@@ -1406,14 +1415,15 @@ export function buildJet(ac, kit, S) {
   const box = (w, h, d, x, y, z, rx = 0, ry = 0) => new THREE.BoxGeometry(w, h, d).applyMatrix4(new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, 0)), V(1, 1, 1)));
   /**
    * A soft block: rounded edges, and its front (+z) or top (+y) face puffed out by `puff`.
+   * even: the sides are cut as finely as the front, for blocks bent afterwards (else slits open along their edges).
    * userData.pic = the place on the inside picture for that face (stitching and all).
    */
-  const soft = (w, h, d, { r = 0.03, puff = 0, face = "z", n = [3, 3], back = true, fine = false } = {}) => {
+  const soft = (w, h, d, { r = 0.03, puff = 0, face = "z", n = [3, 3], back = true, fine = false, even = false } = {}) => {
     const H = { x: w / 2, y: h / 2, z: d / 2 }, R = Math.min(r, H.x * 0.9, H.y * 0.9, H.z * 0.9);
     const line = (hh, k) => { const e = fine ? [0, R * 0.3, R] : [0, R * 0.65] /* (from the very edge: starting just inside it left a slit along every edge) */, a = e.map((x) => x - hh); for (let i = 1; i < k; i++) a.push(-hh + R + ((2 * hh - 2 * R) * i) / k); return [...a, ...e.map((x) => hh - x).reverse()]; };
     const pos = [], idx = [], p = V(0, 0, 0), q = V(0, 0, 0);
     for (const [u, v, w_] of [["x", "y", "z"], ["x", "z", "y"], ["y", "z", "x"]]) for (const s of [1, -1]) {
-      const main = w_ === face, us = line(H[u], main && s > 0 ? n[0] : 1), vs = line(H[v], main && s > 0 ? n[1] : 1), b = pos.length / 3;
+      const main = w_ === face, cut = (ax) => even && ax !== face ? n[(face === "x" ? "yz" : face === "y" ? "xz" : "xy").indexOf(ax)] : 1, us = line(H[u], main && s > 0 ? n[0] : cut(u)), vs = line(H[v], main && s > 0 ? n[1] : cut(v)), b = pos.length / 3;
       if (main && s < 0 && !back) continue;
       for (const a of us) for (const c of vs) {
         p[u] = a; p[v] = c; p[w_] = s * H[w_];
@@ -1530,162 +1540,36 @@ export function buildJet(ac, kit, S) {
     [[-a + r, -b], [a - r, -b], [a, -b + r], [a, b - r], [a - r, b], [-a + r, b], [-a, b - r], [-a, -b + r]].forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y)));
     return new THREE.ExtrudeGeometry(s, { depth: len, bevelEnabled: false, steps: Math.max(1, Math.ceil(len / 0.4)) }).applyMatrix4(T(0, 0, -len / 2));
   };
-  const seat = (m, { width = 0.52, cushionY = 0.43, rec = 0.22, backLen = 0.66, colour = cLeather, trim = cLeatherDk, arms = [-1, 1], tuck = false, base = true, crew = false, slim = 0 } = {}) => {
+  /** A pilot's seat. */
+  const seat = (m, { width = 0.52, cushionY = 0.43, rec = 0.22, backLen = 0.66, colour = cPilotSeat, trim = cLeatherDk, tuck = false } = {}) => {
     // The back's own frame: its foot at the hip, up along it, forward out of it.
-    const B = at(0, cushionY + 0.02, -0.2, -rec), parts = [], k = crew ? "pseat" : "seat";
+    const B = at(0, cushionY + 0.02, -0.2, -rec), parts = [], L_ = plainIn("leather"), bl = backLen;
     const put = (geo, col, tex, mm) => { const pt = laid(geo, col, tex, { mat: XMAT.leather }); if (mm) pt.geo.applyMatrix4(mm); parts.push(pt); };
     const inB = (x, u, v, rz = 0) => B.clone().multiply(T(x, u, v)).multiply(RZ(rz));
-    // (Slim: a narrower back, set 2 cm toward the wall, so that shoulders pass between two of them.)
-    const L_ = plainIn("leather"), bl = backLen, bw = slim ? width - 0.045 : width, bx = slim * 0.02;
-    put(soft(bw, bl + 0.07, 0.12, { r: 0.045, puff: 0.02, n: [5, 6] }), colour, faceOn(k + "B", "z", bw, bl + 0.07), inB(bx, bl / 2 - 0.025, -0.05));
-    for (const sx of [-1, 1]) put(soft(0.075, bl * 0.82, 0.08, { r: 0.036 }), colour, L_, inB(bx + sx * (bw / 2 - 0.036), bl * 0.45, -0.005, sx * -0.03));
-    put(soft(width * 0.62, 0.2, crew ? 0.07 : 0.085, { r: 0.036, puff: 0.012, n: [4, 3] }), colour, faceOn("seatC", "z", width * 0.9, 0.3), inB(bx, bl + 0.115, crew ? -0.045 : -0.062));
-    put(soft(bw * 0.93, bl * 0.86, 0.03, { r: 0.014 }), trim, L_, inB(bx, bl * 0.47, -0.112));
+    put(soft(width, bl + 0.07, 0.12, { r: 0.045, puff: 0.02, n: [5, 6] }), colour, faceOn("pseatB", "z", width, bl + 0.07), inB(0, bl / 2 - 0.025, -0.05));
+    for (const sx of [-1, 1]) put(soft(0.075, bl * 0.82, 0.08, { r: 0.036 }), colour, L_, inB(sx * (width / 2 - 0.036), bl * 0.45, -0.005, sx * -0.03));
+    put(soft(width * 0.62, 0.2, 0.07, { r: 0.036, puff: 0.012, n: [4, 3] }), colour, L_, inB(0, bl + 0.115, -0.045));
+    put(soft(width * 0.93, bl * 0.86, 0.03, { r: 0.014 }), trim, L_, inB(0, bl * 0.47, -0.112));
     // The cushion rolls down at its front edge, under the knees.
     const cu = soft(width, 0.14, 0.5, { r: 0.045, puff: 0.012, face: "y", n: [5, 5] }), P = cu.attributes.position;
     for (let i = 0; i < P.count; i++) { const z = P.getZ(i); if (z > 0.08) P.setY(i, P.getY(i) - 0.055 * ((z - 0.08) / 0.17) ** 2); }
     cu.computeVertexNormals();
-    put(cu, colour, faceOn(k + "C", "y", width, 0.5), at(0, cushionY - 0.05, 0.05, -0.05));
-    for (const sx of arms) {
+    put(cu, colour, faceOn("pseatC", "y", width, 0.5), at(0, cushionY - 0.05, 0.05, -0.05));
+    for (const sx of [-1, 1]) {
       // Tucked: the armrest slides down inside the edge of the cushion, clear of a narrow aisle.
       if (tuck) { put(soft(0.05, 0.03, 0.4, { r: 0.012 }), trim, L_, at(sx * (width / 2 - 0.034), cushionY + 0.03, -0.01)); continue; }
       const ax = sx * (width / 2 + 0.03);
-      put(soft(0.075, 0.055, crew ? 0.42 : 0.44, { r: 0.026 }), trim, L_, at(ax, cushionY + 0.208, crew ? -0.04 : 0.01));
-      if (crew) put(new THREE.BoxGeometry(0.03, 0.05, 0.12), C("#25272a"), plainIn("dark"), at(ax, cushionY + 0.16, -0.16));
-      else { put(soft(0.05, 0.2, 0.36, { r: 0.02 }), colour, L_, at(ax, cushionY + 0.1, -0.02)); put(new THREE.BoxGeometry(0.052, 0.012, 0.362), C("#c9a877"), plainIn("brass"), at(ax, cushionY + 0.176, -0.02)); }
+      put(soft(0.075, 0.055, 0.42, { r: 0.026 }), trim, L_, at(ax, cushionY + 0.208, -0.04));
+      put(new THREE.BoxGeometry(0.03, 0.05, 0.12), C("#25272a"), plainIn("dark"), at(ax, cushionY + 0.16, -0.16));
     }
-    if (base) { put(soft(0.31, cushionY - 0.12, 0.4, { r: 0.02 }), crew ? C("#2c2e31") : trim, crew ? plainIn("dark") : L_, at(0, (cushionY - 0.12) / 2 + 0.012, 0.02)); put(new THREE.BoxGeometry(ac.id === "pc12" ? 0.27 : 0.33, 0.014, 0.44), cMetal, plainIn("metal"), at(0, 0.007, 0.02)); }
+    put(soft(0.31, cushionY - 0.12, 0.4, { r: 0.02 }), C("#2c2e31"), plainIn("dark"), at(0, (cushionY - 0.12) / 2 + 0.012, 0.02)); put(new THREE.BoxGeometry(ac.id === "pc12" ? 0.27 : 0.33, 0.014, 0.44), cMetal, plainIn("metal"), at(0, 0.007, 0.02));
     for (const pt of parts) { pt.geo.applyMatrix4(m); add("body", pt); }
   };
   const inPut = (geo, colour, tex, m, opts) => { const pt = laid(geo, colour, tex, opts); if (m) pt.geo.applyMatrix4(m); add("body", pt); return pt; };
-  // Cabin seats: rows of a seat each side (facing forward or aft), tables between facing pairs,
-  // a polished side shelf under the windows (the outboard armrest), a divan if the spec has one.
-  const CB = S.cabin, SW = CB.seatWidth ?? 0.46;
-  const wallAt = (z) => halfW(z, LEDGE + 0.645) - LIN;
-  // Seats sit as far out as the hull allows: the cushion tucks in under the side shelf, the
-  // narrow base clears the wall at the floor, the back clears it higher up. (That leaves the
-  // aisle between them as wide as the real one, even in the small jets.)
-  const inside = (y) => halfW(cabinMid, LEDGE + y) - LIN;
-  let SX = CB.seatX ?? Math.min(wallAt(cabinMid) - SW / 2 - 0.1, inside(0.45) - SW / 2 - 0.02, inside(1.0) - SW / 2 - 0.04, inside(0.04) - 0.17, inside(0.2) - 0.2);
-  // Seat backs as tall as the spec asks, but never through the curved hull near the ceiling:
-  // the headrest's outer top corner and the back's outer shoulder keep 2.5 cm from the lining
-  // (in the small jets that means a shorter back, as in the real ones).
-  const backGap = (bl, z0, dz) => Math.min(...[[SW * 0.33, bl + 0.2], [SW / 2, bl]].map(([hx, u]) => {
-    const y = LEDGE + 0.45 + u * Math.cos(0.22) + 0.03, z = z0 + dz * (0.2 + u * Math.sin(0.22));
-    return Math.min(halfW(z, y) - LIN - (SX + hx), HEADY - 0.06 - y);
-  }));
-  // In a roomy cabin, first move the seats a little inboard (keeping a 0.6 m aisle between them).
-  if (CB.seatX == null) {
-    const need = Math.max(0, ...CB.rows.map((row) => 0.025 - backGap(CB.backLen ?? 0.66, row.z, row.facing === "aft" ? 1 : -1)));
-    SX -= Math.min(need, Math.max(0, SX - SW / 2 - 0.3));
-  }
-  const fitBack = (row) => {
-    const dz = row.facing === "aft" ? 1 : -1;
-    let bl = CB.backLen ?? 0.66;
-    while (bl > 0.42 && backGap(bl, row.z, dz) < 0.025) bl -= 0.01;
-    if (process.env.KIT_CABIN) console.log(`SEAT ${ac.id} z ${row.z} backLen ${bl.toFixed(2)} gap ${backGap(bl, row.z, dz).toFixed(3)}`);
-    return bl;
-  };
-  const TUCK = SX - SW / 2 < 0.36; // (a gap of under 0.7 m between the cushions)
-  for (const row of CB.rows) {
-    const bl = fitBack(row);
-    for (const side of [1, -1]) {
-      if (row.sides && !row.sides.includes(side)) continue;
-      const aft = row.facing === "aft";
-      seat(at(side * SX, LEDGE, row.z, 0, aft ? Math.PI : 0), { width: SW, arms: [aft ? side : -side], backLen: bl, tuck: TUCK, slim: SW < 0.42 ? (aft ? -side : side) : 0 });
-    }
-  }
-  for (const tz of CB.tables ?? []) for (const side of [1, -1]) {
-    const fore = CB.rows.filter((q) => q.z > tz && q.facing === "aft").map((q) => q.z), aftZ = CB.rows.filter((q) => q.z < tz && q.facing !== "aft").map((q) => q.z);
-    const tl = Math.min(0.56, (fore.length && aftZ.length ? Math.min(...fore) - Math.max(...aftZ) : 9) - 0.54); // (room for a tall pilot's knees while sitting down)
-    // A polished table on a slim post, with a bright edge.
-    inPut(soft(0.4, 0.026, tl, { r: 0.012, face: "y", n: [1, 1] }), cWood, faceOn("wood", "y", 0.42, tl + 0.04, "wood"), at(side * (SX + 0.07), LEDGE + 0.672, tz), { mat: XMAT.wood });
-    add("body", part(box(0.404, 0.008, tl + 0.004, side * (SX + 0.07), LEDGE + 0.668, tz), MAT.metal, C("#cdb083"), { ...INSIDE, spot: "brass" }));
-    // (The post reaches the wall, all the way up: it hung in the air in the widest cabins.)
-    const wallIn = halfW(tz, LEDGE + 0.49) - LIN + 0.012, postIn = Math.min(SX + 0.24, halfW(tz, LEDGE + 0.3) - LIN - 0.03) - 0.0175;
-    add("body", part(pad(Math.max(0.035, wallIn - postIn), 0.34, 0.14, at(side * (postIn + Math.max(0.035, wallIn - postIn) / 2), LEDGE + 0.49, tz), 0.014), XMAT.wood, cWood, INSIDE));
-  }
-  if (CB.divan) {
-    const { z0, z1, side } = CB.divan, x = side * (Math.min(wallAt((z0 + z1) / 2), halfW((z0 + z1) / 2, LEDGE + 0.02) - LIN) - 0.36);
-    // Three cushions, three backs, two loose pillows and a skirt.
-    const n = 3, w = (z1 - z0) / n, F = side > 0 ? -Math.PI / 2 : Math.PI / 2;
-    for (let k = 0; k < n; k++) {
-      const z = z0 + (k + 0.5) * w;
-      inPut(soft(w - 0.004, 0.15, 0.56, { r: 0.045, puff: 0.014, face: "y", n: [4, 4] }), cLeather, faceOn("seatC", "y", w, 0.56), at(x, LEDGE + 0.36, z, 0, F), { mat: XMAT.leather });
-      inPut(soft(w - 0.004, 0.46, 0.14, { r: 0.045, puff: 0.018, n: [4, 4] }), cLeather, faceOn("seatB", "z", w, 0.46), at(x + side * 0.185, LEDGE + 0.62, z, -0.12, F), { mat: XMAT.leather });
-    }
-    // (In the middle, between the two places to sit; a short sofa has no room for one.)
-    if (z1 - z0 > 1.4) for (const [z, c] of [[(z0 + z1) / 2, PAL.pillow ?? ac.livery.stripe]]) inPut(soft(0.36, 0.34, 0.11, { r: 0.05, puff: 0.035, n: [4, 4] }), C(c), plainIn("fabric"), at(x + side * 0.05, LEDGE + 0.6, z, -0.3, F));
-    add("body", part(box(0.5, 0.28, z1 - z0 - 0.04, x, LEDGE + 0.145, (z0 + z1) / 2), XMAT.leather, cLeatherDk, INSIDE));
-    // Across the aisle: a wooden credenza with the cabin's screen on it.
-    const s2 = -side, zc = (z0 + z1) / 2, len = Math.min(1.35, z1 - z0 - 0.1);
-    if (!CB.rows.some((row) => (!row.sides || row.sides.includes(s2)) && row.z > z0 - 0.35 && row.z < z1 + 0.35)) {
-      const wx = Math.min(...[0.03, 0.4, 0.72].flatMap((y) => [halfW(zc - len / 2, LEDGE + y), halfW(zc + len / 2, LEDGE + y)])) - LIN - 0.02, dp = Math.min(0.42, wx - aisleHalf - 0.02), cx = s2 * (wx - dp / 2);
-      const F2 = s2 > 0 ? -Math.PI / 2 : Math.PI / 2;
-      inPut(new THREE.BoxGeometry(len, 0.7, dp), cWood, faceOn("wood", "z", len, 0.7, "wood"), at(cx, LEDGE + 0.35, zc, 0, F2), { mat: XMAT.wood });
-      for (const k of [-1, 0, 1]) { add("body", part(box(0.006, 0.6, 0.004, cx - s2 * (dp / 2 + 0.002), LEDGE + 0.36, zc + (k * len) / 3 + len / 6 * (k === 1 ? 0 : 0)), MAT.dark, cBlack, INSIDE)); add("body", part(box(0.012, 0.1, 0.012, cx - s2 * (dp / 2 + 0.006), LEDGE + 0.45, zc + (k * len) / 3 + 0.05), MAT.metal, C("#cdb083"), { ...INSIDE, spot: "brass" })); }
-      inPut(soft(len + 0.02, 0.025, dp + 0.02, { r: 0.01, face: "y", n: [1, 1] }), C("#ffffff"), faceOn("marble", "y", len, dp, "gloss"), at(cx, LEDGE + 0.712, zc, 0, F2));
-      const mw = Math.min(0.92, len - 0.2), mh = mw * 0.5625, my = LEDGE + 0.74 + mh / 2 + 0.03, mx = s2 * (Math.min(...[0, mh].flatMap((y) => [halfW(zc - mw / 2, my - mh / 2 + y), halfW(zc + mw / 2, my - mh / 2 + y)])) - LIN - 0.035);
-      add("body", part(box(0.03, mh + 0.03, mw + 0.03, mx, my, zc), MAT.dark, C("#0c0d0f"), { ...INSIDE, spot: "gloss" }));
-      inPut(new THREE.PlaneGeometry(mw, mh), cOne, faceOn("monitor", "z", mw, mh), at(mx - s2 * 0.017, my, zc, 0, F2), { mat: XMAT.display, noAO: true, noOcclude: true, screen: true });
-    }
-  }
-  for (const side of [1, -1]) {
-    // The shelf runs along the cabin wall, stopping at the door (left) and the galley (right),
-    // wherever they are (the PC-12's door is at the back).
-    const stop = side > 0 ? [D.z0 - 0.1, D.z1 + 0.1] : [CB.galleyZ - 0.32, CB.galleyZ + 0.32];
-    const aft = (side > 0 ? D.z1 : CB.galleyZ) < cabinMid;
-    let z0 = aft ? stop[1] : Math.max(Z_LIN1 + 0.68, floorEnd + 0.2), z1 = aft ? CK.bulkheadZ - 0.3 : stop[0];
-    if (z1 - z0 < 0.3) continue;
-    const wallX = wallAt(cabinMid);
-    while (z1 - z0 > 0.5 && wallAt(z0) + LIN < wallX + 0.03) z0 += 0.05; // (it stops before the tapering tail)
-    inPut(rail(0.13, 0.045, z1 - z0, 0.014), cWood, WOODZ, T(side * (wallX - 0.05), LEDGE + 0.645, (z0 + z1) / 2), { mat: XMAT.wood });
-    add("body", part(box(0.006, 0.012, z1 - z0 - 0.02, side * (wallX - 0.118), LEDGE + 0.645, (z0 + z1) / 2), MAT.metal, C("#cdb083"), { ...INSIDE, spot: "brass" }));
-    inPut(rail(0.02, 0.09, z1 - z0 - 0.02, 0.004), cLeatherDk, plainIn("leather"), T(side * (wallX - 0.1), LEDGE + 0.585, (z0 + z1) / 2), { mat: XMAT.leather });
-  }
-  {
-    const zc = cabinMid, len = cabinLen - 0.9, yTop = HEADY;
-    if (HEADY < TOP - LIN - 0.02) {
-      // The headliner: a flat panel across the cabin, in short lengths that follow the hull,
-      // with a light cove along each edge.
-      const z0 = floorEnd + 0.02, z1 = CK.bulkheadZ - 0.02, n = Math.ceil((z1 - z0) / 0.2), hws = [];
-      for (let k = 0; k <= n; k++) { const z = z0 + ((z1 - z0) * k) / n; hws.push([z, Math.min(halfW(z, HEADY), halfW(z, HEADY + 0.03)) - LIN + 0.01]); }
-      const band = (a, b, y, mat, colour, opts) => {
-        const pos = [], idx = [];
-        hws.forEach(([z, w], k) => { pos.push(a(w), y, z, b(w), y, z); if (k) idx.push(2 * k - 2, 2 * k - 1, 2 * k, 2 * k - 1, 2 * k + 1, 2 * k); });
-        const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-        if (g.attributes.normal.getY(0) > 0) { for (let i = 0; i < idx.length; i += 3) [idx[i], idx[i + 1]] = [idx[i + 1], idx[i]]; g.setIndex(idx); g.computeVertexNormals(); }
-        add("body", part(g, mat, C(colour), opts));
-      };
-      for (const f of [-1, -0.33, 0.33]) band((w) => f * w, (w) => (f + 0.667) * w, HEADY, XMAT.fabric, "#eeeade", INSIDE);
-      for (const sx of [-1, 1]) band((w) => sx * (w - 0.1), (w) => sx * (w - 0.13), HEADY - 0.005, MAT.white, "#fff6e0", { noAO: true, noOcclude: true });
-    }
-    inPut(rail(0.42, 0.05, len, 0.02), C("#f0ece3"), plainIn("fabric"), T(0, yTop - 0.03, zc));
-    for (const sx of [-1, 1]) add("body", part(box(0.012, 0.008, len - 0.1, sx * 0.23, yTop - 0.045, zc), MAT.white, C("#ffffff"), { noAO: true, noOcclude: true }));
-    // Over each seat row: an air vent and a reading light a side.
-    for (const row of CB.rows) for (const sx of [-1, 1]) for (const [dz, r0, lit] of [[0, 0.022, false], [0.075, 0.016, true]]) {
-      const z = row.z + dz * (row.facing === "aft" ? -1 : 1);
-      add("body", part(new THREE.CylinderGeometry(r0, r0 * 0.8, 0.012, 14).applyMatrix4(T(sx * 0.15, yTop - 0.058, z)), MAT.metal, cMetal, INSIDE));
-      if (lit) add("body", part(new THREE.CylinderGeometry(r0 * 0.7, r0 * 0.7, 0.004, 12).applyMatrix4(T(sx * 0.15, yTop - 0.0655, z)), MAT.white, C("#fff3d8"), { noAO: true, noOcclude: true }));
-    }
-  }
-  // Refreshment centre opposite the airstair door.
-  {
-    const g1 = Math.min(CB.galleyZ + 0.3, CK.panelZ - 1.3), g0 = CB.galleyZ - 0.3, gz = CB.galleyZ > CK.panelZ - 3 ? (g0 + g1) / 2 : CB.galleyZ, GL = CB.galleyZ > CK.panelZ - 3 ? g1 - g0 : 0.6, wl = Math.min(wallAt(gz), halfW(gz + GL / 2, LEDGE) - LIN, halfW(gz - GL / 2, LEDGE) - LIN), gw = Math.min(0.34, wl - aisleHalf - 0.03), gx = -(wl - gw / 2 - 0.02);
-    const lower = (q, c, n) => (n.z > 0.55 ? q.map((p) => inPlace(IN, IN.galley, (p.x / GL) * Math.min(1, GL / 0.6) + 0.5, 0.42 + 0.58 * (0.5 - p.y / 0.84))) : plainIn("wood")());
-    inPut(new THREE.BoxGeometry(GL, 0.84, gw), cWood, lower, at(gx, LEDGE + 0.42, gz, 0, Math.PI / 2), { mat: XMAT.wood });
-    inPut(soft(GL + 0.02, 0.03, gw + 0.03, { r: 0.012, face: "y", n: [1, 1] }), cOne, faceOn("marble", "y", GL + 0.02, gw + 0.03, "gloss"), at(gx + 0.01, LEDGE + 0.855, gz, 0, Math.PI / 2));
-    // The cupboards above it, as deep as the curved wall leaves.
-    const y0 = LEDGE + 1.22, y1 = Math.min(HEADY - 0.05, LEDGE + 1.72), ow = Math.min(halfW(gz - GL / 2, y1), halfW(gz + GL / 2, y1)) - LIN - 0.01, od = Math.min(gw * 0.8, ow - aisleHalf - 0.06);
-    if (y1 - y0 > 0.25 && od > 0.1) {
-      const upper = (q, c, n) => (n.z > 0.55 ? q.map((p) => inPlace(IN, IN.galley, (p.x / GL) * Math.min(1, GL / 0.6) + 0.5, 0.42 * (0.5 - p.y / (y1 - y0)))) : plainIn("wood")());
-      inPut(new THREE.BoxGeometry(GL, y1 - y0, od), cWood, upper, at(-(ow - od / 2), (y0 + y1) / 2, gz, 0, Math.PI / 2), { mat: XMAT.wood });
-      add("body", part(box(od * 0.5, 0.008, GL - 0.1, -(ow - od / 2), y0 - 0.004, gz), MAT.white, C("#fff0d0"), { noAO: true, noOcclude: true }));
-    }
-    // A coffee pot and two cups.
-    add("body", part(new THREE.CylinderGeometry(0.045, 0.055, 0.17, 14).applyMatrix4(T(gx - 0.02, LEDGE + 0.955, gz - GL * 0.27)), MAT.metal, C("#d5d8dc"), INSIDE));
-    for (const z of [GL * 0.1, GL * 0.27]) add("body", part(new THREE.CylinderGeometry(0.036, 0.026, 0.07, 12).applyMatrix4(T(gx, LEDGE + 0.905, gz + z)), MAT.white, C("#f3f1ec"), { ...INSIDE, spot: "gloss", lit: false }));
-  }
+  // The seats, sofas, tables, bulkheads, ledges, ceiling and galley: each jet its own (cabins.mjs).
+  const CB = S.cabin;
+  const CABIN = buildCabin({ THREE, V, C, T, id: ac.id, S, MAT, XMAT, INSIDE, IN, inPlace, part, add, inPut, soft, at, box, rail, faceOn, plainIn, cylinderBetween, halfW, LIN, LEDGE, AISLE, HEADY, TOP, D, CK, PZ, CX, floorEnd, aisleHalf, WELLX, repeat, clamp, lerp, zLin1: Z_LIN1 });
+  const { SX, SW, TUCK, freeHalf, wallAt } = CABIN;
   for (const side of [1, -1]) {
     const ph = Math.min(1.0, TOP - LIN - LEDGE - 0.12), py = LEDGE + 0.67;
     if (side > 0 && CK.bulkheadZ > D.z0 - 0.15 && CK.bulkheadZ < D.z1 + 0.15) continue; // (the door is there)
@@ -1699,8 +1583,8 @@ export function buildJet(ac, kit, S) {
     const slab = new THREE.ExtrudeGeometry(board, { depth: 0.06, bevelEnabled: false }).applyMatrix4(T(0, 0, CK.bulkheadZ - 0.03));
     if (side < 0) { slab.applyMatrix4(new THREE.Matrix4().makeScale(-1, 1, 1)); const P = slab.attributes.position, N = slab.attributes.normal; for (let t = 0; t < P.count; t += 3) for (const at_ of [P, N]) { const q = [at_.getX(t), at_.getY(t), at_.getZ(t)]; at_.setXYZ(t, at_.getX(t + 1), at_.getY(t + 1), at_.getZ(t + 1)); at_.setXYZ(t + 1, ...q); } }
     slab.deleteAttribute("uv");
-    inPut(slab, cWood, (q, c, n) => (Math.abs(n.z) > 0.55 ? q.map((p) => inPlace(IN, IN.wood, 0.5 - (p.y - py) / 1.2, (p.x - side * (inner + bw / 2)) / 0.5 + 0.5)) : plainIn("wood")()), null, { mat: XMAT.wood });
-    add("body", part(box(0.008, ph, 0.064, side * (inner - 0.004), py, CK.bulkheadZ), MAT.metal, C("#cdb083"), { ...INSIDE, spot: "brass" }));
+    inPut(slab, cOne, (q, c, n) => (Math.abs(n.z) > 0.55 ? q.map((p) => inPlace(IN, IN.panel, (Math.abs(p.x) - inner) / 0.75, 1 - (p.y - LEDGE) / 1.85)) : plainIn("veneer")()), null, { mat: XMAT.wood });
+    add("body", part(box(0.008, ph, 0.064, side * (inner - 0.004), py, CK.bulkheadZ), MAT.metal, cOne, { ...INSIDE, spot: "accent" }));
   }
 
   SECTION = "cockpit";
@@ -1708,7 +1592,7 @@ export function buildJet(ac, kit, S) {
   // (or side-sticks), rudder pedals.
   const FY = LEDGE - (CK.floorDrop ?? 0.03); // cockpit floor (often a step below the cabin's)
   if (process.env.KIT_CABIN) for (let z = CK.bulkheadZ; z < S.windshield.z1; z += 0.2) console.log(ac.id, "z", z.toFixed(2), "hull foot", FUS(z)[2].toFixed(2), "fairing top", fairSec(z)?.top?.toFixed(2), "floor", FY.toFixed(2), "coaming", (FY + 0.92).toFixed(2), "crown", FUS(z)[1].toFixed(2), "PZ", PZ);
-  for (const side of [1, -1]) seat(at(side * CX, FY, PZ - 0.72), { width: CK.seatWidth ?? 0.5, colour: cPilotSeat, trim: C("#34373b"), tuck: CX - (CK.seatWidth ?? 0.5) / 2 < 0.3, rec: 0.2, backLen: CK.backLen ?? 0.68, crew: true });
+  for (const side of [1, -1]) seat(at(side * CX, FY, PZ - 0.72), { width: CK.seatWidth ?? 0.5, trim: C("#34373b"), tuck: CX - (CK.seatWidth ?? 0.5) / 2 < 0.3, rec: 0.2, backLen: CK.backLen ?? 0.68 });
   // The panel, screens, levers, yokes or sticks, consoles and ceiling panel: each playne its own (cockpits.mjs).
   const HELD = buildCockpit({ THREE, V, C, T, RZ, lerp, clamp, MAT, XMAT, part, cylinderBetween, inPut, laid, pad, soft, at, add, nodes, halfW, FUS, S, CK, FY, PZ, CX, LIN, INSIDE, IN, IN_SPOTS, spot, rig, D, id: ac.id, cCock, flatAt, crossSection, zCap: zRows.find((q) => q <= S.windshield.z1 + 0.3) - 0.002 });
   // The footwell's front wall and the floor up to it (the bare hull used to show under the panel).
@@ -1776,7 +1660,7 @@ export function buildJet(ac, kit, S) {
     const ceil = HEADY - 0.065; // under the overhead strip (reading lights) down the middle
     // Room for the body: a quarter of a metre each side of its middle, arms and all. Where there
     // is less, a narrow lane down the middle (marked 1: you go through it along the playne).
-    const freeHalf = Math.min(aisleHalf + 0.08, SX - SW / 2 - (TUCK ? 0 : 0.07)), walkHalf = Math.max(0.03, freeHalf - 0.26), tight = walkHalf < 0.12 ? 1 : 0;
+    const walkHalf = Math.max(0.03, freeHalf - 0.26), tight = walkHalf < 0.12 ? 1 : 0;
     if (process.env.KIT_CABIN) console.log(`CABIN ${ac.id} aisle ${AISLE.toFixed(3)} ledge ${LEDGE} ceil ${ceil.toFixed(3)} head ${(ceil - AISLE).toFixed(3)} SX ${SX.toFixed(3)} SW ${SW} inner ${(SX - SW / 2).toFixed(3)} walkHalf ${walkHalf.toFixed(3)} aisleHalf ${aisleHalf} wallAtMid ${wallAt(cabinMid).toFixed(3)} floorHalf ${floorHalf.toFixed(3)} doorTop ${(D.y1 - AISLE).toFixed(3)} winTop ${(W.yc + W.h / 2 - AISLE).toFixed(3)} hw[floor,+.2,+.45,+.65,+1.0] ${[0.04, 0.2, 0.45, 0.65, 1.0].map((d) => (halfW(cabinMid, LEDGE + d) - LIN).toFixed(3)).join(',')} LIN ${LIN}`);
     const sillX = doorRig.hinge[0];
     // (Feet can go as far out as the wall at floor height, which is narrower than higher up.)
@@ -1792,19 +1676,20 @@ const vestX = Math.min(WELLX - 0.085, halfW(zc, AISLE + 1.0) - LIN - 0.02);
     // (A door right behind the pilots: you walk through its rear half, clear of their seat backs.)
     const front = Math.max(PZ - 1.43, dz[0] + 0.34), zs = Math.min(zw, front - 0.04);
     const back = front < zw + 0.04 ? Math.max(zs - dh, front - 0.12) : zs - dh; // (and clear of the wall behind it)
-    // A sofa along one side: past it the way through is nearer the other side.
-    const sofa = CB.divan, sofaIn = sofa ? Math.min(wallAt((sofa.z0 + sofa.z1) / 2), halfW((sofa.z0 + sofa.z1) / 2, LEDGE + 0.02) - LIN) - 0.72 : 1;
-    const by = sofa && sofaIn < freeHalf - 0.05 ? sofa.side * ((sofaIn - freeHalf) / 2) : 0, byHalf = by ? Math.max(0.03, (sofaIn + freeHalf) / 2 - 0.26) : 0;
     // (Where you stoop, the head is well ahead of the feet: stop short of the back wall.)
-    const z0 = Math.min(aisleZ0 + 0.1 + clamp(1.75 - (ceil - AISLE), 0.1, 0.35), Math.min(...CB.rows.map((q) => q.z)) - 0.02);
-    // Lanes from the back to the front: [x0, x1, z0, z1, tight], a wider bit where they change over.
-    const lanes = [], wide = (z) => [Math.min(by - byHalf, -walkHalf), Math.max(by + byHalf, walkHalf), z - 0.08, z + 0.08, 0];
-    if (!by) lanes.push([-walkHalf, walkHalf, z0, aisleZ1, tight]);
-    else {
-      const a0 = sofa.z0 - 0.25, a1 = sofa.z1 + 0.25, aft = a0 > aisleZ0 + 0.4;
-      if (aft) lanes.push([-walkHalf, walkHalf, z0, a0, tight], wide(a0));
-      lanes.push([by - byHalf, by + byHalf, aft ? a0 : z0, a1, byHalf < 0.12 ? 1 : 0], wide(a1), [-walkHalf, walkHalf, a1, aisleZ1, tight]);
+    const z0 = Math.min(aisleZ0 + 0.1 + clamp(1.75 - (ceil - AISLE), 0.1, 0.35), Math.min(...CB.rows.map((q) => q.z), ...CABIN.lounge.map((q) => q.z)) - 0.02);
+    // Lanes from the back to the front: [x0, x1, z0, z1, tight]. Past a sofa, a bed or the table for four the way
+    // through is nearer the other side; where it changes over there is a short bit as wide as both.
+    const lanes = [], laneAt = (z) => { const near = [-0.32, -0.16, 0, 0.16, 0.32].map((d) => CABIN.freeAt(z + d)), a = Math.max(...near.map((f) => f[0])), b = Math.min(...near.map((f) => f[1])), m = (a + b) / 2, h = Math.max(0.03, (b - a) / 2 - 0.26); return a === -freeHalf && b === freeHalf ? [-walkHalf, walkHalf] : [m - h, m + h]; };
+    for (let z = z0; z < aisleZ1 - 1e-6; z += 0.05) {
+      const l = laneAt(z).map((v) => +v.toFixed(3)), last = lanes.at(-1);
+      if (last && last[0] === l[0] && last[1] === l[1]) last[3] = Math.min(z + 0.05, aisleZ1);
+      else lanes.push([...l, z, Math.min(z + 0.05, aisleZ1), 0]);
     }
+    for (let k = lanes.length - 2; k > 0; k--) if (lanes[k][3] - lanes[k][2] < 0.3) { const [q, w] = [lanes[k - 1], lanes[k + 1]]; const m = (lanes[k][2] + lanes[k][3]) / 2; q[3] = m; w[2] = m; lanes.splice(k, 1); } // (no scraps)
+    for (const l of lanes) l[4] = l[1] - l[0] < 0.24 ? 1 : 0;
+    for (let k = lanes.length - 1; k > 0; k--) { const [q, w] = [lanes[k - 1], lanes[k]]; lanes.splice(k, 0, [Math.min(q[0], w[0]), Math.max(q[1], w[1]), w[2] - 0.08, w[2] + 0.08, 0]); }
+    const laneMid = (z) => { const l = lanes.find((q) => z >= q[2] && z <= q[3]) ?? lanes[0]; return [l[0], l[1]]; };
     const floors = [
       ...lanes.map(([a, b, c, d, t]) => [a, b, c, d, L(AISLE), L(ceil), t]), // the aisle between the seats
       [-walkHalf, Math.max(walkHalf, vestX - 0.2), zm - vh, Math.min(zm + vh, front), L(AISLE), L(Math.min(ceil, D.y1 + 0.3)), 0], // inside the door
@@ -1816,18 +1701,10 @@ const vestX = Math.min(WELLX - 0.085, halfW(zc, AISLE + 1.0) - LIN - 0.02);
     if (!WELLN) floors.push([vestX - 0.05, sillX - 0.12, back, Math.min(zs + dh, Math.max(front, zs + 0.03)), L(AISLE), L(D.y1), 2]);
     floors.push([WELLN === 2 ? HX - WD : WELLN ? vestX - 0.05 : sillX - 0.17, sillX, back, Math.min(zs + dh, Math.max(front, zs + 0.03)), L(D.y0), L(D.y1), 2]);
     const steps = doorRig.steps;
-    const pax = [];
-    for (const row of CB.rows) for (const side of [1, -1]) {
-      if (row.sides && !row.sides.includes(side)) continue;
-      const aft = row.facing === "aft";
-      pax.push({ kind: "pax", hip: [r3(side * SX), L(LEDGE + 0.5), r3(row.z + (aft ? 0.03 : -0.03))], facing: aft ? 180 : 0, rec: 0.22, stand: [r3(side * Math.min(0.08, walkHalf * 0.6)), r3(row.z)] });
-    }
-    // The sofa: two places, facing across the cabin (last, so the other seats keep their numbers).
-    const lounge = [];
-    if (sofa) {
-      const wide = Math.min(wallAt((sofa.z0 + sofa.z1) / 2), halfW((sofa.z0 + sofa.z1) / 2, LEDGE + 0.02) - LIN) - 0.36, hx = wide - 0.03, drop = hx - 0.47 < aisleHalf ? LEDGE - AISLE : 0;
-      for (const z of [sofa.z0 + 0.3, sofa.z1 - 0.3]) lounge.push({ kind: "pax", hip: [r3(sofa.side * hx), L(LEDGE + 0.5), r3(z)], facing: sofa.side * 90, rec: 0.2, ...(drop > 0.01 ? { floor: r3(0.5 + drop) } : {}), stand: [r3(by || sofa.side * -0.02), r3(clamp(z, z0 + 0.02, aisleZ1))] });
-    }
+    const stand = (x, z) => { const [a, b] = laneMid(z); return [r3(a > -walkHalf - 0.001 && b < walkHalf + 0.001 && a < 0 && b > 0 ? clamp(Math.sign(x) * Math.min(0.08, walkHalf * 0.6), a + 0.01, b - 0.01) : clamp((a + b) / 2 + Math.sign(x) * 0.05, a, b)), r3(clamp(z, z0 + 0.02, aisleZ1))]; };
+    const pax = CABIN.pax.map((p) => ({ kind: "pax", hip: [r3(p.x), L(LEDGE + 0.5), r3(p.z + (p.aft ? 0.03 : -0.03))], facing: p.aft ? 180 : 0, rec: 0.22, stand: stand(p.x, p.z) }));
+    // The sofas and the bed: places facing across the cabin (last, so the other seats keep their numbers).
+    const lounge = CABIN.lounge.map((p) => { const drop = Math.abs(p.x) - 0.47 < aisleHalf ? LEDGE - AISLE : 0; return { kind: "pax", hip: [r3(p.x), L(LEDGE + 0.5), r3(p.z)], facing: p.side * 90, rec: p.rec ?? 0.2, ...(drop > 0.01 ? { floor: r3(0.5 + drop) } : {}), stand: stand(p.x, p.z) }; });
     // (Between the pilots' seats: hardly off the middle, or a tall head stands in a headrest.)
     const MIDDLE = clamp((CX - 0.33) * 0.35, 0.015, 0.07);
     rig.cabin = {

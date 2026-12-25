@@ -1271,8 +1271,14 @@ export class Walker {
     const back = clamp(room(this.camEnd), 0.55, full);
     // To the side only as far as there is aisle: past that a headrest gets in the way.
     const half = eye[2] - this.camEnd * back > crew - 0.75 ? 0.06 : clamp(open, 0.1, 0.5);
-    const side = clamp(eye[0] + face * Math.sin(yr) * full, -half, half);
+    let side = clamp(eye[0] + face * Math.sin(yr) * full, -half, half);
     const z = eye[2] - this.camEnd * Math.sqrt(back * back - Math.min(back - 0.5, Math.abs(side - eye[0]) * 0.8) ** 2);
+    // Where the way through is off to one side (past a bed, a table for four), the camera goes that way too.
+    const lane = [-0.4, -0.2, 0, 0.2, 0.4].map((d) => fl.find((f) => f[6] !== 2 && z + d >= f[2] && z + d <= f[3] && f[3] - f[2] > 0.2)).filter((f) => !!f);
+    if (lane.some((f) => Math.abs(f[0] + f[1]) > 0.24)) {
+      const mean = (k: 0 | 1) => lane.reduce((t, f) => t + f[k], 0) / lane.length;
+      side = clamp(side, mean(0) - 0.08, mean(1) + 0.08);
+    }
     const over = fl.filter((f) => f[6] !== 2 && f[2] < Math.max(z, eye[2]) && f[3] > Math.min(z, eye[2])).map((f) => f[5]);
     const ceil = Math.min(...over, this.floorAt(this.local[0], this.local[2])?.ceil ?? Infinity, this.cabinBox().top + 0.08);
     // (Close up, look less far down and with a wider view, so there's still most of you in it.)

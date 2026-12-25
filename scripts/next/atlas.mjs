@@ -1,5 +1,5 @@
 // Where everything goes on the two pictures of a rebuilt jet (Test3): "outside" (2048 x 2048)
-// and "inside" (2048 x 1024). jet-kit.mjs lays the shapes on these places; paint_jet.py paints
+// and "inside" (2048 x 2048). jet-kit.mjs lays the shapes on these places; paint_jet.py paints
 // them. All places are { x, y, w, h } in pixels.
 import * as THREE from "three";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
@@ -13,21 +13,30 @@ export const OUT = {
   swatches: { x: 1292, y: 1690, step: 34, cols: 8 },
 };
 export const IN = {
-  size: [2048, 1408],
+  size: [2048, 2048],
   pfd: { x: 0, y: 0, w: 512, h: 344 }, mfd: { x: 512, y: 0, w: 512, h: 344 }, eng: { x: 1024, y: 0, w: 512, h: 344 }, monitor: { x: 1536, y: 0, w: 512, h: 288 },
   ball: { x: 1536, y: 292, w: 218, h: 218 }, stby: { x: 1760, y: 292, w: 140, h: 140 }, cdu: { x: 1904, y: 292, w: 142, h: 218 },
   // The cockpit (each playne its own: cockpits.mjs): the instrument panel, the ceiling panel, the side console, the
   // centre stack (lying on its side), touch controllers and tablets.
   panel: { x: 0, y: 1026, w: 1400, h: 382 }, overhead: { x: 1404, y: 1026, w: 320, h: 382 }, console: { x: 1728, y: 1026, w: 320, h: 382 },
   stack: { x: 0, y: 348, w: 640, h: 300 }, gtc: { x: 644, y: 348, w: 186, h: 300 }, tab: { x: 834, y: 348, w: 190, h: 300 }, tsc: { x: 1028, y: 348, w: 220, h: 220 },
-  seatB: { x: 0, y: 652, w: 200, h: 260 }, seatC: { x: 204, y: 652, w: 200, h: 200 }, pseatB: { x: 408, y: 652, w: 200, h: 260 }, pseatC: { x: 612, y: 652, w: 200, h: 200 },
-  carpet: { x: 816, y: 652, w: 200, h: 200 }, head: { x: 816, y: 856, w: 200, h: 164 }, wall: { x: 408, y: 916, w: 400, h: 104 }, leather: { x: 0, y: 916, w: 400, h: 104 },
+  pseatB: { x: 408, y: 652, w: 200, h: 260 }, pseatC: { x: 612, y: 652, w: 200, h: 200 },
+  tech: { x: 0, y: 652, w: 200, h: 260 }, cup: { x: 204, y: 652, w: 200, h: 100 }, entry: { x: 816, y: 652, w: 200, h: 200 },
+  wall: { x: 408, y: 916, w: 400, h: 104 }, leather: { x: 0, y: 916, w: 400, h: 104 },
+  // The cabin (each jet its own: cabins.mjs says what, cabin_look.py paints it): seat back, cushion, headrest and
+  // the shell behind, carpet, bulkhead panel, a film on the big screen, sofa cloth, linen, side panel, table, stone.
+  seatB: { x: 0, y: 1412, w: 320, h: 420 }, seatC: { x: 324, y: 1412, w: 320, h: 320 }, rest: { x: 324, y: 1736, w: 320, h: 96 }, shellB: { x: 648, y: 1412, w: 260, h: 420 },
+  carpet: { x: 912, y: 1412, w: 512, h: 512 }, panel: { x: 1428, y: 1412, w: 300, h: 420 }, film: { x: 1732, y: 1412, w: 316, h: 178 }, sofa: { x: 1732, y: 1594, w: 316, h: 238 },
+  side: { x: 0, y: 1836, w: 640, h: 208 }, linen: { x: 644, y: 1836, w: 130, h: 130 }, pillow: { x: 778, y: 1836, w: 130, h: 130 }, throw: { x: 644, y: 1970, w: 264, h: 74 },
+  table: { x: 1428, y: 1836, w: 300, h: 208 }, stone: { x: 1732, y: 1836, w: 316, h: 208 }, art: { x: 912, y: 1928, w: 512, h: 116 },
   wood: { x: 1252, y: 514, w: 512, h: 200 }, lavDoor: { x: 1768, y: 514, w: 276, h: 508 }, marble: { x: 1252, y: 718, w: 160, h: 120 }, galley: { x: 1416, y: 718, w: 340, h: 262 }, rubber: { x: 1252, y: 842, w: 160, h: 138 },
   swatches: { x: 1028, y: 796, step: 36, cols: 6 },
 };
 // Plain spots: [name, how rough (0-255), how metallic (0-255)]; the colour comes with the shape.
 export const OUT_SPOTS = [["paint", 62, 0], ["metal", 90, 235], ["chrome", 24, 255], ["rubber", 215, 0], ["dark", 130, 0], ["black", 235, 0], ["lamp", 40, 0], ["satin", 120, 40]];
-export const IN_SPOTS = [["fabric", 232, 0], ["leather", 140, 0], ["wood", 60, 0], ["metal", 80, 235], ["dark", 150, 0], ["gloss", 60, 0], ["display", 200, 0], ["brass", 70, 235], ["ink", 150, 0]];
+export const IN_SPOTS = [["fabric", 232, 0], ["leather", 140, 0], ["wood", 60, 0], ["metal", 80, 235], ["dark", 150, 0], ["gloss", 60, 0], ["display", 200, 0], ["brass", 70, 235], ["ink", 150, 0],
+  // (These come painted in the cabin's own colours: cabin_look.py.)
+  ["hide", 128, 0], ["hide2", 128, 0], ["shell", 128, 0], ["veneer", 76, 0], ["piano", 84, 0], ["accent", 62, 235], ["lower", 150, 0], ["rail", 150, 0], ["cloth", 225, 0], ["ledge", 100, 0], ["petal", 170, 0], ["leaf", 150, 0], ["linenS", 225, 0]];
 export const spot = (sheet, spots, name) => {
   const i = spots.findIndex((s) => s[0] === name), S = sheet.swatches;
   if (i < 0) throw new Error(`no spot "${name}"`);

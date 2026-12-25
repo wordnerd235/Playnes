@@ -57,34 +57,13 @@ def soft_goods(C, IN, I, rng):
         def f(h, w):
             y, x = np.linspace(0, 1, h)[:, None], np.linspace(0, 1, w)[None]; d = np.minimum(np.min([np.abs(y - q) for q in ys], 0) * h * np.ones((1, w)), np.min([np.abs(x - q) for q in xs], 0) * w * np.ones((h, 1))); return 1 - k * np.exp(-d / (7 * SS))
         C.shade(r["x"], r["y"], r["w"], r["h"], f)
-    for k in ("seatB", "seatC", "pseatB", "pseatC", "leather"): leather(IN[k], 238 if k[0] != "p" else 232)
-    # cabin seat: side panels, three cross seams up the back
-    r = IN["seatB"]; b = Box(C, r); ys = (.24, .47, .7); puffed(r, (0, 1) + ys, (0, .17, .83, 1))
-    for x in (.17, .83): stitch(b, [(x, 0), (x, 1)])
-    for y in ys: stitch(b, [(.17, y), (.83, y)])
-    r = IN["seatC"]; b = Box(C, r); puffed(r, (0, .33, .66, 1), (0, .15, .85, 1))
-    for x in (.15, .85): stitch(b, [(x, 0), (x, 1)])
-    for y in (.33, .66): stitch(b, [(.15, y), (.85, y)])
+    for k in ("pseatB", "pseatC", "leather"): leather(IN[k], 238 if k[0] != "p" else 232)
     # pilots' seats: ribbed middle, and the shoulder straps
     for k, y1 in (("pseatB", 1), ("pseatC", 1)):
         r = IN[k]; b = Box(C, r); xs = np.linspace(.24, .76, 6); puffed(r, (0, 1), (0, *xs, 1), .2)
         for x in (.2, .8): stitch(b, [(x, 0), (x, 1)], (150, 150, 150), (215, 80, 60))
     b = Box(C, IN["pseatB"])
     for s in (-1, 1): b.poly([(.5 + s * .13, 0), (.5 + s * .2, 0), (.5 + s * .17, 1), (.5 + s * .10, 1)], (96, 98, 102)); b.line([(.5 + s * .145, 0), (.5 + s * .115, 1)], (130, 132, 136), 1)
-    # carpet: a fine weave with a quiet diamond in it
-    h = w = 256; y, x = np.mgrid[0:h, 0:w] / h; g = wrapnoise(rng, h, w, .8, .8) * 7 + wrapnoise(rng, h, w, 14, 14) * 3; d = np.abs(((x * 4 + y * 4) % 1) - .5) + np.abs(((x * 4 - y * 4) % 1) - .5); a = 205 + g + 16 * (d < .3) - 10 * (np.abs(d - .5) < .06); tile(C, IN["carpet"], np.repeat(a[..., None], 3, 2)); C.rect(IN["carpet"]["x"], IN["carpet"]["y"], 200, 200, None, 240, 0)
-    # wood: long wavy grain
-    h, w = 256, 512; y = np.arange(h)[:, None] / h; wob = wrapnoise(rng, h, w, 40, 60) * .035 + wrapnoise(rng, h, w, 8, 120) * .008; v = y + wob; gr = .5 + .5 * np.sin(v * 2 * np.pi * 9) ; fine = wrapnoise(rng, h, w, .7, 26); a = 212 + 22 * (gr ** 1.6 - .4) + 6 * fine; tile(C, IN["wood"], np.stack([a * 1.02, a * .985, a * .94], -1)); C.rect(IN["wood"]["x"], IN["wood"]["y"], IN["wood"]["w"], IN["wood"]["h"], None, 52, 0)
-    def wood_in(r, vert=False, k=1.0):
-        H, W = r["h"] * SS, r["w"] * SS; n = wrapnoise(rng, H, W, 60, 24) * .03 + wrapnoise(rng, H, W, 120, 5) * .012 if vert else wrapnoise(rng, H, W, 24, 60) * .03; t = (np.arange(W)[None] / W if vert else np.arange(H)[:, None] / H) + n; g = .5 + .5 * np.sin(t * 2 * np.pi * 7); f = wrapnoise(rng, H, W, 26, .7) if vert else wrapnoise(rng, H, W, .7, 26); a = (212 + 22 * (g ** 1.6 - .4) + 6 * f) * k; C.put(r["x"], r["y"], np.stack([a * 1.02, a * .985, a * .94], -1)); C.rect(r["x"], r["y"], r["w"], r["h"], None, 52, 0)
-    r = IN["lavDoor"]; wood_in(r, True); b = Box(C, r); D = (74, 60, 50)
-    for a, y0, y1 in ((0, .04, .60), (0, .635, .965)): b.frame(.13, y0, .87, y1, D, 1.6, 3); b.frame(.15, y0 + .012, .85, y1 - .012, (255, 236, 206), 1.1, 3)
-    b.rect(.06, .60 - .02, .1, .60 + .05, (222, 190, 130), 3, ro=60, me=230); b.text(.5, .1, "LAVATORY", 9, (90, 66, 40), w="Bold")
-    r = IN["galley"]; wood_in(r); b = Box(C, r); brass = dict(ro=60, me=230)
-    for i in range(2): b.frame(.03 + i * .48, .02, .49 + i * .48, .40, D, 1.8, 2); b.rect(.43 + i * .1, .17, .445 + i * .1, .28, (222, 190, 130), 1, **brass)
-    for (a, y0, c, y1) in ((.03, .44, .49, .6), (.03, .615, .49, .79), (.03, .805, .49, .985), (.51, .44, .97, .7), (.51, .715, .97, .985)): b.frame(a, y0, c, y1, D, 1.8, 2); b.rect((a + c) / 2 - .06, y0 + .025, (a + c) / 2 + .06, y0 + .042, (222, 190, 130), 1, **brass)
-    b.rect(.56, .5, .92, .68, (30, 32, 35), 4, ro=60); b.rect(.59, .53, .8, .66, (54, 58, 64), 3); b.text(.86, .56, "12:04", 6, "#7fe0ff")
-    r = IN["marble"]; H, W = r["h"] * SS, r["w"] * SS; n = wrapnoise(rng, H, W, 18, 18) * .5 + wrapnoise(rng, H, W, 6, 6) * .25; v = np.exp(-np.abs(np.sin(n * 2.2 + np.arange(W)[None] / W * 5)) * 14); C.put(r["x"], r["y"], np.stack([236 - 62 * v, 232 - 62 * v, 226 - 56 * v], -1)); C.rect(r["x"], r["y"], r["w"], r["h"], None, 40, 0)
     # rubber cockpit floor: ribs
     a = np.full((128, 128), 190.) + wrapnoise(rng, 128, 128, 1, 1) * 5; a[:, ::8] *= .7; a[:, 1::8] *= .8; tile(C, IN["rubber"], np.repeat(a[..., None], 3, 2)); C.rect(IN["rubber"]["x"], IN["rubber"]["y"], IN["rubber"]["w"], IN["rubber"]["h"], None, 215, 0)
     # the cabin wall from the floor (left) to the crown (right): lower panel, a trim line, the side
@@ -95,5 +74,6 @@ def soft_goods(C, IN, I, rng):
     c[(y > top - .33) & (y < top - .324)] *= .8; C.put(r["x"], r["y"], np.repeat(c[None], r["h"] * SS, 0)); C.rect(r["x"], r["y"], r["w"], r["h"], None, 205, 0)
 
 def paint_inside(I, A, rng, spots):
+    from cabin_look import paint_look
     IN = A["IN"]; C = Canvas(*IN["size"], (120, 122, 126), 150)
-    paint_cockpit(Box, terrain, C, IN, I["panel"], rng); monitor(C, IN["monitor"], rng); ball(C, IN["ball"]); soft_goods(C, IN, I, rng); spots(C, IN["swatches"], A["IN_SPOTS"]); return C
+    paint_cockpit(Box, terrain, C, IN, I["panel"], rng); monitor(C, IN["monitor"], rng); ball(C, IN["ball"]); soft_goods(C, IN, I, rng); spots(C, IN["swatches"], A["IN_SPOTS"]); paint_look(C, IN, I, A, rng); return C

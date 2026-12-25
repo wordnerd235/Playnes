@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 SS = 2
 FD = "/usr/share/fonts/opentype/inter/"
-def rgb(c): return tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) if isinstance(c, str) else tuple(c)
+def rgb(c): return tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) if isinstance(c, str) else tuple(int(min(255, max(0, round(float(v))))) for v in c)
 def font(px, w="Bold"): return ImageFont.truetype(f"{FD}Inter-{w}.otf", max(4, int(round(px * SS))))
 def spline(keys, n=400):
     """A smooth line through points: gives f(x)."""
@@ -28,8 +28,11 @@ class Canvas:
         q = [(x * SS, y * SS) for x, y in pts]
         for d, v in s.each(c, ro, me): d.line(q, fill=v, width=max(1, int(round(w * SS))), joint="curve")
     def rect(s, x, y, w, h, c=None, ro=None, me=None, r=0):
-        for d, v in s.each(c, ro, me): d.rounded_rectangle([x * SS, y * SS, (x + w) * SS - 1, (y + h) * SS - 1], r * SS, fill=v)
-    def frame(s, x, y, w, h, c, t=1, r=0): s.dc.rounded_rectangle([x * SS, y * SS, (x + w) * SS - 1, (y + h) * SS - 1], r * SS, outline=rgb(c), width=max(1, int(round(t * SS))))
+        for d, v in s.each(c, ro, me): d.rounded_rectangle([x * SS, y * SS, max(x * SS, (x + w) * SS - 1), max(y * SS, (y + h) * SS - 1)], r * SS, fill=v)
+    def frame(s, x, y, w, h, c, t=1, r=0):
+        q, k = [x * SS, y * SS, max(x * SS, (x + w) * SS - 1), max(y * SS, (y + h) * SS - 1)], max(1, int(round(t * SS)))
+        if min(q[2] - q[0], q[3] - q[1]) > 2 * (r * SS + k): s.dc.rounded_rectangle(q, r * SS, outline=rgb(c), width=k)
+        else: s.dc.rectangle(q, outline=rgb(c), width=k)
     def disc(s, x, y, r, c=None, ro=None, me=None):
         for d, v in s.each(c, ro, me): d.ellipse([(x - r) * SS, (y - r) * SS, (x + r) * SS, (y + r) * SS], fill=v)
     def ring(s, x, y, r, c, t=1): s.dc.ellipse([(x - r) * SS, (y - r) * SS, (x + r) * SS, (y + r) * SS], outline=rgb(c), width=max(1, int(round(t * SS))))
