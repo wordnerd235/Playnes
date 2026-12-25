@@ -511,6 +511,8 @@ class EngineSound {
 
   private thump: GainNode | null = null;
   private thumpOsc: OscillatorNode | null = null;
+  private whine: OscillatorNode | null = null;
+  private whineGain: GainNode | null = null;
 
   constructor(private ctx: AudioContext, dest: AudioNode, private kind: "piston" | "turboprop" | "jet" | "heli") {
     this.out = ctx.createGain();
@@ -518,16 +520,27 @@ class EngineSound {
     this.out.gain.linearRampToValueAtTime(0.5, ctx.currentTime + 1.5);
     this.out.connect(dest);
 
-    // Tonal part: piston = low buzzy pulse, turbine = high whine.
+    // Tonal part: piston = low buzzy pulse, turboprop = the propeller's hum, jet = high whine.
+    const buzz = kind === "piston" || kind === "turboprop";
     this.toneOsc = ctx.createOscillator();
-    this.toneOsc.type = kind === "piston" ? "sawtooth" : "triangle";
+    this.toneOsc.type = buzz ? "sawtooth" : "triangle";
     this.toneGain = ctx.createGain();
     const toneFilter = ctx.createBiquadFilter();
     toneFilter.type = "lowpass";
-    toneFilter.frequency.value = kind === "piston" ? 700 : 5000;
+    toneFilter.frequency.value = kind === "piston" ? 700 : kind === "turboprop" ? 520 : 5000;
     this.toneOsc.connect(toneFilter).connect(this.toneGain).connect(this.out);
     this.toneOsc.start();
     this.nodes.push(this.toneOsc);
+
+    if (kind === "turboprop") {
+      // The turbine behind the propeller: a thin, quiet whine over the hum.
+      this.whine = ctx.createOscillator();
+      this.whine.type = "triangle";
+      this.whineGain = ctx.createGain();
+      this.whine.connect(this.whineGain).connect(this.out);
+      this.whine.start();
+      this.nodes.push(this.whine);
+    }
 
     // Noise part: rumble / jet roar.
     const len = ctx.sampleRate * 2;
@@ -544,8 +557,8 @@ class EngineSound {
     this.noiseFilter = ctx.createBiquadFilter();
     this.noiseFilter.type = "lowpass";
     this.noiseGain = ctx.createGain();
-    if (kind === "heli") {
-      // Rotor "whop-whop": the rumble pulses with the blades going by.
+    if (kind === "heli" || kind === "turboprop") {
+      // Rotor "whop-whop": the rumble pulses with the blades going by. (A propeller's: so fast it's a drone.)
       this.thump = ctx.createGain();
       this.thump.gain.value = 0.55;
       this.thumpOsc = ctx.createOscillator();
@@ -598,6 +611,17 @@ class EngineSound {
       glide(this.noiseFilter.frequency, 260 + throttle * 220, t, k * 2);
       glide(this.noiseGain.gain, 0.32 + throttle * 0.2, t, k * 2);
       glide(this.thumpOsc?.frequency, 4.8 + throttle * 1.6, t, 0.5);
+    } else if (this.kind === "turboprop") {
+      // Five blades at a steady 1,700 turns a minute pass 142 times a second; slower only at idle
+      // on the ground. More power is a fuller, deeper drone, not a higher note (it sounded like a jet, 25 Dec).
+      const blades = 96 + Math.min(1, throttle * 3.5) * 46;
+      glide(this.toneOsc.frequency, blades, t, k * 4);
+      glide(this.toneGain.gain, 0.07 + throttle * 0.08, t, k * 2);
+      glide(this.thumpOsc?.frequency, blades / 5, t, k * 4);
+      glide(this.noiseFilter.frequency, 240 + throttle * 460, t, k * 2);
+      glide(this.noiseGain.gain, 0.16 + throttle * 0.2, t, k * 2);
+      glide(this.whine?.frequency, 2600 + throttle * 900, t, k * 4);
+      glide(this.whineGain?.gain, 0.006 + throttle * 0.003, t, k);
     } else if (this.kind === "piston") {
       glide(this.toneOsc.frequency, 55 + throttle * 55, t, k);
       glide(this.toneGain.gain, 0.05 + throttle * 0.07, t, k);

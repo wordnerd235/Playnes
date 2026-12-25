@@ -638,8 +638,12 @@ export function step(s: FlightState, cmd: Commands, p: Perf, env: StepEnv, dt: n
     s.vs = s.speed * Math.sin(s.gamma * DEG);
     s.alt += s.vs * dt;
 
-    // Coordinated turn.
-    const turnRate = (G * Math.tan(s.bank * DEG)) / Math.max(s.speed, 20) / DEG;
+    // Coordinated turn, as hard as the wing can pull at this speed: slow and banked steeply it can't hold the
+    // playne up (it sinks, above), and it doesn't turn it any harder either. (Until 25 Dec 2026 the F-16 slowed
+    // down in a hard turn and then spun round at 65 degrees a second.)
+    const canPull = Math.min(p.gLimit, (ias / vsEff) ** 2);
+    const side = Math.sign(s.bank) * Math.min(Math.abs(Math.tan(s.bank * DEG)), canPull * Math.abs(Math.sin(s.bank * DEG)));
+    const turnRate = (G * side) / Math.max(s.speed, 20) / DEG;
     s.heading = wrap360(s.heading + turnRate * dt);
     if (env.realism) {
       // Rudder yaws the nose (a slow, skidding turn that also rolls the playne a little the same

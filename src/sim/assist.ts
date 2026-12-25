@@ -114,7 +114,7 @@ function realStick(input: StickInput, g: Guidance, s: FlightState, p: Perf, mem:
 
 
 /**
- * Free Flight: the bank a full stick asks for. `usual` (60 degrees, the F-16 80); for a jet fast enough
+ * Free Flight: the bank a full stick asks for. `usual` (60 degrees); for a jet fast enough
  * for its wing to hold it without sinking, as steep as its g limit allows: 66 degrees (2.5 g), the
  * F-16 84 (9 g). Pulling back as well (`pull`, 0..1) means "don't lose height": when slow, no steeper than
  * the wing can hold.

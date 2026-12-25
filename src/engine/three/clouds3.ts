@@ -207,10 +207,25 @@ const SETTLE_GLSL = `  vec2 softUv = (gl_FragCoord.xy - jitterOffset) / (4.0 * v
  * to the next: 1.5% -> 0.1%, and the edges are nearer to what a long still look gives (3.1 -> 1.4% off).
  * Where a hill or a tower is in front of the cloud, it goes at once, as before: no cloud trailing over it.
  * (Tried: the memory read with a sharper filter: more flicker in turns and no nearer to the still look.)
+ *
+ * Looking around quickly, that slow drift left the clouds smeared for most of a second (owner, 25 Dec
+ * 2026). While the view swings, and for a third of a second after, the memory lets go sooner (uStir,
+ * stirFor: not in the game's own turns, where the flicker would show). And see EDGE_GLSL.
  */
 const KEEP_GLSL = `  bool covered = currentColor.a <= 0.0 && texelFetch(depthVelocityBuffer, lowResCoord, 0).r < 40000.0;
-  vec4 kept = mix(historyColor, clippedColor, covered ? 1.0 : uDrift);
-  outputColor = currentFrame ? mix(kept, currentColor, covered ? 1.0 : fresh) : kept;`;
+  vec4 kept = mix(historyColor, clippedColor, covered ? 1.0 : max(uDrift, 0.15 * uStir));
+  outputColor = currentFrame ? mix(kept, currentColor, covered ? 1.0 : mix(fresh, 0.5, uStir)) : kept;`;
+
+/**
+ * How far each point moved is read from the 9 points round it; at the picture's rim some of those lie
+ * outside, read as zero, and count as nearest. So a rim some 8 points wide thought it hadn't moved at
+ * all: it stood still while the view turned, and was dragged in over the sky as a comb of streaks.
+ * (The library's fault; one step in from the rim is as good.)
+ */
+const EDGE_GLSL: [string, string] = [
+  "vec4 getClosestFragment(const ivec2 coord) {",
+  "vec4 getClosestFragment(const ivec2 at) {\n  ivec2 coord = clamp(at, ivec2(1), textureSize(depthVelocityBuffer, 0) - 2);",
+];
 
 /**
  * (tCloud, 20 Dec: also held to what a cloud can be, light 0 or more and cover 0 to 1. The
@@ -252,7 +267,8 @@ function guardAgainstNaN(fx: CloudsEffect): void {
     ["outputShadowLength = shadowLength * METER_TO_LENGTH_UNIT;", "outputShadowLength = tSafe1(shadowLength * METER_TO_LENGTH_UNIT);"],
   ]);
   patch(cp.resolveMaterial, [
-    ["uniform vec2 jitterOffset;", "uniform vec2 jitterOffset;\nuniform float uSince;\nuniform float uDrift;"],
+    ["uniform vec2 jitterOffset;", "uniform vec2 jitterOffset;\nuniform float uSince;\nuniform float uDrift;\nuniform float uStir;"],
+    EDGE_GLSL,
     ["  if (currentFrame) {", SETTLE_GLSL],
     ["  outputColor = clippedColor;", KEEP_GLSL],
     [
@@ -282,6 +298,15 @@ function guardAgainstNaN(fx: CloudsEffect): void {
     ],
     "void cascade(",
   );
+}
+
+/**
+ * How much the view is being swung about, 0 to 1: from 25 degrees a second (a playne turns at 3 to 20) to full
+ * at 60, then dying away over a third of a second, while each point gets its turn. `turned` in radians.
+ */
+export function stirFor(now: number, turned: number, dt: number): number {
+  const t = dt || 1 / 60, rate = (turned / t) * (180 / Math.PI);
+  return Math.max(0, Math.min(1, (rate - 25) / 35), now - t * 3);
 }
 
 /** How far the clouds' memory moves towards this frame's points in a frame that took `dt` seconds (see KEEP_GLSL). */
@@ -354,9 +379,13 @@ export class VolumetricClouds {
     const cp = fx.cloudsPass as unknown as { update: (r: WebGLRenderer, frame: number, dt: number) => void; setSize: (w: number, h: number) => void; width: number; height: number; resolveMaterial: { uniforms: Record<string, Uniform<unknown>> } };
     cp.resolveMaterial.uniforms.uSince = this.since;
     cp.resolveMaterial.uniforms.uDrift = this.drift;
+    cp.resolveMaterial.uniforms.uStir = this.stir;
+    const before = new Quaternion().copy(camera.quaternion);
     const cloudUpdate = cp.update.bind(cp);
     cp.update = (r, frame, dt) => {
       this.drift.value = driftFor(dt);
+      this.stir.value = stirFor(this.stir.value, before.angleTo(camera.quaternion), dt);
+      before.copy(camera.quaternion);
       cloudUpdate(r, frame, dt);
       this.since.value = Math.min(1000, this.since.value + 1);
     };
@@ -371,6 +400,7 @@ export class VolumetricClouds {
   /** Frames drawn since the clouds' memory was emptied. */
   private readonly since = new Uniform(0);
   private readonly drift = new Uniform(0.06);
+  private readonly stir = new Uniform(0);
 
   private readonly fullPreset: "low" | "medium" | "high";
   /** The lighter look (owner, 22 Dec: on the iPad the 3D clouds cost ~7 ms of a 25 ms frame). */

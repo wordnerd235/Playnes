@@ -90,7 +90,7 @@ describe("the tightest turn", () => {
     let turned = 0, t = 0, load = 0, low = alt, quarter = 0;
     for (; turned < 360 && t < 200; t += DT) {
       const was = s.heading;
-      const g: Guidance = { targetHeading: null, targetVs: 0, targetSpeed: null, agl: alt, runwayAgl: null, landing: false, autoFlare: false, groundHeading: null, wantRotate: false, autoRotate: false, powerGlide: true, maxBank: tightestBank(s, p, ac.kind === "fighter" ? 80 : 60, stick.y) };
+      const g: Guidance = { targetHeading: null, targetVs: 0, targetSpeed: null, agl: alt, runwayAgl: null, landing: false, autoFlare: false, groundHeading: null, wantRotate: false, autoRotate: false, powerGlide: true, maxBank: tightestBank(s, p, 60, stick.y) };
       step(s, computeCommands(2, { roll: stick.x, pitch: stick.y, throttle: 1, brake: 0 }, g, s, p, mem, DT), p, { groundHeight: 0 }, DT);
       turned += angleDiff(s.heading, was);
       if (!quarter && turned >= 90) quarter = t;
@@ -117,6 +117,26 @@ describe("the tightest turn", () => {
       for (const deg of [20, 45]) {
         if (ac.kind !== "fighter") expect(circle(ac.id, fast, deg).t, `${ac.id} ${deg}`).toBeLessThan(side.t * 1.1);
         expect(circle(ac.id, slow, deg).lost, `${ac.id} ${deg}`).toBeLessThan(15);
+      }
+    }
+  });
+  it("a slow playne doesn't spin round: no turn is harder than the wing can pull (the F-16 made a circle in 6 s)", () => {
+    // (degrees a second: the F-16's best is about 26, a Cessna near its stall about 30.)
+    for (const [id, most, quickest] of [["f16", 27, 17], ["c172", 30, 14], ["phenom300", 20, 25], ["global8000", 18, 28]] as const) {
+      const ac = AIRCRAFT.find((a) => a.id === id)!, p = perfFor(ac);
+      for (const f of [1.05, 1.3, 2, 3]) for (const throttle of [1, 0]) for (const gear of [false, true]) {
+        const s = createState({ lat: 40, lon: -75, alt: 3000, heading: 0, onGround: false, speed: (p.vstalls[0] * f) / Math.sqrt(densityRatio(3000)), gearDown: gear || ac.shape.fixedGear, flaps: 0, throttle }), mem = createMemory();
+        let turned = 0, t = 0, best = 0;
+        for (; turned < 360 && t < 60; t += DT) {
+          const was = s.heading;
+          const g: Guidance = { targetHeading: null, targetVs: 0, targetSpeed: null, agl: s.alt, runwayAgl: null, landing: false, autoFlare: false, groundHeading: null, wantRotate: false, autoRotate: false, powerGlide: true, maxBank: tightestBank(s, p, 60, 0) };
+          step(s, computeCommands(2, { roll: 1, pitch: 0, throttle, brake: 0 }, g, s, p, mem, DT), p, { groundHeight: -1e5 }, DT);
+          const d = angleDiff(s.heading, was);
+          turned += d;
+          best = Math.max(best, d / DT);
+        }
+        expect(best, `${id} ${f} ${throttle}`).toBeLessThan(most);
+        expect(t, `${id} ${f} ${throttle}`).toBeGreaterThan(quickest);
       }
     }
   });
