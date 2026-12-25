@@ -481,6 +481,8 @@ label.check input { flex: none; }
   background: linear-gradient(160deg, #b58cff, #7a4fe0); color: #fff; text-align: left; box-shadow: 0 7px 0 rgba(0,0,0,.22);
 }
 .free-resume-go:active { transform: translateY(5px); box-shadow: 0 2px 0 rgba(0,0,0,.22); }
+.free-resume-go.other { flex: 0 1 auto; min-width: 240px; background: linear-gradient(160deg, #5fa8f5, #2f6fd0); }
+.free-resume-go.other b { font-size: 24px; }
 .free-resume-icon { width: 54px; height: 54px; transform: rotate(45deg); flex: none; }
 .free-resume-text { display: flex; flex-direction: column; gap: 2px; }
 .free-resume-text b { font-size: 30px; font-weight: 900; }
@@ -852,6 +854,7 @@ label.check input { flex: none; }
 .walk-btn svg { width: 30px; height: 30px; }
 .walk-btn.small { width: 72px; height: 64px; border-radius: 18px; font-size: 13px; }
 .walk-btn.action { width: auto; min-width: 150px; height: 80px; border-radius: 999px; padding: 0 26px; background: var(--sun); color: var(--ink); font-size: 24px; font-weight: 900; box-shadow: 0 5px 0 var(--sun-deep); animation: getout-in .3s ease; }
+.walk-btn.action.other { background: rgba(16,35,58,.8); color: #fff; box-shadow: 0 5px 0 rgba(0,0,0,.3); min-width: 0; padding: 0 20px; font-size: 20px; }
 .walk-hint { position: absolute; left: 50%; top: calc(18px + var(--safe-t)); transform: translateX(-50%); padding: 10px 18px; border-radius: 16px; background: rgba(16,35,58,.85); color: #fff; font-size: 18px; font-weight: 800; pointer-events: none; }
 .walk-start { display: flex; align-items: center; gap: 12px; align-self: flex-start; border: none; border-radius: 999px; padding: 8px 18px 8px 12px; background: var(--card); color: var(--ink); font-size: 18px; font-weight: 800; box-shadow: 0 4px 0 rgba(0,0,0,.15); }
 .walk-start b { min-width: 44px; padding: 4px 10px; border-radius: 999px; background: #e8eef7; text-align: center; }

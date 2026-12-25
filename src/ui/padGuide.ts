@@ -34,6 +34,7 @@ const TEXT: Record<Tab, Partial<Record<Key, [string, string]>>> = {
     RS: ["Click right stick", "Look ahead again"],
     A: ["A", "Jump"],
     X: ["X", "Use: doors and seats"],
+    B: ["B", "The other one, if two are near"],
     VIEW: ["View", "Your eyes / over your shoulder"],
     MENU: ["Menu", "Pause"],
   },

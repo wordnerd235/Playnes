@@ -20,6 +20,7 @@ export class WalkPad {
   private jumpQueued = false;
   onLook: (dYaw: number, dPitch: number) => void = () => {};
   onAction: () => void = () => {};
+  onOther: () => void = () => {};
   onView: () => void = () => {};
   onPause: () => void = () => {};
   onSay: () => void = () => {};
@@ -29,6 +30,7 @@ export class WalkPad {
   private hudBtn: HTMLButtonElement;
   private flyBtn: HTMLButtonElement;
   private actionBtn: HTMLButtonElement;
+  private otherBtn: HTMLButtonElement;
   private hintEl: HTMLElement;
   private stickBase: HTMLElement;
   private stickKnob: HTMLElement;
@@ -138,7 +140,10 @@ export class WalkPad {
     const right = el("div", "walk-right");
     this.actionBtn = btn("action", `<span></span>`, "Action", () => this.onAction());
     this.actionBtn.hidden = true;
-    right.append(this.actionBtn, btn("jump", `<b>⤒</b><span>Jump</span>`, "Jump", () => (this.jumpQueued = true)));
+    // (Two things within reach, a seat and the door: the second one.)
+    this.otherBtn = btn("action other", `<span></span>`, "The other thing in reach", () => this.onOther());
+    this.otherBtn.hidden = true;
+    right.append(this.otherBtn, this.actionBtn, btn("jump", `<b>⤒</b><span>Jump</span>`, "Jump", () => (this.jumpQueued = true)));
     this.hintEl = el("div", "walk-hint");
     this.hintEl.hidden = true;
     this.root.append(area, top, right, this.hintEl);
@@ -153,10 +158,13 @@ export class WalkPad {
     return j;
   }
 
-  /** The big action button: shown with this label, or hidden (null). */
-  setAction(label: string | null): void {
-    this.actionBtn.hidden = !label;
-    if (label) (this.actionBtn.firstElementChild as HTMLElement).textContent = label;
+  /** The big action button, and the second one beside it: shown with these labels, or hidden (null). */
+  setAction(label: string | null, other: string | null = null): void {
+    for (const [b, text] of [[this.actionBtn, label], [this.otherBtn, other]] as const) {
+      if (b.hidden === !!text) b.hidden = !text;
+      const span = b.firstElementChild as HTMLElement;
+      if (text && span.textContent !== text) span.textContent = text;
+    }
   }
 
   /** Riding in a friend's playne: the instruments button (shown, and whether they're on). */

@@ -83,6 +83,7 @@ export class Controls {
   readonly padYoke = new HeldStick();
   private padJump = false;
   private padAct = false;
+  private padOther = false;
 
   constructor() {
     pad.onButton((i, down) => this.onPadButton(i, down));
@@ -228,7 +229,7 @@ export class Controls {
     this.state.brake = brake;
   }
 
-  private walkPrev = { jump: false, act: false, view: false };
+  private walkPrev = { jump: false, act: false, other: false, view: false };
 
   /**
    * Walking (call once per frame): W/S or up/down arrows move, A/D step sideways, left/right
@@ -236,7 +237,7 @@ export class Controls {
    * stick moves, right stick looks, A jumps, X acts (the View button switches view and Menu
    * pauses: onPadButton).
    */
-  walkInput(dt: number): { fwd: number; side: number; turn: number; lookUp: number; run: boolean; jump: boolean; act: boolean; view: boolean } {
+  walkInput(dt: number): { fwd: number; side: number; turn: number; lookUp: number; run: boolean; jump: boolean; act: boolean; other: boolean; view: boolean } {
     const k = this.keys;
     let fwd = 0, side = 0, turn = 0, lookUp = 0;
     if (k.has("w") || k.has("ArrowUp")) fwd += 1;
@@ -247,6 +248,7 @@ export class Controls {
     if (k.has("ArrowLeft")) turn -= 1;
     let jump = k.has(" ");
     let act = k.has("e") || k.has("Enter");
+    let other = k.has("q");
     let view = false;
     let padRun = false;
     if (pad.connected && this.padMode === "game") {
@@ -261,8 +263,9 @@ export class Controls {
       // (A and X arrive as presses: onPadButton.)
       jump ||= this.padJump;
       act ||= this.padAct;
+      other ||= this.padOther;
     }
-    this.padJump = this.padAct = false;
+    this.padJump = this.padAct = this.padOther = false;
     const p = this.walkPrev;
     const out = {
       fwd: clamp(fwd, -1, 1),
@@ -272,9 +275,10 @@ export class Controls {
       run: k.has("Shift") || padRun,
       jump: jump && !p.jump,
       act: act && !p.act,
+      other: other && !p.other,
       view: view && !p.view,
     };
-    this.walkPrev = { jump, act, view };
+    this.walkPrev = { jump, act, other, view };
     return out;
   }
 
@@ -359,6 +363,9 @@ export class Controls {
       case PB.X:
         if (walking) this.padAct = true;
         else this.emit("use"); // (the radio when a call is waiting, else stand up or get out)
+        break;
+      case PB.B:
+        if (walking) this.padOther = true;
         break;
       case PB.Y:
         // In the air: speedbrakes out / in. On the ground it's the brakes, while held (update).

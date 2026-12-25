@@ -6,7 +6,7 @@ import { asset } from "../assets.ts";
 import { Cartesian3, Color, Matrix4, Transforms, Cartesian4, Matrix3 } from "cesium";
 import type { CloudLayer, EngineModel, EnginePoint, FlatShapes, PointSet } from "../engine/types.ts";
 import { AIRCRAFT, CHINOOK_PERF, isHelicopter, type AircraftDef } from "../data/aircraft.ts";
-import { stepHeli } from "../sim/heli.ts";
+import { heliVelocity, stepHeli } from "../sim/heli.ts";
 import { nearestIndex, offRoute, planRoute, turnsFor, type RoutePlan, type Turns } from "../sim/route.ts";
 import { SkyGuide } from "./skyGuide.ts";
 import { AIRPORTS, airportByCode, areaAt, LANDMARKS, type Airport, type Landmark } from "../data/airports.ts";
@@ -1404,6 +1404,7 @@ export class FlightSession {
       gearDown: r.gearDown,
       onGround: r.onGround,
     });
+    if (this.heli) Object.assign(heliVelocity(s), { fwd: s.onGround ? 0 : s.speed, side: 0 });
     if (s.onGround) s.alt = this.groundHeightAt(s);
     else s.alt = Math.max(s.alt, this.groundHeightAt(s) + 30);
     this.d.controls.setThrottle(r.throttle, false);
@@ -1619,7 +1620,7 @@ export class FlightSession {
       powerGlide: !landingZone && !this.d.autoSpeed,
       // Free Flight: full stick is a 60-degree steep turn (the fighter can roll much further; jets
       // with speed to spare, up to their g limit).
-      maxBank: tightestBank(s, p, this.ac.kind === "fighter" ? 80 : 60, this.d.realControls ? 0 : c.pitch),
+      maxBank: tightestBank(s, p, 60, this.d.realControls ? 0 : c.pitch),
     };
     let roll = c.roll;
     let pitch = c.pitch;
@@ -3358,6 +3359,7 @@ export class FlightSession {
         pad.onLook = (dy, dp) => this.walker?.addLook(dy, dp);
         pad.onView = () => this.walker?.toggleView();
         pad.onAction = () => this.walkAction();
+        pad.onOther = () => this.walker?.act(true);
         pad.onPause = () => this.d.controls.emit("pause");
         pad.onSay = () => {
           if (this.d.net) chat.pick(this.d.net, () => this.d.audio.sfx("click"));
@@ -3453,6 +3455,7 @@ export class FlightSession {
     if (k.turn || k.lookUp) w.addLook(k.turn * 110, k.lookUp * 70);
     if (k.view) w.toggleView();
     if (k.act) this.walkAction();
+    if (k.other && w.link) w.act(true);
     // What the walker asked for: the door, or the controls (sat in the pilot's seat).
     for (let e = w.takeEvent(); e; e = w.takeEvent()) {
       if (e.type === "door") {
@@ -3478,7 +3481,7 @@ export class FlightSession {
       jump: k.jump || pad.takeJump(),
     });
     w.updateCamera();
-    if (w.link) pad.setAction(w.actionLabel());
+    if (w.link) pad.setAction(w.actionLabel(), w.otherLabel());
     else pad.setAction(w.doorDistance() < 2.2 ? "Climb in" : null);
     pad.setSay(this.d.net?.status === "ready" && this.d.net.friends.size > 0);
     pad.setHint(w.bumped > 1.5 ? "Too high to climb: find another way!" : null);

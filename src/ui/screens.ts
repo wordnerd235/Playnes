@@ -10,6 +10,7 @@ import { deliverSave, makeSave, readSave } from "../game/saveFile.ts";
 import { buy, canBuy, charterKey, charterPlaneId, charterRewards, REWARDS, landedBefore, owns, waitingForOthers, type Progress, type Reward } from "../game/progress.ts";
 import type { Settings } from "../game/settings.ts";
 import { deviceClass } from "../world/device.ts";
+import { inPlayne } from "../game/otherPlayne.ts";
 import { PHOTO_LISTS } from "../world/photoData.ts";
 import type { AirTemp } from "../sim/physics.ts";
 import type { TimeOfDay } from "../engine/types.ts";
@@ -579,18 +580,23 @@ export class Screens {
       let near = AIRPORTS[0];
       for (const a of AIRPORTS) if (distance(save, a) < distance(save, near)) near = a;
       const nm = Math.round(distance(save, near) / NM);
-      const plane = aircraftById(save.aircraft);
+      const plane = aircraftById(save.aircraft), mine = aircraftById(p.selectedPlane);
+      const go = (snap: FreeSnapshot) => {
+        this.host.sfx("click");
+        this.host.startMission({ kind: "sandbox", airport: snap.airport, resume: snap });
+      };
       const where = save.onGround && nm < 2 ? `On the ground at ${near.spoken}` : `${nm} nm from ${near.spoken}, ${Math.round(save.alt / 0.3048 / 100) * 100} ft`;
       resume = h("div.free-resume", {}, [
         h("button.free-resume-go", {
           type: "button",
-          onclick: () => {
-            this.host.sfx("click");
-            this.host.startMission({ kind: "sandbox", airport: save.airport, resume: save });
-          },
+          onclick: () => go(save),
         }, [
           h("span.free-resume-icon", { html: ICONS.plane }),
           h("span.free-resume-text", {}, [h("b", {}, "Keep flying"), h("span", {}, `${plane.maker} ${plane.model} · ${where}`)]),
+        ]),
+        // Another playne picked in the hangar since: the same place in that one.
+        mine.id === plane.id ? null : h("button.free-resume-go.other", { type: "button", onclick: () => go(inPlayne(save, mine)) }, [
+          h("span.free-resume-text", {}, [h("b", {}, `Switch to your ${mine.model}`), h("span", {}, "Same place, in the playne you picked")]),
         ]),
         h("button.btn.link.free-resume-clear", {
           type: "button",

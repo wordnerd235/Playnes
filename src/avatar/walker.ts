@@ -244,6 +244,13 @@ export class Walker {
   }
 
   toggleView(): void {
+    // Sitting in a cabin: your eyes, then you in your seat, then the playne from outside.
+    if (this.sofaView && this.view === "third" && !this.outside) {
+      this.outside = true;
+      this.orbit = { yaw: 0, pitch: 0 };
+      return;
+    }
+    this.outside = false;
     this.view = this.view === "first" ? "third" : "first";
     // Sitting as a passenger, the outside view starts behind the playne, a little above it.
     if (this.view === "third") this.orbit = { yaw: 0, pitch: 0 };
@@ -261,9 +268,16 @@ export class Walker {
   /** How far you've turned side-on to squeeze down a narrow aisle (0..1). */
   private crab = 0;
 
+  /** The third view while sitting has got to the outside one (Test3). */
+  private outside = false;
+  /** Sitting in a cabin with room for a camera (Test3): the third view starts in there with you. */
+  private get sofaView(): boolean {
+    return !!MOVES && this.where === "seat" && !!this.seat && this.seat.kind !== "pilot" && !!this.link?.cabin?.floors?.length;
+  }
+
   /** Sitting in a passenger's (or co-pilot's) seat: the "View" button looks at the playne from outside. */
   get orbiting(): boolean {
-    return this.view === "third" && this.where === "seat" && !!this.seat && this.seat.kind !== "pilot" && !!this.playne;
+    return this.view === "third" && (this.outside || !this.sofaView) && this.where === "seat" && !!this.seat && this.seat.kind !== "pilot" && !!this.playne;
   }
 
   /** Look straight ahead again (the controller's right stick click). */
@@ -297,6 +311,7 @@ export class Walker {
 
   /** Start walking inside afresh (Test3's movement). */
   private freshWalk(): void {
+    this.stick.was = NaN; // (the camera was somewhere else before)
     this.walkBody = MOVES?.walk() ?? null;
     this.fig = null;
     this.hop = this.hopV = this.wind = this.give = 0;
@@ -311,6 +326,7 @@ export class Walker {
   /** Start sitting in a seat (getting up from it is your next action). */
   enterSeat(seat: CabinSeat): void {
     this.where = "seat";
+    this.outside = false;
     this.fig = null;
     this.seat = seat;
     const k = seatFit(seat, this.scale, this.look.hat);
@@ -352,13 +368,49 @@ export class Walker {
 
   /** What the action button would do right now ("Open door", "Sit", ...), or null. */
   actionLabel(): string | null {
+    const two = this.both();
+    return two ? two[0] : this.oneLabel();
+  }
+
+  /** The other thing within reach, if there are two (a seat and the door): the second button. */
+  otherLabel(): string | null {
+    return this.both()?.[1] ?? null;
+  }
+
+  /**
+   * Test3: a door and a seat (or the way in) both within reach, the likelier first. In a small
+   * jet's entrance the pilot's seat is as near as the door, and the seat always won: the PC-12's
+   * door couldn't be opened from inside, nor the Cessna's closed from outside (owner, 25 Dec).
+   */
+  private both(): [string, string] | null {
+    const cabin = this.link?.cabin;
+    if (!MOVES || !cabin || this.goTo) return null;
+    const open = this.link!.doorTarget() > 0.5;
+    if (this.where === "ground") return open && this.oneLabel() === "Climb in" ? ["Climb in", "Close door"] : null;
+    if (this.where !== "cabin") return null;
+    const seat = this.nearSeat(), reach = this.doorReach();
+    if (!seat || reach > 0.75) return null;
+    const sit = seat.kind === "pilot" && !this.link!.guest ? "Fly" : "Sit", door = open ? "Close door" : "Open door";
+    // The one you face.
+    const off = (x: number, z: number) => Math.abs(((Math.atan2(-(x - this.local[0]), z - this.local[2]) / DEG - this.heading + 540) % 360) - 180);
+    return off(cabin.door.outside[0], cabin.door.outside[1]) < off(seat.hip[0], seat.hip[2]) ? [door, sit] : [sit, door];
+  }
+
+  /** Metres to where the door is opened and closed from inside (Infinity in the air, or with no such place). */
+  private doorReach(): number {
+    const inside = this.link?.cabin?.door.inside;
+    return inside && !this.link!.flying() ? Math.hypot(this.local[0] - Math.min(inside[0], this.stairsRoom()), this.local[2] - inside[1]) : Infinity;
+  }
+
+  private oneLabel(): string | null {
+    if (this.goTo) return null; // (on the way to do it)
     const cabin = this.link?.cabin;
     if (!cabin || this.where === "move") return this.where === "ground" && this.doorDistance() < 2.2 && !cabin ? "Climb in" : null;
     const open = this.link!.doorTarget() > 0.5;
     if (this.where === "ground") {
       if (this.doorDistance() > ACT_DIST + 0.6) return null;
       if (!open) return "Open door";
-      if (cabin.door.kind === "car" && this.link!.door() > 0.8) return this.link!.guest && !this.guestSeat() ? null : "Climb in";
+      if (cabin.door.kind === "car" && this.link!.door() > 0.8) return this.link!.guest && !this.guestSeat() ? (MOVES ? "Close door" : null) : "Climb in";
       return "Close door";
     }
     if (this.where === "seat") {
@@ -369,19 +421,74 @@ export class Walker {
     // In the cabin: a seat to sit in, or the door.
     // (Whichever is nearer: the Chinook's last troop seats are close to its ramp.)
     const seat = this.nearSeat();
-    const inside = cabin.door.inside;
-    const dDoor = inside && !this.link!.flying() ? Math.hypot(this.local[0] - Math.min(inside[0], this.stairsRoom()), this.local[2] - inside[1]) : Infinity;
+    const dDoor = this.doorReach();
     const dSeat = seat?.stand ? Math.hypot(this.local[0] - seat.stand[0], this.local[2] - seat.stand[1]) : Infinity;
     if (seat && dSeat <= dDoor + (MOVES ? 0.1 : 0)) return seat.kind === "pilot" && !this.link!.guest ? "Fly" : "Sit";
     if (dDoor < 0.75) return open ? "Close door" : "Open door";
     return seat ? (seat.kind === "pilot" && !this.link!.guest ? "Fly" : "Sit") : null;
   }
 
-  /** Do what the action button says. */
-  act(): void {
-    const label = this.actionLabel();
+  /** Beside the shut door with its stairs folded up inside it: as far in as the body needs, if there is floor; else the best there is (x). */
+  private doorSpot(): number | null {
+    const d = this.link?.cabin?.door;
+    if (d?.stowed === undefined || !d.inside) return null;
+    const best = d.stowed - 0.27 * this.scale, z = d.inside[1];
+    for (let x = best; x > -0.6; x -= 0.02) if (this.floorAt(x, z)) return x;
+    for (let x = best; x < d.stowed; x += 0.02) if (this.floorAt(x, z)) return x;
+    return null;
+  }
+
+  /**
+   * Where to stand for the door to close (playne frame), or null if you are clear already: inside,
+   * back from the stairs folding up into the doorway; beside a car's kind of door, out of its way.
+   */
+  private clearOfDoor(): { x: number; z: number } | null {
+    const cabin = this.link?.cabin, d = cabin?.door;
+    if (!MOVES || !cabin || !d) return null;
+    if (this.where === "cabin") {
+      if (d.stowed === undefined || !d.inside) return null;
+      const z = d.inside[1], rail = cabin.stairs?.rail, [x0, , z0] = this.local;
+      if (rail && (z0 < rail.z[0] - 0.2 || z0 > rail.z[1] + 0.2)) return null;
+      const to = this.doorSpot();
+      return to !== null && x0 > to + 0.03 ? { x: to, z } : null;
+    }
+    if (this.where !== "ground" || !d.entry) return null;
+    // The hinge is at the front post, and the door as long as the opening.
+    const sd = d.right ? -1 : 1, hx = d.entry.post[0] * sd, hz = d.entry.post[2], long = hz - d.entry.rear[2] + 0.4;
+    const p = this.toPlayne(this.lat, this.lon), dx = p.x - hx, dz = p.z - hz, n = Math.hypot(dx, dz) || 1;
+    if (n >= long - 0.02) return null;
+    const x = Math.max(0.6, (dx / n) * sd * long);
+    return { x: hx + sd * x, z: hz - Math.sqrt(Math.max(0, long * long - x * x)) * (dz > 0 ? -1 : 1) };
+  }
+
+  /** Stepping to a place by themselves, then doing something: closing the door. */
+  private goTo: { x: number; z: number; then: WalkEvent | null; left: number } | null = null;
+
+  /** The way to go (playne frame, metres a second) while stepping to that place; null when there. */
+  private steer(x: number, z: number, dt: number, most: number): [number, number] | null {
+    const g = this.goTo;
+    if (!g) return null;
+    const dx = g.x - x, dz = g.z - z, n = Math.hypot(dx, dz);
+    g.left -= dt;
+    if (n < 0.03 || g.left < 0) {
+      if (g.then) this.events.push(g.then);
+      this.goTo = null;
+      return null;
+    }
+    const v = Math.min(most, n * 6 + 0.1);
+    return [(dx / n) * v, (dz / n) * v];
+  }
+
+  /** Do what the action button says (or the second button: the other thing within reach). */
+  act(other = false): void {
+    const label = other ? this.otherLabel() : this.actionLabel();
     if (!label) return;
     const cabin = this.link?.cabin;
+    const aside = label === "Close door" ? this.clearOfDoor() : null;
+    if (aside) {
+      this.goTo = { ...aside, then: { type: "door", open: false }, left: 2 };
+      return;
+    }
     if (label === "Open door" || label === "Close door") {
       this.events.push({ type: "door", open: label === "Open door" });
       return;
@@ -522,7 +629,8 @@ export class Walker {
       this.climbOut();
     }
     if (this.where !== "seat") this.outWhenOpen = false;
-    if (this.where !== "cabin") this.stick.was = NaN;
+    if (this.where !== "cabin" || this.view === "first") this.stick.was = NaN;
+    if (this.where !== "cabin" && this.where !== "ground") this.goTo = null;
     if (this.where === "move") this.updateMove(dt);
     else if (this.where === "cabin") this.updateCabin(dt, input);
     else if (this.where === "seat") this.pose(seatPose(this.seat!, this.scale, this.seat!.kind === "pilot" ? (this.link?.seat ?? undefined) : undefined, this.view === "third" ? 0 : -this.pitch * 0.3 * DEG, this.look.hat));
@@ -669,7 +777,7 @@ export class Walker {
   /** How near the shut (or closing) door you can stand, with its stairs folded away on the inside (x; Test3). */
   private stairsRoom(): number {
     const d = this.link?.cabin?.door;
-    return d?.stowed === undefined || this.link!.door() >= 0.6 ? Infinity : Math.max(d.stowed - 0.2 * this.scale, Math.min(d.inside?.[0] ?? 0.1, 0.1));
+    return d?.stowed === undefined || this.link!.door() >= 0.6 ? Infinity : (this.doorSpot() ?? 0) + 0.03;
   }
 
   /** The foot of the steps: walking past it puts you back on the ground. */
@@ -705,6 +813,21 @@ export class Walker {
       wx = (-Math.sin(yr) * f - Math.cos(yr) * s) * speed;
       wz = (Math.cos(yr) * f - Math.sin(yr) * s) * speed;
     }
+    // Someone else closing the door: step in out of its way; or, still out on the steps, down off them.
+    if (MOVES && !this.goTo && this.link!.doorTarget() < 0.5 && this.link!.door() > 0) {
+      const st = this.link!.cabin!.stairs;
+      if (st && this.local[0] > st.sill[0] + 0.05) {
+        this.mixT = 1;
+        return this.toGround(this.local, this.link!.cabin!.door.outside);
+      }
+      const to = this.clearOfDoor();
+      if (to) this.goTo = { ...to, then: null, left: 2 };
+    }
+    const going = this.steer(this.local[0], this.local[2], dt, CABIN_WALK);
+    if (going) {
+      [wx, wz] = going;
+      if (mag <= 0.05) this.stick.off = 0;
+    }
     const k = 1 - Math.exp(-dt * 12);
     this.lvel.x += (wx - this.lvel.x) * k;
     this.lvel.z += (wz - this.lvel.z) * k;
@@ -725,7 +848,7 @@ export class Walker {
       if (mag > 0.05) this.bumped += dt;
     }
     // Test3: walking at the edge of a doorway or a narrow aisle takes you round into it.
-    if (MOVES && mag > 0.05) {
+    if (MOVES && (mag > 0.05 || going)) {
       const along = Math.abs(wx) > Math.abs(wz) ? 0 : 1, v = along ? wz : wx, stuck = Math.abs((along ? z : x) - this.local[along ? 2 : 0]) < Math.abs(v) * dt * 0.3;
       if (stuck) {
         for (let d = 0.02; d <= 0.36; d += 0.02) {
@@ -774,7 +897,7 @@ export class Walker {
     const want = this.duckFor(this.headroom);
     this.duck += (want - this.duck) * (1 - Math.exp(-dt * (want > this.duck ? 30 : 8)));
     if (this.view === "first") this.heading = this.yaw;
-    else if (Math.hypot(this.lvel.x, this.lvel.z) > 0.2) {
+    else if (!going && Math.hypot(this.lvel.x, this.lvel.z) > 0.2) { // (backing away from the door, they keep facing it)
       const want = Math.atan2(-this.lvel.x, this.lvel.z) / DEG;
       const d = ((want - this.heading + 540) % 360) - 180;
       this.heading = (this.heading + d * (1 - Math.exp(-dt * 10)) + 360) % 360;
@@ -830,6 +953,11 @@ export class Walker {
       // East/north of "forward" and "right" for this camera yaw.
       we = (Math.sin(yr) * f + Math.cos(yr) * s) * speed;
       wn = (Math.cos(yr) * f - Math.sin(yr) * s) * speed;
+    }
+    if (this.goTo && this.playne) {
+      const at = this.toPlayne(this.lat, this.lon), go = this.steer(at.x, at.z, dt, WALK * 0.8), hr = this.playne.heading * DEG;
+      // (The playne's x is to its left.)
+      if (go) [we, wn] = [Math.sin(hr) * go[1] - Math.cos(hr) * go[0], Math.cos(hr) * go[1] + Math.sin(hr) * go[0]];
     }
     // Quick to start and stop on the ground; little control in mid-air.
     const k = 1 - Math.exp(-dt * (this.airborne ? 1.5 : 12));
@@ -1100,55 +1228,65 @@ export class Walker {
 
   /**
    * Test3, inside a cabin: far enough back to see your whole body, looking at your middle. The
-   * cabin is narrow, so the camera stays in the aisle, behind or in front of you; when a wall is
-   * closer than that, it stands beyond the wall and what is on its side of it isn't drawn.
+   * cabin is narrow, so the camera stays in the aisle, behind or in front of you, and never goes
+   * into a wall or a seat: near the end of the cabin it comes closer (over the cockpit seats at
+   * the front), or looks from your other side. (It used to stand beyond the wall with everything
+   * on its side of it left out: the last seats rolled up as you walked by them, 25 Dec.)
    */
   private aisleCamera(eye: V3, dir: V3, up: V3): V3 {
-    const fl = this.link!.cabin!.floors!, yr = this.yaw * DEG, c = Math.cos(yr);
+    const cabin = this.link!.cabin!, fl = cabin.floors!, yr = this.yaw * DEG, c = Math.cos(yr);
     const open = Math.max(...fl.filter((f) => !f[6]).map((f) => Math.min(-f[0], f[1])), 0.1); // half the aisle's width
-    // Sitting down (or getting up): from the seat's front, or its back would hide you.
-    const front = this.where === "move" && this.seat && this.seat.kind !== "pilot" && this.seat.kind !== "copilot" ? Math.cos(this.seat.facing * DEG) : 0;
+    // In a seat, or on the way into or out of one: from its front, or its back would hide you.
+    const seated = (this.where === "move" || this.where === "seat") && !!this.seat && this.seat.kind !== "pilot" && this.seat.kind !== "copilot";
+    const front = seated && this.where === "move" ? Math.cos(this.seat!.facing * DEG) : 0, face = seated && this.where === "seat" ? -1 : 1;
     if (Math.abs(front) > 0.5) this.camEnd = -Math.sign(front);
-    else if (Math.abs(c) > 0.26) this.camEnd = Math.sign(c);
-    const back = front && open < 0.3 ? 1.15 : 2.1; // (the small jets' seats face each other: from between them)
-    const here = this.floorAt(this.local[0], this.local[2]);
-    const z0 = Math.min(...fl.map((f) => f[2])) - 0.1, z1 = Math.max(...fl.map((f) => f[3])) + 0.25;
+    else if (Math.abs(c) > 0.26) this.camEnd = face * Math.sign(c);
+    const full = seated && open < 0.3 ? 1.15 : 2.1; // (the small jets' seats face each other: from between them)
+    // How far the camera can go each way: the cabin's end, or as far as the pilots' heads.
+    const crew = cabin.seats.find((q) => q.kind === "pilot")?.hip[2] ?? -Infinity;
+    const z0 = Math.min(...fl.map((f) => f[2])) + 0.02, z1 = Math.max(...fl.map((f) => f[3]), crew + 0.05);
+    const room = (end: number) => (end > 0 ? eye[2] - z0 : z1 - eye[2]);
+    if (room(this.camEnd) < (this.camTurned ? 0.85 : 0.6) && room(-this.camEnd) > 1.1) {
+      this.camTurned = true;
+      this.camEnd = -this.camEnd;
+    } else this.camTurned = false;
+    const back = clamp(room(this.camEnd), 0.55, full);
     // To the side only as far as there is aisle: past that a headrest gets in the way.
-    const behind = eye[2] - this.camEnd * back;
-    const half = behind < z0 || behind > z1 ? 0.1 : clamp(open, 0.1, 0.5);
-    const side = clamp(eye[0] + Math.sin(yr) * back, -half, half);
-    const z = eye[2] - this.camEnd * Math.sqrt(back * back - Math.min(back - 0.5, Math.abs(side - eye[0])) ** 2);
-    const zi = clamp(z, z0, z1);
-    const over = fl.filter((f) => f[6] !== 2 && f[2] < Math.max(zi, eye[2]) && f[3] > Math.min(zi, eye[2])).map((f) => f[5]);
-    const ceil = Math.min(...over, here?.ceil ?? Infinity, this.cabinBox().top + 0.08);
-    const at: V3 = [eye[0], eye[1] - (back < 2 ? 0.2 : 0.5) * this.scale, eye[2]];
-    // (Beyond a wall it looks level and straight along the cabin, so the wall is cut off straight.)
-    const past = Math.abs(z - zi), level = clamp(past / 0.5, 0, 1), high = clamp(eye[1] + 0.1 - Math.sin(this.pitch * DEG) * back * 0.8, this.local[1] + 0.3, ceil - 0.2);
-    const y = high + (at[1] - high) * level, x = side + (eye[0] - side) * level;
-    this.lookAt([x, y, z], at, dir, up);
-    if (past > 0) this.cutAway([x, y, z], dir, [-1.1, 1.1].flatMap((wx): V3[] => [[wx, this.local[1] - 0.1, zi], [wx, ceil + 0.1, zi]]), back - 0.5);
-    return [x, y, z];
+    const half = eye[2] - this.camEnd * back > crew - 0.75 ? 0.06 : clamp(open, 0.1, 0.5);
+    const side = clamp(eye[0] + face * Math.sin(yr) * full, -half, half);
+    const z = eye[2] - this.camEnd * Math.sqrt(back * back - Math.min(back - 0.5, Math.abs(side - eye[0]) * 0.8) ** 2);
+    const over = fl.filter((f) => f[6] !== 2 && f[2] < Math.max(z, eye[2]) && f[3] > Math.min(z, eye[2])).map((f) => f[5]);
+    const ceil = Math.min(...over, this.floorAt(this.local[0], this.local[2])?.ceil ?? Infinity, this.cabinBox().top + 0.08);
+    // (Close up, look less far down and with a wider view, so there's still most of you in it.)
+    const near = clamp((1.6 - back) / 0.9, 0, 1);
+    const at: V3 = [eye[0], eye[1] - (full < 2 ? 0.2 : 0.5 - 0.2 * near) * this.scale, eye[2]];
+    const y = clamp(eye[1] + 0.1 - Math.sin(this.pitch * DEG) * back * 0.8, this.local[1] + 0.3, ceil - 0.2);
+    this.lookAt([side, y, z], at, dir, up, 72 + 14 * near);
+    return [side, y, z];
   }
+
+  /** The camera is at your other side, there being no room for it behind you. */
+  private camTurned = false;
 
   /** The same in the doorway and on the steps: from outside as you come in, from the aisle as you go out. */
   private stepsCamera(eye: V3, dir: V3, up: V3): V3 {
-    const back = 2.3, sy = Math.sin(this.yaw * DEG), sh = Math.sin(this.heading * DEG);
+    const full = 2.3, sy = Math.sin(this.yaw * DEG), sh = Math.sin(this.heading * DEG);
     if (Math.abs(sy) > 0.5) this.stepEnd = Math.sign(sy);
     else if (Math.abs(sh) > 0.5) this.stepEnd = Math.sign(sh);
     const at: V3 = [eye[0], eye[1] - 0.45 * this.scale, eye[2]];
-    const x = eye[0] + this.stepEnd * back, wall = -0.2, past = Math.max(0, wall - x);
+    // (No further in than the aisle: past it are the seats and the far wall.)
+    const x = Math.max(eye[0] + this.stepEnd * full, -0.1), back = Math.abs(x - eye[0]), near = clamp((1.6 - back) / 0.9, 0, 1);
     const inside = x < 1.1, high = eye[1] + 0.15 - Math.sin(this.pitch * DEG) * back * 0.8;
     // (From inside, look down over the sill as they go down the steps.)
     const floor = this.floorAt(0, eye[2])?.y ?? this.local[1];
     const y = inside ? Math.max(at[1] + 0.05, Math.min(floor + 1.35, eye[1] + 0.9)) : Math.max(this.local[1] + 0.3, high, 0.4);
     const pos: V3 = [x, y, eye[2] - clamp(Math.cos(this.yaw * DEG) * back, inside ? 0 : -0.7, inside ? 0 : 0.7)];
-    this.lookAt(pos, at, dir, up);
-    if (past > 0) this.cutAway(pos, dir, [[wall, floor, pos[2]], [wall, y + 0.2, pos[2]]], back - 0.6);
+    this.lookAt(pos, at, dir, up, 72 + 14 * near);
     return pos;
   }
 
   /** Point the camera (dir and up, changed in place) from one spot at another; what's in the way of "forward" follows. */
-  private lookAt(from: V3, at: V3, dir: V3, up: V3): void {
+  private lookAt(from: V3, at: V3, dir: V3, up: V3, fov = 72): void {
     const d: V3 = [at[0] - from[0], at[1] - from[1], at[2] - from[2]], n = Math.hypot(...d);
     for (const i of [0, 1, 2]) dir[i] = d[i] / n;
     const ux = -dir[1] * dir[0], uy = 1 - dir[1] * dir[1], uz = -dir[1] * dir[2], un = Math.hypot(ux, uy, uz);
@@ -1156,13 +1294,7 @@ export class Walker {
     up[1] = uy / un;
     up[2] = uz / un;
     this.camYaw = (Math.atan2(-dir[0], dir[2]) / DEG + 360) % 360;
-    this.world.engine.camera.fov = 72 * DEG;
-  }
-
-  /** Leave out everything nearer than the furthest of these points. */
-  private cutAway(from: V3, dir: V3, wall: V3[], most: number): void {
-    const far = Math.max(...wall.map((w) => (w[0] - from[0]) * dir[0] + (w[1] - from[1]) * dir[1] + (w[2] - from[2]) * dir[2]));
-    this.world.engine.camera.near = clamp(far + 0.02, 0.05, most);
+    this.world.engine.camera.fov = fov * DEG;
   }
 
   /**
