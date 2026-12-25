@@ -4,6 +4,7 @@
 // Heights come from the same function the physics uses, so the drawn ground is the flight
 // ground, runway pads included.
 
+import { detailDistance, detailWeight, lookAheadM, offMiddle, SHARE_FOCUS, ViewSpeed } from "./detailShare.ts";
 import type { PicturePacker } from "./packPictures.ts";
 import {
   BufferAttribute,
@@ -110,6 +111,14 @@ class Tile {
   drawnAt = 0;
   /** No overlay picture anywhere above this tile (outside the photo areas). */
   ovNone = false;
+  /** The piece whose own photo this one should show (`photosByNeed`), and until when not to ask again (ms). */
+  ovWant: Tile | null = null;
+  ovAgain = 0;
+  /** How soon it's needed: smaller is sooner. */
+  need = Infinity;
+  /** Has it a photo of its own, and can it split past the map's own detail (undefined: not looked up yet). */
+  photo?: boolean;
+  deeper?: boolean;
   /** The heights its mesh was built from (GRID x GRID, rows north to south). */
   hts: Float32Array | null = null;
   constructor(
@@ -298,6 +307,20 @@ export class QuadTerrain {
   packer: PicturePacker | null = null;
   /** Graphics memory the map pictures use now (bytes). */
   pictureBytes = 0;
+  /**
+   * Detail where you look and fly to, as on Google's map (detailShare.ts), and photos fetched by how soon they
+   * are needed. Without it (Test2) every direction gets the same: over Mobile in a fast jet more than
+   * half of the pieces and photos were behind the playne, the memory for them ran out, and the
+   * whole map went twice as coarse (owner, 25 Dec: "only doesn't load enough detail far enough away").
+   */
+  focus = false;
+  private viewSpeed = new ViewSpeed();
+  private ahead = new Vector3();
+  private viewDir = new Vector3();
+  private lastT = 0;
+  private updatedAt = 0;
+  private photoQueue = new Set<Tile>();
+  private photosComing = 0;
   /** Pieces within 3 km of the camera are split down to at least this zoom. */
   nearZoom = 14;
   /** Most new tiles built per frame (spreads the work so frames stay even). */
@@ -390,7 +413,7 @@ export class QuadTerrain {
     if (t.z < this.src.maxZoom) return true;
     const ov = this.src.overlay;
     if (!ov || t.z >= ov.maxZoom) return false;
-    return ov.url(t.x * 2, t.y * 2, t.z + 1) !== null || ov.url(t.x * 2 + 1, t.y * 2 + 1, t.z + 1) !== null;
+    return (t.deeper ??= ov.url(t.x * 2, t.y * 2, t.z + 1) !== null || ov.url(t.x * 2 + 1, t.y * 2 + 1, t.z + 1) !== null);
   }
 
   constructor(
@@ -415,6 +438,21 @@ export class QuadTerrain {
     const k = screenH / (2 * Math.tan((camera.fov * Math.PI) / 360));
     const cam = camera.position;
     const want: Tile[] = [];
+    /** Times a sixtieth of a second since the last frame: what may be done in this one. */
+    const frames = this.focus ? Math.min(12, Math.max(1, (t0 - this.updatedAt) / 16.7)) : 1;
+    this.updatedAt = t0;
+    let speed = 0;
+    if (this.focus) {
+      const dt = Math.min(0.25, (t0 - this.lastT) / 1000);
+      camera.getWorldDirection(_v);
+      if (t0 - this.lastT > 1000) this.viewDir.copy(_v);
+      else this.viewDir.lerp(_v, 1 - Math.exp(-dt / 0.35)).normalize();
+      this.lastT = t0;
+      const v = this.viewSpeed.update(cam, t0 / 1000);
+      speed = v.length();
+      this.ahead.copy(cam);
+      if (speed > 15) this.ahead.addScaledVector(v, lookAheadM(speed) / speed);
+    }
     let drawn = 0;
     this.pending = 0;
     for (const t of this.all) if (t.mesh) t.mesh.visible = false;
@@ -425,8 +463,16 @@ export class QuadTerrain {
       // Texel size on screen: a 256-pixel picture across the tile (the overlay's photos can be
       // bigger, so a tile with its own photo is that much sharper and splits later).
       const ov = this.src.overlay;
-      const px = ov && ov.tileSize && t.z <= ov.maxZoom && ov.url(t.x, t.y, t.z) !== null ? Math.max(256, ov.tileSize) : 256;
-      const sse = ((t.size / px) * k) / d;
+      const px = ov && ov.tileSize && t.z <= ov.maxZoom && (t.photo ??= ov.url(t.x, t.y, t.z) !== null) ? Math.max(256, ov.tileSize) : 256;
+      let sse = ((t.size / px) * k) / d;
+      if (this.focus) {
+        const L = _v.copy(t.centre).sub(cam).length(), off = offMiddle(_v.dot(this.viewDir), L, t.radius);
+        // (Behind you: enough to turn round to, no more.)
+        const w = detailWeight(SHARE_FOCUS, off, d, speed) * (off > 60 ? 0.6 : 1);
+        const at = detailDistance(d, Math.max(1, this.ahead.distanceTo(t.centre) - t.radius), speed);
+        t.need = at / w;
+        sse = (((t.size / px) * k) / at) * w;
+      }
       // Close to the camera, always fine pieces (zoom 14 and up, about 70 m between grid points):
       // coarser ones bridge over valleys and runways, and at an airport the drawn ground covered
       // part of the runway (the playne looked underground on its takeoff roll).
@@ -461,7 +507,8 @@ export class QuadTerrain {
       if (this.src.overlay && !t.ovNone) {
         // Its photo was let go (see below): find it again.
         if (t.ovTexture?.userData.gone) this.clearOverlay(t);
-        if (!t.ovTexture) this.overlayFor(t);
+        const w = t.ovWant, asked = w && (w.loadingOverlay || this.photoQueue.has(w));
+        if (!asked && (!t.ovTexture || (w && t.ovFrom !== w && t0 > w.ovAgain))) this.overlayFor(t);
       }
       drawn++;
       return true;
@@ -479,13 +526,16 @@ export class QuadTerrain {
       // there shows the ground metres off, and the playne looked sunk into it.
       let n = 0;
       for (const t of want) {
-        if (n >= 8 || (n >= this.buildPerFrame && gap(t) > 0)) break;
+        if (n >= 8 * frames || (n >= this.buildPerFrame * frames && gap(t) > 0)) break;
+        // (Even work in every frame: about 1 ms a piece on an iPad.)
+        if (this.focus && n > 0 && performance.now() - t0 > (gap(t) > 0 ? 3 : 7) * frames) break;
         if (!t.mesh && (this.src.heightReady?.(t.z, t.x, t.y) ?? true)) {
           this.build(t);
           n++;
         }
       }
     }
+    this.fetchPhotos();
     // Forget tiles not used for a while (about 10 s at 60 fps).
     if (this.frame % 60 === 0) {
       for (const t of this.all) {
@@ -674,7 +724,27 @@ export class QuadTerrain {
     let anc: Tile | null = t;
     while (anc && !(anc.ovTexture && anc.ovFrom === anc && !anc.ovTexture.userData.gone)) anc = anc.parent;
     if (anc) this.useOverlay(t, anc);
-    if (anc !== from) this.loadOverlay(t, from);
+    if (anc === from) t.ovWant = null;
+    else if (!this.focus) this.loadOverlay(t, from);
+    else {
+      t.ovWant = from;
+      if (!from.loadingOverlay && performance.now() > from.ovAgain) this.photoQueue.add(from);
+    }
+  }
+
+  /** `focus`: the photos asked for, the soonest needed first; not those of ground already left behind. */
+  private fetchPhotos(): void {
+    while (this.photosComing < 12 && this.photoQueue.size) {
+      let best: Tile | null = null;
+      for (const t of this.photoQueue) {
+        if (this.frame - t.usedAt > 30 || (t.ovTexture && t.ovFrom === t && !t.ovTexture.userData.gone)) this.photoQueue.delete(t);
+        else if (!best || t.need < best.need) best = t;
+      }
+      if (!best) return;
+      this.photoQueue.delete(best);
+      if (best.mesh) this.loadOverlay(best, best);
+      else best.ovAgain = performance.now() + 500;
+    }
   }
 
   private clearOverlay(t: Tile): void {
@@ -703,8 +773,15 @@ export class QuadTerrain {
     const url = this.src.overlay!.url(from.x, from.y, from.z);
     if (!url) return;
     from.loadingOverlay = true;
+    this.photosComing++;
+    // (Asked for again after a while if it can't be had, not in every frame.)
+    const over = (failed: boolean) => {
+      from.loadingOverlay = false;
+      this.photosComing--;
+      if (failed) from.ovAgain = performance.now() + 5000;
+    };
     const have = (tex: Texture) => {
-        from.loadingOverlay = false;
+        over(false);
         if (!t.mesh) {
           tex.dispose();
           return;
@@ -724,7 +801,7 @@ export class QuadTerrain {
         };
         fix(from);
     };
-    const usual = () => this.loader.load(url, (bmp) => (t.mesh ? have(uploadOnce(bmp)) : ((from.loadingOverlay = false), bmp.close?.())), undefined, () => (from.loadingOverlay = false));
+    const usual = () => this.loader.load(url, (bmp) => (t.mesh ? have(uploadOnce(bmp)) : (over(false), bmp.close?.())), undefined, () => over(true));
     if (!this.packer?.working) return void usual();
     this.packer.photo(url).then((p) => {
       if (!p) return usual();

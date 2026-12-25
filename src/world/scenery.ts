@@ -21,6 +21,8 @@ import { WaterMask } from "./watermask.ts";
 const COS35 = Math.cos((35 * Math.PI) / 180);
 
 interface Prop {
+  /** Which quarter of its square (real woods). */
+  q?: number;
   lat: number;
   lon: number;
   base: number;
@@ -40,6 +42,8 @@ interface PropNear {
 }
 /** Grid spacing for trees and houses, meters. */
 const PROP_CELL = 46;
+/** Real woods: every tree up to this far, then fewer and fewer (a quarter of them at twice as far). */
+const THIN_M = 700;
 const REAL = "real:";
 /** Where to look for more trees round a tree (m east, north), to know it stands inside woods. */
 const WOODS_ROUND = [[13, 4], [-4, 13], [-13, -4], [4, -13]] as const;
@@ -199,8 +203,18 @@ export class Scenery {
   /** The photo map, where real tree canopy (from the aerial photos) decides where trees stand. */
   photo: { covers(lat: number, lon: number): boolean; tree(lat: number, lon: number): number | null; ground(lat: number, lon: number): number } | null = null;
 
+  /** What stands in each square looked at lately (real woods: thirty thousand squares, worked out once). */
+  private grown = new Map<number, Prop[]>();
+  private grownBefore = new Map<number, Prop[]>();
+  /** Look again next time what stands where (the ground's exact height has come). */
+  forgetProps(): void {
+    this.grown.clear();
+    this.grownBefore.clear();
+  }
+
   /** Re-place trees and houses on the next update (e.g. once the real buildings are known). */
   refreshProps(): void {
+    this.forgetProps();
     this.propCenter = null;
   }
 
@@ -271,12 +285,14 @@ export class Scenery {
       this.props.show = near;
       const climbed = Math.abs(alt - this.propAlt) > Math.max(25, heightAgl * 0.2);
       if (near && (!this.propCenter || distance(p, this.propCenter) > 450 || climbed) && !(this.planting && this.propCenter && distance(p, this.propCenter) < 3000)) this.buildProps(p, alt);
+      // (The frame's own time, planting or not: counted from the last planting, each new one took 28 ms at once,
+      // a dropped frame every two seconds in a jet. Owner, 25 Dec: "causes tons of stutters".)
+      const t = performance.now(), frame = Math.min(400, t - this.plantedAt);
+      this.plantedAt = t;
       if (this.planting) {
         // 7% of a frame's time (1.2 ms at 60 a second; a slow device draws few, so more in each). The first ones
         // quickly: the flight is still behind the loading screen.
-        const t = performance.now(), frame = Math.min(400, t - this.plantedAt);
         const until = t + (this.spare ? Math.max(1.2, frame * 0.07) : 12);
-        this.plantedAt = t;
         while (this.planting && performance.now() < until) if (this.planting.next().done) this.planting = null;
       }
     }
@@ -362,6 +378,9 @@ export class Scenery {
   private spare: BillboardSet | null = null;
   private *plant(p: LatLon, alt: number): Generator<void> {
     const near: PropNear[] = [];
+    // (Squares not looked at in the last two plantings are forgotten.)
+    this.grownBefore = this.grown;
+    this.grown = new Map();
     yield* this.gather(p, near);
     // Too many: the nearest, by how many there are in each ring.
     let most = Infinity;
@@ -390,10 +409,10 @@ export class Scenery {
   }
 
   private get propReach(): number {
-    return 1400 + 900 * this.detail;
+    return this.real ? 1800 + 1700 * this.detail : 1400 + 900 * this.detail;
   }
   private get propLimit(): number {
-    return 2500 + 2500 * this.detail;
+    return this.real ? 3000 + 9000 * this.detail : 2500 + 2500 * this.detail;
   }
 
   /** Everything standing within reach, a few cells at a time. */
@@ -406,11 +425,14 @@ export class Scenery {
     for (let gx = Math.floor((mx0 - R) / cell); gx <= Math.floor((mx0 + R) / cell); gx++) {
       for (let gy = Math.floor((my0 - R) / cell); gy <= Math.floor((my0 + R) / cell); gy++) {
         if (((gx + 0.5) * cell - mx0) ** 2 + ((gy + 0.5) * cell - my0) ** 2 > (R + cell) ** 2) continue;
-        if (++k % 40 === 0) yield;
+        if ((++k & 7) === 0) yield;
         for (const pr of this.propsAt(gx, gy)) {
           const mx = pr.lon * 111320 * COS35;
           const my = pr.lat * 111320;
           const d2 = (mx - mx0) ** 2 + (my - my0) ** 2;
+          // Real woods thin out with the distance (the photo below shows them anyway), so they reach far
+          // ahead: all of them up close, the nearest 900 m took every tree there was room for.
+          if (this.real && d2 > THIN_M * THIN_M && hash(gx * 3301 + gy * 9001, 21 + (pr.q ?? 0)) > (THIN_M * THIN_M) / d2) continue;
           if (d2 <= R * R) near.push({ pr, d2, gx, gy });
         }
       }
@@ -455,6 +477,17 @@ export class Scenery {
    * quarter of the cell that the photos show as woods. Elsewhere: the cartoon tree or house.
    */
   private propsAt(gx: number, gy: number): Prop[] {
+    if (!this.real) return this.grow(gx, gy);
+    const k = gx * 4194304 + gy;
+    let g = this.grown.get(k);
+    if (!g) {
+      g = this.grownBefore.get(k) ?? this.grow(gx, gy);
+      this.grown.set(k, g);
+    }
+    return g;
+  }
+
+  private grow(gx: number, gy: number): Prop[] {
     const ph = this.photo;
     if (ph) {
       const lon = ((gx + 0.5) * PROP_CELL) / (111320 * COS35);
@@ -482,7 +515,7 @@ export class Scenery {
           const size = known > 0 ? Math.min(2.4, Math.max(0.45, (known * (0.85 + hash(k, 9) * 0.25)) / (pine || woods ? 18 : 15))) : 0.75 + hash(k, 9) * 0.55;
           const height = (pine || woods ? 18 : 15) * size;
           // A little darker than the cartoon trees, to sit with the real photos.
-          out.push({ lat: tlat, lon: tlon, base, width: 11 * size, height, image: this.trees[(pine ? 2 : 0) + variant], kind: real ? REAL + kind : kind, scale: height / (real ? TREE_SPRITES : PROP_SPRITES)[kind].height, shade: real ? 135 : 170 });
+          out.push({ q, lat: tlat, lon: tlon, base, width: 11 * size, height, image: this.trees[(pine ? 2 : 0) + variant], kind: real ? REAL + kind : kind, scale: height / (real ? TREE_SPRITES : PROP_SPRITES)[kind].height, shade: real ? 135 : 170 });
         }
         return out;
       }

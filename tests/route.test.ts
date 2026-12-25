@@ -38,7 +38,12 @@ describe("Free Flight route", () => {
   });
 
   it("a helicopter flies direct", () => {
-    expect(planRoute(destination(CLT, 45, 30000), 0, CLT, { direct: true }).points.length).toBe(2);
+    const from = destination(CLT, 45, 30000), r = planRoute(from, 0, CLT, { direct: true });
+    expect(r.points[0]).toEqual(from);
+    for (const p of r.points.slice(1)) expect(Math.abs(angleDiff(bearing(from, p), 225))).toBeLessThan(1);
+    expect(distance(r.points[r.points.length - 1], CLT)).toBeLessThan(1);
+    expect(distance(r.points[r.finalIndex], CLT)).toBeGreaterThan(5000);
+    expect(planRoute(destination(CLT, 45, 300), 0, CLT, { direct: true }).points.length).toBe(2);
   });
 
   it("turns back soon when the destination is behind", () => {

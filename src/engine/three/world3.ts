@@ -12,7 +12,9 @@ import { Scenery } from "../../world/scenery.ts";
 import { AirportBuildings } from "../../world/buildings.ts";
 import { cloudPrefs } from "../../world/cloudPrefs.ts";
 import { qualityLevel, type World, type WorldKind, type WorldOptions } from "../../world/types.ts";
+import { RoomFit } from "./detailShare.ts";
 import { PicturePacker } from "./packPictures.ts";
+import { RoofPictures } from "./roofPictures.ts";
 import { PhotoPatches } from "../../world/photoData.ts";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { Vector3, type Mesh, type MeshBasicMaterial, type Object3D } from "three";
@@ -61,15 +63,17 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
   const touch = navigator.maxTouchPoints > 1;
   const cartoon = await loadCartoon();
   if (kind === "google") return createGoogleWorld3(container, opts, q, cartoon);
-  let treesArrived = (): void => undefined;
-  const photo = kind === "photo" ? await PhotoPatches.loadAll(() => treesArrived()).catch((e) => (console.warn("photo map unavailable", e), null)) : null;
+  let treesArrived = (_what: "trees" | "heights"): void => undefined;
+  const photo = kind === "photo" ? await PhotoPatches.loadAll((what) => treesArrived(what)).catch((e) => (console.warn("photo map unavailable", e), null)) : null;
   const cartoonGround = (lat: number, lon: number): number => (cartoon ? cartoon.height(lat, lon) : 0);
   const ground = photo ? (lat: number, lon: number) => photo.height(lat, lon, () => cartoonGround(lat, lon)) : cartoonGround;
   const engine = new ThreeEngine(container, { quality: q, ground });
 
   // ---- Terrain ----
   let terrain: QuadTerrain | null = null;
-  const sseBase = q === "high" ? 1.5 : 2;
+  /** Test3's photo map: detail ahead first, every picture packed, frames that count as slow as on Google's map. */
+  const next = !!photo && PHOTO_GAIN !== 1;
+  const sseBase = q === "high" || next ? 1.5 : 2;
   if (cartoon) {
     const b = cartoon.meta.bounds;
     const z0 = 6;
@@ -101,7 +105,9 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
     );
     terrain.sseTarget = sseBase;
     // Phones: map pictures in at most ~110 MB of graphics memory (about 75 photos).
+    // (Packed, 110 MB is over 600.)
     terrain.pictureBudgetMB = touch ? 110 : 400;
+    terrain.focus = next;
     terrain.buildPerFrame = touch ? 2 : 4;
     engine.scene.add(terrain.group);
   }
@@ -116,7 +122,7 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
   if (photo) {
     scenery.realTrees = PHOTO_GAIN !== 1;
     scenery.photo = { covers: onPhoto, tree: (lat, lon) => photo.treeAt(lat, lon), ground };
-    treesArrived = () => scenery.refreshProps();
+    treesArrived = (what) => (what === "heights" ? scenery.forgetProps() : scenery.refreshProps());
   }
   if (buildings) {
     // Cartoon houses and trees never grow through the airport buildings, nor over the photos
@@ -136,7 +142,7 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
     if (PHOTO_GAIN !== 1) terrain.water.uPlain.value = 1;
     if (PHOTO_GAIN !== 1) {
       if (engine.tier !== "low") terrain.water.uGrain.value = 0.55;
-      if (PicturePacker.works(engine.renderer)) packer = terrain.packer = new PicturePacker(touch ? 1 : 2);
+      if (PicturePacker.works(engine.renderer)) packer = terrain.packer = new PicturePacker(Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 4) - 4)));
     }
     credits = document.createElement("div");
     credits.className = "t2-credits";
@@ -146,19 +152,31 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
 
   // ---- The photo map's real buildings and bridges (3D Tiles) ----
   const towers: TilesRenderer[] = [];
+  let roofs: RoofPictures | null = null;
+  /** Which area a list of blocks is of: one far from here isn't gone through in every frame. */
+  const areaOf = new Map<TilesRenderer, { west: number; south: number; east: number; north: number }>();
+  const farFrom = (t: TilesRenderer, at: { lat: number; lon: number }) => {
+    const b = areaOf.get(t);
+    return !!b && t.visibleTiles.size === 0 && (at.lat < b.south - 0.5 || at.lat > b.north + 0.5 || at.lon < b.west - 0.6 || at.lon > b.east + 0.6);
+  };
   const unlit = new Set<MeshBasicMaterial>();
   const litAt = new Vector3(-1, -1, -1);
   if (photo) {
     // One decoder helper on phones (each holds its own memory).
     const draco = new DRACOLoader().setDecoderPath("./draco/").setWorkerLimit(touch ? 1 : 2);
-    for (const url of photo.tilesetUrls()) {
+    roofs = packer ? new RoofPictures(packer, engine.renderer, touch ? 320 : 512) : null;
+    for (const { url, box } of photo.tilesets()) {
       const t = new TilesRenderer(url);
-      t.registerPlugin(new GLTFExtensionsPlugin({ dracoLoader: draco }));
+      t.registerPlugin(new GLTFExtensionsPlugin({ dracoLoader: draco, plugins: roofs ? [roofs.noting] : [] } as never));
+      if (roofs) t.registerPlugin(roofs.plugin());
       t.registerPlugin(new TilesFadePlugin({ fadeDuration: 300 }));
       t.errorTarget = 16;
-      t.lruCache.maxBytesSize = (touch ? 40 : 150) * 1e6;
+      // Unpacked, 40 MB held a seventh of the buildings in view over Mobile: the rest was turned away again
+      // and again, and hardly one stood (owner's iPad, 25 Dec). Packed and in one store (roofPictures.ts), their shapes are all that counts here.
+      t.lruCache.maxBytesSize = (touch ? (roofs ? 60 : 40) : 150) * 1e6;
       t.lruCache.minBytesSize = t.lruCache.maxBytesSize * 0.7;
-      t.parseQueue.maxJobs = touch ? 1 : 3;
+      // (With packed pictures a block mostly waits for work done in the background.)
+      t.parseQueue.maxJobs = roofs ? 6 : touch ? 1 : 3;
       // The buildings' photos are unlit (the sun is in them): shown at the sunlit ground's
       // brightness, like the Google map's.
       t.addEventListener("load-model", (e: { scene: Object3D }) => {
@@ -180,13 +198,23 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
       t.addEventListener("dispose-model", (e: { scene: Object3D }) => {
         e.scene.traverse((o) => unlit.delete((o as Mesh).material as MeshBasicMaterial));
       });
+      if (next) {
+        // (The library asks every plugin about every block, making little objects each time; none answers: see google.ts.)
+        const direct = t as unknown as Record<"calculateTileViewError" | "calculateTileViewErrorWithPlugin", (tile: unknown, target: unknown) => void>;
+        direct.calculateTileViewErrorWithPlugin = (tile, target) => direct.calculateTileViewError(tile, target);
+        areaOf.set(t, box);
+      }
       engine.scene.add(t.group);
       towers.push(t);
     }
   }
 
   // ---- Detail governor: eases map detail, then resolution, while frames are slow ----
-  const governor = new DetailGovernor({ max: 2.6, min: 0.85, window: 1.5 });
+  // (On iPads and phones, as on Google's map: slow is over 40 ms, and never sharper than the setting by itself.)
+  const governor = new DetailGovernor(next && touch ? { max: 2.6, min: 1, window: 1.5, slowMs: 40 } : { max: 2.6, min: 0.85, window: 1.5 });
+  // No more buildings than there is room for (detailShare.ts).
+  const fit = new RoomFit(4);
+  let fitT = 0;
   const startedAt = performance.now();
   engine.onFrameTime = (ms) => {
     const now = performance.now();
@@ -195,9 +223,12 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
     if (sc === null) return;
     applyGov(sc);
   };
+  const towersDetail = () => {
+    for (const t of towers) t.errorTarget = 16 * Math.min(governor.scale, 2) * fit.k;
+  };
   const applyGov = (sc: number, now = false) => {
     if (terrain) terrain.sseTarget = sseBase * sc;
-    for (const t of towers) t.errorTarget = 16 * Math.min(sc, 2);
+    towersDetail();
     engine.setResolutionScale(sc > 1.6 ? 1.6 / sc : 1, now);
   };
   engine.onBeforeDraw(() => {
@@ -215,8 +246,17 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
       litAt.copy(engine.bright);
       for (const m of unlit) m.color.setRGB(litAt.x, litAt.y, litAt.z).multiplyScalar(gain);
     }
+    if (next && towers.length && performance.now() - fitT > 500) {
+      fitT = performance.now();
+      const c = towers[0].lruCache as unknown as { usedSet: Set<unknown>; maxBytesSize: number; cachedBytes: number };
+      let refused = 0;
+      for (const t of towers) refused += (t as unknown as { stats: { refused: number } }).stats.refused;
+      if (fit.update(fitT, refused, c.cachedBytes / c.maxBytesSize - 0.1, 0, 0)) towersDetail();
+    }
+    roofs?.update();
+    const here = llhFromEcef(engine.cam.position);
     for (const t of towers) {
-      if (!t.group.visible) continue;
+      if (!t.group.visible || farFrom(t, here)) continue;
       t.setCamera(engine.cam);
       t.setResolution(engine.cam, engine.realSize.w, engine.realSize.h);
       t.update();
@@ -241,6 +281,7 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
   // were let go of once sent, so they are made again.
   engine.onGraphicsReset(() => {
     terrain?.rebuild();
+    roofs?.reset();
     for (const t of towers) reloadTiles(t);
   });
 
@@ -331,7 +372,7 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
     perfStats() {
       const t = terrain?.stats;
       const info = engine.renderer.info;
-      return `three.js · terrain ${t ? `${t.drawn} drawn, ${t.built} built, ${t.textures} pictures (${Math.round((terrain?.pictureBytes ?? 0) / 1e6)} MB${terrain && terrain.memScale > 1.01 ? `, eased ${terrain.memScale.toFixed(1)}x` : ""})` : "none"} · ${info.render.calls} draws, ${Math.round(info.render.triangles / 1000)}k triangles · resolution ${engine.resolution.toFixed(2)}x (changed ${engine.resChanges}) · detail ${governor.scale.toFixed(2)}`;
+      return `three.js · terrain ${t ? `${t.drawn} drawn, ${t.built} built, ${t.textures} pictures (${Math.round((terrain?.pictureBytes ?? 0) / 1e6)} MB${terrain && terrain.memScale > 1.01 ? `, eased ${terrain.memScale.toFixed(1)}x` : ""})` : "none"} · ${info.render.calls} draws, ${Math.round(info.render.triangles / 1000)}k triangles · resolution ${engine.resolution.toFixed(2)}x (changed ${engine.resChanges}) · detail ${governor.scale.toFixed(2)}${roofs ? ` · ${roofs.text()}${fit.k > 1 ? `, buildings eased ${fit.k.toFixed(1)}x` : ""}` : ""}`;
     },
     placeNames: places,
     destroy() {
@@ -341,6 +382,7 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
       buildings?.destroy();
       clearInterval(sleepCheck);
       for (const t of towers) t.dispose();
+      roofs?.dispose();
       credits?.remove();
       packer?.dispose();
       engine.destroy();

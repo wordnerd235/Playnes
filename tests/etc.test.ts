@@ -90,3 +90,26 @@ describe("packed map pictures", () => {
     expect(ms).toBeLessThan(400);
   });
 });
+
+describe("packed pictures that fade out", () => {
+  const S13 = [-1, -2, -3, -10, 0, 1, 2, 9], S0 = [-3, -6, -9, -15, 2, 5, 8, 14];
+  it("keeps how see-through each pixel is", () => {
+    const w = 32, h = 16, px = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) px.set([90, 120, 60, x < 8 ? 0 : x > 23 ? 255 : (x - 8) * 16], (y * w + x) * 4);
+    const d = encodeWithCopies(px, w, h, true)[0].data;
+    expect(d.length).toBe(w * h);
+    let worst = 0;
+    for (let by = 0, o = 0; by < h / 4; by++)
+      for (let bx = 0; bx < w / 4; bx++, o += 16) {
+        let bits = 0n;
+        for (let k = 2; k < 8; k++) bits = (bits << 8n) | BigInt(d[o + k]);
+        const t = (d[o + 1] & 15) === 13 ? S13 : S0;
+        for (let p = 0; p < 16; p++) {
+          const v = Math.max(0, Math.min(255, d[o] + t[Number((bits >> BigInt(45 - p * 3)) & 7n)] * (d[o + 1] >> 4)));
+          const x = bx * 4 + (p >> 2), y = by * 4 + (p & 3);
+          worst = Math.max(worst, Math.abs(v - px[(y * w + x) * 4 + 3]));
+        }
+      }
+    expect(worst).toBeLessThanOrEqual(6);
+  });
+});

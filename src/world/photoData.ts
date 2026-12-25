@@ -192,7 +192,7 @@ export class PhotoPatches {
   ) {}
 
   /** Every list of areas; one that can't be had is left out (all missing: an error). */
-  static async loadAll(onTrees?: () => void, bases: readonly string[] = PHOTO_LISTS): Promise<PhotoPatches> {
+  static async loadAll(onTrees?: (what: "trees" | "heights") => void, bases: readonly string[] = PHOTO_LISTS): Promise<PhotoPatches> {
     const got = await Promise.allSettled(bases.map((b) => PhotoPatches.load(b, onTrees)));
     const ok = got.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
     if (!ok.length) throw (got[0] as PromiseRejectedResult).reason;
@@ -200,7 +200,7 @@ export class PhotoPatches {
     return new PhotoPatches(ok.flatMap((p) => p.patches), credits.join(" "), ok[0].base);
   }
 
-  static async load(base = PHOTO_BASE, onTrees?: () => void): Promise<PhotoPatches> {
+  static async load(base = PHOTO_BASE, onTrees?: (what: "trees" | "heights") => void): Promise<PhotoPatches> {
     const res = await fetch(`${base}patches.json`, { cache: "no-cache" });
     if (!res.ok) throw new Error(`map patches: ${res.status}`);
     const index = (await res.json()) as { attribution: string; patches: Record<string, PatchInfo> };
@@ -241,12 +241,12 @@ export class PhotoPatches {
           void gunzip(`${base}${info.trees.file}`)
             .then((buf) => {
               patch.trees = new Uint8Array(buf);
-              onTrees?.();
+              onTrees?.("trees");
               if (info.trees?.heights) {
                 void gunzip(`${base}${info.trees.heights}`)
                   .then((h) => {
                     patch.treeHeights = new Uint8Array(h);
-                    onTrees?.();
+                    onTrees?.("trees");
                   })
                   .catch(() => undefined);
               }
@@ -348,10 +348,14 @@ export class PhotoPatches {
     return Math.max(...this.patches.flatMap((p) => p.info.tiles.map((r) => r[0])));
   }
 
-  /** 3D Tiles of the patches' buildings and bridges (address with its version). */
   tilesetUrls(): string[] {
-    const out: string[] = [];
-    for (const p of this.patches) for (const set of [p.info.buildings, p.info.bridges]) if (set) out.push(`${p.base}${set.tileset}${set.v ? `?v=${set.v}` : ""}`);
+    return this.tilesets().map((t) => t.url);
+  }
+
+  /** 3D Tiles of the patches' buildings and bridges (address with its version), and the area each is of. */
+  tilesets(): { url: string; box: { south: number; north: number; west: number; east: number } }[] {
+    const out: { url: string; box: { south: number; north: number; west: number; east: number } }[] = [];
+    for (const p of this.patches) for (const set of [p.info.buildings, p.info.bridges]) if (set) out.push({ url: `${p.base}${set.tileset}${set.v ? `?v=${set.v}` : ""}`, box: { west: p.box[0], south: p.box[1], east: p.box[2], north: p.box[3] } });
     return out;
   }
 }

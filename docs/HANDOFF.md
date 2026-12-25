@@ -22,6 +22,11 @@ and the model section of `docs/SETUP.md`.
   *Sea* (`src/engine/three/seaBack.ts`): off Boston Google shows the sea bed (3,050 ft shown at 900 m above the sea) with open edges where it
   meets the sea-level pieces near the shore. Now a surface 4 m under sea level fills it, and height above ground counts from it. Sea
   level comes from a small table of the US coasts (test: `sea.test.ts`).
+  *Photo map on the iPad (25 Dec)*: roofs and walls are packed (ETC2) into one picture store (`roofPictures.ts`), each block one mesh; 19-70
+  blocks used to be refused for memory, so no buildings showed. Ground photos with see-through edges are packed too; detail goes ahead of the
+  playne (`terrain.ts` `focus`). Trees: 6 m squares with the roads clear (`photo_roads.py`, then `photo_split.py --trees=t2`; `pieces.trees` in
+  patches.json); New York and Tri-Cities still have the old ones. Tests that stand for an iPad must set `maxTouchPoints` to 5 (Playwright says 1).
+  *Pink path*: shows for every airport picked, the Chinook too (it was only for airports never landed at).
   *Flying*: flaps move over a second or two, lift-off without a jump (`smoothFlying.test.ts`); the pink path turns no tighter than the
   playne (`route.ts`); "speed brakes out" only when they open; the controller view shows flap speeds and the brakes; X gets
   out, stands up; the landing card can be closed; airports can be picked on a map.

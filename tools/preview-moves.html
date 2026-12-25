@@ -3,7 +3,8 @@
 // Strips of pictures of the pilot moving, driven by the game's own walker. Needs the Test3 development server:
 //   PLAYNES_TEST=3 PLAYNES_ENGINE=three npx vite --port 5199
 // then /tools/preview-moves.html?id=latitude&do=up|down|sit:<seat>|stand:<seat>|in|out&n=12&cam=x,y,z&at=x,y,z&run=1
-// (cam and at in the playne's frame: x left, y up, z to the nose; clip=x&side=1|-1 cuts it open; follow=1: from the pilot's feet).
+// (cam and at in the playne's frame: x left, y up, z to the nose; clip=x&side=1|-1 cuts it open; follow=1: from the pilot's feet;
+// view=third|first: the game's own camera instead, with what it cuts away).
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
@@ -13,6 +14,7 @@ import { DEFAULT_LOOK } from "/src/avatar/look.ts";
 import { Walker } from "/src/avatar/walker.ts";
 import { spread, ALL_JOINTS } from "/src/avatar/rig.ts";
 import { RIGS } from "/src/data/rigs.ts";
+import { Matrix4 } from "cesium";
 const q = new URLSearchParams(location.search), id = q.get("id"), n = +(q.get("n") ?? 12), W = +(q.get("w") ?? 300), H = +(q.get("h") ?? 420), cols = +(q.get("cols") ?? 6);
 const v3 = (s, d) => (s ? s.split(",").map(Number) : d), look = { ...DEFAULT_LOOK, ...JSON.parse(q.get("look") ?? "{}") };
 const rig = RIGS[id], cab = rig.cabin, still = { fwd: 0, side: 0, run: false, jump: false }, DT = 1 / 60;
@@ -29,10 +31,14 @@ const put = (f) => { const t = spread(f.pose.turns, f.pose.feet); for (const j i
 // ---- the walker
 const [what, arg] = (q.get("do") ?? "none").split(":"), door = what === "in" || what === "out" ? (rig.guestDoor && +arg ? rig.guestDoor : cab.door) : cab.door, out = door.outside;
 const link = { frame: () => null, cabin: { ...cab, door }, seat: rig.seat, door: () => 1, doorTarget: () => 1, flying: () => false };
-const w = new Walker({ engine: { camera: {} } }, look, { lat: 0, lon: 0, h: 0, heading: 90 }, () => 0, { lat: 0, lon: 0, alt: 0, heading: 0, zMin: -20, zMax: 20, radius: 0.2, door: { x: out[0], z: out[1] } }, undefined, link), k0 = w.scale;
+// (The game's camera, caught in the playne's frame: a model point is (z, x, y) of ours.)
+const eyeCam = { near: 0.05, fov: 1, setView(e, d, u) { Object.assign(this, { e: [e.y, e.z, e.x], d: [d.y, d.z, d.x], u: [u.y, u.z, u.x] }); } }, own = q.get("view");
+if (own) link.frame = () => Matrix4.clone(Matrix4.IDENTITY);
+const w = new Walker({ engine: { camera: eyeCam } }, look, { lat: 0, lon: 0, h: 0, heading: 90 }, () => 0, { lat: 0, lon: 0, alt: 0, heading: 0, zMin: -20, zMax: 20, radius: 0.2, door: { x: out[0], z: out[1] } }, undefined, link), k0 = w.scale;
 const { seatFit } = await import("/src/avatar/cabin.ts");
+if (own) { w.view = own; w.pitch = +(q.get("pitch") ?? 0); }
 let pose = null; w.show = (p) => (pose = p); const log = [];
-const tick = (inp = still, keep = true) => { w.update(DT, inp); if (!keep) return; const g = w.where === "seat" ? null : w.fig, k = g ? g.scale : w.where === "seat" ? k0 * seatFit(w.seat, k0, look.hat) : k0; log.push({ pose, root: g ? [...g.root] : [...w.local], yaw: g ? g.yaw : w.heading, k, where: w.where, at: [...w.local] }); };
+const tick = (inp = still, keep = true) => { w.update(DT, inp); if (!keep) return; const g = w.where === "seat" ? null : w.fig, k = g ? g.scale : w.where === "seat" ? k0 * seatFit(w.seat, k0, look.hat) : k0; log.push({ pose, root: g ? [...g.root] : [...w.local], yaw: g ? g.yaw : w.heading, k, where: w.where, at: [...w.local], cam: own ? (w.updateCamera(), { near: eyeCam.near, fov: eyeCam.fov, e: eyeCam.e, d: eyeCam.d, u: eyeCam.u }) : null }); };
 const run = q.get("run") === "1", go = (yaw, stop, amount = 1) => { for (let i = 0; i < 900 && !stop(); i++) { w.yaw = yaw; tick({ fwd: amount, side: 0, run, jump: false }); } };
 if (what === "none") { body.visible = false; w.enterCabin([0, 0, 0], 0); for (let i = 0; i < 4; i++) tick(); } else if (what === "up" || what === "down") {
   const st = cab.stairs, z = (st.z[0] + st.z[1]) / 2, foot = st.steps.at(-1).x[1] + 0.2;
@@ -51,6 +57,7 @@ const from = +(q.get("from") ?? 0), to = +(q.get("to") ?? 1), cam = v3(q.get("ca
 for (let i = 0; i < n; i++) {
   const f = log[Math.min(log.length - 1, Math.round((from + ((to - from) * i) / (n - 1)) * (log.length - 1)))]; put(f);
   const c = new THREE.PerspectiveCamera(+(q.get("fov") ?? 30), W / H, +(q.get("near") ?? 0.05), 80), o = q.get("follow") ? f.at : [0, 0, 0]; c.position.set(cam[0] + o[0], cam[1] + o[1], cam[2] + o[2]); c.lookAt(at[0] + o[0], at[1] + o[1], at[2] + o[2]);
+  if (f.cam) { const k = f.cam; c.near = k.near; c.fov = (2 * Math.atan(Math.tan(k.fov / 2) / Math.max(1, W / H)) * 180) / Math.PI; c.up.set(...k.u); c.position.set(...k.e); c.lookAt(k.e[0] + k.d[0], k.e[1] + k.d[1], k.e[2] + k.d[2]); c.updateProjectionMatrix(); }
   const x = (i % cols) * W, y = (Math.ceil(n / cols) - 1 - Math.floor(i / cols)) * H; r.setViewport(x, y, W, H); r.setScissor(x, y, W, H); r.clear(); r.render(s, c);
 }
 document.title = "ready";

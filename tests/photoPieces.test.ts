@@ -19,14 +19,16 @@ function grid(w: number, s: number, e: number, n: number, k = 1): ArrayBuffer {
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) v.setInt16(48 + (r * W + c) * 2, truth((r0 + r) * k, (c0 + c) * k) - (c ? truth((r0 + r) * k, (c0 + c - 1) * k) : 0), true);
   return b;
 }
-function trees(w: number, s: number, e: number, n: number): ArrayBuffer {
-  const W = 9, H = 16, b = new ArrayBuffer(48 + 16 + 18 + W * H), v = new DataView(b), dx = (e - w) / W, dy = (n - s) / H;
+function trees(w: number, s: number, e: number, n: number, quarters = false): ArrayBuffer {
+  const W = 9, H = 16, P = quarters ? 72 : 18, b = new ArrayBuffer(48 + 16 + P + W * H), v = new DataView(b), dx = (e - w) / W, dy = (n - s) / H;
   [w, n, dx, dy].forEach((x, i) => v.setFloat64(i * 8, x, true));
   [W, H, 1].forEach((x, i) => v.setInt32(32 + i * 4, x, true));
   [((w + e) / 2) * 1e6, ((s + n) / 2) * 1e6, 20, 150].forEach((x, i) => v.setInt32(48 + i * 4, x, true));
   const i = 3 * W + 4; // (row 3, column 4)
-  v.setUint8(64 + (i >> 3), 128 >> (i & 7));
-  v.setUint8(64 + 18 + i, 17);
+  const j = quarters ? 7 * 2 * W + 8 : i; // (of its quarters, only the south west one)
+  v.setInt32(44, quarters ? 1 : 0, true);
+  v.setUint8(64 + (j >> 3), 128 >> (j & 7));
+  v.setUint8(64 + P + i, 17);
   return b;
 }
 const X: [number, number] = [519, 520], Y: [number, number] = [838, 839];
@@ -34,13 +36,13 @@ const box = (k: string) => {
   const [x, y] = k.split("_").map(Number);
   return [lonOf(x), latOf(y + 1), lonOf(x + 1), latOf(y)] as const;
 };
-function area(fail = false) {
+function area(fail = false, treeDir?: string) {
   const asked: string[] = [];
-  const p = new Pieces({ z: Z, x: X, y: Y, ends: {} }, new HeightGrid(grid(lonOf(519), latOf(840), lonOf(521), latOf(838), 8)), async (f) => {
+  const p = new Pieces({ z: Z, x: X, y: Y, ends: {}, trees: treeDir }, new HeightGrid(grid(lonOf(519), latOf(840), lonOf(521), latOf(838), 8)), async (f) => {
     asked.push(f);
     if (fail) throw new Error("no");
     const [, kind, k] = /^(\w)\/(\w+)\.gz$/.exec(f)!;
-    return kind === "h" ? grid(...box(k)) : trees(...box(k));
+    return kind === "h" ? grid(...box(k)) : trees(...box(k), kind === "q");
   });
   return { p, asked };
 }
@@ -74,6 +76,14 @@ describe("photo map in pieces", () => {
     expect(p.tree(n - ((n - s) * 3.5) / 16, w + ((e - w) * 4.5) / 9)).toBe(17);
     expect(p.tree(n - ((n - s) * 4.5) / 16, w + ((e - w) * 4.5) / 9)).toBe(null);
     expect([...p.tall()][0].top[0]).toBe(150);
+  });
+  it("knows trees by quarter squares, so that roads stay clear", async () => {
+    const { p, asked } = area(false, "q");
+    const [w, s, e, n] = box("519_838"), at = (y: number, x: number) => p.tree(n - ((n - s) * y) / 16, w + ((e - w) * x) / 9);
+    p.near({ lat: (s + n) / 2, lon: (w + e) / 2 });
+    await wait();
+    expect(asked).toEqual(["q/519_838.gz"]);
+    expect([at(3.75, 4.25), at(3.25, 4.25), at(3.75, 4.75), at(3.25, 4.75), at(3.75, 3.75)]).toEqual([17, null, null, null, null]);
   });
   it("goes on with the rough heights when a piece can't be had", async () => {
     let now = 0;

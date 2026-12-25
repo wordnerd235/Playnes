@@ -94,7 +94,12 @@ function shortest(from: LatLon, h1: number, to: LatLon, h2: number, r1: number, 
 }
 
 export function planRoute(pos: LatLon, heading: number, ap: Airport, opts: { direct?: boolean; turns?: Turns } = {}): RoutePlan {
-  if (opts.direct) return { points: [pos, { lat: ap.lat, lon: ap.lon }], finalIndex: 1, end: null, other: null, heading: null };
+  if (opts.direct) {
+    // Straight there, a point every kilometre or so (the line in the sky follows the curve of the Earth).
+    const to = { lat: ap.lat, lon: ap.lon }, d = distance(pos, to), n = Math.max(1, Math.min(400, Math.ceil(d / 1000))), b = bearing(pos, to);
+    const points = [pos, ...Array.from({ length: n - 1 }, (_, i) => destination(pos, b, (d * (i + 1)) / n)), to];
+    return { points, finalIndex: Math.max(0, n - Math.max(1, Math.round((FINAL_M / Math.max(d, 1)) * n))), end: null, other: null, heading: null };
+  }
   const { end, other } = landingEnd(pos, ap);
   const H = bearing(end, other);
   const T: LatLon = { lat: end.lat, lon: end.lon };

@@ -1,7 +1,8 @@
-// A faint glowing line in the sky to follow to a runway: shown in Free Flight on the way to an
-// airport you've never landed at. It follows the planned route at sensible heights: easing from
-// the playne's height to ~1,000 ft above the runway at the start of final, then down a normal
-// 3 degree glide slope to the touchdown point. Only the part ahead of the playne is drawn.
+// A faint glowing line in the sky to follow to a runway: shown in Free Flight on the way to the airport
+// picked (until 25 Dec 2026 only to one you had never landed at, which looked like it was broken). It
+// follows the planned route at sensible heights: easing from the playne's height to ~1,000 ft above the
+// runway at the start of final, then down a normal 3 degree glide slope to the touchdown point. Only the
+// part ahead of the playne is drawn.
 
 import { Cartesian3, Color } from "cesium";
 import type { Engine, GlowLine } from "../engine/types.ts";

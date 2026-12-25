@@ -1478,7 +1478,7 @@ export class FlightSession {
     this.planRouteTo(a);
   }
 
-  /** Plan (or re-plan) the curved route to the destination; first-time airports get the sky guide. */
+  /** Plan (or re-plan) the curved route to the destination, with the pink line in the sky to follow. */
   private planRouteTo(a: Airport | null): void {
     if (!a || !this.s) {
       this.route = null;
@@ -1488,14 +1488,9 @@ export class FlightSession {
     const s = this.s;
     this.route = planRoute(s, s.heading, a, { direct: this.heli, turns: this.routeTurns() });
     this.routeIndex = 0;
-    const guide = !this.heli && !!this.route.end && (this.d.firstLanding?.(a.code) ?? false);
-    if (!guide) {
-      this.skyGuide?.clear();
-      return;
-    }
     this.skyGuide ??= new SkyGuide(this.d.world.engine);
     const r = this.allRunways.find((x) => x.airport.code === a.code);
-    const thrH = !r ? s.alt : r.end.id === this.route.end!.id ? r.hEnd : r.hOther;
+    const thrH = !r ? s.alt : !this.route.end || r.end.id === this.route.end.id ? r.hEnd : r.hOther;
     // Start the line a little above the playne if it's sitting on the ground.
     const startAlt = s.onGround ? s.alt + 150 : s.alt;
     this.skyGuide.set(this.route.points, this.route.finalIndex, startAlt, thrH);

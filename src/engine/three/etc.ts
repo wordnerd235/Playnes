@@ -156,6 +156,48 @@ export function encodeEtc(px: Uint8Array | Uint8ClampedArray, w: number, h: numb
   return out;
 }
 
+/** How see-through each pixel is (the format's second half for such pictures): 8 even steps round a middle. */
+const STEPS = [-3, -6, -9, -15, 2, 5, 8, 14];
+/** One picture (RGBA) as blocks with see-through: 16 bytes for every 4 x 4 pixels (a quarter of the plain picture). */
+export function encodeEtcAlpha(px: Uint8Array | Uint8ClampedArray, w: number, h: number): Uint8Array {
+  const rgb = encodeEtc(px, w, h), out = new Uint8Array(rgb.length * 2), bw = (w + 3) >> 2, bh = (h + 3) >> 2, a = new Uint8Array(16);
+  for (let by = 0, i = 0; by < bh; by++)
+    for (let bx = 0; bx < bw; bx++, i++) {
+      const o = i * 16;
+      let lo = 255, hi = 0;
+      for (let p = 0; p < 16; p++) {
+        const v = (a[p] = px[(Math.min(h - 1, by * 4 + (p & 3)) * w + Math.min(w - 1, bx * 4 + (p >> 2))) * 4 + 3]);
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      }
+      if (lo === hi) {
+        // (Table 13 has a step of nothing: the same all over, to the last bit.)
+        out.set([lo, 0x1d, 0x92, 0x49, 0x24, 0x92, 0x49, 0x24], o);
+      } else {
+        const mid = Math.round((lo * 14 + hi * 15) / 29), by1 = Math.min(15, Math.max(1, Math.ceil((hi - lo) / 29)));
+        out[o] = mid;
+        out[o + 1] = by1 << 4;
+        let bits = 0, n = 0, at = o + 2;
+        for (let p = 0; p < 16; p++) {
+          let best = 0, err = Infinity;
+          for (let k = 0; k < 8; k++) {
+            const e = Math.abs(clamp(mid + STEPS[k] * by1, 255) - a[p]);
+            if (e < err) (err = e), (best = k);
+          }
+          bits = (bits << 3) | best;
+          n += 3;
+          while (n >= 8) {
+            n -= 8;
+            out[at++] = (bits >> n) & 255;
+          }
+          bits &= (1 << n) - 1;
+        }
+      }
+      for (let k = 0; k < 8; k++) out[o + 8 + k] = rgb[i * 8 + k];
+    }
+  return out;
+}
+
 /** Half the size: every pixel the average of four. */
 export function halve(px: Uint8Array | Uint8ClampedArray, w: number, h: number): { px: Uint8Array; w: number; h: number } {
   const W = Math.max(1, w >> 1), H = Math.max(1, h >> 1), out = new Uint8Array(W * H * 4);
@@ -163,19 +205,19 @@ export function halve(px: Uint8Array | Uint8ClampedArray, w: number, h: number):
   for (let y = 0, o = 0; y < H; y++)
     for (let x = 0; x < W; x++, o += 4) {
       const i = (y * (h > 1 ? 2 : 1) * w + x * (w > 1 ? 2 : 1)) * 4;
-      for (let c = 0; c < 3; c++) out[o + c] = (px[i + c] + px[i + c + sx] + px[i + c + sy] + px[i + c + sx + sy] + 2) >> 2;
-      out[o + 3] = 255;
+      for (let c = 0; c < 4; c++) out[o + c] = (px[i + c] + px[i + c + sx] + px[i + c + sy] + px[i + c + sx + sy] + 2) >> 2;
     }
   return { px: out, w: W, h: H };
 }
 
-/** The picture and all its smaller copies, packed. */
-export function encodeWithCopies(px: Uint8Array | Uint8ClampedArray, w: number, h: number): { data: Uint8Array; width: number; height: number }[] {
-  const out = [{ data: encodeEtc(px, w, h), width: w, height: h }];
+/** The picture and all its smaller copies, packed (`seeThrough`: with how see-through each pixel is, twice the size). */
+export function encodeWithCopies(px: Uint8Array | Uint8ClampedArray, w: number, h: number, seeThrough = false): { data: Uint8Array; width: number; height: number }[] {
+  const pack = seeThrough ? encodeEtcAlpha : encodeEtc;
+  const out = [{ data: pack(px, w, h), width: w, height: h }];
   let at = { px: px as Uint8Array, w, h };
   while (at.w > 1 || at.h > 1) {
     at = halve(at.px, at.w, at.h);
-    out.push({ data: encodeEtc(at.px, at.w, at.h), width: at.w, height: at.h });
+    out.push({ data: pack(at.px, at.w, at.h), width: at.w, height: at.h });
   }
   return out;
 }

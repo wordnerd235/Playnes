@@ -37,7 +37,8 @@ DECK = np.array([118, 118, 116], np.float64)
 SIDE = np.array([150, 146, 138], np.float64)
 
 
-def read_segments(box):
+def read_segments(box, bridges=True):
+    """Roads and railways in a box; only those with a bridge on them, or all of them."""
     out, token = [], None
     while True:
         params = {"list-type": "2", "prefix": f"release/{RELEASE}/theme=transportation/type=segment/", "max-keys": "1000"}
@@ -67,7 +68,7 @@ def read_segments(box):
             for row in pf.read_row_group(rg, columns=cols).to_pylist():
                 flags = (row.get("road_flags") or []) + (row.get("rail_flags") or [])
                 spans = [f.get("between") or [0.0, 1.0] for f in flags if "is_bridge" in (f.get("values") or [])]
-                if not spans:
+                if bridges and not spans:
                     continue
                 bb = row["bbox"]
                 if box[0] < (bb["xmin"] + bb["xmax"]) / 2 < box[2] and box[1] < (bb["ymin"] + bb["ymax"]) / 2 < box[3]:

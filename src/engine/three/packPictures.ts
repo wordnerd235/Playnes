@@ -3,21 +3,30 @@
 // the map was. Here each picture is packed for the graphics chip in the background (etcWorker.ts) before
 // the piece is shown: an eighth of the memory, less to send to the chip and less for it to read.
 
-import { ClampToEdgeWrapping, CompressedTexture, LinearFilter, LinearMipmapLinearFilter, MirroredRepeatWrapping, NearestFilter, RepeatWrapping, RGB_ETC2_Format, SRGBColorSpace, UnsignedByteType, type Wrapping, type Mapping, type Material, type Mesh, type MeshBasicMaterial, type Object3D, type Texture, type WebGLRenderer } from "three";
+import { ClampToEdgeWrapping, CompressedTexture, LinearFilter, LinearMipmapLinearFilter, MirroredRepeatWrapping, NearestFilter, RepeatWrapping, RGB_ETC2_Format, RGBA_ETC2_EAC_Format, SRGBColorSpace, UnsignedByteType, type Wrapping, type Mapping, type Material, type Mesh, type MeshBasicMaterial, type Object3D, type Texture, type WebGLRenderer } from "three";
 
 type Level = { data: Uint8Array; width: number; height: number };
+/** A packed picture: itself and its smaller copies. */
+export type Packed = Level[] & { seeThrough?: boolean };
 /** The parts of three's glTF loader used here (its own types leave them out). */
 export interface PictureParser {
-  json: { textures: { source?: number; sampler?: number; name?: string }[]; images: { uri?: string; bufferView?: number; mimeType?: string; name?: string }[]; samplers?: { magFilter?: number; wrapS?: number; wrapT?: number }[] };
+  json: { textures: { source?: number; sampler?: number; name?: string; extensions?: { EXT_texture_webp?: { source: number } } }[]; images: { uri?: string; bufferView?: number; mimeType?: string; name?: string }[]; samplers?: { magFilter?: number; wrapS?: number; wrapT?: number }[] };
   textureLoader: unknown;
+  options?: { path?: string };
   associations: Map<unknown, unknown>;
   getDependency(type: "bufferView", index: number): Promise<ArrayBuffer>;
   loadTextureImage(texture: number, source: number, loader: unknown): Promise<Texture | null>;
 }
+interface Job {
+  id: number;
+  image: ImageBitmap | Blob;
+  solid: boolean;
+  size?: number;
+}
 const NOTHING = new Uint8Array(0);
 const WRAP: Record<number, Wrapping> = { 33071: ClampToEdgeWrapping, 33648: MirroredRepeatWrapping, 10497: RepeatWrapping };
-function compressed(levels: Level[]): CompressedTexture {
-  const p = new CompressedTexture(levels as unknown as ConstructorParameters<typeof CompressedTexture>[0], levels[0].width, levels[0].height, RGB_ETC2_Format, UnsignedByteType);
+function compressed(levels: Packed): CompressedTexture {
+  const p = new CompressedTexture(levels as unknown as ConstructorParameters<typeof CompressedTexture>[0], levels[0].width, levels[0].height, levels.seeThrough ? RGBA_ETC2_EAC_Format : RGB_ETC2_Format, UnsignedByteType);
   p.needsUpdate = true;
   return p;
 }
@@ -27,8 +36,14 @@ const PATIENCE_MS = 12000;
 export class PicturePacker {
   readonly name = "PACK_PICTURES";
   private workers: Worker[] = [];
-  private waiting = new Map<number, (l: Level[] | null) => void>();
+  private waiting = new Map<number, (l: Packed | null) => void>();
   private next = 0;
+  /** Not handed out yet: the ground's photos, and the roofs and walls. They take turns (all the ground first left
+   *  a city without buildings for ten seconds). At most two at a time to each worker. */
+  private line: Job[] = [];
+  private roofs: Job[] = [];
+  private roofNext = false;
+  private busy = new Map<number, number>();
   private broken = false;
   private lastAnswer = 0;
   private watch: ReturnType<typeof setTimeout> | undefined;
@@ -43,7 +58,10 @@ export class PicturePacker {
   constructor(count: number) {
     for (let i = 0; i < count; i++) {
       const w = new Worker(new URL("./etcWorker.ts", import.meta.url), { type: "module" });
-      w.onmessage = (e: MessageEvent<{ id: number; levels?: Level[] }>) => this.answer(e.data.id, e.data.levels ?? null);
+      w.onmessage = (e: MessageEvent<{ id: number; levels?: Packed; seeThrough?: boolean }>) => {
+        if (e.data.levels) e.data.levels.seeThrough = e.data.seeThrough;
+        this.answer(e.data.id, e.data.levels ?? null);
+      };
       w.onerror = () => this.giveUp();
       this.workers.push(w);
     }
@@ -65,25 +83,42 @@ export class PicturePacker {
     }, PATIENCE_MS / 4);
   }
 
-  private answer(id: number, levels: Level[] | null): void {
+  private answer(id: number, levels: Packed | null): void {
     this.lastAnswer = performance.now();
     this.waiting.get(id)?.(levels);
     this.waiting.delete(id);
+    if (this.busy.delete(id) && !this.broken) this.handOut();
   }
   private giveUp(): void {
     this.broken = true;
+    this.line.length = this.roofs.length = 0;
     for (const id of [...this.waiting.keys()]) this.answer(id, null);
   }
 
-  private pack(image: ImageBitmap | Blob, solid = false): Promise<Level[] | null> {
+  private pack(image: ImageBitmap | Blob, solid = false, size?: number, first = true): Promise<Packed | null> {
     const id = this.next++;
     return new Promise((ok) => {
       if (!this.waiting.size) this.lastAnswer = performance.now();
       this.waiting.set(id, ok);
       this.keepWatch();
-      // (A copy goes over, so the picture is still there if this fails.)
-      this.workers[id % this.workers.length].postMessage({ id, image, solid });
+      const job = { id, image, solid, size };
+      (first ? this.line : this.roofs).push(job);
+      this.handOut();
     });
+  }
+
+  private handOut(): void {
+    while (this.line.length || this.roofs.length) {
+      const load = this.workers.map(() => 0);
+      for (const w of this.busy.values()) load[w]++;
+      const w = load.indexOf(Math.min(...load));
+      if (load[w] >= 2) return;
+      this.roofNext = !this.roofNext;
+      const job = ((this.roofNext && this.roofs.length) || !this.line.length ? this.roofs : this.line).shift()!;
+      this.busy.set(job.id, w);
+      // (A copy goes over, so the picture is still there if this fails.)
+      this.workers[w].postMessage(job);
+    }
   }
 
   /**
@@ -107,6 +142,16 @@ export class PicturePacker {
       this.count(t);
       return p;
     });
+  }
+
+  /** A picture file by itself, `size` pixels square (roofPictures.ts); null where it can't be packed. */
+  async file(url: string, size: number): Promise<Packed | null> {
+    if (this.broken) return null;
+    const t = performance.now(), r = await fetch(url);
+    if (!r.ok) throw new Error(`${r.status}`);
+    const levels = await this.pack(await r.blob(), false, size, false);
+    if (levels) this.count(t);
+    return levels;
   }
 
   private count(t: number): void {
@@ -148,7 +193,7 @@ export class PicturePacker {
 
   private async swap(m: MeshBasicMaterial, map: Texture): Promise<void> {
     const image = map.image as ImageBitmap, t = performance.now();
-    let levels: Level[] | null = null;
+    let levels: Packed | null = null;
     try {
       levels = await this.pack(image);
     } catch {

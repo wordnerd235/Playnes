@@ -1,12 +1,13 @@
 """Cut a finished photo-map area into pieces, so the game loads only what is near the playne (an area can then
 be of any size), and pack its photos for R2 (the maps worker serves single files out of the packs).
 
-Usage: python scripts/world/photo_split.py <built folder> <CODE> <out> [--name=MOB1]
+Usage: python scripts/world/photo_split.py <built folder> <CODE> <out> [--name=MOB1] [--trees=t2]
+--trees: only the trees again, for an area already there, in a new folder (its list then points to it).
 The built folder is what photo_airport.py and the scripts after it leave. A piece is a zoom 11 map square (about
 14-16 km). Written to <out>:
   patches.json            the list of areas (others already in it are kept)
   <name>/h/<x>_<y>.gz     ground heights of a piece (grid header, then whole metres, differences along each row)
-  <name>/t/<x>_<y>.gz     trees (one bit a square), their heights, and tall buildings
+  <name>/t/<x>_<y>.gz     trees (one bit a quarter of a square, photo_roads.py; without it one a square), their heights, and tall buildings
   <name>/ground.gz        coarse heights of the whole area, always loaded
   <name>/b/               buildings: tileset.json points to one <x>_<y>.json per piece
   <name>/br/              bridges
@@ -87,11 +88,15 @@ def main():
     dem = np.cumsum(dem, axis=1, dtype=np.int16)
     # Coarse: every 8th, up to and past the edge.
     ri, ci = (np.minimum(np.arange(0, k + COARSE, COARSE), k - 1) for k in dem.shape)
-    gz(to / "ground.gz", heights(dem[np.ix_(ri, ci)], g["west"], g["north"], g["stepLon"] * COARSE, g["stepLat"] * COARSE))
+    only = next((a[8:] for a in sys.argv if a.startswith("--trees=")), None)
+    if not only:
+        gz(to / "ground.gz", heights(dem[np.ix_(ri, ci)], g["west"], g["north"], g["stepLon"] * COARSE, g["stepLat"] * COARSE))
 
     t = info["trees"]
     bits = np.unpackbits(np.frombuffer(gzip.decompress((here / "trees.bin.gz").read_bytes()), np.uint8))[: t["width"] * t["height"]].reshape(t["height"], t["width"])
     high = np.frombuffer(gzip.decompress((src / t["heights"]).read_bytes()), np.uint8).reshape(bits.shape) if t.get("heights") else np.zeros_like(bits)
+    # Quarters of squares, with the roads clear.
+    quarters = np.unpackbits(np.frombuffer(gzip.decompress((src / t["quarters"]).read_bytes()), np.uint8))[: 4 * bits.size].reshape(2 * t["height"], 2 * t["width"]) if t.get("quarters") else None
     tall = np.frombuffer(gzip.decompress((src / info["buildings"]["tall"]).read_bytes()), "<i4").reshape(-1, 4)
 
     def cut(grid, W, S, E, N, margin):
@@ -106,13 +111,28 @@ def main():
         for y in ys:
             W, E, N, S = lon_of(x), lon_of(x + 1), lat_of(y), lat_of(y + 1)
             r0, r1, c0, c1 = cut(g, W, S, E, N, 1)
-            gz(to / "h" / f"{x}_{y}.gz", heights(dem[r0:r1, c0:c1], g["west"] + c0 * g["stepLon"], g["north"] - r0 * g["stepLat"], g["stepLon"], g["stepLat"]))
+            if not only:
+                gz(to / "h" / f"{x}_{y}.gz", heights(dem[r0:r1, c0:c1], g["west"] + c0 * g["stepLon"], g["north"] - r0 * g["stepLat"], g["stepLon"], g["stepLat"]))
             r0, r1, c0, c1 = cut(t, W, S, E, N, 0)
             b, h = bits[r0:max(r0, r1), c0:max(c0, c1)], high[r0:max(r0, r1), c0:max(c0, c1)]
             lon, lat = tall[:, 0] / 1e6, tall[:, 1] / 1e6
             mine = tall[(lon >= W) & (lon < E) & (lat > S) & (lat <= N)]
-            head = struct.pack("<4d2i2i", t["west"] + c0 * t["stepLon"], t["north"] - r0 * t["stepLat"], t["stepLon"], t["stepLat"], b.shape[1], b.shape[0], len(mine), 0)
-            gz(to / "t" / f"{x}_{y}.gz", head, mine.astype("<i4").tobytes(), np.packbits(b).tobytes(), (h * b).astype(np.uint8).tobytes())
+            r1, c1 = max(r0, r1), max(c0, c1)
+            if quarters is not None:
+                b = quarters[2 * r0 : 2 * r1, 2 * c0 : 2 * c1]
+                h = h * b.reshape(r1 - r0, 2, c1 - c0, 2).any((1, 3))
+            else:
+                h = h * b
+            head = struct.pack("<4d2i2i", t["west"] + c0 * t["stepLon"], t["north"] - r0 * t["stepLat"], t["stepLon"], t["stepLat"], c1 - c0, r1 - r0, len(mine), int(quarters is not None))
+            gz(to / (only or "t") / f"{x}_{y}.gz", head, mine.astype("<i4").tobytes(), np.packbits(b).tobytes(), h.astype(np.uint8).tobytes())
+
+    if only:
+        lf = out / "patches.json"
+        listed = json.loads(lf.read_text())
+        listed["patches"][code]["pieces"]["trees"] = only
+        lf.write_text(json.dumps(listed, indent=1))
+        print(f"{code}: trees again, in {to / only}")
+        return
 
     # Buildings: a small list for each piece, and one over them.
     ts = json.loads((here / "b" / "tileset.json").read_text())

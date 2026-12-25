@@ -10,6 +10,8 @@ export interface PiecesInfo {
   y: [number, number];
   /** Ground height at the runways' two ends (known before their piece has come). */
   ends: Record<string, [number, number]>;
+  /** Folder of the trees, if not "t" (made again since, see scripts/world/photo_roads.py). */
+  trees?: string;
 }
 
 export interface Tall {
@@ -65,6 +67,8 @@ class Standing {
   private readonly h: number;
   private readonly bits: Uint8Array;
   private readonly heights: Uint8Array;
+  /** Bits each way in a square: 2 when the trees are known by quarter squares, with the roads clear. */
+  private readonly per: 1 | 2;
 
   constructor(buf: ArrayBuffer) {
     const v = new DataView(buf);
@@ -78,17 +82,19 @@ class Standing {
       r: Float32Array.from({ length: n }, (_, i) => a[i * 4 + 2]),
       top: Float32Array.from({ length: n }, (_, i) => a[i * 4 + 3]),
     };
-    const at = 48 + n * 16, size = this.w * this.h, packed = Math.ceil(size / 8);
+    const at = 48 + n * 16, size = this.w * this.h;
+    this.per = v.getInt32(44, true) === 1 ? 2 : 1;
+    const packed = Math.ceil((size * this.per ** 2) / 8);
     this.bits = new Uint8Array(buf, at, packed);
     this.heights = new Uint8Array(buf, at + packed, size);
   }
 
   /** null: no trees; else their height in metres (0: not known); undefined: not in this piece. */
   tree(lat: number, lon: number): number | null | undefined {
-    const x = Math.floor((lon - this.west) / this.dLon), y = Math.floor((this.north - lat) / this.dLat);
+    const fx = (lon - this.west) / this.dLon, fy = (this.north - lat) / this.dLat, x = Math.floor(fx), y = Math.floor(fy), q = this.per;
     if (x < 0 || y < 0 || x >= this.w || y >= this.h) return undefined;
-    const i = y * this.w + x;
-    return (this.bits[i >> 3] >> (7 - (i & 7))) & 1 ? this.heights[i] : null;
+    const i = Math.floor(fy * q) * this.w * q + Math.floor(fx * q);
+    return (this.bits[i >> 3] >> (7 - (i & 7))) & 1 ? this.heights[y * this.w + x] : null;
   }
 }
 
@@ -162,11 +168,11 @@ export class Pieces {
     readonly info: PiecesInfo,
     private coarse: HeightGrid,
     fetchPiece: (path: string) => Promise<ArrayBuffer>,
-    onTrees?: () => void,
+    onTrees?: (what: "trees" | "heights") => void,
   ) {
     // (0.7 MB a piece of heights, 1 to 3 MB of trees.)
-    this.heights = new PieceShelf(async (k) => new HeightGrid(await fetchPiece(`h/${k}.gz`)), 40, () => (this.last = null));
-    this.standing = new PieceShelf(async (k) => new Standing(await fetchPiece(`t/${k}.gz`)), 6, onTrees);
+    this.heights = new PieceShelf(async (k) => new HeightGrid(await fetchPiece(`h/${k}.gz`)), 40, () => ((this.last = null), onTrees?.("heights")));
+    this.standing = new PieceShelf(async (k) => new Standing(await fetchPiece(`${info.trees ?? "t"}/${k}.gz`)), 6, () => onTrees?.("trees"));
   }
 
   private key(x: number, y: number): string | null {

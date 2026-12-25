@@ -1,5 +1,5 @@
 // Dev tool: Free Flight route to a destination: a curve that lines up with the runway on the
-// minimap and big map, and the faint sky guide line for a first landing at that airport.
+// minimap and big map, and the faint sky guide line to the airport.
 // Usage: node tools/smoke-route.cjs <base-url> <out-dir>
 const { chromium } = require("playwright");
 const path = require("path");
@@ -74,13 +74,13 @@ const path = require("path");
   await page.screenshot({ path: path.join(out, "route-bigmap.png") });
   await page.evaluate(() => document.querySelector(".bigmap-close, .bigmap [data-a=close]")?.click());
   await page.evaluate(() => window.playnes.hud.bigmap.onClose());
-  // An airport already landed at: route, but no sky guide.
+  // An airport already landed at: the same (until 25 Dec 2026, no sky guide).
   await page.evaluate(() => {
     const f = window.playnes.flight;
     f.setNavTarget(f.allRunways.find((r) => r.airport.code === "TRI").airport);
   });
   await page.waitForTimeout(800);
-  check(await page.evaluate(() => !!window.playnes.flight.route && !window.playnes.flight.skyGuide.line), "landed at TRI in Free Flight before: route but no sky guide");
+  check(await page.evaluate(() => !!window.playnes.flight.route && window.playnes.flight.skyGuide.line), "landed at TRI in Free Flight before: route and sky guide too");
   await page.evaluate(() => window.playnes.flight.setNavTarget(null));
   check(await page.evaluate(() => !window.playnes.flight.route), "clearing the route removes it");
   console.log(errors.length ? `page errors: ${errors.join(" | ")}` : "no page errors");
