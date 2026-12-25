@@ -3,9 +3,9 @@ import type { Rig } from "../data/rigs.ts";
 
 export const PC12: Rig = {
   "retractDeg": {
-    "gearL": 122.7,
-    "gearR": 122.7,
-    "gearN": 90
+    "gearL": 97.3,
+    "gearR": 97.3,
+    "gearN": 110
   },
   "wheelRadius": {
     "wheelL": 0.3,
@@ -58,7 +58,7 @@ export const PC12: Rig = {
       ],
       [
         -0.03,
-        0.079,
+        0.103,
         1.24,
         1.31,
         1.32,
@@ -76,7 +76,7 @@ export const PC12: Rig = {
       ],
       [
         0,
-        0.279,
+        0.303,
         1.24,
         1.3,
         1.32,
@@ -84,8 +84,8 @@ export const PC12: Rig = {
         2
       ],
       [
-        0.229,
-        0.604,
+        0.253,
+        0.628,
         1.24,
         1.3,
         1.22,
@@ -101,42 +101,42 @@ export const PC12: Rig = {
       "steps": [
         {
           "x": [
-            0.728,
-            0.968
+            0.75,
+            0.99
           ],
-          "y": 1.035
+          "y": 1.013
         },
         {
           "x": [
-            0.901,
-            1.141
+            0.922,
+            1.162
           ],
-          "y": 0.828
+          "y": 0.81
         },
         {
           "x": [
-            1.075,
-            1.315
+            1.094,
+            1.334
           ],
-          "y": 0.621
+          "y": 0.608
         },
         {
           "x": [
-            1.249,
-            1.489
+            1.266,
+            1.506
           ],
-          "y": 0.414
+          "y": 0.405
         },
         {
           "x": [
-            1.422,
-            1.662
+            1.438,
+            1.678
           ],
-          "y": 0.207
+          "y": 0.203
         }
       ],
       "sill": [
-        0.604,
+        0.628,
         1.22
       ],
       "rail": {
@@ -146,11 +146,11 @@ export const PC12: Rig = {
         ],
         "from": [
           0.887,
-          1.838
+          1.844
         ],
         "to": [
-          1.453,
-          1.163
+          1.474,
+          1.152
         ]
       }
     },
@@ -160,7 +160,7 @@ export const PC12: Rig = {
         {
           "node": "door",
           "axis": "z",
-          "deg": -145.3
+          "deg": -143.7
         },
         {
           "node": "doorStair",
@@ -181,7 +181,7 @@ export const PC12: Rig = {
         {
           "node": "doorTread1",
           "axis": "z",
-          "deg": 50,
+          "deg": 49.68,
           "when": [
             0.3,
             0.85
@@ -191,7 +191,7 @@ export const PC12: Rig = {
         {
           "node": "doorTread2",
           "axis": "z",
-          "deg": 50,
+          "deg": 49.68,
           "when": [
             0.3,
             0.85
@@ -201,7 +201,7 @@ export const PC12: Rig = {
         {
           "node": "doorTread3",
           "axis": "z",
-          "deg": 50,
+          "deg": 49.68,
           "when": [
             0.3,
             0.85
@@ -211,7 +211,7 @@ export const PC12: Rig = {
         {
           "node": "doorTread4",
           "axis": "z",
-          "deg": 50,
+          "deg": 49.68,
           "when": [
             0.3,
             0.85
@@ -221,7 +221,7 @@ export const PC12: Rig = {
         {
           "node": "doorTread5",
           "axis": "z",
-          "deg": 50,
+          "deg": 49.68,
           "when": [
             0.72,
             0.98
@@ -236,13 +236,13 @@ export const PC12: Rig = {
             0.72,
             1
           ],
-          "slide": -0.604,
+          "slide": -0.643,
           "stow": true
         },
         {
           "node": "doorPost1",
           "axis": "z",
-          "deg": -40,
+          "deg": -40.32,
           "when": [
             0.72,
             1
@@ -252,7 +252,7 @@ export const PC12: Rig = {
         {
           "node": "doorPost2",
           "axis": "z",
-          "deg": -40,
+          "deg": -40.32,
           "when": [
             0.72,
             1
@@ -262,7 +262,7 @@ export const PC12: Rig = {
         {
           "node": "doorPost3",
           "axis": "z",
-          "deg": -40,
+          "deg": -40.32,
           "when": [
             0.72,
             1
@@ -272,7 +272,7 @@ export const PC12: Rig = {
         {
           "node": "doorRail",
           "axis": "z",
-          "deg": 40,
+          "deg": 40.32,
           "when": [
             0.72,
             1
@@ -282,7 +282,7 @@ export const PC12: Rig = {
         {
           "node": "doorRailMid",
           "axis": "z",
-          "deg": 40,
+          "deg": 40.32,
           "when": [
             0.72,
             1
@@ -290,13 +290,13 @@ export const PC12: Rig = {
           "stow": true
         }
       ],
-      "stowed": 0.289,
+      "stowed": 0.343,
       "outside": [
-        2.112,
+        2.128,
         1.28
       ],
       "inside": [
-        0.239,
+        0.263,
         1.28
       ]
     },

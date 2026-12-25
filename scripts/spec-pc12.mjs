@@ -32,5 +32,5 @@ export const PC12 = {
   stripe: { y: 1.85, riseFrom: -1.0, rise: 0.06, z0: 4.2, z1: -6.5, width: 0.07 },
   antennas: [[0.0, 0.15], [-3.0, 0.13]],
   pitot: [3.4, 1.4],
-  gear: { mainX: 2.25, pivotY: 0.85, mainR: 0.3, mainW: 0.18, noseZ: 3.51, noseR: 0.18, noseW: 0.12, nosePivotY: 1.0 },
+  gear: { mainX: 2.25, pivotY: 0.85, mainR: 0.3, mainW: 0.18, noseZ: 3.51, noseR: 0.18, noseW: 0.12, nosePivotY: 1.1 },
 };

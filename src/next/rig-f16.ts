@@ -3,9 +3,9 @@ import type { Rig } from "../data/rigs.ts";
 
 export const F16: Rig = {
   "retractDeg": {
-    "gearL": 123.5,
-    "gearR": 123.5,
-    "gearN": 92
+    "gearL": 122.1,
+    "gearR": 122.1,
+    "gearN": 108
   },
   "wheelRadius": {
     "wheelL": 0.34,

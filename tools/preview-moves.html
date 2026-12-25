@@ -2,7 +2,7 @@
 <script type="module">
 // Strips of pictures of the pilot moving, driven by the game's own walker. Needs the Test3 development server:
 //   PLAYNES_TEST=3 PLAYNES_ENGINE=three npx vite --port 5199
-// then /tools/preview-moves.html?id=latitude&do=up|down|sit:<seat>|stand:<seat>|in|out&n=12&cam=x,y,z&at=x,y,z&run=1
+// then /tools/preview-moves.html?id=latitude&do=up|down|sit:<seat>|stand:<seat>|in|out|gait:<speed>&n=12&cam=x,y,z&at=x,y,z&run=1
 // (cam and at in the playne's frame: x left, y up, z to the nose; clip=x&side=1|-1 cuts it open; follow=1: from the pilot's feet;
 // view=third|first: the game's own camera instead, with what it cuts away).
 import * as THREE from "three";
@@ -22,12 +22,14 @@ const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true
 const s = new THREE.Scene(); s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture; s.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.6)); const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(6, 12, 8); s.add(sun);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x8d9399 })); ground.position.y = -0.01; s.add(ground);
 const plane = (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${q.get("models") ?? "/public-next/models"}/${id}.glb`)).scene; s.add(plane);
-for (const p of [...cab.door.parts, ...(rig.guestDoor?.parts ?? [])]) { const o = plane.getObjectByName(p.node); if (o) { if (p.grow) o.scale.setScalar(1); else o.translateX(p.slide ?? 0).rotateOnAxis(new THREE.Vector3(+(p.axis === "x"), +(p.axis === "y"), +(p.axis === "z")), (p.deg * Math.PI) / 180); } }
+// open=0…1: the door part way (as src/game/planeView.ts moves it).
+const openT = +(q.get("open") ?? 1), ease = (k) => k * k * (3 - 2 * k), ownT = (p) => ease(p.when ? Math.min(1, Math.max(0, (openT - p.when[0]) / (p.when[1] - p.when[0]))) : openT);
+for (const p of [...cab.door.parts, ...(rig.guestDoor?.parts ?? [])]) { const o = plane.getObjectByName(p.node); if (o) { if (p.grow) o.scale.setScalar(1); else o.translateX((p.slide ?? 0) * ownT(p)).rotateOnAxis(new THREE.Vector3(+(p.axis === "x"), +(p.axis === "y"), +(p.axis === "z")), (p.deg * ownT(p) * Math.PI) / 180); } }
 for (const name of (q.get("hide") ?? "").split(",").filter(Boolean)) { const o = plane.getObjectByName(name); if (o) o.visible = false; }
 // clip=x: cuts the playne open there: what is further left goes (x>0 side seen from the left), or with side=-1 further right.
 if (q.get("clip")) { const sd = +(q.get("side") ?? 1); r.localClippingEnabled = true; const cut = new THREE.Plane(new THREE.Vector3(-sd, 0, 0), sd * +q.get("clip")); plane.traverse((o) => { for (const m of [o.material ?? []].flat()) { m.clippingPlanes = [cut]; m.side = THREE.DoubleSide; } }); }
 const body = (await new GLTFLoader().parseAsync((await avatarGlbCached(look)).slice().buffer, "")).scene, nodes = {}, rest = {}; s.add(body); body.traverse((o) => { if (ALL_JOINTS.includes(o.name)) { nodes[o.name] = o; rest[o.name] = [o.position.clone(), o.quaternion.clone()]; } o.frustumCulled = false; });
-const put = (f) => { const t = spread(f.pose.turns, f.pose.feet); for (const j in nodes) { const [p, qq] = rest[j], m = new THREE.Matrix4().makeRotationZ(t[j][1]).multiply(new THREE.Matrix4().makeRotationX(t[j][0])); nodes[j].position.copy(p); if (j === "hips") nodes[j].position.y -= f.pose.drop; nodes[j].quaternion.copy(qq).multiply(new THREE.Quaternion().setFromRotationMatrix(m)); } body.position.set(...f.root); body.rotation.y = (-f.yaw * Math.PI) / 180; body.scale.setScalar(f.k); };
+const put = (f) => { const t = spread(f.pose.turns, f.pose.feet, f.pose.hands); for (const j in nodes) { const [p, qq] = rest[j], m = new THREE.Matrix4().makeRotationZ(t[j][1]).multiply(new THREE.Matrix4().makeRotationX(t[j][0])).multiply(new THREE.Matrix4().makeRotationY(t[j][2] ?? 0)); nodes[j].position.copy(p); if (j === "hips") nodes[j].position.y -= f.pose.drop; nodes[j].quaternion.copy(qq).multiply(new THREE.Quaternion().setFromRotationMatrix(m)); } body.position.set(...f.root); body.rotation.y = (-f.yaw * Math.PI) / 180; body.scale.setScalar(f.k); };
 // ---- the walker
 const [what, arg] = (q.get("do") ?? "none").split(":"), door = what === "in" || what === "out" ? (rig.guestDoor && +arg ? rig.guestDoor : cab.door) : cab.door, out = door.outside;
 const link = { frame: () => null, cabin: { ...cab, door }, seat: rig.seat, door: () => 1, doorTarget: () => 1, flying: () => false };
@@ -40,7 +42,9 @@ if (own) { w.view = own; w.pitch = +(q.get("pitch") ?? 0); }
 let pose = null; w.show = (p) => (pose = p); const log = [];
 const tick = (inp = still, keep = true) => { w.update(DT, inp); if (!keep) return; const g = w.where === "seat" ? null : w.fig, k = g ? g.scale : w.where === "seat" ? k0 * seatFit(w.seat, k0, look.hat) : k0; log.push({ pose, root: g ? [...g.root] : [...w.local], yaw: g ? g.yaw : w.heading, k, where: w.where, at: [...w.local], cam: own ? (w.updateCamera(), { near: eyeCam.near, fov: eyeCam.fov, e: eyeCam.e, d: eyeCam.d, u: eyeCam.u }) : null }); };
 const run = q.get("run") === "1", go = (yaw, stop, amount = 1) => { for (let i = 0; i < 900 && !stop(); i++) { w.yaw = yaw; tick({ fwd: amount, side: 0, run, jump: false }); } };
-if (what === "none") { body.visible = false; w.enterCabin([0, 0, 0], 0); for (let i = 0; i < 4; i++) tick(); } else if (what === "up" || what === "down") {
+if (what === "gait") { // walking or running outside at a speed (m/s): one whole stride, on the spot
+  const { MOVES } = await import("/src/avatar/moves.ts"), v = +arg, N = 48; for (let i = 0; i <= N; i++) { pose = MOVES.gait({ speed: v, phase: (i / N) * 2 * Math.PI }); log.push({ pose, root: [0, 0, 0], yaw: 0, k: k0, where: "ground", at: [0, 0, 0] }); }
+} else if (what === "none") { body.visible = false; w.enterCabin([0, 0, 0], 0); for (let i = 0; i < 4; i++) tick(); } else if (what === "up" || what === "down") {
   const st = cab.stairs, z = (st.z[0] + st.z[1]) / 2, foot = st.steps.at(-1).x[1] + 0.2;
   if (what === "up") { w.enterCabin([foot, 0, z], 90); w.local[1] = 0; for (let i = 0; i < 10; i++) tick(still, false); go(90, () => w.local[0] < st.sill[0] - 0.3); }
   else { const p = [st.sill[0] - 0.35, w.floorAt(st.sill[0] - 0.35, z)?.y ?? st.sill[1], z]; w.enterCabin(p, 270); for (let i = 0; i < 10; i++) tick(still, false); go(270, () => w.where === "ground"); log.pop(); }
@@ -55,7 +59,7 @@ let worst = {}; for (let i = 1; i < log.length; i++) for (const j of ["legL", "l
 window.result = { secs: +(log.length * DT).toFixed(2), worst, turns: log.filter((_, i) => (q.get("dump") ? i >= +q.get("dump") && i < +q.get("dump") + 30 : i % 4 === 0)).map((l) => ["legL", "shinL", "legR", "shinR"].map((j) => (l.pose.turns[j] ?? [0, 0]).map((a) => Math.round((a * 180) / Math.PI)))) };
 const from = +(q.get("from") ?? 0), to = +(q.get("to") ?? 1), cam = v3(q.get("cam"), [3, 1.6, 3]), at = v3(q.get("at"), [1, 1, 0]);
 for (let i = 0; i < n; i++) {
-  const f = log[Math.min(log.length - 1, Math.round((from + ((to - from) * i) / (n - 1)) * (log.length - 1)))]; put(f);
+  const f = log[Math.min(log.length - 1, Math.round((from + ((to - from) * i) / Math.max(1, n - 1)) * (log.length - 1)))]; put(f);
   const c = new THREE.PerspectiveCamera(+(q.get("fov") ?? 30), W / H, +(q.get("near") ?? 0.05), 80), o = q.get("follow") ? f.at : [0, 0, 0]; c.position.set(cam[0] + o[0], cam[1] + o[1], cam[2] + o[2]); c.lookAt(at[0] + o[0], at[1] + o[1], at[2] + o[2]);
   if (f.cam) { const k = f.cam; c.near = k.near; c.fov = (2 * Math.atan(Math.tan(k.fov / 2) / Math.max(1, W / H)) * 180) / Math.PI; c.up.set(...k.u); c.position.set(...k.e); c.lookAt(k.e[0] + k.d[0], k.e[1] + k.d[1], k.e[2] + k.d[2]); c.updateProjectionMatrix(); }
   const x = (i % cols) * W, y = (Math.ceil(n / cols) - 1 - Math.floor(i / cols)) * H; r.setViewport(x, y, W, H); r.setScissor(x, y, W, H); r.clear(); r.render(s, c);

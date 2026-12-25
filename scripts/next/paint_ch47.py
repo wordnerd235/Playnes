@@ -121,8 +121,8 @@ def inside():
     def switch(b, x_, y_, up=1, c=(196, 200, 202)): b.disc(x_, y_, 5, (22, 24, 24)); X_, Y2 = b.p(x_, y_); C.line([(X_, Y2), (X_, Y2 - 7 * up)], c, 3); C.disc(X_, Y2 - 7 * up, 2.2, c)
     def sub(b, x0, y0, x1, y1, t=""): b.rect(x0, y0, x1, y1, (50, 54, 53), 4, ro=155); b.frame(x0, y0, x1, y1, (98, 104, 102), 1, 4); [b.disc(x_, y_, 1.8, (134, 140, 138)) for x_ in (x0 + .022, x1 - .022) for y_ in (y0 + .009, y1 - .009)]; t and b.text((x0 + x1) / 2, y0 + .014, t, 6.5, W_)
     b = Box(C, IN["overhead"]); b.rect(0, 0, 1, 1, (62, 67, 65), ro=165)
-    for i, t in enumerate(("FIRE", "ENGINE", "ELECT", "HYD", "FUEL CONTR", "LIGHTING", "ANTI-ICE")):
-        y0 = .01 + i * .1405; sub(b, .03, y0, .97, y0 + .132, t)
+    for i, t in enumerate(("FIRE", "ENGINE", "ELECT", "HYD", "FUEL CONTR", "LIGHTING", "ANTI-ICE")): # (the fire handles at the front: the bottom of the picture)
+        y0 = .01 + (6 - i) * .1405; sub(b, .03, y0, .97, y0 + .132, t)
         if i < 2: b.rect(.16 if i else .1, y0 + .04, .84 if i else .9, y0 + .115, (28, 30, 30), 3); continue
         for k in range(7):
             x_ = .11 + k * .13; y_ = y0 + .078

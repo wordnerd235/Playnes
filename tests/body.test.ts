@@ -41,6 +41,16 @@ describe("friends see each other move", () => {
     expect(lerpBody(at(0, 0), at(9, 0), 0.4)[1]).toBe(0);
   });
 
+  it("carries turned wrists only while there are any, and blends in and out of them", () => {
+    const body = (hands?: [[number, number, number], [number, number, number]]) => packBody({ inside: true, root: [0, 0, 0], yaw: 0, scale: 1, pose: { turns: {}, drop: 0, hands } });
+    const flat = body([[0, 0, 0], [0, 0, 0]]), held = body([[0.4, 0, -0.2], [0, 0.6, 0]]);
+    expect(flat.length).toBe(BODY_LEN);
+    expect(readBody(held)).toEqual(held);
+    expect(unpackBody(held).pose.hands).toEqual([[0.4, 0, -0.2], [0, 0.6, 0]]);
+    expect(unpackBody(lerpBody(flat, held, 0.5)).pose.hands![1][1]).toBeCloseTo(0.3);
+    expect(readBody(held.slice(0, -1))).toBeUndefined();
+  });
+
   it("travels with the rest of a friend's state; older games that don't send it are fine", () => {
     const s = { t: 0, ac: "c172", lat: 1, lon: 1, alt: 0, hd: 0, p: 0, b: 0, spd: 0, thr: 0, fl: 0, gr: true, og: true, in: [0, 0, 0, 0], dr: 0, away: true, dg: 0.5, fg: packBody({ inside: true, root: [1, 0, 0], yaw: 0, scale: 1, pose: { turns: {}, drop: 0 } }) };
     const got = readState(s as unknown as Record<string, unknown>)!;

@@ -20,7 +20,8 @@ const file = readFileSync("public-next/models/pilot-kit.glb"), kit = readKit(fil
 
 const mul = (a, b) => { const o = new Array(16).fill(0); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
 const move = (x, y, z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
-const turn = ([x, z]) => { const c = Math.cos(x), s = Math.sin(x), C = Math.cos(z), S = Math.sin(z); return mul([C, S, 0, 0, -S, C, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], [1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]); };
+const turn = ([x, z, y]) => mul(turn2(x, z), y ? [Math.cos(y), 0, -Math.sin(y), 0, 0, 1, 0, 0, Math.sin(y), 0, Math.cos(y), 0, 0, 0, 0, 1] : move(0, 0, 0));
+const turn2 = (x, z) => { const c = Math.cos(x), s = Math.sin(x), C = Math.cos(z), S = Math.sin(z); return mul([C, S, 0, 0, -S, C, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], [1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]); };
 const models = new Map();
 function model(look) {
   const key = piecesOf(look).join();
@@ -35,7 +36,7 @@ function model(look) {
 /** The posed body: points in the avatar's frame, and the joint each belongs to. */
 function posed(look, p) {
   if (OLD) return posedOld(look, p);
-  const m = model(look), turns = rig.spread(p.turns), world = {}, { nodes, skins } = m.j;
+  const m = model(look), turns = rig.spread(p.turns, p.feet, p.hands), world = {}, { nodes, skins } = m.j;
   const walk = (i, parent) => { const n = nodes[i], [x, y, z] = n.translation; const l = mul(move(x, y - (n.name === "hips" ? p.drop : 0), z), turns[n.name] ? turn(turns[n.name]) : move(0, 0, 0)); world[i] = parent ? mul(parent, l) : l; for (const c of n.children ?? []) walk(c, world[i]); };
   walk(skins[0].skeleton, null);
   const M = skins[0].joints.map((n, k) => mul(world[n], [...m.ibm.subarray(k * 16, k * 16 + 16)])), v = new Float32Array(m.pos.length), who = new Uint8Array(m.pos.length / 3);

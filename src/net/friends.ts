@@ -9,7 +9,7 @@ import { AIRCRAFT } from "../data/aircraft.ts";
 import { RIGS } from "../data/rigs.ts";
 import { PlaneView, frameMatrix } from "../game/planeView.ts";
 import { AvatarActor } from "../avatar/actor.ts";
-import { standPose } from "../avatar/pose.ts";
+import { standPose, type Pose } from "../avatar/pose.ts";
 import { MOVES } from "../avatar/moves.ts";
 import { unpackBody } from "./body.ts";
 import { bodySize } from "../avatar/look.ts";
@@ -230,13 +230,18 @@ export class FriendsView {
       a.setPose(seatPose(seat, scale, undefined, 0, f.look.hat));
       local = seatMatrix(seat, scale, f.look.hat);
     } else {
-      sh.phase += ((rd.sp * dt) / 0.62) * Math.PI;
-      a.setPose(standPose({ speed: rd.sp, phase: sh.phase, airborne: false }));
+      a.setPose(this.strideOf(sh, rd.sp, dt));
       local = localMatrix([rd.x, rd.y, rd.z], rd.hd);
     }
     const m = Matrix4.multiply(frame, local, new Matrix4());
     a.setMatrix(m);
     return Matrix4.multiplyByPoint(frame, new Cartesian3(rd.z, rd.x, rd.y + 2.3), new Cartesian3());
+  }
+
+  /** Walking along, when only the speed is known. */
+  private strideOf(sh: Shown, speed: number, dt: number): Pose {
+    sh.phase += ((speed * dt) / (MOVES?.step(speed) ?? 0.62)) * Math.PI;
+    return MOVES?.gait({ speed, phase: sh.phase }) ?? standPose({ speed, phase: sh.phase, airborne: false });
   }
 
   private loadWalker(f: Friend, sh: Shown): void {
@@ -290,8 +295,7 @@ export class FriendsView {
       a.setMatrix(frameMatrix({ lat: s.w.lat, lon: s.w.lon }, s.w.h + b.root[1], s.w.hd, 0, 0, 1));
       return;
     }
-    sh.phase += (s.w.sp * dt) / 0.62 * Math.PI;
-    a.setPose(standPose({ speed: s.w.sp, phase: sh.phase, airborne: false }));
+    a.setPose(this.strideOf(sh, s.w.sp, dt));
     a.setMatrix(frameMatrix({ lat: s.w.lat, lon: s.w.lon }, s.w.h, s.w.hd, 0, 0, 1));
   }
 

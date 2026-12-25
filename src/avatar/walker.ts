@@ -80,6 +80,8 @@ export type WalkEvent = { type: "door"; open: boolean } | { type: "fly" };
 
 const WALK = 1.5; // m/s
 const RUN = 4.2;
+/** How far round you see over your shoulder, sitting (degrees). */
+const NECK = 110;
 const CABIN_WALK = 1.1;
 const STEP = 0.55; // highest step you can walk up, m
 /** Bending the knees before a jump (seconds). */
@@ -135,6 +137,8 @@ export class Walker {
   /** Where the body is (Test3's movement; null: the simpler poses and `local`). */
   private fig: Figure | null = null;
   private walkBody = MOVES?.walk() ?? null;
+  /** How high the hips are now, from standing (m; Test3). */
+  private rise = 0;
   /** A jump: bending the knees first (seconds left), off the floor inside, knees giving on landing. */
   private wind = 0;
   private hop = 0;
@@ -294,6 +298,15 @@ export class Walker {
     }
     this.yaw = (((this.yaw + dYaw) % 360) + 360) % 360;
     this.pitch = clamp(this.pitch + dPitch, MOVES ? -82 : -75, 70);
+    this.neck();
+  }
+
+  /** Sitting, in first person (Test3): you look round as far as a person turns, not all the way
+   *  round to your own face (owner, 25 Dec 2026). Standing, the whole body turns with you. */
+  private neck(): void {
+    if (!MOVES || this.view !== "first" || this.where !== "seat" || !this.seat) return;
+    const d = ((this.yaw - this.seat.facing + 540) % 360) - 180;
+    if (Math.abs(d) > NECK) this.yaw = (((this.seat.facing + Math.sign(d) * NECK) % 360) + 360) % 360;
   }
 
   // ------------------------------------------------------------------ getting in and out
@@ -1073,13 +1086,17 @@ export class Walker {
 
     // ---- limbs
     this.stride = moving;
-    this.phase += (moving * dt) / (0.62 * this.scale) * Math.PI;
+    this.phase += (moving * dt) / ((MOVES?.step(moving / this.scale) ?? 0.62) * this.scale) * Math.PI;
     this.duck = 0;
     if (MOVES && (this.airborne || this.wind > 0 || this.give > 0)) {
       const to = MOVES.jump({ vy: this.jumped ? this.vy : Math.min(this.vy, -2.4), speed: moving, phase: this.phase, give: this.airborne ? 0 : this.give, crouch: this.wind > 0 ? 1 - this.wind / WIND : 0 });
       return this.pose(this.lastPose ? blendPose(this.lastPose, to, 1 - Math.exp(-dt * 20)) : to);
     }
-    this.pose(standPose({ speed: moving, phase: this.phase, airborne: this.airborne, headPitch: this.view === "third" ? -this.pitch * 0.25 * DEG : 0 }));
+    const headPitch = this.view === "third" ? -this.pitch * 0.25 * DEG : 0;
+    if (!MOVES) return this.pose(standPose({ speed: moving, phase: this.phase, airborne: this.airborne, headPitch }));
+    const go = MOVES.gait({ speed: moving / this.scale, phase: this.phase, headPitch });
+    this.rise = -go.drop * this.scale;
+    this.pose(go);
   }
 
   /** A measured ground height ahead: walk onto it, or remember it as a wall if it's too high. */
@@ -1172,6 +1189,7 @@ export class Walker {
     const frame = this.link?.frame();
     if (!frame) return;
     if (this.orbiting) return this.orbitCamera(frame);
+    this.neck();
     const yr = this.yaw * DEG, pr = this.pitch * DEG;
     // Look direction and its up, in the playne's frame (x left, y up, z forward).
     const dir: V3 = [-Math.sin(yr) * Math.cos(pr), Math.sin(pr), Math.cos(yr) * Math.cos(pr)];
@@ -1349,15 +1367,21 @@ export class Walker {
   body(): Body | null {
     if (!MOVES || !this.lastPose || this.where === "seat") return null;
     if (this.inside) return this.fig ? { inside: true, root: this.fig.root, yaw: this.fig.yaw, scale: this.fig.scale, pose: this.lastPose } : null;
-    return { inside: false, root: [0, this.airborne ? 0 : this.bob() * 0.6, 0], yaw: this.heading, scale: this.scale, pose: this.lastPose };
+    return { inside: false, root: [0, this.lift(), 0], yaw: this.heading, scale: this.scale, pose: this.lastPose };
   }
 
   private show(p: Pose): void {
     this.actor?.setPose(p);
   }
 
+  /** How far the drawn body is lifted at each step (Test3's own stride has it already). */
+  private lift(): number {
+    return this.airborne || MOVES ? 0 : this.bob() * 0.6;
+  }
+
   private bob(): number {
     if (this.airborne || this.stride < 0.2) return 0;
+    if (MOVES) return this.rise * 0.7;
     return Math.abs(Math.sin(this.phase)) * 0.025 * Math.min(1, this.stride / WALK);
   }
 
@@ -1386,7 +1410,7 @@ export class Walker {
       a.setMatrix(Matrix4.multiply(frame, local, new Matrix4()));
       return;
     }
-    a.setMatrix(frameMatrix({ lat: this.lat, lon: this.lon }, this.h + (this.airborne ? 0 : this.bob() * 0.6), this.heading, 0, 0, 1));
+    a.setMatrix(frameMatrix({ lat: this.lat, lon: this.lon }, this.h + this.lift(), this.heading, 0, 0, 1));
   }
 
   /** Your feet in the playne's frame (outside: from latitude and longitude, on its ground level). */

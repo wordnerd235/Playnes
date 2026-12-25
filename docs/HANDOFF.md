@@ -26,6 +26,23 @@ and the model section of `docs/SETUP.md`.
   the one offered (`nearSeat`). *Cessna*: hands go to the lap first, then the wheel; hips further forward past the door post. *Tables* 4 cm shorter at each end.
   Tried and dropped: feet lifted over the cockpit's step (looked like a stumble); standing nearer the Latitude's sofa (the pilot got stuck, `walk` found it).
   `tests/avatar.test.ts` is for the older pilots: 4 of its tests fail if run with PLAYNES_TEST=3, before and after.
+- **25 Dec 2026 (3): the owner's model checks.** Test3 only.
+  *Pilots*: `src/next/gait.ts` (new): walking and running outside follow the path a person's feet take. On steps the hands close on the rail
+  (wrists turn, one hand at a time). In a narrow aisle the hands go to what stands beside it (`support` in `room.ts`, from the cabin's height map; not
+  above 24 cm under the shoulder, or the elbows lift; not through a seat back). Pilots' seats: turned sideways and slid in. Feet stay planted at the
+  door. First person: you look 110-120 degrees round, not at your own face (`NECK` in `walker.ts` and `planeView.ts`).
+  *Models*, with a check for each kind of fault over all 15 (`python3 scripts/pilot/<name>.py <CHECK build folder> [ids]`; run them after any model change):
+  `gear` (legs joined to wing or body), `geardoors` (doors against legs, through the whole movement), `surfaces` (flaps, rudder... through their travel; the
+  flaps' roots inside the wing fairing and the F-16's tail roots are known and hidden), `doorshell` (the open door against the body: negative = clear; airstair jets only),
+  `rails`, `holes` (outside skin seen from inside), `writing` (mirrored pictures; the jets' panels read "mirrored" because of how they are built: a false alarm),
+  `loose` (parts touching nothing; needs `pip install rtree`). `scripts/pilot/shake.mjs`: does the pilot shake? `scripts/next/clearances.mjs` trims moving
+  surfaces to clear the tail while building.
+  *What changed*: door hinge on the skin's outermost point (the open door's shell went into the body on every jet); Gulfstreams' cockpit 0.4 m further forward, so
+  the stairs have room; Falcon 8X tailplane from Dassault's photos (43 degrees, drooping tips); T-tail bullet fairing on the Praetor; HondaJet pylons; solid
+  seats; PC-12 floor; F-16 sill rails, one nose-gear door (its side is from memory, not confirmed) and gear doors clear of the legs; Chinook ceiling panel the right way round.
+  Pictures of unpublished models: `preview-model.cjs ... from=<folder>`; doors part open: `preview-moves.cjs ... open=0.5`.
+  Left: short touches of the tallest pilot in the small cabins (head on the other seat's headrest while sliding into the Phenom 100's seat).
+  **Next (BIG, the owner, 25 Dec): "make cockpit control layouts specific to the real aircraft. Check lots of sources to get it right."** All 15 playnes. Not started.
 - **24 Dec 2026 (3): the owner's list of 23 Dec.** All on the branch; new models and pilot movement are Test3 only, the rest is shared.
   *Pilot movement* (`src/next/moves.ts`, `walker.ts`, `pose.ts`): new gait on steps (one foot per step, a hand on the forward rail),
   no joint turns faster than a person's, turns go the short way round. Cockpit seats: forward between the seats as far as the console allows
@@ -1132,15 +1149,18 @@ and the model section of `docs/SETUP.md`.
         map "Real photos (test)", then Free Flight from Mobile Regional (MOB). Sharp and lifelike enough? Smooth in the Bombardier?
   - [ ] You: doors, in the Phenom 100, the PC-12, the Cessna and a big jet: open and close them from inside and from outside. Does your pilot always
         stay clear, and do the rails fold without touching anything? (Two things in reach: two buttons; B on the controller is the second one.)
-  - [ ] You: up and down a jet's steps in third person: hands on the handrails?
+  - [ ] You: up and down a jet's steps in third person: do the hands hold the handrails now, and is the shaking by the door gone?
+  - [ ] You: walk a narrow aisle (Phenom 100, HondaJet, PC-12): hands on the seat backs. Natural? And slide into the pilot's seat.
+  - [ ] You: run outside: does it look like a person running?
+  - [ ] You: first person, sitting: look round as far as it goes. Far enough, and never your own face?
+  - [ ] You: a walk round the models: wheels joined to the wings (PC-12, Phenom 300), tails (Falcon 8X, Praetor, Latitude), HondaJet engine
+        mounts, Gulfstream stairs, the F-16's canopy edge and wheel doors, the Chinook's side sensors and ceiling panel.
   - [ ] You: sit on a sofa in third person, and walk past the seats: does the camera stay inside, and do the seats stay whole?
   - [ ] You: climb into the Cessna in third person: no more stretching?
   - [ ] You: Free Flight, "Switch to your ...": go on from the saved flight in another playne.
   - [ ] You: the PC-12's sound and its propeller from the cockpit; the Chinook's ramp, open, shut and moving.
   - [ ] You: look around quickly under the clouds: is the smear gone?
   - [ ] You: the pink path: does it show every time you pick an airport on the small map?
-  - [ ] You: the iPhone Home Screen app: buttons and text are smaller now (75%). Right size, and nothing hidden by the notch?
-        (Grown-up settings > Size of buttons and text: 50% to full size.)
   - [ ] You: the new flight physics: a big jet's takeoff and landing (longer), Denver or Aspen, the F-16's afterburner and hard
         turns, gliding the Cessna at 68 knots. Realistic, and still fun?
   - [ ] You: the new flying options: "Weight in the controls" and "Chinook: rotor air" (Grown-up settings), and Cold / Hot air
@@ -1178,6 +1198,7 @@ and the model section of `docs/SETUP.md`.
   - [ ] You: ask Google about using its map in a flight game, and book a short talk with a games or
         trademark lawyer.
   *To build:*
+  - [ ] BIG: cockpit controls laid out as in each real aircraft, all 15 playnes (next).
   - [ ] Test2 Phase 2 remainder: home screen and hangar on the three.js engine, lighter haze over
         the photo map, screenshot set, speed test on the iPad.
   - [ ] Invite codes, daily flight counter, "resting" message (after the sharing decision).

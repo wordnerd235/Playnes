@@ -21,6 +21,7 @@
 //   beacon strobe            blink
 //   pilot canopy             hidden when the camera is inside (rig.eye, rig.windowEye)
 
+import { clearances } from "./clearances.mjs";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
 export function buildC172(ac, kit) {
@@ -323,7 +324,7 @@ export function buildC172(ac, kit) {
       add("body", part(smooth(loft([ring(0.006, 0.15, 0.036), ring(0.025, 0.14, 0.034), ring(0.045, 0.1, 0.021), ring(0.95, 0.1, 0.021), ring(0.968, 0.15, 0.032), ring(1.02, 0.17, 0.05)])), MAT.paint, cWhite));
     }
     // Fuel cap near the root, navigation and strobe lights at the tip.
-    add("body", part(new THREE.CylinderGeometry(0.035, 0.035, 0.012, 12).applyMatrix4(T(side * 1.6, wingY(1.6) + 0.1, 0.25)), MAT.metal, cMetal));
+    add("body", part(new THREE.CylinderGeometry(0.035, 0.035, 0.012, 12).applyMatrix4(T(side * 1.6, wingY(1.6) + 0.122, 0.25)), MAT.metal, cMetal));
     add("body", part(new THREE.SphereGeometry(0.035, 10, 8).applyMatrix4(T(side * (XT + 0.07), wingY(XT) + 0.02, leAt(XT) - 0.15)), side > 0 ? MAT.navRed : MAT.navGreen, C("#ffffff"), { noAO: true }));
     add("strobe", part(new THREE.SphereGeometry(0.03, 10, 8).applyMatrix4(T(side * (XT + 0.07), wingY(XT) + 0.02, leAt(XT) - 0.32)), MAT.white, C("#ffffff"), { noAO: true }));
   }
@@ -388,7 +389,7 @@ export function buildC172(ac, kit) {
   }
   nodes.beacon = { parts: [part(new THREE.SphereGeometry(0.045, 10, 8), MAT.navRed, C("#ffffff"), { noAO: true })], translation: [0, 2.63, -5.25] };
   // Antennas: a whip on the roof and the navigation "V" on the fin.
-  add("body", part(cylinderBetween(V(0, ROOF + 0.25, -0.3), V(0, ROOF + 0.9, -0.55), 0.006, 6), MAT.dark, cBlack));
+  add("body", part(cylinderBetween(V(0, ROOF - 0.02, -0.2), V(0, ROOF + 0.9, -0.55), 0.006, 6), MAT.dark, cBlack));
   for (const side of [1, -1]) add("body", part(cylinderBetween(V(0, 2.0, -4.6), V(side * 0.35, 2.12, -4.35), 0.006, 6), MAT.metal, cMetal));
 
   // ---- landing gear: spring-steel main legs, nose oleo strut, wheels with speed fairings
@@ -537,7 +538,8 @@ export function buildC172(ac, kit) {
   // is, so you see out of it), closed by a wall at the back of the compartment.
   {
     const IN = 0.025, ZA = -0.8, ZB = -1.95, n = 48, rows = [];
-    for (let z = ZA; z > ZB - 1e-6; z -= 0.1) rows.push(Math.max(z, ZB));
+    for (let z = ZA; z > ZB - 1e-6; z -= 0.1) rows.push(z);
+    if (rows.at(-1) > ZB + 0.01) rows.push(ZB); // (right up to the back wall)
     const ringAt = (z) => tailRing(z, IN, n);
     const pos = [], idx = [];
     for (const z of rows) for (const p of ringAt(z)) pos.push(p.x, p.y, p.z);
@@ -621,7 +623,7 @@ export function buildC172(ac, kit) {
     add("body", part(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[-0.142, 1.255], [-0.146, 1.215], [-0.136, 1.155], [-0.105, 1.122], [-0.05, 1.122], [0, 1.128], [0.05, 1.122], [0.105, 1.122], [0.136, 1.155], [0.146, 1.215], [0.142, 1.255]].map(([dx, y]) => V(x + dx, y + UP, YZ))), 40, 0.0155, 10), MAT.dark, cBlack, INSIDE));
     for (const s of [-1, 1]) add("body", part(new THREE.SphereGeometry(0.0158, 10, 8).applyMatrix4(T(x + s * 0.142, 1.255 + UP, YZ)), MAT.dark, cBlack, INSIDE));
     add("body", part(new THREE.CylinderGeometry(0.006, 0.006, 0.01, 10).applyMatrix4(T(x + 0.142, 1.274 + UP, YZ)), MAT.paint, C("#c21f26"), INSIDE));
-    for (const s of [-1, 1]) add("body", part(box(0.08, 0.13, 0.02, x + s * 0.09, 0.84, 1.17, -0.5), MAT.metal, C("#5c6066"), INSIDE));
+    for (const s of [-1, 1]) add("body", part(box(0.08, 0.13, 0.02, x + s * 0.09, 0.84, 1.17, -0.5), MAT.metal, C("#5c6066"), INSIDE)), add("body", part(cylinderBetween(V(x + s * 0.09, 0.84, 1.18), V(x + s * 0.09, 0.66, 1.24), 0.011, 8), MAT.metal, cMetal, INSIDE));
   }
   // Seats: two in front, a bench behind. Backs recline (a negative turn about x tips the top
   // toward the tail).
@@ -650,8 +652,8 @@ export function buildC172(ac, kit) {
     add("body", part(pad(0.44, 0.12, 0.48, x, 0.99 - LOW, 0.52, -0.07), XMAT.seat, C("#ffffff"), INSIDE));
     const b = 0.018; // the rounded edge adds this all round, so the outline is drawn inside it
     add("body", part(profileSlab(x, 0.44,
-      [[0.02, -b], [0.12, 0.02 - b], [0.25, 0.03 - b], [0.4, 0.018 - b], [0.55, 0.004 - b], [0.63, -b]],
-      [[0.02, -0.11 + b], [0.3, -0.1 + b], [0.63, -0.085 + b]]), XMAT.seat, C("#ffffff"), INSIDE));
+      [[-0.04, -b], [0.12, 0.02 - b], [0.25, 0.03 - b], [0.4, 0.018 - b], [0.55, 0.004 - b], [0.63, -b]],
+      [[-0.04, -0.11 + b], [0.3, -0.1 + b], [0.63, -0.085 + b]]), XMAT.seat, C("#ffffff"), INSIDE));
     add("body", part(profileSlab(x, 0.28,
       [[0.6, -0.002 - b], [0.7, 0.006 - b], [0.82, -b]],
       [[0.6, -0.075 + b], [0.82, -0.07 + b]], 0.03), XMAT.seat, C("#ffffff"), INSIDE));
@@ -671,6 +673,7 @@ export function buildC172(ac, kit) {
   }
   // The rear bench: one cushion, a back split in two (each side folds on the real one).
   add("body", part(pad(0.98, 0.11, 0.44, 0, 0.95 - LOW, -0.42), XMAT.seat, C("#ffffff"), INSIDE));
+  add("body", part(box(0.92, 0.08, 0.34, 0, FL + 0.035, -0.44), MAT.dark, C("#2b2d30"), INSIDE)); // (what it stands on)
   for (const x of [0.245, -0.245]) add("body", part(pad(0.47, 0.62, 0.1, x, 1.24 - LOW + 0.03, -0.66, -0.18), XMAT.seat, C("#ffffff"), INSIDE));
 
   // ---- the pilot, in the left seat with a headset, hands on the control wheel
@@ -739,5 +742,6 @@ export function buildC172(ac, kit) {
   // Passengers use the right door, as on the real one (the front seat backs are too close together
   // to climb between): the same numbers, on the other side.
   rig.guestDoor = { kind: "car", right: true, parts: [{ node: "doorR", axis: "y", deg: 75 }], outside: [-1.3, 0.6], entry: rig.cabin.door.entry, path: rig.cabin.door.path.map(([x, y, z, s]) => [-x, y, z, s]) };
+  clearances(nodes, (n) => new THREE.Matrix4().compose(V(...(n.translation ?? [0, 0, 0])), new THREE.Quaternion(...(n.rotation ?? [0, 0, 0, 1])), V(1, 1, 1)), ac.id, null);
   return { nodes, extraMaterials, rig };
 }

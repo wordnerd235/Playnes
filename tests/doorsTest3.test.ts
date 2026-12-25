@@ -77,4 +77,14 @@ describe.runIf(MOVES)("Test3's doors", () => {
     press("Open door"); step(1.2); expect(s.t).toBe(1);
     press("Climb in"); expect(w.where).toBe("move");
   });
+  // (Owner, 25 Dec 2026: "I propose not allowing the camera to spin around in first person".)
+  it.each(Object.keys(RIGS).filter((id) => RIGS[id].cabin))("%s: sitting, you can't turn round to see your own face", (id) => {
+    const { w, step, cabin } = stage(id, false), v = w as unknown as { view: string; seat: { facing: number } | null };
+    w.enterSeat(cabin.seats[cabin.seats.length - 1]);
+    if (!v.seat || w.where !== "seat") throw new Error("not sitting");
+    v.view = "first";
+    for (const way of [1, -1]) {
+      for (let k = 0; k < 60; k++) { w.addLook(way * 12, 0); step(DT); expect(Math.abs(((w.yaw - v.seat.facing + 540) % 360) - 180)).toBeLessThanOrEqual(110.01); }
+    }
+  });
 });

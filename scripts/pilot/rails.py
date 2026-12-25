@@ -46,7 +46,7 @@ for id in ids:
         return M
     moving = {n: mesh(names[n]) for n in by if n in names}
     still = [mesh(i).apply_transform(world(i, 0)) for i, n in enumerate(j['nodes']) if n.get('name') not in by and 'mesh' in n and not re.match(r'prop|gear|wheel|flap|slat', n.get('name') or '') and n.get('name') != 'pilot']
-    S = RayMeshIntersector(trimesh.util.concatenate(still)); floor = max(f[4] for f in fl if f[6] == 2) if fl else 0
+    whole = trimesh.util.concatenate(still); SE = whole.vertices[whole.edges_unique]; S = RayMeshIntersector(whole); floor = max(f[4] for f in fl if f[6] == 2) if fl else 0
     def crossings(E, inter):
         o, e = E[:, 0], E[:, 1]; L = np.linalg.norm(e - o, axis=1); k = L > .004; o, e, L = o[k], e[k], L[k]; D = (e - o) / L[:, None]
         loc, ray, tri = inter.intersects_location(o, D, multiple_hits=False); ok = np.linalg.norm(loc - o[ray], axis=1) < L[ray] - 1e-4; TRI.extend(tri[ok] if inter is S else []); return loc[ok]
@@ -56,16 +56,17 @@ for id in ids:
         W = {n: m.copy().apply_transform(world(names[n], t)) for n, m in moving.items() if m is not None}
         for r in [q for q in W if q.startswith('doorRail') or q.startswith('doorPost')]:
             m = W[r]; E = m.vertices[m.edges_unique]
-            hit = {'playne': crossings(E, S)}
+            hit = {}
             for o in W:
                 if o == 'door' or (o == 'doorRail' and r.startswith('doorRail') and o != r): hit[o] = crossings(E, RayMeshIntersector(W[o]))
             st = trimesh.util.concatenate([W[o] for o in W if o == 'doorStairLow' or o.startswith('doorTread')]); hit['steps'] = crossings(E, RayMeshIntersector(st))
             for k, h in hit.items():
                 if len(h) > 3: out.setdefault((r, k), []).append((t, len(h), h.mean(0).round(2).tolist()))
-        for r in W: # (the frame and the steps, through the playne)
-            if r.startswith(('doorStair', 'doorTread', 'doorShoes')):
-                h = crossings(W[r].vertices[W[r].edges_unique], S)
-                if len(h) > 3: out.setdefault((r, 'playne'), []).append((t, len(h), h.mean(0).round(2).tolist()))
+        for r in W: # (anything that moves, through the playne: its edges through the playne's faces, and the other way round)
+            if r == 'door': continue
+            h = crossings(W[r].vertices[W[r].edges_unique], S); g = SE[((SE.min(1) <= W[r].bounds[1]) & (SE.max(1) >= W[r].bounds[0])).all(1)]; k = crossings(g, RayMeshIntersector(W[r])) if len(g) else np.zeros((0, 3))
+            h = np.vstack([h, k])
+            if len(h): out.setdefault((r, 'playne'), []).append((t, len(h), h.mean(0).round(2).tolist()))
         A = np.vstack([m.vertices for m in W.values()]); q = A[(A[:, 1] > sill[1] + .15)]; reach.append(q[:, 0].min() if len(q) else 9)
     print(f"{id}: folded reach {reach[0]:.2f} (stowed {stowed}), furthest in while moving {min(reach):.2f} at t={T[int(np.argmin(reach))]:.2f}")
     print('   reach', ' '.join(f'{r:.2f}' for r in reach[::4]))

@@ -94,7 +94,7 @@ export const FALCON8X: Rig = {
       ],
       [
         -0.242,
-        0.328,
+        0.349,
         8.811,
         9.04,
         1.435,
@@ -112,7 +112,7 @@ export const FALCON8X: Rig = {
       ],
       [
         0,
-        0.528,
+        0.549,
         8.841,
         9.04,
         1.435,
@@ -120,8 +120,8 @@ export const FALCON8X: Rig = {
         2
       ],
       [
-        0.478,
-        0.853,
+        0.499,
+        0.874,
         8.85,
         9.04,
         1.3,
@@ -137,42 +137,42 @@ export const FALCON8X: Rig = {
       "steps": [
         {
           "x": [
-            1.032,
-            1.272
+            1.064,
+            1.304
           ],
-          "y": 1.104
+          "y": 1.084
         },
         {
           "x": [
-            1.262,
-            1.502
+            1.305,
+            1.545
           ],
-          "y": 0.883
+          "y": 0.867
         },
         {
           "x": [
-            1.491,
-            1.731
+            1.546,
+            1.786
           ],
-          "y": 0.662
+          "y": 0.65
         },
         {
           "x": [
-            1.721,
-            1.961
+            1.787,
+            2.027
           ],
-          "y": 0.442
+          "y": 0.434
         },
         {
           "x": [
-            1.95,
-            2.19
+            2.028,
+            2.268
           ],
-          "y": 0.221
+          "y": 0.217
         }
       ],
       "sill": [
-        0.853,
+        0.874,
         1.3
       ],
       "rail": {
@@ -181,12 +181,12 @@ export const FALCON8X: Rig = {
           9.173
         ],
         "from": [
-          1.385,
-          1.731
+          1.384,
+          1.756
         ],
         "to": [
-          2.223,
-          0.925
+          2.287,
+          0.943
         ]
       }
     },
@@ -196,7 +196,7 @@ export const FALCON8X: Rig = {
         {
           "node": "door",
           "axis": "z",
-          "deg": -127.5
+          "deg": -126.5
         },
         {
           "node": "doorStair",
@@ -217,7 +217,7 @@ export const FALCON8X: Rig = {
         {
           "node": "doorTread1",
           "axis": "z",
-          "deg": 43.905,
+          "deg": 41.991,
           "when": [
             0.3,
             0.85
@@ -227,7 +227,7 @@ export const FALCON8X: Rig = {
         {
           "node": "doorTread2",
           "axis": "z",
-          "deg": 43.905,
+          "deg": 41.991,
           "when": [
             0.3,
             0.85
@@ -237,7 +237,7 @@ export const FALCON8X: Rig = {
         {
           "node": "doorTread3",
           "axis": "z",
-          "deg": 43.905,
+          "deg": 41.991,
           "when": [
             0.3,
             0.85
@@ -247,7 +247,7 @@ export const FALCON8X: Rig = {
         {
           "node": "doorTread4",
           "axis": "z",
-          "deg": 43.905,
+          "deg": 41.991,
           "when": [
             0.3,
             0.85
@@ -257,7 +257,7 @@ export const FALCON8X: Rig = {
         {
           "node": "doorTread5",
           "axis": "z",
-          "deg": 43.905,
+          "deg": 41.991,
           "when": [
             0.72,
             0.98
@@ -272,13 +272,13 @@ export const FALCON8X: Rig = {
             0.72,
             1
           ],
-          "slide": -0.292,
+          "slide": -0.34,
           "stow": true
         },
         {
           "node": "doorPost1",
           "axis": "z",
-          "deg": -46.095,
+          "deg": -48.009,
           "when": [
             0.72,
             1
@@ -288,7 +288,7 @@ export const FALCON8X: Rig = {
         {
           "node": "doorPost2",
           "axis": "z",
-          "deg": -46.095,
+          "deg": -48.009,
           "when": [
             0.72,
             1
@@ -298,7 +298,7 @@ export const FALCON8X: Rig = {
         {
           "node": "doorPost3",
           "axis": "z",
-          "deg": -46.095,
+          "deg": -48.009,
           "when": [
             0.72,
             1
@@ -308,7 +308,7 @@ export const FALCON8X: Rig = {
         {
           "node": "doorRail",
           "axis": "z",
-          "deg": 46.095,
+          "deg": 48.009,
           "when": [
             0.72,
             1
@@ -318,7 +318,7 @@ export const FALCON8X: Rig = {
         {
           "node": "doorRailMid",
           "axis": "z",
-          "deg": 46.095,
+          "deg": 48.009,
           "when": [
             0.72,
             1
@@ -326,13 +326,13 @@ export const FALCON8X: Rig = {
           "stow": true
         }
       ],
-      "stowed": 0.763,
+      "stowed": 0.77,
       "outside": [
-        2.64,
+        2.718,
         9.12
       ],
       "inside": [
-        0.488,
+        0.509,
         8.961
       ]
     },

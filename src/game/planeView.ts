@@ -29,6 +29,8 @@ export interface SurfaceInputs {
 }
 
 const FLAP_DEG = [0, 10, 20, 35];
+/** How far round you see over your shoulder in the cockpit (degrees). */
+const NECK = 120;
 
 export class PlaneView {
   model: EngineModel | null = null;
@@ -270,9 +272,17 @@ export class PlaneView {
   }
   private lookEase: { yaw: number; pitch: number; t: number; dur: number } | null = null;
 
+  /** In your seat you look round as far as a person turns, not at your own face (Test3; owner, 25 Dec 2026). */
+  private neck(way = 0): void {
+    if (!MOVES || this.mode !== "cockpit" || Math.abs(this.lookYaw) <= NECK) return;
+    // (Past the back it comes round with the other sign: stay on the side you were turning to.)
+    this.lookYaw = (Math.abs(this.lookYaw) - NECK < Math.abs(way) + 5 || !way ? Math.sign(this.lookYaw) : Math.sign(way)) * NECK;
+  }
+
   addLook(dYaw: number, dPitch: number): void {
     this.lookEase = null;
     this.lookYaw = ((this.lookYaw + dYaw + 540) % 360) - 180;
+    this.neck(dYaw);
     this.lookPitch = clamp(this.lookPitch + dPitch, this.mode === "cockpit" ? -60 : -25, this.mode === "cockpit" ? 45 : 70);
   }
 
@@ -525,6 +535,7 @@ export class PlaneView {
     }
 
     if (this.mode === "cockpit") {
+      this.neck();
       const f = frameVectors(s, s.alt + this.susY, s.heading + this.lookYaw, s.pitch + this.lookPitch - (lookDown ? 35 : 0) - (RIGS[this.ac.id]?.eyePitch ?? 0), s.bank);
       const base = frameVectors(s, s.alt + this.susY, s.heading, s.pitch, s.bank);
       // A 3D cockpit has a real seat to look out from; the others use a spot above the nose.

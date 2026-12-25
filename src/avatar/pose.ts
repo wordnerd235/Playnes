@@ -19,6 +19,8 @@ export interface Pose {
   drop: number;
   /** How far each foot's toes point down from level (radians), if the pose says. */
   feet?: [number, number];
+  /** Turns of the wrists, left and right (about X, Z and the forearm), when a hand holds something (Test3). */
+  hands?: [V3, V3];
 }
 
 export type V3 = [number, number, number];
@@ -157,7 +159,8 @@ export function blendPose(a: Pose, b: Pose, t: number): Pose {
     turns[j] = [p[0] + way(q[0] - p[0]) * k, p[1] + way(q[1] - p[1]) * k];
   }
   const feet: Pose["feet"] = a.feet || b.feet ? [0, 1].map((i) => (a.feet?.[i] ?? 0) * (1 - k) + (b.feet?.[i] ?? 0) * k) as [number, number] : undefined;
-  return { turns, drop: a.drop + (b.drop - a.drop) * k, feet };
+  const none: V3 = [0, 0, 0], hands: Pose["hands"] = a.hands || b.hands ? ([0, 1].map((i) => (a.hands?.[i] ?? none).map((v, c) => v * (1 - k) + (b.hands?.[i] ?? none)[c] * k)) as [V3, V3]) : undefined;
+  return { turns, drop: a.drop + (b.drop - a.drop) * k, feet, hands };
 }
 
 /** Standing height to the top of the head (scale 1), with the pilot's cap. */

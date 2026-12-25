@@ -56,6 +56,9 @@ export interface Moves {
   sit(m: SeatMove): Script;
   /** From the ground into the seat of a playne with a car-style door or a ladder. */
   climb(m: SeatMove): Script;
+  /** Walking or running outside (speed in m/s for a pilot of size 1), and how long a step is then. */
+  gait(o: { speed: number; phase: number; headPitch?: number }): Pose;
+  step(speed: number): number;
   /** In the air (vy: up, m/s), and landing (give 1 at touchdown, falling to 0). */
   jump(o: { vy: number; speed: number; phase: number; give: number; crouch: number }): Pose;
 }

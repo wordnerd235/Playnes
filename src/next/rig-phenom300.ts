@@ -3,8 +3,8 @@ import type { Rig } from "../data/rigs.ts";
 
 export const PHENOM300: Rig = {
   "retractDeg": {
-    "gearL": 95,
-    "gearR": 95,
+    "gearL": 105.9,
+    "gearR": 105.9,
     "gearN": 112.5
   },
   "wheelRadius": {
@@ -86,7 +86,7 @@ export const PHENOM300: Rig = {
       ],
       [
         0.306,
-        0.553,
+        0.578,
         3.805,
         3.865,
         1.05,
@@ -94,8 +94,8 @@ export const PHENOM300: Rig = {
         2
       ],
       [
-        0.503,
-        0.673,
+        0.528,
+        0.698,
         3.805,
         3.865,
         1.22,
@@ -111,42 +111,42 @@ export const PHENOM300: Rig = {
       "steps": [
         {
           "x": [
-            0.796,
-            1.036
+            0.818,
+            1.058
           ],
-          "y": 1.033
+          "y": 1.016
         },
         {
           "x": [
-            0.97,
-            1.21
+            0.989,
+            1.229
           ],
-          "y": 0.827
+          "y": 0.813
         },
         {
           "x": [
-            1.143,
-            1.383
+            1.16,
+            1.4
           ],
-          "y": 0.62
+          "y": 0.61
         },
         {
           "x": [
-            1.316,
-            1.556
+            1.33,
+            1.57
           ],
-          "y": 0.413
+          "y": 0.407
         },
         {
           "x": [
-            1.49,
-            1.73
+            1.501,
+            1.741
           ],
-          "y": 0.207
+          "y": 0.203
         }
       ],
       "sill": [
-        0.673,
+        0.698,
         1.22
       ],
       "rail": {
@@ -156,11 +156,11 @@ export const PHENOM300: Rig = {
         ],
         "from": [
           0.909,
-          1.892
+          1.902
         ],
         "to": [
-          1.336,
-          1.383
+          1.351,
+          1.375
         ]
       }
     },
@@ -170,7 +170,7 @@ export const PHENOM300: Rig = {
         {
           "node": "door",
           "axis": "z",
-          "deg": -150.4
+          "deg": -151.4
         },
         {
           "node": "doorStair",
@@ -246,7 +246,7 @@ export const PHENOM300: Rig = {
             0.72,
             1
           ],
-          "slide": -0.677,
+          "slide": -0.716,
           "stow": true
         },
         {
@@ -300,9 +300,9 @@ export const PHENOM300: Rig = {
           "stow": true
         }
       ],
-      "stowed": 0.298,
+      "stowed": 0.31,
       "outside": [
-        2.18,
+        2.191,
         3.835
       ],
       "inside": [

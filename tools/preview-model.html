@@ -35,7 +35,7 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.0));
 const sun = new THREE.DirectionalLight(0xffffff, 2.4);
 sun.position.set(-6, 12, 8);
 scene.add(sun);
-new GLTFLoader().load(`../${q.get("next") ? "public-next" : "public"}/models/${id}.glb?${Date.now()}`, (g) => {
+new GLTFLoader().load(`../${q.get("from") ?? (q.get("next") ? "public-next/models" : "public/models")}/${id}.glb?${Date.now()}`, (g) => {
   const m = g.scene;
   scene.add(m);
   for (const name of (q.get("hide") || "").split(",").filter(Boolean)) { const n = m.getObjectByName(name); if (n) n.visible = false; }

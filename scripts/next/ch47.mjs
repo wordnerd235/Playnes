@@ -638,7 +638,7 @@ export function buildCh47(ac, kit) {
   // ---------------------------------------------------------------- lights and markings
   add("body", part(new THREE.SphereGeometry(0.06, 10, 6).applyMatrix4(T(1.88, 1.3, 0.8)), MAT.navRed, C("#ffffff"), { noAO: true }));
   add("body", part(new THREE.SphereGeometry(0.06, 10, 6).applyMatrix4(T(-1.88, 1.3, 0.8)), MAT.navGreen, C("#ffffff"), { noAO: true }));
-  add("body", part(new THREE.SphereGeometry(0.05, 10, 6).applyMatrix4(T(0, 2.55, -7.86)), MAT.white, C("#ffffff"), { noAO: true }));
+  add("body", part(new THREE.SphereGeometry(0.05, 10, 6).applyMatrix4(T(0, 2.98, -7.88)), MAT.white, C("#ffffff"), { noAO: true }));
   for (const x of [0.28, -0.28]) add("body", part(new THREE.CylinderGeometry(0.08, 0.08, 0.04, 14).applyMatrix4(T(x, 0.66, 7.05)), MAT.white, C("#fff6e0"), { noAO: true }));
   nodes.beacon = { parts: [part(new THREE.SphereGeometry(0.08, 10, 6), MAT.navRed, C("#ffffff"), { noAO: true })], translation: [0, RP_TOP + 0.06, -6.75] };
   // Pitot probes either side of the nose.
@@ -659,8 +659,10 @@ export function buildCh47(ac, kit) {
     rail(1, 1.2, -3.2, y0 + 0.12); // the long radio aerial on the left
     // Warning sensors looking out from the corners, and little radar-warning domes.
     for (const side of [1, -1]) {
-      for (const [z, y, a] of [[6.35, 2.72, 0.55], [-6.95, 2.72, 2.5]]) {
-        const x = side * (halfW(z, y) + 0.03), m = T(x, y, z).multiply(RY(side * a)), R = new THREE.Matrix4().makeRotationX(Math.PI / 2);
+      for (const [z, y, a] of [[6.35, 2.62, 0.55], [-6.95, 2.72, 2.5]]) {
+        const x = side * (halfW(z, y) + (z > 0 ? 0.01 : 0.03)), m = T(x, y, z).multiply(RY(side * a)), R = new THREE.Matrix4().makeRotationX(Math.PI / 2);
+        // (On a foot that goes into the skin: the front ones hung in the air beside the roof's curve.)
+        add("body", part(new THREE.CylinderGeometry(0.09, 0.115, 0.16, 18).applyMatrix4(R).applyMatrix4(T(0, 0, -0.12)).applyMatrix4(m), MAT.paint, cPaint));
         add("body", part(new THREE.CylinderGeometry(0.075, 0.09, 0.1, 18).applyMatrix4(R).applyMatrix4(m), MAT.paint, cPaint));
         add("body", part(new THREE.SphereGeometry(0.055, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2).applyMatrix4(R).applyMatrix4(T(0, 0, 0.045)).applyMatrix4(m), MAT.dark, C("#1a1c20"), { spot: "gloss" }));
       }
@@ -685,10 +687,10 @@ export function buildCh47(ac, kit) {
     }
     // Aerials under the belly; exhaust of the little engine in the tail that starts the big ones.
     for (const z of [1.2, -1.3]) add("body", part(new RoundedBoxGeometry(0.025, 0.16, 0.2, 2, 0.01).applyMatrix4(T(0.3, 0.44, z)), MAT.paint, cPaint));
-    add("body", part(new THREE.CylinderGeometry(0.085, 0.085, 0.14, 20, 1, true).applyMatrix4(new THREE.Matrix4().makeRotationX(Math.PI / 2)).applyMatrix4(T(0.32, 3.3, -7.62)), MAT.metal, C("#7a6e60")));
-    add("body", part(new THREE.CircleGeometry(0.083, 18).applyMatrix4(RY(Math.PI)).applyMatrix4(T(0.32, 3.3, -7.66)), MAT.dark, cBlack, { spot: "black", noAO: true }));
+    add("body", part(new THREE.CylinderGeometry(0.085, 0.085, 0.14, 20, 1, true).applyMatrix4(new THREE.Matrix4().makeRotationX(Math.PI / 2)).applyMatrix4(T(0.32, 3.3, -7.58)), MAT.metal, C("#7a6e60")));
+    add("body", part(new THREE.CircleGeometry(0.083, 18).applyMatrix4(RY(Math.PI)).applyMatrix4(T(0.32, 3.3, -7.62)), MAT.dark, cBlack, { spot: "black", noAO: true }));
     // Handholds and folding steps up the side of the rear pylon.
-    for (const side of [1, -1]) for (const [y, z] of [[4.05, -3.15], [4.4, -3.2], [4.75, -3.3]]) add("body", part(new THREE.BoxGeometry(0.012, 0.06, 0.17).applyMatrix4(T(side * (0.845 - 0.07 * ((y - 3.3) / 1.8)), y, z)), MAT.dark, cBlack, { spot: "black" }));
+    for (const side of [1, -1]) for (const [y, z, into] of [[4.05, -3.15, 0.03], [4.4, -3.2, 0.04], [4.75, -3.3, 0]]) add("body", part(new THREE.BoxGeometry(0.012, 0.06, 0.17).applyMatrix4(T(side * (0.845 - into - 0.07 * ((y - 3.3) / 1.8)), y, z)), MAT.dark, cBlack, { spot: "black" }));
   }
 
   // ---------------------------------------------------------------- inside
@@ -776,8 +778,8 @@ export function buildCh47(ac, kit) {
       const x = side * 1.12, on = (a, b, r, c, n = 12) => part(cylinderBetween(V(a, 0, x), V(b, 0, x), r, n), MAT.metal, c);
       ram.push(on(-0.03, tube, 0.034, cRam), on(tube - 0.05, tube + 0.012, 0.042, cRam), on(-0.03, 0.05, 0.044, cRam));
       rod.push(on(tube - (L1 - L0) + 0.02, L0 - 0.02, 0.017, cRod, 10), part(cylinderBetween(V(L0, 0, x - 0.03), V(L0, 0, x + 0.03), 0.026, 12), MAT.metal, cRam));
-      at(cylinderBetween(V(x - side * 0.05, A[0], A[1]), V(x + side * 0.09, A[0], A[1]), 0.02, 10), MAT.metal, cRod);
-      at(box(0.03, 0.16, 0.12, x + side * 0.055, A[0], A[1]), MAT.metal, cRam);
+      at(cylinderBetween(V(x - side * 0.05, A[0], A[1]), V(x + side * 0.17, A[0], A[1]), 0.02, 10), MAT.metal, cRod);
+      at(box(0.1, 0.16, 0.12, x + side * 0.09, A[0], A[1]), MAT.metal, cRam);
       for (const s of [-1, 1]) add("ramp", part(box(0.012, 0.09, 0.1, x + s * 0.042, P0[0] - 0.012, P0[1]), MAT.metal, cRam));
       add("ramp", part(cylinderBetween(V(x - 0.055, P0[0], P0[1]), V(x + 0.055, P0[0], P0[1]), 0.013, 10), MAT.metal, cRod));
       add("ramp", part(box(0.16, 0.03, 0.2, side * 1.09, P0[0] - 0.05, P0[1]), MAT.metal, cRam));
@@ -806,7 +808,7 @@ export function buildCh47(ac, kit) {
   at(box(0.26, 0.045, 11.0, 0, CEIL - 0.03, -1.0), XMAT.fabric, C("#6d7464"), { spot: "metal" });
   for (const side of [1, -1]) {
     for (const [x, y, r, c, m] of [[0.86, 2.705, 0.022, cPipe, "metal"], [0.92, 2.7, 0.014, cPipe, "metal"], [0.965, 2.69, 0.014, C("#b08d4a"), "metal"], [0.8, 2.72, 0.026, C("#2b2d2c"), "dark"]]) at(cylinderBetween(V(side * x, y, 4.9), V(side * x, y, -6.6), r, 8), MAT.metal, c, { spot: m });
-    for (let z = 4.3; z > -6.5; z -= 1.02) at(box(0.24, 0.012, 0.05, side * 0.88, 2.672, z), MAT.metal, C("#a9aeb0"));
+    for (let z = 4.3; z > -6.5; z -= 1.02) at(box(0.24, 0.07, 0.05, side * 0.88, 2.7, z), MAT.metal, C("#a9aeb0"));
   }
   for (const z of [3.4, 1.0, -1.4, -3.8, -6.0]) for (const x of [-0.5, 0.5]) {
     add("body", part(box(0.15, 0.014, 0.25, x, CEIL - 0.02, z), MAT.white, C("#f4f1e4"), { noAO: true }));
@@ -828,16 +830,16 @@ export function buildCh47(ac, kit) {
   }
   // Racks of radio boxes either side of the doorway, a fire extinguisher and a first-aid case.
   for (const side of [1, -1]) {
-    const m = tilt(side * 0.98, 1.98, 4.8);
+    const m = tilt(side * 0.98, 1.98, 4.84);
     at(boxM(0.46, 1.1, 0.3, m), MAT.dark, white, { tex: faceOf("box", m, 0.46, 1.1, [0, 0, -1]) });
-    const k = tilt(side * 0.98, 1.1, 4.8);
+    const k = tilt(side * 0.98, 1.1, 4.84);
     at(boxM(0.46, 0.56, 0.3, k), MAT.dark, C("#4b5247"), { spot: "metal" });
   }
-  at(new THREE.CylinderGeometry(0.055, 0.055, 0.34, 18).applyMatrix4(T(0.62, 1.3, 4.86)), MAT.dark, C("#c22a22"), { spot: "gloss" });
-  at(new THREE.SphereGeometry(0.055, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2).applyMatrix4(T(0.62, 1.47, 4.86)), MAT.dark, C("#c22a22"), { spot: "gloss" });
-  at(box(0.03, 0.05, 0.09, 0.62, 1.55, 4.85), MAT.dark, cGrip);
-  at(pad(0.2, 0.24, 0.1, -0.6, 1.6, 4.91, 0, 0.02), MAT.dark, C("#59684a"), { spot: "fabric" });
-  for (const [w, h] of [[0.09, 0.028], [0.028, 0.09]]) at(box(w, h, 0.004, -0.6, 1.6, 4.857), MAT.dark, C("#f3f3ee"), { spot: "fabric" });
+  at(new THREE.CylinderGeometry(0.055, 0.055, 0.34, 18).applyMatrix4(T(0.62, 1.3, 4.947)), MAT.dark, C("#c22a22"), { spot: "gloss" });
+  at(new THREE.SphereGeometry(0.055, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2).applyMatrix4(T(0.62, 1.47, 4.947)), MAT.dark, C("#c22a22"), { spot: "gloss" });
+  at(box(0.03, 0.05, 0.09, 0.62, 1.55, 4.95), MAT.dark, cGrip);
+  at(pad(0.2, 0.24, 0.1, -0.6, 1.6, 4.952, 0, 0.02), MAT.dark, C("#59684a"), { spot: "fabric" });
+  for (const [w, h] of [[0.09, 0.028], [0.028, 0.09]]) at(box(w, h, 0.004, -0.6, 1.6, 4.899), MAT.dark, C("#f3f3ee"), { spot: "fabric" });
   // The crew door from inside, and the escape hatch.
   {
     const dw = DOOR.z1 - DOOR.z0, dh = DOOR.y1 - DOOR.y0, m = tilt(-(halfW(4.05, 1.75) - CB_LIN - 0.012), (DOOR.y0 + DOOR.y1) / 2 + 0.05, (DOOR.z0 + DOOR.z1) / 2);
@@ -915,25 +917,26 @@ export function buildCh47(ac, kit) {
     for (const x of [-0.095, 0.095]) { const c = tilt(x, FY + 0.565, PZ - 0.235, 0.5); at(padM(0.17, 0.03, 0.26, c, 0.008), MAT.dark, white, { tex: faceOf("cdu", c, 0.17, 0.26, [0, 1, 0]) }); }
     for (const [x, z, r, h, c] of [[-0.12, -0.58, 0.012, 0.02, cGrip], [0.12, -0.58, 0.012, 0.02, cGrip], [-0.12, -0.86, 0.016, 0.026, cGrip], [0.12, -0.86, 0.016, 0.026, cGrip], [0, -0.92, 0.02, 0.05, C("#d8b02a")]]) at(new THREE.CylinderGeometry(r * 0.85, r, h, 16).applyMatrix4(T(x, FY + 0.54 + h / 2, PZ + z)), MAT.dark, c, { spot: "gloss" });
     // Overhead: switches, the two engine levers and the yellow-and-black fire handles.
-    const o = tilt(0, 2.86, 6.05);
-    at(boxM(0.48, 0.18, 1.1, o), MAT.dark, white, { tex: faceOf("overhead", o, 0.48, 1.1, [0, -1, 0]) });
+    // (Its writing reads the right way up looking up from the seats: the top of the picture is its back end. It was mirrored.)
+    const o = tilt(0, 2.885, 6.05);
+    at(boxM(0.48, 0.23, 1.1, o), MAT.dark, white, { tex: faceOf("overhead", o, 0.48, -1.1, [0, -1, 0]) });
     for (const x of [-0.07, 0.07]) {
-      at(cylinderBetween(V(x, 2.77, 6.22), V(x, 2.7, 6.17), 0.008, 8), MAT.metal, cKnob);
-      at(new THREE.SphereGeometry(0.02, 14, 10).applyMatrix4(T(x, 2.695, 6.165)), MAT.dark, cGrip, { spot: "gloss" });
-      at(cylinderBetween(V(x * 1.9, 2.77, 6.5), V(x * 1.9, 2.735, 6.485), 0.006, 6), MAT.metal, cKnob);
-      at(cylinderBetween(V(x * 1.9 - 0.045, 2.73, 6.483), V(x * 1.9 + 0.045, 2.73, 6.483), 0.012, 12), MAT.dark, (p) => (Math.floor((p.x + 1) * 55) % 2 ? C("#f2c230") : C("#17181a")), { spot: "gloss" });
+      at(cylinderBetween(V(x, 2.77, 6.385), V(x, 2.7, 6.335), 0.008, 8), MAT.metal, cKnob);
+      at(new THREE.SphereGeometry(0.02, 14, 10).applyMatrix4(T(x, 2.695, 6.33)), MAT.dark, cGrip, { spot: "gloss" });
+      at(cylinderBetween(V(x * 1.9, 2.77, 6.54), V(x * 1.9, 2.735, 6.525), 0.006, 6), MAT.metal, cKnob);
+      at(cylinderBetween(V(x * 1.9 - 0.045, 2.73, 6.523), V(x * 1.9 + 0.045, 2.73, 6.523), 0.012, 12), MAT.dark, (p) => (Math.floor((p.x + 1) * 55) % 2 ? C("#f2c230") : C("#17181a")), { spot: "gloss" });
     }
     // A spare compass hanging from the middle post, and a grab handle over each side window.
-    at(cylinderBetween(V(0, 2.8, 6.72), V(0, 2.67, 6.74), 0.008, 8), MAT.metal, cMetal);
+    at(cylinderBetween(V(0, 2.93, 6.7), V(0, 2.67, 6.74), 0.008, 8), MAT.metal, cMetal);
     at(pad(0.085, 0.075, 0.08, 0, 2.63, 6.74, 0, 0.02), MAT.dark, cGrip);
     at(new THREE.CircleGeometry(0.027, 24).applyMatrix4(RY(Math.PI)).applyMatrix4(T(0, 2.63, 6.6985)), MAT.dark, C("#e9e7dc"), { spot: "gloss" });
-    for (const side of [1, -1]) at(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(side * 1.13, 2.72, 6.08), V(side * 1.06, 2.66, 6.02), V(side * 1.06, 2.66, 5.84), V(side * 1.13, 2.72, 5.78)]), 16, 0.012, 8), MAT.dark, cGrip);
+    for (const side of [1, -1]) at(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(side * 1.21, 2.8, 6.08), V(side * 1.06, 2.66, 6.02), V(side * 1.06, 2.66, 5.84), V(side * 1.21, 2.8, 5.78)]), 16, 0.012, 8), MAT.dark, cGrip);
   }
   // The pilots' armoured seats, cyclic sticks, thrust levers, pedals.
   for (const side of [1, -1]) {
     const x = side * CX, cShell = C("#565d4e");
     for (const s of [-1, 1]) at(box(0.045, 0.05, 0.8, x + s * 0.17, FY + 0.025, SZ), MAT.metal, C("#83898c"));
-    at(padM(0.4, 0.26, 0.4, tilt(x, FY + 0.17, SZ), 0.03), MAT.dark, C("#33382f"));
+    at(padM(0.4, 0.31, 0.4, tilt(x, FY + 0.195, SZ), 0.03), MAT.dark, C("#33382f"));
     at(pad(0.52, 0.08, 0.5, x, FY + 0.36, SZ, 0, 0.035), XMAT.fabric, cShell, { spot: "leather" });
     const cu = tilt(x, FY + 0.44, SZ + 0.01, -0.05), bk = tilt(x, FY + 0.82, SZ - 0.25, -0.2), hd = tilt(x, FY + 1.3, SZ - 0.38, -0.2);
     at(padM(0.46, 0.08, 0.46, cu, 0.035), XMAT.fabric, white, { tex: faceOf("crewC", cu, 0.46, 0.46, [0, 1, 0]) });
@@ -958,7 +961,7 @@ export function buildCh47(ac, kit) {
     at(cylinderBetween(V(cx, FY + 0.43, SZ + 0.17), V(cx, FY + 0.515, SZ + 0.32), 0.024, 12), MAT.dark, cGrip, { spot: "leather" });
     at(padM(0.06, 0.06, 0.085, tilt(cx, FY + 0.54, SZ + 0.35, -0.5), 0.018), MAT.dark, cGrip, { spot: "leather" });
     for (const [dx, c] of [[-0.015, "#c9302c"], [0.008, "#d8b02a"], [0.02, "#c9cdd2"]]) at(new THREE.SphereGeometry(0.0065, 8, 6).applyMatrix4(T(cx + dx, FY + 0.574, SZ + 0.345)), MAT.dark, C(c), { spot: "gloss" });
-    at(padM(0.055, 0.14, 0.24, tilt(cx, FY + 0.07, SZ - 0.18), 0.02), MAT.dark, C("#2a2d2a"));
+    at(padM(0.055, 0.24, 0.24, tilt(cx, FY + 0.12, SZ - 0.18), 0.02), MAT.dark, C("#2a2d2a"));
     for (const s of [-1, 1]) {
       at(padM(0.085, 0.15, 0.018, tilt(x + s * 0.13, FY + 0.1, 6.555, -0.5), 0.006), MAT.metal, C("#5c6066"));
       at(cylinderBetween(V(x + s * 0.13, FY + 0.04, 6.6), V(x + s * 0.13, FY + 0.26, 6.7), 0.012, 8), MAT.metal, C("#83898c"));

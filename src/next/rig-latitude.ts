@@ -103,7 +103,7 @@ export const LATITUDE: Rig = {
       ],
       [
         0.572,
-        0.628,
+        0.651,
         4.65,
         4.9,
         1.375,
@@ -111,8 +111,8 @@ export const LATITUDE: Rig = {
         2
       ],
       [
-        0.578,
-        0.748,
+        0.601,
+        0.771,
         4.65,
         4.9,
         1.35,
@@ -128,42 +128,42 @@ export const LATITUDE: Rig = {
       "steps": [
         {
           "x": [
-            0.891,
-            1.131
+            0.911,
+            1.151
           ],
-          "y": 1.144
+          "y": 1.124
         },
         {
           "x": [
-            1.083,
-            1.323
+            1.101,
+            1.341
           ],
-          "y": 0.915
+          "y": 0.899
         },
         {
           "x": [
-            1.275,
-            1.515
+            1.291,
+            1.531
           ],
-          "y": 0.687
+          "y": 0.674
         },
         {
           "x": [
-            1.467,
-            1.707
+            1.481,
+            1.721
           ],
-          "y": 0.458
+          "y": 0.449
         },
         {
           "x": [
-            1.659,
-            1.899
+            1.671,
+            1.911
           ],
-          "y": 0.229
+          "y": 0.225
         }
       ],
       "sill": [
-        0.748,
+        0.771,
         1.35
       ],
       "rail": {
@@ -173,11 +173,11 @@ export const LATITUDE: Rig = {
         ],
         "from": [
           1.168,
-          1.807
+          1.812
         ],
         "to": [
-          1.847,
-          0.998
+          1.866,
+          0.987
         ]
       }
     },
@@ -187,7 +187,7 @@ export const LATITUDE: Rig = {
         {
           "node": "door",
           "axis": "z",
-          "deg": -139.8
+          "deg": -138.4
         },
         {
           "node": "doorStair",
@@ -208,7 +208,7 @@ export const LATITUDE: Rig = {
         {
           "node": "doorTread1",
           "axis": "z",
-          "deg": 50,
+          "deg": 49.767,
           "when": [
             0.3,
             0.85
@@ -218,7 +218,7 @@ export const LATITUDE: Rig = {
         {
           "node": "doorTread2",
           "axis": "z",
-          "deg": 50,
+          "deg": 49.767,
           "when": [
             0.3,
             0.85
@@ -228,7 +228,7 @@ export const LATITUDE: Rig = {
         {
           "node": "doorTread3",
           "axis": "z",
-          "deg": 50,
+          "deg": 49.767,
           "when": [
             0.3,
             0.85
@@ -238,7 +238,7 @@ export const LATITUDE: Rig = {
         {
           "node": "doorTread4",
           "axis": "z",
-          "deg": 50,
+          "deg": 49.767,
           "when": [
             0.3,
             0.85
@@ -248,7 +248,7 @@ export const LATITUDE: Rig = {
         {
           "node": "doorTread5",
           "axis": "z",
-          "deg": 50,
+          "deg": 49.767,
           "when": [
             0.72,
             0.98
@@ -263,13 +263,13 @@ export const LATITUDE: Rig = {
             0.72,
             1
           ],
-          "slide": -0.392,
+          "slide": -0.429,
           "stow": true
         },
         {
           "node": "doorPost1",
           "axis": "z",
-          "deg": -40,
+          "deg": -40.233,
           "when": [
             0.72,
             1
@@ -279,7 +279,7 @@ export const LATITUDE: Rig = {
         {
           "node": "doorPost2",
           "axis": "z",
-          "deg": -40,
+          "deg": -40.233,
           "when": [
             0.72,
             1
@@ -289,7 +289,7 @@ export const LATITUDE: Rig = {
         {
           "node": "doorPost3",
           "axis": "z",
-          "deg": -40,
+          "deg": -40.233,
           "when": [
             0.72,
             1
@@ -299,7 +299,7 @@ export const LATITUDE: Rig = {
         {
           "node": "doorRail",
           "axis": "z",
-          "deg": 40,
+          "deg": 40.233,
           "when": [
             0.72,
             1
@@ -309,7 +309,7 @@ export const LATITUDE: Rig = {
         {
           "node": "doorRailMid",
           "axis": "z",
-          "deg": 40,
+          "deg": 40.233,
           "when": [
             0.72,
             1
@@ -317,9 +317,9 @@ export const LATITUDE: Rig = {
           "stow": true
         }
       ],
-      "stowed": 0.54,
+      "stowed": 0.582,
       "outside": [
-        2.349,
+        2.361,
         4.775
       ],
       "inside": [

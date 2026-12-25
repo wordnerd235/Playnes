@@ -3,8 +3,8 @@ import type { Rig } from "../data/rigs.ts";
 
 export const HONDAJET: Rig = {
   "retractDeg": {
-    "gearL": 108.2,
-    "gearR": 108.2,
+    "gearL": 104.3,
+    "gearR": 104.3,
     "gearN": 112.5
   },
   "wheelRadius": {
@@ -86,7 +86,7 @@ export const HONDAJET: Rig = {
       ],
       [
         0.309,
-        0.375,
+        0.394,
         2.42,
         2.48,
         0.84,
@@ -94,8 +94,8 @@ export const HONDAJET: Rig = {
         2
       ],
       [
-        0.325,
-        0.495,
+        0.344,
+        0.514,
         2.42,
         2.48,
         0.82,
@@ -111,28 +111,28 @@ export const HONDAJET: Rig = {
       "steps": [
         {
           "x": [
-            0.716,
-            0.956
+            0.726,
+            0.966
           ],
-          "y": 0.634
+          "y": 0.614
         },
         {
           "x": [
-            0.986,
-            1.226
+            0.988,
+            1.228
           ],
-          "y": 0.423
+          "y": 0.409
         },
         {
           "x": [
-            1.257,
-            1.497
+            1.25,
+            1.49
           ],
-          "y": 0.211
+          "y": 0.205
         }
       ],
       "sill": [
-        0.495,
+        0.514,
         0.82
       ],
       "rail": {
@@ -143,11 +143,11 @@ export const HONDAJET: Rig = {
         ],
         "from": [
           0.92,
-          1.421
+          1.408
         ],
         "to": [
-          1.528,
-          0.946
+          1.546,
+          0.919
         ]
       }
     },
@@ -157,7 +157,7 @@ export const HONDAJET: Rig = {
         {
           "node": "door",
           "axis": "z",
-          "deg": -123.2
+          "deg": -121.8
         },
         {
           "node": "doorStair",
@@ -213,7 +213,7 @@ export const HONDAJET: Rig = {
             0.72,
             1
           ],
-          "slide": -0.482,
+          "slide": -0.506,
           "stow": true
         },
         {
@@ -267,9 +267,9 @@ export const HONDAJET: Rig = {
           "stow": true
         }
       ],
-      "stowed": 0.327,
+      "stowed": 0.357,
       "outside": [
-        1.947,
+        1.94,
         2.49
       ],
       "inside": [

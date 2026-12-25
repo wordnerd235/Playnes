@@ -16,6 +16,7 @@
 //   burner                 afterburner flame  strobe        fin-top light
 //   pilot canopy hudGlass  hidden when the camera is the pilot's eyes (rig.eye; rig.hud = the glass)
 
+import { clearances } from "./clearances.mjs";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { inPlace, layOn } from "./atlas.mjs";
@@ -270,9 +271,12 @@ const wall = spotAt(OUT, SPOTS, "ink"), sunk = (p) => p.z > TUB0 - 0.02 && p.z <
   add("body", hull(smooth(loft(fzs.map((z) => [...arc(z, 20, 0.012), V(0, canopy(z)[1] - 0.08, z)])))));
   // Sill rails along both sides of the glass.
   for (const side of [1, -1]) {
-    const rows = czs.filter((z) => z < 5.3).map((z) => {
-      const [hw, sill] = canopy(z);
-      return [V(side * (hw + 0.012), sill - 0.03, z), V(side * (hw + 0.014), sill + 0.035, z)];
+    const rows = [...czs.filter((z) => z < 5.3), 2.1, 1.8, 1.5].map((z) => {
+      // Solid, and down onto the hull on both sides: it used to be a thin strip a few centimetres above the skin, and
+      // with the canopy open you saw right through under it (owner, 25 Dec 2026).
+      const [w0, s0] = canopy(z), [, top, bot] = body(z), end = Math.max(0, (2.35 - z) / 0.85), hw = w0 - 0.05 * end, sill = s0 - 0.05 * end, hullY = (x) => { const [w, , , e] = body(z); return (top + bot) / 2 + ((top - bot) / 2) * (1 - Math.min(1, x / w) ** e) ** (1 / e); };
+      const row = [V(side * (hw + 0.05), Math.min(sill - 0.02, hullY(hw + 0.05) - 0.008), z), V(side * (hw + 0.016), sill + 0.012, z), V(side * (hw + 0.012), sill + 0.035, z), V(side * (hw - 0.014), sill + 0.035, z), V(side * (hw - 0.05), Math.min(sill, hullY(hw - 0.05)) - 0.06, z)];
+      return side > 0 ? row : row.reverse();
     });
     add("body", part(sheet(rows), XMAT.matte, cLine, { noAO: true, noOcclude: true }));
   }
@@ -312,6 +316,7 @@ const wall = spotAt(OUT, SPOTS, "ink"), sunk = (p) => p.z > TUB0 - 0.02 && p.z <
     add("body", part(pad(0.35, 0.72, 0.045, back, 0.02), XMAT.fabric, white, { tex: faceOf("seatB", back, 0.35, 0.72, [0, 0, 1], "ink") }));
     add("body", part(pad(0.375, 0.06, 0.44, cush, 0.022), XMAT.fabric, white, { tex: faceOf("seatC", cush, 0.375, 0.44, [0, 1, 0], "ink") }));
     add("body", part(box(0.4, 0.05, 0.46, tilt(0, 1.805, 3.59, 0.08)), XMAT.fabric, cShell));
+    add("body", part(box(0.32, 0.2, 0.36, tilt(0, 1.71, 3.52)), XMAT.fabric, cShell)); // (what it stands on)
     add("body", part(pad(0.27, 0.19, 0.07, head, 0.025), XMAT.fabric, white, { tex: faceOf("head", head, 0.27, 0.19, [0, 0, 1], "ink") }));
     add("body", part(pad(0.33, 0.13, 0.13, on(0, 0.5, -0.06), 0.02), XMAT.fabric, cShell));
     // The yellow-and-black pull handle between the legs.
@@ -361,7 +366,7 @@ const wall = spotAt(OUT, SPOTS, "ink"), sunk = (p) => p.z > TUB0 - 0.02 && p.z <
   // Rudder pedals.
   for (const sx of [-1, 1]) {
     add("body", part(pad(0.1, 0.13, 0.018, tilt(sx * 0.2, 1.8, 4.53, 0.42), 0.006), MAT.metal, C("#50555b"), { spot: "metal" }));
-    add("body", part(cylinderBetween(V(sx * 0.2, 1.8, 4.54), V(sx * 0.2, 1.95, 4.7), 0.012, 8), MAT.metal, cMetal));
+    add("body", part(cylinderBetween(V(sx * 0.2, 1.82, 4.54), V(sx * 0.2, 1.6, 4.62), 0.014, 8), MAT.metal, cMetal));
   }
 
   // Glareshield hood over the panel, and the HUD on top of it.
@@ -555,7 +560,7 @@ const wall = spotAt(OUT, SPOTS, "ink"), sunk = (p) => p.z > TUB0 - 0.02 && p.z <
     const P = V(side * 0.55, 1.05, 0.15), W = V(side * 1.185, MR, 0);
     const u = W.clone().sub(P), len = u.length();
     u.normalize();
-    const w = V(side * -0.15, 0.4, 0.85).normalize();
+    const w = V(side * -0.4, 0.15, 0.85).normalize();
     const axis = u.clone().cross(w).normalize();
     rig.retractDeg[name] = +((Math.acos(u.dot(w)) * 180) / Math.PI).toFixed(1);
     const inner = W.clone().add(V(side * -0.16, 0, 0));
@@ -576,7 +581,7 @@ const wall = spotAt(OUT, SPOTS, "ink"), sunk = (p) => p.z > TUB0 - 0.02 && p.z <
   // Nose leg: under the intake; swings back to lie flat.
   {
     const NR = 0.23, NW = 0.15;
-    const P = V(0, 1.1, 3.98), W = V(0, NR, 4.0);
+    const P = V(0, 0.925, 3.98), W = V(0, NR, 4.0); // (its top in the skin under the duct: it used to stand up inside the intake)
     const parts = [
       part(cylinderBetween(P, V(0, 0.55, 3.99), 0.05, 12), MAT.metal, C("#c9cdd2")),
       part(cylinderBetween(V(0, 0.6, 3.99), V(0, 0.36, 4.0), 0.036, 12), MAT.metal, C("#eef0f2")),
@@ -584,12 +589,11 @@ const wall = spotAt(OUT, SPOTS, "ink"), sunk = (p) => p.z > TUB0 - 0.02 && p.z <
       part(cylinderBetween(V(0, 0.38, 4.0), V(0.11, 0.36, 4.0), 0.03, 8), MAT.metal, cMetal),
       part(cylinderBetween(V(0.11, 0.37, 4.0), V(0.11, NR, 4.0), 0.028, 8), MAT.metal, cMetal),
       part(cylinderBetween(V(0.12, NR, 4.0), V(-0.02, NR, 4.0), 0.022, 8), MAT.metal, cMetal),
-      // Drag brace and the landing light.
-      part(cylinderBetween(V(0, 0.92, 3.5), V(0, 0.62, 3.96), 0.024, 8), MAT.metal, cMetal),
-      part(new THREE.SphereGeometry(0.05, 10, 8).applyMatrix4(T(0, 0.7, 4.06)), MAT.white, C("#ffffff"), { noAO: true }),
+      // Drag brace.
+      part(cylinderBetween(V(0, 0.91, 3.5), V(0, 0.62, 3.96), 0.024, 8), MAT.metal, cMetal),
     ];
     nodes.gearN = asNode(parts, P, V(1, 0, 0), V(0, 1, 0), { moving: true });
-    rig.retractDeg.gearN = 92;
+    rig.retractDeg.gearN = 108;
     nodes.wheelN = adopt("gearN", { parts: wheelParts(NR, NW), translation: [W.x, W.y, W.z], rotation: [0, 0, 0, 1] });
     rig.wheelRadius.wheelN = NR;
   }
@@ -598,9 +602,13 @@ const wall = spotAt(OUT, SPOTS, "ink"), sunk = (p) => p.z > TUB0 - 0.02 && p.z <
     const parts = [], dp = spotAt(OUT, SPOTS, "paint");
     const doorPart = (g) => { const b = new THREE.Box3().setFromBufferAttribute(g.attributes.position), s = b.getSize(V(0, 0, 0)); return part(g, XMAT.matte, white, { tex: (q, c, n) => (Math.abs(n.x) > 0.5 ? q.map((p) => inPlace(OUT, OUT.door, (b.max.z - p.z) / s.z, (b.max.y - p.y) / s.y)) : [dp, dp, dp]) }); };
     for (const side of [1, -1]) {
-      parts.push(doorPart(box(0.02, 0.36, 1.25, new THREE.Matrix4().compose(V(side * 0.62, 0.84, 0.75), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, side * 0.5)), V(1, 1, 1)))));
-      parts.push(doorPart(box(0.016, 0.26, 0.95, new THREE.Matrix4().compose(V(side * 0.17, 0.78, 3.5), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, side * 0.12)), V(1, 1, 1)))));
+      // Hinged along the outer edge of the bay and held out, ahead of the leg and above its brace (it hung right through the leg).
+      const hinge = V(side * 0.68, 1.045, 0), out = 0.55, wide = 0.34;
+      parts.push(doorPart(box(0.02, wide, 1.0, new THREE.Matrix4().compose(V(hinge.x + (side * Math.cos(out) * wide) / 2, hinge.y - (Math.sin(out) * wide) / 2, 0.84), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, side * (Math.PI / 2 - out))), V(1, 1, 1)))));
     }
+    // One nose door, down the right side of the bay, with the landing and taxi lights on its front edge.
+    parts.push(doorPart(box(0.018, 0.3, 0.95, new THREE.Matrix4().compose(V(-0.19, 0.76, 3.5), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -0.12)), V(1, 1, 1)))));
+    for (const y of [0.82, 0.7]) parts.push(part(new THREE.CylinderGeometry(0.045, 0.04, 0.05, 14).applyMatrix4(new THREE.Matrix4().compose(V(-0.185, y, 3.985), new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)), V(1, 1, 1))), MAT.white, white, { noAO: true }));
     nodes.gearDoors = { parts, moving: true };
   }
 
@@ -609,5 +617,6 @@ const wall = spotAt(OUT, SPOTS, "ink"), sunk = (p) => p.z > TUB0 - 0.02 && p.z <
     id: "f16", OUT, IN, SPOTS, IN_SPOTS, livery: ac.livery, body: zs.map((z) => [z, ...body(z)]), intake: izs.map((z) => [z, ...intake(z)]), shelf: szs.map((z) => [z, ...shelf(z)]), canopy: [...czs, ...fzs].map((z) => [z, ...canopy(z)]),
     wing: { ...wing, F0, F1, CUT, WY }, fin: { root: [fin.rootLE.z, fin.rootLE.y], tip: [fin.tipLE.z, fin.tipLE.y], rootChord: fin.rootChord, tipChord: fin.tipChord, R0, R1, RC }, tail: { rootX: 1.15, tipX: 2.79, rootLEz: -3.85, tipLEz: -5.23, rootChord: 2.35, tipChord: 0.6 },
   }));
+  clearances(nodes, (n) => new THREE.Matrix4().compose(V(...(n.translation ?? [0, 0, 0])), new THREE.Quaternion(...(n.rotation ?? [0, 0, 0, 1])), V(1, 1, 1)), ac.id, /^rudder/);
   return { nodes, extraMaterials, rig };
 }
