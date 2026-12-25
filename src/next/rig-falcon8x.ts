@@ -5,7 +5,7 @@ export const FALCON8X: Rig = {
   "retractDeg": {
     "gearL": 87.5,
     "gearR": 87.5,
-    "gearN": 70
+    "gearN": 110
   },
   "wheelRadius": {
     "wheelL": 0.43,
@@ -22,13 +22,13 @@ export const FALCON8X: Rig = {
     "hands": [
       [
         0.925,
-        2.205,
-        9.791
+        2.18,
+        9.916
       ],
       [
-        0.405,
-        2.115,
-        10.016
+        0.42,
+        2.005,
+        9.861
       ]
     ],
     "feet": [

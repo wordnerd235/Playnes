@@ -75,7 +75,7 @@ export class PlaneView {
     const engine = this.world.engine;
     this.model = await engine.loadModel(asset(`models/${this.ac.id}.glb`), { minimumPixelSize: 48, maximumScale: 20000, ignoreForGround: true });
     this.model.onReady(() => {
-      for (const n of ["gear", "prop", "flapL", "flapR", "ailL", "ailR", "elevL", "elevR", "rudder", "beacon", "strobe", "rotorF", "rotorR", "gearL", "gearR", "gearN", "wheelL", "wheelR", "wheelN", "gearDoors", "brakeLU", "brakeLD", "brakeRU", "brakeRD", "spoilerL", "spoilerR", "slatL", "slatR", "burner", "pilot", "canopy", "needleIas", "needleAlt", "attBall", "attBall2", "propDisc", "door", "doorGlass", ...(RIGS[this.ac.id]?.cabin?.door.parts.map((p) => p.node) ?? []), ...(RIGS[this.ac.id]?.guestDoor?.parts.map((p) => p.node) ?? [])]) {
+      for (const n of ["gear", "prop", "flapL", "flapR", "ailL", "ailR", "elevL", "elevR", "rudder", "beacon", "strobe", "rotorF", "rotorR", "gearL", "gearR", "gearN", "wheelL", "wheelR", "wheelN", "gearDoors", "brakeLU", "brakeLD", "brakeRU", "brakeRD", "spoilerL", "spoilerR", "slatL", "slatR", "burner", "pilot", "canopy", "needleIas", "needleAlt", "attBall", "attBall2", "attBall3", "attBall4", "propDisc", "door", "doorGlass", ...(RIGS[this.ac.id]?.cabin?.door.parts.map((p) => p.node) ?? []), ...(RIGS[this.ac.id]?.guestDoor?.parts.map((p) => p.node) ?? [])]) {
         const node = this.model!.getNode(n) ?? null;
         this.nodes[n] = node;
         if (node) this.originals[n] = Matrix4.clone(node.originalMatrix);
@@ -429,12 +429,16 @@ export class PlaneView {
     turn("needleAlt", ((ft % 1000) / 1000) * 2 * Math.PI);
     turn("attBall", -s.bank * DEG, -clamp(s.pitch, -20, 20) * 0.0003);
     turn("attBall2", -s.bank * DEG, -clamp(s.pitch, -20, 20) * 0.0003); // a second display (the Phenom's co-pilot side)
+    turn("attBall3", -s.bank * DEG, -clamp(s.pitch, -20, 20) * 0.0001); // the Chinook's two standby displays
+    turn("attBall4", -s.bank * DEG, -clamp(s.pitch, -20, 20) * 0.0001);
     // Legs take about 2.5 s to travel. (dt 0 = placing the model: jump to where it should be.)
     const want = s.gearDown ? 1 : 0;
     this.gearT = dt === 0 ? want : clamp(this.gearT + Math.sign(want - this.gearT) * (dt / 2.5), 0, 1);
     const fold = 1 - this.gearT;
     const ease = fold * fold * (3 - 2 * fold);
-    const out = this.gearT > 0.02;
+    // (From inside, a leg is gone once it is half way up: folded, the wheels of some jets stand higher than the cabin floor.)
+    const within = this.mode === "cockpit" || this.mode === "window" || (this.pilotAway && !s.onGround);
+    const out = this.gearT > (within ? 0.5 : 0.02);
     // On the ground the nose wheel steers with the rudder.
     const steer = s.onGround ? this.rud * 1.2 : 0;
     for (const leg of ["gearL", "gearR", "gearN"] as const) {

@@ -33,7 +33,7 @@ const OUT = {
 };
 const IN = {
   size: [2048, 1024],
-  pfd: { x: 0, y: 0, w: 240, h: 312 }, map: { x: 242, y: 0, w: 240, h: 312 }, eng: { x: 484, y: 0, w: 240, h: 312 }, ball: { x: 726, y: 0, w: 200, h: 200 }, cdu: { x: 928, y: 0, w: 140, h: 200 }, overhead: { x: 1070, y: 0, w: 250, h: 560 }, console: { x: 1322, y: 0, w: 200, h: 575 },
+  pfd: { x: 0, y: 0, w: 240, h: 312 }, map: { x: 242, y: 0, w: 240, h: 312 }, eng: { x: 484, y: 0, w: 240, h: 312 }, ball: { x: 726, y: 0, w: 200, h: 200 }, cdu: { x: 928, y: 0, w: 140, h: 200 }, sfd: { x: 728, y: 202, w: 108, h: 108 }, fire: { x: 840, y: 202, w: 160, h: 60 }, overhead: { x: 1070, y: 0, w: 250, h: 560 }, console: { x: 1322, y: 0, w: 200, h: 575 },
   panel: { x: 0, y: 314, w: 1024, h: 389 }, quilt: { x: 1524, y: 0, w: 256, h: 256 }, bulk: { x: 1524, y: 258, w: 300, h: 306 }, floor: { x: 0, y: 705, w: 512, h: 212 }, troopC: { x: 1784, y: 0, w: 200, h: 220 }, troopB: { x: 1826, y: 222, w: 200, h: 200 },
   crewB: { x: 1026, y: 578, w: 200, h: 290 }, crewC: { x: 1228, y: 578, w: 200, h: 200 }, head: { x: 1430, y: 578, w: 200, h: 130 }, door: { x: 1632, y: 578, w: 200, h: 372 }, strap: { x: 1826, y: 424, w: 60, h: 150 }, hood: { x: 1834, y: 578, w: 200, h: 200 }, hatch: { x: 1834, y: 780, w: 160, h: 160 }, box: { x: 1430, y: 710, w: 200, h: 200 },
   swatches: { x: 1026, y: 870, step: 34, cols: 6 },
@@ -892,23 +892,36 @@ export function buildCh47(ac, kit) {
     at(orient(strip(rows), (m) => V(0, m.y > 1.87 ? 1 : 0, m.y > 1.87 ? 0 : -1)), MAT.dark, white, { smooth: true, tex: (q) => q.map((p) => inPlace(IN, IN.hood, 0.5 - p.x / 2.2, (PZ + 0.34 - p.z) / 0.48)) });
     at(box(2.0, 0.03, 0.2, 0, 1.845, PZ + 0.02), MAT.dark, cBlack, { spot: "fabric" });
   }
-  // Five big screens across: each pilot's flight display (with an attitude ball the game turns)
-  // and engine page, and the map they share in the middle.
-  const DW = 0.2, DH = 0.26, SCY = 1.52;
+  // The CH-47F's own arrangement: five equal upright displays (6 by 8 inches; a little larger here
+  // to be read on a phone) in one row, two for each pilot and one between them; two small standby
+  // displays either side of the middle one, with the two engines' fire handles above it.
+  const DW = 0.176, DH = 0.2288, SCY = 1.5;
+  const SBY = 1.55;
   const screen = (x, place) => {
     at(padM(DW + 0.045, DH + 0.06, 0.03, tilt(x, SCY, PZ - 0.008), 0.01), MAT.dark, cBlack, { noAO: true });
     const m = tilt(x, SCY, PZ - 0.0245);
     at(boxM(DW, DH, 0.003, m), MAT.dark, white, { tex: faceOf(place, m, DW, DH, [0, 0, -1]), lit: true, noAO: true, noOcclude: true });
-    for (let k = 0; k < 5; k++) for (const [dx, dy] of [[(k - 2) * 0.036, DH / 2 + 0.014], [(k - 2) * 0.036, -DH / 2 - 0.014]]) at(box(0.02, 0.01, 0.008, x + dx, SCY + dy, PZ - 0.0255), MAT.dark, C("#7c8287"), { noAO: true });
+    for (let k = 0; k < 5; k++) for (const [dx, dy] of [[(k - 2) * 0.032, DH / 2 + 0.014], [(k - 2) * 0.032, -DH / 2 - 0.014]]) at(box(0.02, 0.01, 0.008, x + dx, SCY + dy, PZ - 0.0255), MAT.dark, C("#7c8287"), { noAO: true });
   };
-  for (const [x, p] of [[0.5, "pfd"], [0.78, "eng"], [0, "map"], [-0.5, "pfd"], [-0.78, "eng"]]) screen(x, p);
-  for (const [x, node] of [[0.5, "attBall"], [-0.5, "attBall2"]]) {
-    const R = 0.075, y = SCY + 0.045, m = tilt(x, y, PZ - 0.0275), g = new THREE.CircleGeometry(R, 40).applyMatrix4(RY(Math.PI));
+  for (const [x, p] of [[0.49, "pfd"], [0.735, "eng"], [0, "map"], [-0.49, "pfd"], [-0.735, "eng"]]) screen(x, p);
+  for (const s of [1, -1]) {
+    const x = s * 0.24, m = tilt(x, SBY, PZ - 0.0205);
+    at(padM(0.115, 0.115, 0.03, tilt(x, SBY, PZ - 0.004), 0.008), MAT.dark, cBlack, { noAO: true });
+    at(boxM(0.092, 0.092, 0.003, m), MAT.dark, white, { tex: faceOf("sfd", m, 0.092, 0.092, [0, 0, -1]), lit: true, noAO: true, noOcclude: true });
+    at(new THREE.CylinderGeometry(0.006, 0.007, 0.012, 12).applyMatrix4(tilt(x - 0.043, SBY - 0.05, PZ - 0.024, Math.PI / 2)), MAT.dark, C("#7c8287"), { noAO: true });
+    // The fire handle: a T you pull, its lamp in the bar.
+    const fx = s * 0.105, fy = 1.725, f = tilt(fx, fy, PZ - 0.052);
+    at(cylinderBetween(V(fx, fy, PZ), V(fx, fy, PZ - 0.045), 0.009, 10), MAT.metal, cMetal, { noAO: true });
+    at(padM(0.13, 0.034, 0.03, f, 0.008), MAT.dark, (p) => (Math.floor((p.x + p.y + 2) * 60) % 2 ? C("#f2c230") : C("#17181a")), { spot: "gloss", noAO: true });
+    const fl = tilt(fx, fy, PZ - 0.0685); at(boxM(0.088, 0.024, 0.003, fl), MAT.dark, white, { tex: faceOf("fire", fl, 0.088, 0.024, [0, 0, -1]), noAO: true, noOcclude: true });
+  }
+  for (const [x, node, y, R] of [[0.49, "attBall", SCY + 0.0396, 0.066], [-0.49, "attBall2", SCY + 0.0396, 0.066], [0.24, "attBall3", SBY + 0.006, 0.027], [-0.24, "attBall4", SBY + 0.006, 0.027]]) {
+    const m = tilt(x, y, PZ - 0.0275), g = new THREE.CircleGeometry(R, 40).applyMatrix4(RY(Math.PI));
     const pt = layOn(part(g, MAT.dark, white, { ...INSIDE, noAO: true, noOcclude: true }), (q) => q.map((p) => inPlace(IN, IN.ball, 0.5 - p.x / (2 * R), 0.5 - p.y / (2 * R))));
     pt.laid = pt.lit = true;
     nodes[node] = { parts: [pt], translation: [x, y, PZ - 0.0275] };
-    for (const s of [-1, 1]) at(box(0.026, 0.004, 0.002, x + s * 0.026, y, PZ - 0.0295), MAT.dark, C("#ffcf33"), { spot: "gloss", noAO: true });
-    at(box(0.005, 0.005, 0.002, x, y, PZ - 0.0295), MAT.dark, C("#ffcf33"), { spot: "gloss", noAO: true });
+    for (const s of [-1, 1]) at(box(R * 0.35, R * 0.055, 0.002, x + s * R * 0.35, y, PZ - 0.0295), MAT.dark, C("#ffcf33"), { spot: "gloss", noAO: true });
+    at(box(R * 0.067, R * 0.067, 0.002, x, y, PZ - 0.0295), MAT.dark, C("#ffcf33"), { spot: "gloss", noAO: true });
   }
   // The console between the seats: painted top, two keypad units standing up from its front end.
   {
@@ -916,15 +929,13 @@ export function buildCh47(ac, kit) {
     at(boxM(0.36, 0.54, 0.9, m), MAT.dark, white, { tex: faceOf("console", m, 0.36, 0.9, [0, 1, 0]) });
     for (const x of [-0.095, 0.095]) { const c = tilt(x, FY + 0.565, PZ - 0.235, 0.5); at(padM(0.17, 0.03, 0.26, c, 0.008), MAT.dark, white, { tex: faceOf("cdu", c, 0.17, 0.26, [0, 1, 0]) }); }
     for (const [x, z, r, h, c] of [[-0.12, -0.58, 0.012, 0.02, cGrip], [0.12, -0.58, 0.012, 0.02, cGrip], [-0.12, -0.86, 0.016, 0.026, cGrip], [0.12, -0.86, 0.016, 0.026, cGrip], [0, -0.92, 0.02, 0.05, C("#d8b02a")]]) at(new THREE.CylinderGeometry(r * 0.85, r, h, 16).applyMatrix4(T(x, FY + 0.54 + h / 2, PZ + z)), MAT.dark, c, { spot: "gloss" });
-    // Overhead: switches, the two engine levers and the yellow-and-black fire handles.
+    // Overhead: switches and the two engine condition levers.
     // (Its writing reads the right way up looking up from the seats: the top of the picture is its back end. It was mirrored.)
     const o = tilt(0, 2.885, 6.05);
     at(boxM(0.48, 0.23, 1.1, o), MAT.dark, white, { tex: faceOf("overhead", o, 0.48, -1.1, [0, -1, 0]) });
     for (const x of [-0.07, 0.07]) {
       at(cylinderBetween(V(x, 2.77, 6.385), V(x, 2.7, 6.335), 0.008, 8), MAT.metal, cKnob);
       at(new THREE.SphereGeometry(0.02, 14, 10).applyMatrix4(T(x, 2.695, 6.33)), MAT.dark, cGrip, { spot: "gloss" });
-      at(cylinderBetween(V(x * 1.9, 2.77, 6.54), V(x * 1.9, 2.735, 6.525), 0.006, 6), MAT.metal, cKnob);
-      at(cylinderBetween(V(x * 1.9 - 0.045, 2.73, 6.523), V(x * 1.9 + 0.045, 2.73, 6.523), 0.012, 12), MAT.dark, (p) => (Math.floor((p.x + 1) * 55) % 2 ? C("#f2c230") : C("#17181a")), { spot: "gloss" });
     }
     // A spare compass hanging from the middle post, and a grab handle over each side window.
     at(cylinderBetween(V(0, 2.93, 6.7), V(0, 2.67, 6.74), 0.008, 8), MAT.metal, cMetal);

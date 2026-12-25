@@ -33,10 +33,14 @@ const path = require("path");
   await page.evaluate(() => {
     const w = window.playnes.flight.walker, was = w.update.bind(w);
     window.trail = [];
+    // (In even slices of a sixtieth of a second, or a busy computer's slow frames look like jumps.)
     w.update = (dt, input) => {
-      was(dt, input);
-      const inside = w.where === "cabin", q = inside ? { x: w.local[0], z: w.local[2] } : w.toPlayne(w.lat, w.lon);
-      window.trail.push([+q.x.toFixed(3), +(inside ? w.local[1] : w.h - w.playne.alt).toFixed(3), +q.z.toFixed(3), inside, dt]);
+      const n = Math.max(1, Math.round(dt * 60));
+      for (let i = 0; i < n; i++) {
+        was(dt / n, input);
+        const inside = w.where === "cabin", q = inside ? { x: w.local[0], z: w.local[2] } : w.toPlayne(w.lat, w.lon);
+        window.trail.push([+q.x.toFixed(3), +(inside ? w.local[1] : w.h - w.playne.alt).toFixed(3), +q.z.toFixed(3), inside, dt / n]);
+      }
     };
   });
   await page.keyboard.down("w");

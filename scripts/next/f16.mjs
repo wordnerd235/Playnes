@@ -344,21 +344,23 @@ const wall = spotAt(OUT, SPOTS, "ink"), sunk = (p) => p.z > TUB0 - 0.02 && p.z <
   block(0.168, 0.11, 0.05, 0, 0.128, 0.035, "icp", { r: 0.008 });
   add("body", part(pad(0.146, 0.064, 0.02, onPanel(-0.215, 0.135, 0.022), 0.007), MAT.dark, cBezel));
   block(0.122, 0.044, 0.004, -0.215, 0.135, 0.032, "ded", glow);
-  add("body", part(pad(0.122, 0.122, 0.02, onPanel(0, -0.255, -0.01), 0.007), MAT.dark, cBezel));
-  block(0.104, 0.104, 0.004, 0, -0.255, 0.0005, "ehsi", glow);
+  add("body", part(pad(0.122, 0.122, 0.02, onPanel(0, -0.187, 0.02), 0.007), MAT.dark, cBezel));
+  block(0.104, 0.104, 0.004, 0, -0.187, 0.0305, "ehsi", glow);
   const rim = (r0, r1, u, v, out, colour = cBezel, spot = "gloss") => add("body", part(new THREE.LatheGeometry([[r0, 0], [r0 + 0.001, 0.004], [(r0 + r1) / 2, 0.006], [r1, 0.002], [r1, -0.012]].map(([a, b]) => new THREE.Vector2(a, b)), 32).applyMatrix4(new THREE.Matrix4().makeRotationX(-Math.PI / 2)).applyMatrix4(onPanel(u, v, out)), MAT.dark, colour, { spot }));
   const face = (r, u, v, out, place, opts = {}) => { const m = onPanel(u, v, out); add("body", part(new THREE.CircleGeometry(r, 32).applyMatrix4(new THREE.Matrix4().makeRotationY(Math.PI)).applyMatrix4(m), MAT.dark, white, { tex: faceOf(place, m, r * 2, r * 2, [0, 0, -1], "ink"), ...opts })); };
   rim(0.034, 0.045, 0.215, 0.138, 0.022);
   face(0.036, 0.215, 0.138, 0.021, "rwr", glow);
   // The attitude ball: turns with the playne behind its ring.
   {
-    const m = onPanel(0, -0.012, 0.018), g = new THREE.CircleGeometry(0.052, 36).applyMatrix4(new THREE.Matrix4().makeRotationY(Math.PI));
+    const m = onPanel(0, -0.062, 0.018), g = new THREE.CircleGeometry(0.052, 36).applyMatrix4(new THREE.Matrix4().makeRotationY(Math.PI));
     const pt = layOn(part(g, MAT.dark, white, { noAO: true }), (q) => q.map((p) => inPlace(IN, IN.ball, 0.5 - p.x / 0.104, 0.5 - p.y / 0.104)));
     pt.laid = pt.cockpit = true;
     const t = V(0, 0, 0), q = new THREE.Quaternion(); m.decompose(t, q, V(1, 1, 1));
     nodes.attBall = { parts: [pt], translation: [t.x, t.y, t.z], rotation: [q.x, q.y, q.z, q.w] };
-    rim(0.0425, 0.058, 0, -0.012, 0.024);
-    add("body", part(box(0.03, 0.003, 0.002, onPanel(0, -0.012, 0.027)), MAT.dark, C("#ffb02a"), { spot: "gloss", noAO: true }));
+    rim(0.0425, 0.056, 0, -0.062, 0.024);
+    // (As on the real one, by the Block 50 panel guides: angle of attack left of it, climb right, speed and height above, the compass below.)
+    for (const u of [0.0585, -0.0585]) rim(0.0305, 0.036, u, 0.034, 0.02);
+    add("body", part(box(0.03, 0.003, 0.002, onPanel(0, -0.062, 0.027)), MAT.dark, C("#ffb02a"), { spot: "gloss", noAO: true }));
   }
   // Landing gear handle (left side, with its wheel-shaped knob).
   add("body", part(new THREE.CylinderGeometry(0.007, 0.007, 0.06, 8).applyMatrix4(new THREE.Matrix4().makeRotationX(Math.PI / 2)).applyMatrix4(onPanel(0.305, -0.3, 0.04)), MAT.metal, cKnob));
@@ -383,11 +385,12 @@ const wall = spotAt(OUT, SPOTS, "ink"), sunk = (p) => p.z > TUB0 - 0.02 && p.z <
       const a = (j / 24) * Math.PI;
       r.push(V(Math.cos(a) * hw, sill + Math.sin(a) ** 0.6 * (top - sill), z));
     }
-    r.push(V(0, sill + (top - sill) * 0.55, z));
+    // (Thin over the panel, so its top row shows: the keypad, the warning receiver, the data display.)
+    for (const u of [-0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9]) r.push(V(u * hw, sill + Math.sqrt(1 - u * u) ** 0.6 * (top - sill) - 0.026, z));
     return r;
   };
-  add("body", part(smooth(loft([4.06, 4.075, 4.15, 4.25, 4.4, 4.6, 4.8, 5.0, 5.2].map(hoodRing))), MAT.dark, white, { tex: (q, c, n) => (n.y > 0.2 ? q.map((p) => inPlace(IN, IN.hood, 0.5 - p.x / 0.8, (5.25 - p.z) / 1.25)) : [dark3, dark3, dark3]) }));
-  add("body", part(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hoodRing(4.06).slice(0, 25)), 40, 0.009, 8), MAT.dark, cGrip, { spot: "leather" }));
+  add("body", part(smooth(loft([4.17, 4.185, 4.21, 4.28, 4.4, 4.6, 4.8, 5.0, 5.2].map(hoodRing))), MAT.dark, white, { tex: (q, c, n) => (n.y > 0.2 ? q.map((p) => inPlace(IN, IN.hood, 0.5 - p.x / 0.8, (5.25 - p.z) / 1.25)) : [dark3, dark3, dark3]) }));
+  add("body", part(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hoodRing(4.17).slice(0, 25)), 40, 0.009, 8), MAT.dark, cGrip, { spot: "leather" }));
   const HUD = { centre: V(0, 2.79, 4.08), w: 0.24, h: 0.21, lean: -0.3 };
   add("body", part(pad(0.2, 0.1, 0.26, tilt(0, 2.445, 4.32, 0.1), 0.012), MAT.dark, cBezel));
   add("body", part(pad(0.236, 0.03, 0.17, tilt(0, 2.492, 4.27, 0.1), 0.01), MAT.dark, cDeck));
@@ -406,9 +409,11 @@ const wall = spotAt(OUT, SPOTS, "ink"), sunk = (p) => p.z > TUB0 - 0.02 && p.z <
   // and armrest on the right.
   const KX = 0.322, KW = 0.125;
   for (const side of [1, -1]) {
-    const m = tilt(side * KX, 1.845, 3.45, 0), place = side > 0 ? "consL" : "consR";
-    add("body", part(box(KW, 0.37, 1.4, m), MAT.dark, white, { tex: faceOf(place, m, KW, 1.4, [0, 1, 0], "ink") }));
-    for (const [z, dx, r, h] of [[2.94, -0.02, 0.012, 0.02], [2.94, 0.02, 0.012, 0.02], [3.16, 0.02, 0.009, 0.025], ...(side > 0 ? [[3.4, -0.02, 0.013, 0.02], [3.4, 0.022, 0.013, 0.02]] : []), [4.05, 0, 0.016, 0.022]]) {
+    const m = tilt(side * KX, 1.845, 3.34, 0), place = side > 0 ? "consL" : "consR";
+    add("body", part(box(KW, 0.37, 1.18, m), MAT.dark, white, { tex: faceOf(place, m, KW, 1.18, [0, 1, 0], "ink") }));
+    // (Ahead of it, below the gear handle and the fuel gauges: the ledge beside the feet.)
+    add("body", part(box(KW + 0.03, 0.12, 0.38, tilt(side * (KX + 0.008), 1.72, 4.09, 0)), MAT.dark, C("#3a3e42"), { spot: "fabric" }));
+    for (const [z, dx, r, h] of [[2.94, -0.02, 0.012, 0.02], [2.94, 0.02, 0.012, 0.02], [3.16, 0.02, 0.009, 0.025], ...(side > 0 ? [[3.4, -0.02, 0.013, 0.02], [3.4, 0.022, 0.013, 0.02]] : []), [3.875, 0, 0.016, 0.022]]) {
       add("body", part(new THREE.CylinderGeometry(r * 0.85, r, h, 14).applyMatrix4(T(side * KX + dx, 2.03 + h / 2, z)), MAT.dark, cGrip));
       add("body", part(box(0.002, 0.002, r * 1.4, T(side * KX + dx, 2.031 + h, z + r * 0.3)), MAT.dark, C("#f0f0ea"), { noAO: true, spot: "gloss" }));
     }

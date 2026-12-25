@@ -7,6 +7,7 @@
 //   python3 scripts/next/paint_jet.py /tmp/j/latitude.glb public-next/models/latitude.glb
 
 import { clearances } from "./clearances.mjs";
+import { buildCockpit } from "./cockpit.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { IN, IN_SPOTS, OUT, OUT_SPOTS, inPlace, layOn, onSpot, repeat, spot } from "./atlas.mjs";
@@ -288,7 +289,8 @@ export function buildJet(ac, kit, S) {
     for (let z = zStart; z > Z_TAIL; z -= z > S.lining.z1 - 0.6 && z < S.lining.z0 ? cabin : ends) s.push(z);
     s.push(Z_TAIL);
     const edges = WIN.flatMap((w) => [w.z0 - M, w.z1 + M]), wall = S.cockpit.bulkheadZ;
-    if (!edges.some((e) => Math.abs(e - wall) < 0.004)) edges.push(wall); // (the cockpit's lining stops here)
+    // (The cockpit's lining stops at its back wall, and the cabin's at its front end: without a row there the paint showed in between.)
+    for (const w of [wall, S.lining.z0]) if (!edges.some((e) => Math.abs(e - w) < 0.004)) edges.push(w);
     const keep = s.filter((z) => z >= zStart || z <= Z_TAIL || !edges.some((e) => Math.abs(e - z) < 0.06));
     return [...new Set([...keep, ...edges].map((z) => +z.toFixed(4)))].sort((a, b) => b - a);
   })();
@@ -315,7 +317,7 @@ export function buildJet(ac, kit, S) {
     return g;
   };
   const lattice = (inset, zFrom, zTo, inward, caps = false) => {
-    const rows = zRows.filter((z) => z <= zFrom + 1e-6 && z >= zTo - 1e-6);
+    const rows = zRows.filter((z) => z <= zFrom + 1e-4 && z >= zTo - 1e-4);
     const n = thCols.length, pos = [], idx = [];
     for (const z of rows) for (const th of thCols) { const p = ringPt(z, th, inset); pos.push(p.x, p.y, p.z); }
     for (let i = 0; i < rows.length - 1; i++) {
@@ -468,9 +470,20 @@ export function buildJet(ac, kit, S) {
       for (const poly of w.polys) frame.holes.push(new THREE.Path(polyPts(poly, 0.05)));
       add("body", part(hullNormals(onSkin(frame, 0, out, 0.17)), XMAT.skin, skinColor, HULL));
       add("body", part(onSkin(frame, 0.03, inn, 0.17), XMAT.fabric, cCock, INSIDE));
+      {
+        // (A dark strip behind the seam between this and the rest of the lining: the white paint's back glittered through.)
+        const d = 0.012, e = Math.min(M, 0.03), band = new THREE.Shape(densRect(w.z0 - M - d, w.z1 + M + d, v0 - M - d, v1 + M + d, 0.08));
+        band.holes.push(new THREE.Path(densRect(w.z0 - M + e, w.z1 + M - e, v0 - M + e, v1 + M - e, 0.08)));
+        add("body", part(onSkin(band, 0.017, inn, 0.17), XMAT.fabric, cCock, INSIDE));
+      }
       for (const poly of w.polys) {
         add("canopy", part(onSkin(new THREE.Shape(polyPts(poly, 0.05)), 0.01, out, 0.17), XMAT.glass, C("#ffffff"), { noAO: true, noOcclude: true }));
         const P3 = polyPts(poly, 0.05).map((q) => ringPt(q.x, q.y / RV, -0.004));
+        // (The edge of the opening, from the glass in to the lining: the white paint's back glittered through the slit there.)
+        const E0 = polyPts(poly, 0.05).map((q) => [ringPt(q.x, q.y / RV, 0.004), ringPt(q.x, q.y / RV, 0.036)]), ep = [];
+        for (let i = 0; i < E0.length; i++) { const [a, b] = E0[i], [c, d] = E0[(i + 1) % E0.length]; for (const v of [a, b, c, c, b, d]) ep.push(v.x, v.y, v.z); }
+        const eg = new THREE.BufferGeometry(); eg.setAttribute("position", new THREE.Float32BufferAttribute(ep, 3)); eg.computeVertexNormals();
+        add("body", part(eg, XMAT.fabric, C("#17191b"), INSIDE));
         for (let i = 0; i < P3.length; i++) add("body", part(cylinderBetween(P3[i], P3[(i + 1) % P3.length], 0.007, 5), MAT.dark, cBlack, { noAO: true, noOcclude: true }));
       }
       continue;
@@ -494,8 +507,10 @@ export function buildJet(ac, kit, S) {
 
   SECTION = "lining";
   // ---- the cabin lining, with enlarged window surrounds and reveals
-  const Z_LIN0 = S.lining.z0, Z_LIN1 = S.lining.z1;
-  const cockpitZ = S.cockpit.bulkheadZ;
+  // (Snapped to the row of points that is there, so the pieces of lining meet.)
+  const row = (z) => zRows.find((q) => Math.abs(q - z) < 0.0045) ?? z;
+  const Z_LIN0 = row(S.lining.z0), Z_LIN1 = S.lining.z1;
+  const cockpitZ = row(S.cockpit.bulkheadZ);
   const WALL = (() => {
     const dark = spot(IN, IN_SPOTS, "fabric"), Y0 = AISLE, Y1 = TOP - LIN;
     return { tex: (q, c) => (c.z > cockpitZ ? [dark, dark, dark] : q.map((p) => inPlace(IN, IN.wall, (p.y - Y0) / (Y1 - Y0), 0.5))) };
@@ -503,7 +518,18 @@ export function buildJet(ac, kit, S) {
   // (Cut in two at the cockpit's back wall: one piece whose triangles cross it had a saw-tooth edge there.)
   for (const [a, b] of [[Z_LIN0, cockpitZ], [cockpitZ, Z_LIN1]]) add("body", part(lattice(LIN, a, b, true), XMAT.fabric, a > cockpitZ ? cCock : cOne, { ...INSIDE, ...WALL }));
   add("body", part(lattice(0.03, S.windshield.z1 + 0.3, Z_LIN0, true), XMAT.fabric, cCock, INSIDE));
-  add("body", part(loft([thCols.map((t) => ringPt(Z_LIN0, t, LIN)), thCols.map((t) => ringPt(Z_LIN0, t, 0.03))], { capStart: false, capEnd: false }), XMAT.fabric, cCock, INSIDE));
+  // (The little step between the two linings; not across the windows: it made a hoop in front of the glass.)
+  {
+    const pos = [], n = thCols.length, cut = (t) => WIN.some((w) => Z_LIN0 > w.z0 && Z_LIN0 < w.z1 && t > w.t0 && t < w.t1);
+    for (let j = 0; j < n; j++) {
+      const a = thCols[j], b = j + 1 < n ? thCols[j + 1] : thCols[0] + Math.PI * 2;
+      if (cut((a + b) / 2)) continue;
+      const [p, q, r, s] = [ringPt(Z_LIN0, a, LIN), ringPt(Z_LIN0, b, LIN), ringPt(Z_LIN0, a, 0.03), ringPt(Z_LIN0, b, 0.03)];
+      for (const v of [p, q, r, r, q, s]) pos.push(v.x, v.y, v.z);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+    add("body", part(g, XMAT.fabric, cCock, INSIDE));
+  }
   for (const w of WIN) {
     if (w.z1 > Z_LIN0) continue;
     const v0 = w.t0 * RV, v1 = w.t1 * RV, zc = (w.z0 + w.z1) / 2, vc = (v0 + v1) / 2;
@@ -1202,7 +1228,7 @@ export function buildJet(ac, kit, S) {
   const fairAt = fairSec;
   const wingHalf = wingSec;
   // Ahead of the windshield the nose is closed: the nose wheel may fold up into it.
-  const noseBay = S.windshield.z1 + 0.05;
+  const noseBay = S.windshield.z1 + 0.05, footwell = S.cockpit.panelZ + 0.22, gearFloor = Math.min(S.floor, LEDGE - (S.cockpit.floorDrop ?? 0.03));
   const place = (p) => {
     const f = FUS(Math.min(Z_NOSE, Math.max(Z_TAIL, p.z)));
     let inBody = p.y < f[1] && p.y > f[2] && Math.abs(p.x) < halfW(p.z, p.y);
@@ -1211,7 +1237,8 @@ export function buildJet(ac, kit, S) {
       const yc = (fr.top + fr.bot) / 2, hh = (fr.top - fr.bot) / 2;
       if (Math.abs(p.x) < fr.hw * Math.sqrt(Math.max(0, 1 - ((p.y - yc) / hh) ** 2))) return 0;
     }
-    if (inBody && p.y > S.floor - 0.04 && p.z < noseBay) return 10; // up in the cabin or cockpit
+    // Up in the cabin or cockpit? (The cockpit's own floor; ahead of the footwell's front wall it is hidden, up to the shelf.)
+    if (inBody && p.z < noseBay && p.y > (p.z > footwell ? gearFloor + 0.85 : p.z > S.cockpit.bulkheadZ ? gearFloor - 0.03 : S.floor - 0.04)) return 10;
     if (inBody) return 0;
     const wg = wingHalf(p.x, p.z);
     if (wg && p.y > wg.lo && p.y < wg.hi) return 0;
@@ -1279,7 +1306,9 @@ export function buildJet(ac, kit, S) {
     }
   }
   {
-    const NR = G.noseR, NW = G.noseW, nz = G.noseZ, py = G.nosePivotY ?? 0.8;
+    const NR = G.noseR, NW = G.noseW, nz = G.noseZ;
+    // (The leg ends under the cockpit's floor: in several playnes its top stood up between the pilots.)
+    const py = nz - 0.45 < footwell ? Math.max(Math.min(G.nosePivotY ?? 0.8, gearFloor - 0.085), FUS(nz)[2] + 0.04) : G.nosePivotY ?? 0.8;
     const P = V(0, py, nz + 0.05), Wn = V(0, NR - LIFT, nz - 0.02), Fk = NR - LIFT + 0.16;
     const parts = [
       part(cylinderBetween(P, V(0, Fk + 0.06, nz + 0.02), 0.045, 12), MAT.metal, C("#c9cdd2")),
@@ -1621,125 +1650,14 @@ export function buildJet(ac, kit, S) {
   const FY = LEDGE - (CK.floorDrop ?? 0.03); // cockpit floor (often a step below the cabin's)
   if (process.env.KIT_CABIN) for (let z = CK.bulkheadZ; z < S.windshield.z1; z += 0.2) console.log(ac.id, "z", z.toFixed(2), "hull foot", FUS(z)[2].toFixed(2), "fairing top", fairSec(z)?.top?.toFixed(2), "floor", FY.toFixed(2), "coaming", (FY + 0.92).toFixed(2), "crown", FUS(z)[1].toFixed(2), "PZ", PZ);
   for (const side of [1, -1]) seat(at(side * CX, FY, PZ - 0.72), { width: CK.seatWidth ?? 0.5, colour: cPilotSeat, trim: C("#34373b"), tuck: CX - (CK.seatWidth ?? 0.5) / 2 < 0.3, rec: 0.2, backLen: CK.backLen ?? 0.68, crew: true });
-  const panelW = 2 * (Math.min(halfW(PZ + 0.08, FY + 0.92), halfW(PZ + 0.08, FY + 0.38)) - 0.06), gsW = 2 * (Math.min(halfW(PZ + 0.24, FY + 0.94), halfW(PZ + 0.24, FY + 0.92)) - 0.06);
-  // Three big screens (five in the big jets). Each pilot's own has a real moving horizon behind
-  // a window in the panel; everything else on the glass is painted.
-  const screenX = CK.screenX ?? CX * 1.055;
-  const four = !!CK.extraScreens && screenX >= 0.58; // (the big jets: two in the middle)
-  const DSW = four ? (screenX - 0.05) / 2 : Math.min(0.36, screenX - 0.022), DSH = Math.min(0.235, DSW * 0.67), SCY = FY + 0.915 - DSH / 2 - 0.045;
-  const mx = DSW / 2 + 0.012, screens = four ? [[screenX, "pfd"], [mx, "mfd"], [-mx, "eng"], [-screenX, "pfd"]] : [[screenX, "pfd"], [0, "mfd"], [-screenX, "pfd"]];
-  const P0 = FY + 0.38, PH = 0.54, WX = 0.25 * DSW, WY = 0.27 * DSH, WCY = SCY + 0.06 * DSH; // (the horizon's window)
-  const hole = (x, y, w, h) => new THREE.Path([new THREE.Vector2(x - w, y - h), new THREE.Vector2(x - w, y + h), new THREE.Vector2(x + w, y + h), new THREE.Vector2(x + w, y - h)]);
-  {
-    const s = new THREE.Shape(), a = panelW / 2, c = 0.05;
-    [[-a + c, P0], [a - c, P0], [a, P0 + c], [a, P0 + PH], [-a, P0 + PH], [-a, P0 + c]].forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y)));
-    for (const [x, k] of screens) if (k === "pfd") s.holes.push(hole(x, WCY, WX + 0.002, WY + 0.002));
-    // (Seen from behind, the shape's left is the playne's right: its picture runs left to right as you face it.)
-    inPut(new THREE.ShapeGeometry(s), cOne, (q) => q.map((p) => inPlace(IN, IN.panel, 0.5 - p.x / panelW, 1 - (p.y - P0) / PH)), T(0, 0, PZ), { mat: MAT.dark });
-    add("body", part(box(panelW, PH, 0.02, 0, P0 + PH / 2, PZ + 0.07), MAT.dark, cBlack, INSIDE));
-    rig.panelInfo = { w: panelW, h: PH, y0: P0, screens: screens.map(([x, k]) => ({ x, k })), dsw: DSW, dsh: DSH, scy: SCY, side: !!CK.sidestick, eng: (S.engines?.length ? 2 : 1) + (S.centreEngine ? 1 : 0), win: [WX, WY, WCY] };
-  }
-  const D0 = PZ - 0.004;
-  const show = (place, w, h, x, y, dz, win) => {
-    const s = new THREE.Shape([new THREE.Vector2(-w / 2, -h / 2), new THREE.Vector2(w / 2, -h / 2), new THREE.Vector2(w / 2, h / 2), new THREE.Vector2(-w / 2, h / 2)]);
-    if (win) s.holes.push(hole(0, WCY - y, WX, WY));
-    inPut(new THREE.ShapeGeometry(s), cOne, (q) => q.map((p) => inPlace(IN, IN[place], 0.5 - p.x / w, 0.5 - p.y / h)), T(x, y, D0 - dz), { mat: XMAT.display, noAO: true, noOcclude: true, screen: true });
-  };
-  let balls = 0;
-  for (const [x, k] of screens) {
-    show(k, DSW, DSH, x, SCY, 0, k === "pfd");
-    if (k !== "pfd") continue;
-    const R0 = Math.hypot(WX, WY) + 0.012, ball = laid(new THREE.CircleGeometry(R0, 36), cOne, (q) => q.map((p) => inPlace(IN, IN.ball, 0.5 - p.x / (2 * R0), 0.5 - p.y / (2 * R0))), { mat: XMAT.display, noAO: true, noOcclude: true, screen: true });
-    nodes[balls++ ? "attBall2" : "attBall"] = { parts: [ball], translation: [x, WCY, PZ + 0.012] };
-    // The fixed playne symbol, the roll pointer.
-    const disp = (w, h, dx, dy, c, rz = 0) => add("body", part(new THREE.BoxGeometry(w, h, 0.001).applyMatrix4(RZ(rz)).applyMatrix4(T(x + dx, WCY + dy, D0 - 0.001)), XMAT.display, C(c), { noAO: true, noOcclude: true }));
-    const u = DSW / 0.3;
-    for (const sx of [-1, 1]) { disp(0.034 * u, 0.004, sx * 0.018 * u, -0.007, "#ffd21f", sx * -0.42 * -1); disp(0.016 * u, 0.0035, sx * 0.056 * u, 0, "#ffd21f"); }
-    for (const a of [-60, -45, -30, -20, -10, 0, 10, 20, 30, 45, 60]) { const t = a * DEG, rr = WY * 0.9; disp(0.0014, a % 30 ? 0.005 : 0.009, Math.sin(t) * rr, Math.cos(t) * rr, "#ffffff", -t); }
-  }
-  // The glareshield: a dark padded hood with a soft front edge, sloping away forward.
-  {
-    const s = new THREE.Shape(), y = FY + 0.94;
-    [[0.035, y - 0.03], [0.05, y - 0.012], [0.048, y + 0.008], [0.03, y + 0.022], [0, y + 0.027], [-0.12, y + 0.024], [-0.24, y + 0.012], [-0.24, y - 0.03]].forEach(([z, v], i) => (i ? s.lineTo(z, v) : s.moveTo(z, v)));
-    s.closePath();
-    const w0 = panelW + 0.03, g = new THREE.ExtrudeGeometry(s, { depth: w0, bevelEnabled: false, steps: 6 }).applyMatrix4(T(0, 0, -w0 / 2)).applyMatrix4(RY(Math.PI / 2)), P = g.attributes.position;
-    // (RY turns the drawing's -x to +z: forward.) Narrower where the nose closes in.
-    for (let i = 0; i < P.count; i++) P.setX(i, P.getX(i) * lerp(1, Math.min(1, gsW / w0), clamp(P.getZ(i) / 0.24, 0, 1)));
-    g.computeVertexNormals();
-    add("body", part(g.applyMatrix4(T(0, 0, PZ)), XMAT.fabric, C("#17181a"), INSIDE));
-    // The autopilot's buttons, in the middle of it, where both pilots reach.
-    const mw = Math.min(0.62, 2 * screenX - 0.06);
-    inPut(soft(mw, 0.05, 0.05, { r: 0.008, n: [1, 1] }), cOne, (q, c, n) => (n.z > 0.55 ? q.map((p) => inPlace(IN, IN.mcp, p.x / mw + 0.5, 0.5 - p.y / 0.05)) : plainIn("ink")()), at(0, FY + 0.94, PZ - 0.045, 0, Math.PI), { mat: MAT.dark });
-    for (const kx of [-0.4, -0.22, 0, 0.22, 0.4]) add("body", part(new THREE.CylinderGeometry(0.009, 0.011, 0.02, 10).applyMatrix4(new THREE.Matrix4().makeRotationX(Math.PI / 2)).applyMatrix4(T(kx * mw, FY + 0.932, PZ - 0.078)), MAT.dark, C("#b9bdc2"), { ...INSIDE, spot: "metal" }));
-  }
+  // The panel, screens, levers, yokes or sticks, consoles and ceiling panel: each playne its own (cockpits.mjs).
+  const HELD = buildCockpit({ THREE, V, C, T, RZ, lerp, clamp, MAT, XMAT, part, cylinderBetween, inPut, laid, pad, soft, at, add, nodes, halfW, FUS, S, CK, FY, PZ, CX, LIN, INSIDE, IN, IN_SPOTS, spot, rig, D, id: ac.id, cCock, flatAt, crossSection, zCap: zRows.find((q) => q <= S.windshield.z1 + 0.3) - 0.002 });
   // The footwell's front wall and the floor up to it (the bare hull used to show under the panel).
   {
-    const z = PZ + 0.2, sh = new THREE.Shape(crossSection(z, 0.03, FY - 0.03).getPoints().map((p) => new THREE.Vector2(p.x, Math.min(p.y, FY + 0.9))));
+    const z = PZ + 0.2, sh = new THREE.Shape(crossSection(z, 0.03, FY - 0.03).getPoints().map((p) => new THREE.Vector2(p.x, Math.min(p.y, HELD.under(p.x)))));
     add("body", part(flatAt(sh, z), XMAT.fabric, C("#26282b"), INSIDE));
     add("body", part(box(2 * (halfW(z, FY - 0.02) - 0.04), 0.02, 0.24, 0, FY - 0.012, PZ + 0.1), XMAT.fabric, C("#26282b"), INSIDE));
   }
-  // The coaming: the top of the nose bay, from the glareshield forward to the windshield, so
-  // nothing in the nose (the folded nose wheel) shows through the glass.
-  {
-    const cy = FY + 0.92, z0 = PZ + 0.24;
-    let z1 = z0;
-    while (z1 < S.windshield.z1 && FUS(z1 + 0.05)[1] > cy + 0.08 && FUS(z1 + 0.05)[2] < cy - 0.05) z1 += 0.05;
-    if (z1 > z0 + 0.1) {
-      const cw = Math.min(...[z0, (z0 + z1) / 2, z1].map((z) => halfW(z, cy))) - 0.05;
-      add("body", part(box(2 * cw, 0.02, z1 - z0, 0, cy, (z0 + z1) / 2), XMAT.fabric, C("#0c0d0e"), INSIDE));
-    }
-  }
-  // Centre pedestal: its top is painted (radios, trims), the levers and the two keypads are real.
-  {
-    const pw = 0.2, pd = 0.56, pz = PZ - 0.285;
-    inPut(soft(pw, 0.42, pd, { r: 0.018, face: "y", n: [1, 1] }), cOne, (q, c, n) => (n.y > 0.55 ? q.map((p) => inPlace(IN, IN.pedestal, 0.5 - p.x / pw, 0.5 - p.z / pd)) : [0, 1, 2].map(() => spot(IN, IN_SPOTS, "ink"))), T(0, FY + 0.21, pz), { mat: MAT.dark, colourSide: true });
-    const lever = (x, z, h, lean, knob, c, kw = 0.034) => {
-      const top = V(x, FY + 0.42 + h, z + lean);
-      add("body", part(cylinderBetween(V(x, FY + 0.415, z), top, 0.006, 6), MAT.metal, cMetal, INSIDE));
-      add("body", part(pad(kw, knob, 0.045, T(top.x, top.y, top.z), 0.013), MAT.dark, C(c), INSIDE));
-    };
-    const n = S.centreEngine ? 3 : S.prop ? 1 : 2;
-    for (let k = 0; k < n; k++) lever((k - (n - 1) / 2) * 0.05, PZ - 0.26, 0.125, -0.05, 0.03, "#24272b", n > 2 ? 0.042 : 0.044);
-    lever(0.072, PZ - 0.36, 0.06, 0.02, 0.02, "#d8dade", 0.03); // flaps
-    lever(-0.072, PZ - 0.36, 0.05, -0.02, 0.02, "#33363a", 0.026); // speed brakes
-    for (const x of [0.05, -0.05]) inPut(soft(0.088, 0.012, 0.135, { r: 0.004, face: "y", n: [1, 1] }), cOne, (q, c, n_) => (n_.y > 0.55 ? q.map((p) => inPlace(IN, IN.cdu, 0.5 - p.x / 0.088, 0.5 - p.z / 0.135)) : [0, 1, 2].map(() => spot(IN, IN_SPOTS, "ink"))), at(x, FY + 0.432, PZ - 0.475, -0.16), { mat: MAT.dark });
-  }
-  // A bracket for each pilot: yoke (or side-stick), rudder pedals, a tablet at the window.
-  for (const side of [1, -1]) {
-    const x = side * CX * 1.055;
-    if (CK.sidestick) {
-      const sx = side * (Math.min(halfW(PZ - 0.7, FY + 0.6), halfW(PZ - 0.95, FY + 0.1), halfW(PZ - 0.25, FY + 0.1)) - 0.12);
-      add("body", part(pad(0.15, 0.5, 0.72, at(sx, FY + 0.35, PZ - 0.6), 0.03), MAT.dark, C("#33373c"), INSIDE));
-      add("body", part(pad(0.12, 0.03, 0.26, at(sx, FY + 0.612, PZ - 0.82), 0.014), XMAT.leather, C("#26282b"), INSIDE));
-      add("body", part(new THREE.CylinderGeometry(0.026, 0.045, 0.06, 14).applyMatrix4(T(sx, FY + 0.62, PZ - 0.56)), XMAT.leather, cBlack, INSIDE));
-      const grip = new THREE.CatmullRomCurve3([V(sx, FY + 0.63, PZ - 0.56), V(sx, FY + 0.7, PZ - 0.555), V(sx, FY + 0.76, PZ - 0.565), V(sx, FY + 0.815, PZ - 0.55)]);
-      add("body", part(new THREE.TubeGeometry(grip, 8, 0.019, 10), MAT.dark, C("#141518"), INSIDE));
-      add("body", part(pad(0.042, 0.04, 0.05, at(sx, FY + 0.82, PZ - 0.55, 0.3), 0.016), MAT.dark, C("#141518"), INSIDE));
-      add("body", part(new THREE.SphereGeometry(0.007, 8, 6).applyMatrix4(T(sx - side * 0.012, FY + 0.843, PZ - 0.556)), MAT.dark, C("#d02a2a"), { ...INSIDE, spot: "gloss" }));
-    } else {
-      add("body", part(cylinderBetween(V(x, FY + 0.580, PZ), V(x, FY + 0.635, PZ - 0.31), 0.021, 12), MAT.metal, C("#5b5f65"), INSIDE));
-      add("body", part(pad(0.1, 0.07, 0.05, T(x, FY + 0.642, PZ - 0.33), 0.018), MAT.dark, cBlack, INSIDE));
-      const w = new THREE.CatmullRomCurve3([[-0.153, 0.6], [-0.152, 0.545], [-0.14, 0.487], [-0.1, 0.462], [0, 0.46], [0.1, 0.462], [0.14, 0.487], [0.152, 0.545], [0.153, 0.6]].map(([a, b]) => V(x + a, FY + b + 0.18, PZ - 0.34)));
-      add("body", part(new THREE.TubeGeometry(w, 28, 0.0145, 8), MAT.dark, cBlack, INSIDE));
-      for (const s of [-1, 1]) {
-        add("body", part(new THREE.CapsuleGeometry(0.0195, 0.06, 4, 10).applyMatrix4(RZ(s * -0.05)).applyMatrix4(T(x + s * 0.152, FY + 0.740, PZ - 0.34)), XMAT.leather, C("#1d1f22"), INSIDE));
-        add("body", part(pad(0.034, 0.026, 0.034, T(x + s * 0.15, FY + 0.787, PZ - 0.337), 0.01), MAT.dark, C("#2a2d31"), INSIDE));
-        add("body", part(new THREE.SphereGeometry(0.0065, 8, 6).applyMatrix4(T(x + s * 0.145, FY + 0.792, PZ - 0.356)), MAT.dark, C(s > 0 ? "#d02a2a" : "#e8e8e8"), { ...INSIDE, spot: "gloss" }));
-      }
-    }
-    for (const s of [-1, 1]) {
-      add("body", part(pad(0.085, 0.11, 0.018, at(x + s * 0.09, FY + 0.075, PZ - 0.02, -0.45), 0.008), MAT.metal, C("#6a6e74"), INSIDE));
-      add("body", part(cylinderBetween(V(x + s * 0.09, FY + 0.08, PZ + 0.02), V(x + s * 0.09, FY + 0.4, PZ + 0.12), 0.01, 6), MAT.metal, cMetal, INSIDE));
-    }
-  }
-  // Overhead switches, where the cockpit is tall enough for them.
-  if (CK.overhead ?? (CK.extraScreens || S.centreEngine)) {
-    const z = S.windshield.lower[0][0] - 0.3;
-    let y = FUS(z)[1];
-    while (Math.min(...[-0.17, 0.17].map((d) => halfW(z + d, y + 0.03))) < 0.27) y -= 0.01;
-    if (y - FY > 1.42) { inPut(soft(0.4, 0.34, 0.05, { r: 0.012, n: [1, 1] }), cOne, (q, c, n) => (n.z > 0.55 ? q.map((p) => inPlace(IN, IN.overhead, p.x / 0.4 + 0.5, 0.5 - p.y / 0.34)) : [0, 1, 2].map(() => spot(IN, IN_SPOTS, "ink"))), new THREE.Matrix4().compose(V(0, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, Math.PI, 0, "YXZ")), V(1, 1, 1)), { mat: MAT.dark }); }
-  }
-
   SECTION = "pilot";
   // The pilot, in the left seat.
   {
@@ -1757,7 +1675,7 @@ export function buildJet(ac, kit, S) {
     pp.push(part(new THREE.TorusGeometry(0.105, 0.012, 6, 16, Math.PI).applyMatrix4(new THREE.Matrix4().makeRotationY(Math.PI / 2)).applyMatrix4(T(head.x, head.y + 0.005, head.z)), MAT.dark, cHeadset, INSIDE));
     pp.push(part(cylinderBetween(head.clone().add(V(0.1, -0.03, 0.02)), head.clone().add(V(0.03, -0.07, 0.1)), 0.006, 6), MAT.dark, cHeadset, INSIDE));
     for (const s of [-1, 1]) {
-      const handAt = CK.sidestick && s > 0 ? V(Math.min(halfW(PZ - 0.7, FY + 0.6), halfW(PZ - 0.95, FY + 0.1), halfW(PZ - 0.25, FY + 0.1)) - 0.12, FY + 0.8, PZ - 0.57) : V(x * 1.055 + s * 0.14 - (x * 1.055 - x), FY + 0.52, PZ - 0.34);
+      const handAt = V(...HELD.hands[s > 0 ? 0 : 1]);
       const sh = V(x + s * 0.18, fy + 0.88, fz - 0.08), el = V(x + s * 0.21, fy + 0.62, fz + 0.2);
       limb(sh, el, 0.042, cShirt);
       limb(el, handAt, 0.036, cSkin);
@@ -1773,7 +1691,7 @@ export function buildJet(ac, kit, S) {
 
   // For your own avatar: the pilot's seat (where the figure above sits), hands and feet.
   {
-    const hand = (s) => (CK.sidestick && s > 0 ? [Math.min(halfW(PZ - 0.7, FY + 0.6), halfW(PZ - 0.95, FY + 0.1), halfW(PZ - 0.25, FY + 0.1)) - 0.12, FY + 0.8, PZ - 0.57] : [CX + s * 0.145, FY + 0.71, PZ - 0.345]);
+    const hand = (s) => HELD.hands[s > 0 ? 0 : 1];
     rig.seat = { hip: [CX, FY + 0.5, PZ - 0.75], rec: 0.2, hands: [hand(1), hand(-1)], feet: [[CX + 0.1, FY + 0.09, PZ - 0.21], [CX - 0.1, FY + 0.09, PZ - 0.21]] };
   }
   // ...and the cabin you can walk around in: floor areas (with the headroom over them), seats

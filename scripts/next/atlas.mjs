@@ -13,10 +13,13 @@ export const OUT = {
   swatches: { x: 1292, y: 1690, step: 34, cols: 8 },
 };
 export const IN = {
-  size: [2048, 1024],
+  size: [2048, 1408],
   pfd: { x: 0, y: 0, w: 512, h: 344 }, mfd: { x: 512, y: 0, w: 512, h: 344 }, eng: { x: 1024, y: 0, w: 512, h: 344 }, monitor: { x: 1536, y: 0, w: 512, h: 288 },
-  ball: { x: 1536, y: 292, w: 218, h: 218 }, cdu: { x: 1760, y: 292, w: 140, h: 218 }, overhead: { x: 1904, y: 292, w: 142, h: 218 },
-  panel: { x: 0, y: 348, w: 1024, h: 300 }, pedestal: { x: 1028, y: 348, w: 220, h: 440 }, mcp: { x: 1252, y: 984, w: 504, h: 38 },
+  ball: { x: 1536, y: 292, w: 218, h: 218 }, stby: { x: 1760, y: 292, w: 140, h: 140 }, cdu: { x: 1904, y: 292, w: 142, h: 218 },
+  // The cockpit (each playne its own: cockpits.mjs): the instrument panel, the ceiling panel, the side console, the
+  // centre stack (lying on its side), touch controllers and tablets.
+  panel: { x: 0, y: 1026, w: 1400, h: 382 }, overhead: { x: 1404, y: 1026, w: 320, h: 382 }, console: { x: 1728, y: 1026, w: 320, h: 382 },
+  stack: { x: 0, y: 348, w: 640, h: 300 }, gtc: { x: 644, y: 348, w: 186, h: 300 }, tab: { x: 834, y: 348, w: 190, h: 300 }, tsc: { x: 1028, y: 348, w: 220, h: 220 },
   seatB: { x: 0, y: 652, w: 200, h: 260 }, seatC: { x: 204, y: 652, w: 200, h: 200 }, pseatB: { x: 408, y: 652, w: 200, h: 260 }, pseatC: { x: 612, y: 652, w: 200, h: 200 },
   carpet: { x: 816, y: 652, w: 200, h: 200 }, head: { x: 816, y: 856, w: 200, h: 164 }, wall: { x: 408, y: 916, w: 400, h: 104 }, leather: { x: 0, y: 916, w: 400, h: 104 },
   wood: { x: 1252, y: 514, w: 512, h: 200 }, lavDoor: { x: 1768, y: 514, w: 276, h: 508 }, marble: { x: 1252, y: 718, w: 160, h: 120 }, galley: { x: 1416, y: 718, w: 340, h: 262 }, rubber: { x: 1252, y: 842, w: 160, h: 138 },

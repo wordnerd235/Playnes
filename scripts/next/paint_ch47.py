@@ -4,7 +4,7 @@ import json, os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mil_paint import *
-from cabin_paint import Box, ball, terrain, tile, wrapnoise, keys, W_, Y_, G_, C_, M_, R_, GR
+from cabin_paint import Box, ball, terrain, tile, wrapnoise, W_, Y_, G_, C_, M_, R_, GR
 src, dst = sys.argv[1:3]; I = json.load(open(src[:-4] + ".json")); OUT, IN = I["OUT"], I["IN"]; rng = np.random.default_rng(47)
 GREEN = np.array(rgb(I["paint"]), float) * .84; DEEP, PALE = GREEN * .78, GREEN * 1.18 + 6; SEAM = tuple((GREEN * .56).astype(int)); STRIPE = rgb(I["livery"]["stripe"]); MARK = tuple((GREEN * .4).astype(int))
 hull = np.array(I["hull"])[::-1]; H = lambda z: [np.interp(z, hull[:, 0], hull[:, k]) for k in range(1, 5)]
@@ -85,6 +85,12 @@ def outside():
     r = OUT["mesh"]; H_ = r["h"] * SS; yy, xx = np.mgrid[0:H_, 0:H_]; rr = np.hypot(xx - H_ / 2, yy - H_ / 2) / (H_ / 2); g = ((xx % 6 < 2) | (yy % 6 < 2)) * 1.; a = np.where(g[..., None] > 0, 116, 20) * np.interp(rr, [0, .8, 1], [1.1, .9, .6])[..., None]; a = np.where((np.abs(rr - .5) < .03)[..., None] | (rr > .92)[..., None] | (rr < .14)[..., None], 128, a); C.put(r["x"], r["y"], np.repeat(a, 3, 2) if a.shape[2] == 1 else a); C.rect(r["x"], r["y"], r["w"], r["h"], None, 120, 160)
     rim(C, OUT["hub"], (196, 200, 196)); tyre(C, OUT["tread"]); spots(C, OUT["swatches"], I["SPOTS"]); return C
 
+def keys(b, cols, rws, x0, y0, x1, y1, labels=None, h=6):
+    dx, dy = (x1 - x0) / cols, (y1 - y0) / rws
+    for j in range(rws):
+        for i in range(cols):
+            a, c = x0 + i * dx, y0 + j * dy; b.rect(a + dx * .1, c + dy * .12, a + dx * .9, c + dy * .88, (66, 71, 78), 2, ro=90); t = labels[(j * cols + i) % len(labels)] if labels else ""; t and b.text(a + dx / 2, c + dy / 2, t, h, W_)
+
 def inside():
     C = Canvas(2048, 1024, (74, 78, 74), 150)
     # --- each pilot's flight display: the ball turns in the round window near the top
@@ -114,6 +120,11 @@ def inside():
     x, y = b.p(.5, .72); C.arc(x, y, 38, 150, 390, (60, 66, 74), 6); C.arc(x, y, 38, 300, 350, G_, 6); C.arc(x, y, 38, 372, 390, R_, 6); t = np.radians(330); C.line([(x, y), (x + np.cos(t) * 32, y + np.sin(t) * 32)], W_, 2.6); C.text(x, y + 20, "NR 100", 9, G_)
     for i, (t, v) in enumerate((("FUEL", "4820"), ("XMSN", "88°"), ("OIL 1", "52"), ("OIL 2", "51"))): x_ = .05 + (i % 2) * .5; y_ = .9 + (i // 2) * .055; b.text(x_, y_, t, 7, GR, "lm"); b.text(x_ + .24, y_, v, 9, G_, "lm")
     ball(C, IN["ball"])
+    # --- a standby display (its horizon turns in the round window), and the lamp in a fire handle
+    b = Box(C, IN["sfd"]); b.rect(0, 0, 1, 1, (6, 8, 11), 3); x, y = b.p(.5, .5 - .006 / .092); C.disc(x, y, 34, (40, 45, 52))
+    for x0, x1 in ((.02, .17), (.83, .98)): b.rect(x0, .12, x1, .76, (24, 30, 38), 2); [b.line([(x0 + .02, q), (x0 + .06, q)], GR, 1) for q in np.linspace(.18, .7, 8)]
+    b.rect(0, .39, .19, .5, (0, 0, 0), 1); b.text(.095, .445, "118", 8, G_); b.rect(.81, .39, 1, .5, (0, 0, 0), 1); b.text(.905, .445, "840", 8, G_); b.text(.5, .92, "HDG 036", 9, W_); b.text(.12, .92, "STD", 7, C_)
+    b = Box(C, IN["fire"]); b.rect(0, 0, 1, 1, (92, 24, 20), 3, ro=60); b.text(.5, .5, "FIRE PULL", 21, (250, 226, 214))
     # --- keypad unit and the overhead panel
     b = Box(C, IN["cdu"]); b.rect(0, 0, 1, 1, (32, 35, 36), 6, ro=130); b.rect(.12, .04, .88, .4, (7, 18, 12), 3, ro=60); [b.text(.16, .09 + k * .075, t, 7.5, c, "lm") for k, (t, c) in enumerate((("FPLN  1/3", G_), ("WP06 TRI 2.4", G_), ("WP07 LZ2 5.1", C_), ("GS 116 ETE 1:18", G_)))]
     [b.rect(x_, .09 + k * .08, x_ + .06, .13 + k * .08, (92, 97, 100), 1) for x_ in (.03, .91) for k in range(4)]; keys(b, 5, 6, .06, .45, .94, .97, list("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123"), 6.5)
@@ -121,9 +132,9 @@ def inside():
     def switch(b, x_, y_, up=1, c=(196, 200, 202)): b.disc(x_, y_, 5, (22, 24, 24)); X_, Y2 = b.p(x_, y_); C.line([(X_, Y2), (X_, Y2 - 7 * up)], c, 3); C.disc(X_, Y2 - 7 * up, 2.2, c)
     def sub(b, x0, y0, x1, y1, t=""): b.rect(x0, y0, x1, y1, (50, 54, 53), 4, ro=155); b.frame(x0, y0, x1, y1, (98, 104, 102), 1, 4); [b.disc(x_, y_, 1.8, (134, 140, 138)) for x_ in (x0 + .022, x1 - .022) for y_ in (y0 + .009, y1 - .009)]; t and b.text((x0 + x1) / 2, y0 + .014, t, 6.5, W_)
     b = Box(C, IN["overhead"]); b.rect(0, 0, 1, 1, (62, 67, 65), ro=165)
-    for i, t in enumerate(("FIRE", "ENGINE", "ELECT", "HYD", "FUEL CONTR", "LIGHTING", "ANTI-ICE")): # (the fire handles at the front: the bottom of the picture)
+    for i, t in enumerate(("FADEC", "ENG COND", "HYD", "ELECT", "FUEL CONTR", "ANTI-ICE", "LIGHTING")): # (the front end is the bottom of the picture)
         y0 = .01 + (6 - i) * .1405; sub(b, .03, y0, .97, y0 + .132, t)
-        if i < 2: b.rect(.16 if i else .1, y0 + .04, .84 if i else .9, y0 + .115, (28, 30, 30), 3); continue
+        if i == 1: b.rect(.16, y0 + .04, .84, y0 + .115, (28, 30, 30), 3); continue
         for k in range(7):
             x_ = .11 + k * .13; y_ = y0 + .078
             if (k + i) % 4 == 0: dial(b, x_, y_, 10, k)
@@ -139,15 +150,13 @@ def inside():
         else: [switch(b, .14 + k * .145, y0 + .06, 1 if k % 2 else -1, (200, 58, 44) if i == 3 and k == 2 else (196, 200, 202)) for k in range(6)]
     # --- the instrument panel, 2 m by 0.76 (screens stand in front of it)
     r = IN["panel"]; b = Box(C, r); b.rect(0, 0, 1, 1, (58, 62, 61), ro=165); X = lambda x: .5 - x / 2; Y = lambda y: (1.83 - y) / .76
-    for x in (.78, .5, 0, -.5, -.78): sub(b, X(x + .132), Y(1.7), X(x - .132), Y(1.33))
-    for s in (-1, 1):
-        sub(b, *sorted((X(s * .155), X(s * .355)))[:1], Y(1.7), sorted((X(s * .155), X(s * .355)))[1], Y(1.5)); x_ = X(s * .255); y_ = Y(1.6); X_, Y2 = b.p(x_, y_); C.disc(X_, Y2, 40, (20, 22, 22), 110); C.disc(X_, Y2, 35, (8, 9, 9), 60)
-        for k, q in enumerate(np.linspace(-np.pi / 2, 1.2 * np.pi, 31)): C.line([(X_ + np.cos(q) * 32, Y2 + np.sin(q) * 32), (X_ + np.cos(q) * (25 if k % 5 == 0 else 28), Y2 + np.sin(q) * (25 if k % 5 == 0 else 28))], W_, 1.5 if k % 5 == 0 else .9)
-        q = .7 * s; C.line([(X_, Y2), (X_ + np.cos(q) * 25, Y2 + np.sin(q) * 25)], W_, 2.4); C.disc(X_, Y2, 4, (150, 154, 152)); C.text(X_, Y2 + 15, "KTS" if s > 0 else "ALT", 7, W_)
-        a, c = sorted((X(s * .155), X(s * .355))); sub(b, a, Y(1.48), c, Y(1.33)); [switch(b, a + .02 + k * .02, Y(1.4), 1 if k % 2 else -1) for k in range(4)]
-    b.rect(.08, Y(1.805), .92, Y(1.735), (26, 28, 29), 3)
-    for k in range(20): x_ = .1 + k * .0415; b.rect(x_, Y(1.798), x_ + .037, Y(1.742), (14, 16, 16), 2); lit = k in (4, 13); b.text(x_ + .0185, Y(1.77), ("ENG 1", "ENG 2", "XMSN", "HYD", "RAMP", "FUEL", "GEN", "APU", "BATT", "HOOK")[k % 10], 6, Y_ if lit else (112, 118, 118))
-    for k, t in enumerate(("STBY", "CLOCK", "RAD ALT", "BRAKE", "STEER", "HEAT", "WIPER", "AUDIO")): a = .03 + k * .118; sub(b, a, Y(1.315), a + .112, Y(1.1), t); [dial(b, a + .03 + q * .026, Y(1.23), 9, q + k) for q in range(3)]; [switch(b, a + .03 + q * .026, Y(1.15), 1 if (q + k) % 2 else -1) for q in range(3)]
+    for x in (.735, .49, 0, -.49, -.735): sub(b, X(x + .118), Y(1.655), X(x - .118), Y(1.345))
+    # beside the middle display: a standby display each side (real parts), a small switch panel under it
+    for s in (-1, 1): a, c = sorted((X(s * .128), X(s * .352))); sub(b, a, Y(1.655), c, Y(1.465)); sub(b, a, Y(1.45), c, Y(1.345), "STBY" if s > 0 else "CLOCK"); [switch(b, a + .022 + k * .023, Y(1.39), 1 if k % 2 else -1) for k in range(2)]; dial(b, a + .083, Y(1.39), 10, s)
+    # above it: the two fire handles (real parts), the bottle switch and the test lamp between; a master caution lamp before each pilot
+    sub(b, X(.26), Y(1.77), X(-.26), Y(1.675)); switch(b, .5, Y(1.722)); b.text(.5, Y(1.755), "AGENT", 6, W_); [b.text(X(x), Y(1.755), t, 6.5, W_) for x, t in ((.105, "ENG 1"), (-.105, "ENG 2"))]
+    for s in (-1, 1): x_ = X(s * .6125); b.rect(x_ - .06, Y(1.76), x_ - .003, Y(1.685), (72, 58, 26), 3, ro=90); b.text(x_ - .0315, Y(1.735), "MASTER", 6.5, (214, 172, 92)); b.text(x_ - .0315, Y(1.71), "CAUTION", 6.5, (214, 172, 92)); b.rect(x_ + .003, Y(1.76), x_ + .06, Y(1.685), (60, 26, 24), 3, ro=90); b.text(x_ + .0315, Y(1.735), "MASTER", 6.5, (196, 128, 120)); b.text(x_ + .0315, Y(1.71), "WARNING", 6.5, (196, 128, 120))
+    for k, t in enumerate(("DISPLAY", "AUDIO", "RAD ALT", "BRAKE", "STEER", "HEAT", "WIPER", "DISPLAY")): a = .03 + k * .118; sub(b, a, Y(1.315), a + .112, Y(1.1), t); [dial(b, a + .03 + q * .026, Y(1.23), 9, q + k) for q in range(3)]; [switch(b, a + .03 + q * .026, Y(1.15), 1 if (q + k) % 2 else -1) for q in range(3)]
     # --- quilted lining: padded diamonds, stitched, with a snap at each crossing (repeats every 0.8 m)
     n = 256; yy, xx = np.mgrid[0:n, 0:n] / n; p, q = (xx * 4 + yy * 4) % 1, (xx * 4 - yy * 4) % 1; dp, dq = np.minimum(p, 1 - p), np.minimum(q, 1 - q); d = np.minimum(dp, dq); puff = np.clip(d / .5, 0, 1) ** .5; light = (p - .5) * -.10 + (q - .5) * .10
     a = np.array([158, 164, 148.]) * (.74 + .34 * puff + light + .025 * wrapnoise(rng, n, n, 2, 2))[..., None]; a = np.where((d < .022)[..., None], a * .72, a); a = np.where((np.hypot(dp, dq) < .06)[..., None], np.array([198, 202, 200.]), a); tile(C, IN["quilt"], a); r = IN["quilt"]; C.rect(r["x"], r["y"], r["w"], r["h"], None, 165, 40)

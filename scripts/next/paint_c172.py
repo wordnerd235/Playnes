@@ -152,63 +152,110 @@ def frame(x, y, w, h, c, r=.006, ro=None):
     dc.rounded_rectangle(bx, r * KP * SS, fill=c)
     if ro is not None: dr.rounded_rectangle(bx, r * KP * SS, fill=ro)
 W_ = (236, 238, 235); G_ = (150, 154, 158)
-def tick(cx, cy, r0, r1, deg, c=W_, w=.0016): t = np.radians(deg); P.line([(cx - np.sin(t) * r0, cy + np.cos(t) * r0), (cx - np.sin(t) * r1, cy + np.cos(t) * r1)], c, w)
-def num(cx, cy, r, deg, t, h=.0072): t_ = np.radians(deg); P.text(cx - np.sin(t_) * r, cy + np.cos(t_) * r, t, h, W_, "SemiBold")
-def arc(cx, cy, r, d0, d1, c, w=.0028):
-    x, y = P.to(cx, cy); q = r * KP; dc.arc([(x - q) * SS, (y - q) * SS, (x + q) * SS, (y + q) * SS], d0 - 90, d1 - 90, fill=c, width=int(w * KP * SS))
-def face(x, y, r=.04):
-    P.disc(x, y, r * 1.38, (40, 42, 46), 150); P.disc(x, y, r * 1.02, (14, 15, 17), 60)
-frame(.3, 1.245, .315, .255, (44, 47, 51), .012, 165)
-AS, AT, AL = (.395, 1.3), (.3, 1.3), (.205, 1.3); TC, HD, VS = (.395, 1.19), (.3, 1.19), (.205, 1.19)
-for c in (AS, AT, AL, TC, HD, VS): face(*c)
-# airspeed: the game turns this needle 330 degrees for 200 knots
-kt = lambda v: v / 200 * 330
-arc(*AS, .0385, kt(48), kt(129), (46, 150, 70)); arc(*AS, .0385, kt(129), kt(163), (226, 178, 40)); arc(*AS, .035, kt(40), kt(85), W_); tick(*AS, .031, .0395, kt(163), (214, 40, 40), .0026)
-for v in range(40, 201, 10): tick(*AS, .031 if v % 20 else .029, .036, kt(v), w=.001 if v % 20 else .0016)
-for v in range(40, 201, 40): num(*AS, .0225, kt(v), str(v), .006)
-P.text(AS[0], AS[1] - .012, "KNOTS", .0038, W_, "Medium")
-for i in range(50): tick(*AL, .034 if i % 5 else .031, .0385, i * 7.2, w=.0008 if i % 5 else .0015)
-for i in range(10): num(*AL, .0245, i * 36, str(i))
-P.text(AL[0], AL[1] - .013, "ALT", .004, W_, "Medium"); frame(AL[0] - .0135, AL[1], .011, .007, (60, 62, 66), .001)
-for d in (-60, -30, -20, -10, 0, 10, 20, 30, 60): tick(*AT, .0365, .0405, d, w=.0014)
-for i in range(72): tick(*HD, .0335 if i % 2 else .031, .0375, i * 5, w=.0008)
-for i, t in enumerate(["N", "3", "6", "E", "12", "15", "S", "21", "24", "W", "30", "33"]): num(*HD, .025, i * 30, t, .0062)
-P.poly([(HD[0], HD[1] + .014), (HD[0] + .011, HD[1] - .004), (HD[0] + .0015, HD[1] - .002), (HD[0], HD[1] - .013), (HD[0] - .0015, HD[1] - .002), (HD[0] - .011, HD[1] - .004)], (240, 160, 40))
-for d in (-110, -90, -70, 70, 90, 110): tick(*TC, .031, .038, d)
-P.line([(TC[0] + .025, TC[1]), (TC[0] - .025, TC[1])], W_, .003); P.disc(*TC, .005, W_); P.text(TC[0], TC[1] - .013, "2 MIN", .0038, W_, "Medium")
-frame(TC[0], TC[1] - .024, .03, .007, (205, 214, 190), .003); P.disc(TC[0], TC[1] - .024, .0032, (20, 20, 20))
-for i in range(-4, 5): tick(*VS, .031, .038, -90 + i * 40, w=.0015); 
-for i in range(0, 5, 1): num(*VS, .025, -90 + i * 40, str(i * 5), .005); num(*VS, .025, -90 - i * 40, str(i * 5), .005)
-P.text(VS[0] - .008, VS[1] - .001, "CLIMB", .0036, W_, "Medium")
-# radios
-def digits(x, y, t, c=(255, 170, 70)): P.text(x, y, t, .0125, c, "SemiBold", gl=c)
-rad = [("AUDIO", None, None), ("COM 1", "118.70", "121.90"), ("NAV 1", "110.30", "112.15"), ("XPDR", "1200", "ALT")]
-for i, (nm, a, b2) in enumerate(rad):
-    y = 1.36 - i * .055; frame(.04, y, .182, .049, (24, 25, 28), .004, 120); P.text(.124, y + .018, nm, .0042, G_, "Medium", "lm")
-    if a: frame(.036, y, .098, .024, (10, 9, 8), .003, 40); digits(.062, y, a); digits(.012, y, b2)
-    else:
-        for k in range(6): frame(.078 - k * .017, y - .003, .013, .012, (58, 60, 64), .002); P.text(.078 - k * .017, y - .003, ["C1", "C2", "N1", "N2", "DME", "ADF"][k], .0036, W_, "SemiBold")
-        P.disc(.075, y + .0165, .0028, (70, 160, 220)); P.disc(.066, y + .0165, .0028, (220, 160, 50)); P.disc(.057, y + .0165, .0028, (235, 235, 235))
-# engine instruments: the four small dials
-def small(x, y, t, unit, green, needle):
-    face(x, y, .028); arc(x, y, .026, *green, (46, 150, 70), .003)
-    for d in range(-120, 121, 30): tick(x, y, .021, .0268, d, w=.0012)
-    P.text(x, y - .011, t, .0042, W_, "SemiBold"); P.text(x, y - .017, unit, .0032, G_, "Medium"); tick(x, y, -.004, .021, needle, W_, .0018); P.disc(x, y, .003, (60, 62, 66))
-small(-.14, 1.32, "RPM", "x100", (20, 95), 40); small(-.22, 1.32, "FUEL", "GAL", (-90, 120), 60); small(-.14, 1.23, "OIL", "PSI", (-20, 70), 25); small(-.22, 1.23, "OIL", "TEMP", (-40, 80), 10)
-# right-hand side: a placard, glovebox with a latch, registration plate
-frame(-.375, 1.30, .185, .095, (60, 63, 68), .006); frame(-.375, 1.30, .18, .09, (47, 50, 54), .005)
-P.text(-.375, 1.325, "PLAYNE123", .014, W_); P.text(-.375, 1.30, "NORMAL CATEGORY", .006, G_, "Medium"); P.text(-.375, 1.287, "MAX WEIGHT 2550 LB   SEATS 4", .0055, G_, "Medium"); P.text(-.375, 1.274, "CHECK FUEL   CHECK FLAPS   SEAT BELTS ON", .0045, G_, "Medium")
-frame(-.34, 1.12, .30, .125, (30, 32, 35), .01); frame(-.34, 1.12, .292, .117, (57, 60, 65), .008); P.disc(-.34, 1.163, .008, (150, 154, 158), 80, 220); P.text(-.34, 1.105, "Skyhawk", .02, (176, 180, 185), "SemiBold")
-# switches along the bottom left
-P.disc(.485, 1.09, .017, (150, 154, 158), 80, 220); P.disc(.485, 1.09, .012, (26, 27, 29)); P.line([(.485, 1.099), (.485, 1.081)], (200, 203, 206), .004); P.text(.485, 1.113, "MAGS", .0045, W_, "Medium")
-for k, t in enumerate(["BAT", "PUMP", "BCN", "LAND", "TAXI", "NAV", "STRB", "PITOT"]):
-    x = .447 - k * .0235; frame(x, 1.088, .0165, .026, (14, 15, 16), .003); frame(x, 1.088 + .004, .0125, .013, (170, 34, 34) if k == 0 else (232, 232, 228), .002); P.text(x, 1.068, t, .0044, W_, "Medium")
-for k in range(12): P.disc(.44 - k * .0135, 1.047, .0046, (18, 19, 20)); P.text(.44 - k * .0135, 1.047, ["5", "10", "15"][k % 3], .0036, (210, 212, 214), "Medium")
-P.text(.05, 1.092, "THROTTLE", .0048, W_, "Medium"); P.text(-.02, 1.085, "MIXTURE", .0044, (235, 120, 120), "Medium")
-frame(-.10, 1.085, .028, .075, (20, 21, 23), .004); frame(-.10, 1.1, .02, .014, (225, 226, 222), .003); P.text(-.10, 1.13, "FLAPS", .0046, W_, "Medium")
-for k, t in enumerate(["0", "10", "20", "30"]): P.text(-.121, 1.112 - k * .018, t, .0045, W_, "Medium")
-for x in (.51, .2, -.05, -.2, -.51):
-    for y in (1.398, 1.0): P.disc(x, y, .0042, (120, 123, 127), 110, 200); P.line([(x + .003, y), (x - .003, y)], (50, 52, 55), .0012)
+def plate(x, y, w, h, c=(38, 40, 44), r=.004): frame(x, y, w + .003, h + .003, (22, 23, 26), r + .001); frame(x, y, w, h, c, r, 150)
+def label(x, y, t, h=.0046, c=W_, anchor="mm"): P.text(x, y, t, h, c, "SemiBold", anchor)
+# As in the maker's photo of today's Skyhawk panel; the numbers are those of c172.mjs (PFD, MFD, STBY).
+PFD, MFD, STBY = (.262, 1.302, .213, .157), (-.082, 1.302, .213, .157), (0, 1.146, .034)
+P.line([(.515, 1.195), (-.515, 1.195)], (24, 25, 28), .0014); P.line([(.515, 1.0755), (-.515, 1.0755)], (24, 25, 28), .0014)
+for x in (.118, -.238): P.line([(x, 1.195), (x, 1.0)], (24, 25, 28), .0014)
+for (x, y, w, h) in (PFD, MFD):
+    frame(x, y, .294, .2, (26, 27, 30), .004, 130); frame(x, y, w + .006, h + .006, (8, 9, 10), .002, 60); label(x, y + .0895, "GARMIN" if 0 else "PLAYNE 1000", .0052, (190, 194, 198))
+    for sd in (1, -1):   # keys down the sides, their names over the knobs
+        for k, t in enumerate(("VOL", "NAV" if sd > 0 else "COM", "HDG" if sd > 0 else "CRS", "", "ALT" if sd > 0 else "FMS")): t and label(x + sd * .127, y + (.09, .0585, .0235, 0, -.0625)[k], t, .0036)
+        for r in range(3 if sd > 0 else 2):
+            for q in (-1, 1): frame(x + sd * .127 + q * .0068, y - (.02 if sd > 0 else .041) - r * .0125 + .001, .0118, .0088, (52, 55, 60), .0015); label(x + sd * .127 + q * .0068, y - (.02 if sd > 0 else .041) - r * .0125 + .001, ((("AP", "FD"), ("HDG", "ALT"), ("NAV", "VNV")) if sd > 0 else (("DIR", "MENU"), ("FPL", "PROC")))[r][(q + 1) // 2 if 0 else (1 - q) // 2], .003)
+    for k in range(12): frame(x + .0975 - k * .01773, y - .0905, .0135, .007, (50, 53, 58), .0012); P.line([(x + .0975 - k * .01773, y - .0885), (x + .0975 - k * .01773, y - .0925)], (150, 154, 158), .0008)
+# the audio panel between them
+frame(.09, 1.302, .037, .2, (26, 27, 30), .004, 130); label(.09, 1.394, "AUDIO", .0036)
+for r, (a, b2) in enumerate((("COM1", "MIC1"), ("COM2", "MIC2"), ("COM3", "MIC3"), ("PA", "TEL"), ("MUS", "SPKR"), ("MKR", "HI"), ("DME", "NAV1"), ("ADF", "NAV2"), ("AUX", "MAN"), ("PLAY", "ISOL"))):
+    for q, t in ((1, a), (-1, b2)):
+        on = t in ("COM1", "MIC1", "NAV1"); y = 1.383 - r * .0125; frame(.09 + q * .0078, y, .0138, .0092, (52, 55, 60), .0015); label(.09 + q * .0078, y - .001, t, .0029); P.line([(.09 + q * .0078 + .003, y + .0033), (.09 + q * .0078 - .003, y + .0033)], (90, 230, 120) if on else (90, 94, 99), .0011)
+P.disc(.09, 1.24, .0105, (60, 63, 68)); P.disc(.09, 1.24, .008, (20, 21, 23)); P.disc(.09, 1.216, .0062, (196, 34, 30), 80); label(.09, 1.2055, "DISPLAY BACKUP", .0026)
+# the standby instrument
+frame(0, 1.146, .086, .086, (30, 32, 35), .012, 140)
+for sx in (1, -1):
+    for sy in (1, -1): P.disc(sx * .037, 1.146 + sy * .037, .0026, (112, 116, 120), 110, 200)
+# left: master, avionics, dimmers, lights, breakers and the key
+label(.468, 1.262, "PLAYNE123", .0072); plate(.468, 1.262 - .0245, .066, .019); label(.478, 1.2425, "STBY BATT", .0036); P.disc(.49, 1.2335, .003, (196, 34, 30)); P.disc(.452, 1.2335, .003, (60, 200, 90))
+plate(.488, 1.182, .034, .054); plate(.449, 1.182, .034, .054); label(.488, 1.2045, "MASTER", .004); label(.449, 1.2045, "AVIONICS", .0036); label(.488, 1.1585, "ALT  BAT", .0034); label(.449, 1.1585, "BUS 1  2", .0034)
+plate(.4705, 1.102, .073, .062); label(.4705, 1.1295, "DIMMING", .0036)
+for x, y, t in ((.488, 1.118, "PANEL"), (.453, 1.118, "STBY"), (.488, 1.085, "FLOOD"), (.453, 1.085, "PEDSTL")): P.ring(x, y, .0115, (120, 124, 128), .0008); label(x, y - .0145, t, .0031)
+plate(.3825, 1.12, .086, .082); label(.3825, 1.1555, "LIGHTS", .0036)
+for y, L in ((1.14, ("BCN", "LAND", "TAXI", "NAV")), (1.104, ("STRB", "PITOT", "PUMP", "CABIN"))):
+    for i, t in enumerate(L): P.disc(.414 - i * .021, y, .0058, (112, 116, 120), 90, 200); label(.414 - i * .021, y - .0125, t, .0034)
+for sx in (1, -1): plate(sx * .1815 if sx > 0 else -.105, 1.135, .1 if sx > 0 else .09, .098, (44, 46, 50))
+label(.1815, 1.165, "NORMAL CATEGORY", .0048); label(.1815, 1.153, "MAX WEIGHT 2550 LB", .0044, G_); label(.1815, 1.142, "SEATS 4", .0044, G_); label(.1815, 1.126, "CHECK FUEL SELECTOR", .0042, G_); label(.1815, 1.115, "CHECK FLAPS  ·  SEAT BELTS", .0042, G_)
+P.disc(.473, 1.042, .019, (28, 29, 32)); P.ring(.473, 1.042, .0185, (120, 124, 128), .0008); label(.473, 1.0665, "MAGNETOS", .0036)
+for a, t in ((-60, "OFF"), (-25, "R"), (10, "L"), (42, "BOTH"), (72, "START")): P.text(.473 - np.sin(np.radians(a)) * .0165, 1.042 + np.cos(np.radians(a)) * .0165, t, .0024, W_, "SemiBold")
+plate(.297, 1.036, .29, .066, (34, 36, 39))
+for y, L in ((1.05, "FUEL,BCN,LAND,CABIN,FLAPS,AVN,ADC,NAV 1,ENG,PFD,ADF,TAS,MFD,FAN".split(",")), (1.022, "PITOT,NAV,TAXI,STRB,PANEL,AVN,MFD,XPDR,NAV 2,COM 2,AUDIO,WARN,DME,A/P".split(","))):
+    for i, t in enumerate(L): P.ring(.43 - i * .0205, y, .0072, (96, 100, 104), .0007); label(.43 - i * .0205, y + .0117, t, .0032)
+# middle and right: throttle, mixture, flaps, heat; the emergency beacon, a clock, the glovebox door
+label(.024, 1.083 - .0035, "THROTTLE", .0042); label(-.046, 1.083 - .0035, "MIXTURE", .0042, (240, 120, 116)); label(.104, 1.0705, "ALT STATIC", .0034); label(.063, 1.024, "PUSH OPEN", .003, G_); label(-.046, 1.021, "PULL LEAN", .003, G_); frame(.09, 1.013, .046, .007, (12, 13, 14), .002)
+plate(-.168, 1.05, .05, .072); label(-.168, 1.0805, "FLAPS", .0044); frame(-.168, 1.0455, .007, .05, (8, 9, 10), .002)
+for k, (t, c) in enumerate((("UP", (70, 73, 78)), ("10°", (60, 130, 210)), ("20°", (235, 236, 236)), ("FULL", (235, 236, 236)))): label(-.1845, 1.0665 - k * .0145, t, .0036, W_ if k == 0 else c)
+for y, t in ((1.082, "CABIN HT"), (1.04, "CABIN AIR")): P.ring(-.262, y, .0165, (120, 124, 128), .0008); label(-.262, y - .0205, t, .0034)
+plate(-.334, 1.352, .036, .056); label(-.334, 1.375, "ELT", .0044); P.disc(-.344, 1.352, .0026, (230, 60, 40)); label(-.334, 1.331, "ARM", .0034)
+plate(-.386, 1.352, .034, .034); frame(-.386, 1.354, .02, .012, (150, 32, 28), .002); label(-.386, 1.354, "TEST", .0036)
+plate(-.436, 1.352, .046, .024, (16, 17, 19)); frame(-.436, 1.351, .032, .01, (226, 226, 220), .001); label(-.436, 1.351, "1 2 7 4 . 3", .0052, (20, 21, 23))
+plate(-.385, 1.262, .2, .085, (46, 48, 52)); label(-.385, 1.31, "NO SMOKING", .0052)
+frame(-.4, 1.107, .19, .155, (18, 19, 21), .008); frame(-.4, 1.107, .184, .149, (48, 50, 55), .007, 150); P.disc(-.4, 1.168, .0075, (150, 154, 158), 80, 220); label(-.4, 1.09, "Skyhawk", .015, (168, 172, 177))
+for x, y in [(x_, y_) for x_ in (.44, .3, .1, -.1, -.28, -.42) for y_ in (1.4005,)] + [(.505, 1.003), (.12, 1.003), (-.13, 1.003), (-.3, 1.003), (-.505, 1.003), (.235, 1.189), (.13, 1.083), (-.226, 1.189)]: P.disc(x, y, .0032, (112, 116, 120), 110, 200); P.line([(x + .0022, y), (x - .0022, y)], (50, 52, 55), .001)
+
+# --- the screens: a small picture of their own, that shines by itself (1024 by 512)
+from draw import Canvas, jpg
+from cabin_paint import Box, ball, terrain
+from cockpit_paint import route, G_ as GN, W_ as WT_, C_ as CY, M_ as MG, R_ as RD, Y_ as YL, GR
+SC_ = Canvas(1024, 512, (10, 12, 15)); SR = dict(pfd=dict(x=0, y=0, w=440, h=324), mfd=dict(x=444, y=0, w=440, h=324), stby=dict(x=0, y=330, w=180, h=180), ball=dict(x=190, y=330, w=180, h=180))
+def g1000(b, title):   # the bar along the top with the radios, and the soft keys at the bottom
+    b.rect(0, 0, 1, .105, (12, 14, 18)); b.rect(0, .945, 1, 1, (12, 14, 18)); b.line([(0, .105), (1, .105)], (90, 96, 104), 1)
+    for x, a, c, d in ((.012, "NAV1", "110.30", "112.15"), (.735, "COM1", "118.70", "121.90")):
+        for y, u, v, nm in ((.028, c, d, a), (.076, d[:-1] + "5", c, a[:-1] + "2")): b.text(x, y, nm, 6, GR, "lm"); b.text(x + .075, y, u, 7.5, GN, "lm"); b.text(x + .17, y, v, 7.5, WT_, "lm")
+    b.text(.5, .03, title, 7.5, WT_); b.text(.5, .077, "GS 108 kt   DTK 042°   TRK 042°   ETE 12:40", 6.2, MG)
+    for k in range(1, 12): b.line([(k / 12, .952), (k / 12, .995)], (80, 86, 94), .8)
+def keys(b, L):
+    for k, t in L: b.text((k + .5) / 12, .974, t, 5.8, WT_)
+b = Box(SC_, SR["pfd"]); hz = .5 - .02 / .157
+b.rect(0, 0, 1, hz, (36, 104, 190)); b.rect(0, hz, 1, 1, (108, 78, 40)); b.line([(0, hz), (1, hz)], WT_, 1.6); g1000(b, "GPS   KTRI  >  KAVL"); keys(b, ((1, "INSET"), (3, "PFD"), (5, "CDI"), (7, "XPDR"), (8, "IDENT"), (9, "TMR"), (10, "NRST"), (11, "ALERTS")))
+b.rect(.32, .118, .68, .158, (12, 14, 18)); b.text(.42, .138, "HDG", 6.5, GN); b.text(.5, .138, "AP", 6.5, GN); b.text(.6, .138, "ALT  5500", 6.5, GN)
+b.rect(.115, .16, .215, .6, (30, 40, 52)); b.rect(.785, .16, .9, .6, (30, 40, 52)); b.rect(.905, .2, .945, .56, (30, 40, 52))
+b.rect(.207, .16, .215, .42, GN); b.rect(.207, .46, .215, .56, WT_); b.rect(.207, .56, .215, .6, RD)
+for k in range(-4, 5):
+    y = hz + k * .046; b.line([(.19, y), (.207, y)], WT_, 1.1); b.line([(.785, y), (.8, y)], WT_, 1.1)
+    if k % 2 == 0 and k: b.text(.185, y, str(110 - k * 5), 8, WT_, "rm"); b.text(.805, y, f"{55 - k // 2:d}00", 8, WT_, "lm")
+for x0, x1, t in ((.105, .2, "110"), (.79, .905, "5500")): b.rect(x0, hz - .032, x1, hz + .032, (5, 6, 8)); b.frame(x0, hz - .032, x1, hz + .032, WT_, 1.2); b.text((x0 + x1) / 2, hz, t, 11, WT_)
+b.rect(.785, .118, .9, .158, (12, 14, 18)); b.text(.842, .138, "5500", 7.5, CY); b.rect(.785, .602, .9, .642, (12, 14, 18)); b.text(.842, .622, "29.92IN", 6.5, CY); b.rect(.115, .602, .215, .642, (12, 14, 18)); b.text(.165, .622, "TAS 118", 6.5, WT_)
+cx, cy, R = .5, .775, 54; SC_.disc(*b.p(cx, cy), R, (28, 34, 42)); X, Y = b.p(cx, cy)
+for a in range(0, 360, 10):
+    t = np.radians(a); u = 7 if a % 30 == 0 else 4; SC_.line([(X + np.sin(t) * R, Y - np.cos(t) * R), (X + np.sin(t) * (R - u), Y - np.cos(t) * (R - u))], WT_, 1)
+    if a % 30 == 0: SC_.text(X + np.sin(t) * (R - 14), Y - np.cos(t) * (R - 14), {0: "N", 90: "E", 180: "S", 270: "W"}.get(a, str(a // 10)), 7.5, WT_)
+b.line([(cx, cy - .1), (cx, cy + .1)], MG, 2.4); b.poly([(cx, cy - .125), (cx - .014, cy - .095), (cx + .014, cy - .095)], MG); SC_.poly([(X, Y - 8), (X + 1.6, Y - 2), (X + 8, Y + 1.5), (X + 8, Y + 3), (X + 1.6, Y + 2), (X + 3, Y + 7), (X - 3, Y + 7), (X - 1.6, Y + 2), (X - 8, Y + 3), (X - 8, Y + 1.5), (X - 1.6, Y - 2)], WT_)
+b.rect(.455, .575, .545, .62, (5, 6, 8)); b.frame(.455, .575, .545, .62, WT_, 1); b.text(.5, .598, "360°", 7.5, WT_)
+b.rect(.01, .665, .21, .93, (14, 24, 30)); b.frame(.01, .665, .21, .93, (120, 126, 134), 1); q = b.p(.11, .8); SC_.ring(*q, 26, (120, 126, 134), 1); b.line([(.11, .8), (.09, .74), (.15, .69)], MG, 1.6); SC_.poly([(q[0], q[1] - 5), (q[0] + 4, q[1] + 5), (q[0] - 4, q[1] + 5)], WT_)
+for y, t, c in ((.7, "OAT  12°C", WT_), (.9, "XPDR 1200 ALT", GN)): b.text(.98, y, t, 6.5, c, "rm")
+r = SR["mfd"]; m = dict(x=r["x"] + .19 * r["w"], y=r["y"] + .105 * r["h"], w=.81 * r["w"], h=.84 * r["h"]); H_, W_2 = int(round(m["h"] * SS)), int(round(m["w"] * SS)); SC_.put(m["x"], m["y"], terrain(np.random.default_rng(7), H_, W_2)[:H_, :W_2]); q = Box(SC_, m)
+for L in ([(.02, .2), (.22, .33), (.4, .36), (.6, .52), (.98, .58)], [(.2, .98), (.3, .74), (.46, .62), (.52, .36), (.58, .1)]): q.line(L, (196, 178, 120), 1.2)
+route(q, .5, .66)
+for x, y, t in ((.14, .5, "KTRI"), (.84, .42, "KHKY"), (.2, .86, "KAVL"), (.86, .84, "KCLT")): q.ring(x, y, 4, MG, 1.6); q.text(x, y + .045, t, 7, WT_)
+q.text(.96, .06, "NORTH UP", 6.5, WT_, "rm"); q.text(.96, .95, "15 NM", 6.5, WT_, "rm")
+b = Box(SC_, r); g1000(b, "MAP - NAVIGATION MAP"); b.rect(0, .107, .19, .943, (12, 15, 19)); keys(b, ((0, "ENGINE"), (2, "MAP"), (9, "DCLTR"), (10, "CHART"), (11, "CHKLIST")))
+b.arc(.095, .225, 25, 160, 380, (70, 78, 88), 3); b.arc(.095, .225, 25, 250, 350, GN, 3); b.arc(.095, .225, 25, 370, 382, RD, 3); a = np.radians(318); X, Y = b.p(.095, .225); SC_.line([(X, Y), (X + np.cos(a) * 21, Y + np.sin(a) * 21)], WT_, 2); b.text(.095, .262, "2350", 8.5, WT_); b.text(.095, .295, "RPM", 6, GR)
+for k, (t, f, v) in enumerate((("FFLOW GPH", .45, "8.6"), ("OIL PRES", .6, ""), ("OIL TEMP", .55, ""), ("EGT", .7, ""), ("VAC", .5, ""))):
+    y = .35 + k * .075; b.text(.095, y, t + ("  " + v if v else ""), 5.8, WT_); b.line([(.025, y + .03), (.165, y + .03)], (70, 78, 88), 2); b.line([(.045, y + .03), (.14, y + .03)], GN, 2); b.poly([(.025 + .14 * f, y + .028), (.017 + .14 * f, y + .012), (.033 + .14 * f, y + .012)], WT_)
+b.text(.095, .735, "FUEL QTY GAL", 5.8, WT_); b.line([(.025, .765), (.165, .765)], (70, 78, 88), 2); b.line([(.05, .765), (.165, .765)], GN, 2)
+for x, t in ((.12, "L"), (.135, "R")): b.poly([(x, .76), (x - .008, .742), (x + .008, .742)], WT_)
+for y, t, v in ((.81, "ENG", "1274.3 HRS"), (.85, "VOLTS", "28.0  28.0"), (.89, "AMPS", "+2.0")): b.text(.02, y, t, 5.8, GR, "lm"); b.text(.18, y, v, 5.8, GN, "rm")
+r = SR["stby"]; b = Box(SC_, r); b.rect(0, 0, 1, .5, (40, 112, 200)); b.rect(0, .5, 1, 1, (120, 76, 38)); b.rect(0, .1, .245, .9, (24, 30, 38)); b.rect(.755, .1, 1, .9, (24, 30, 38)); b.rect(0, .8, 1, 1, (14, 17, 21)); b.rect(0, 0, 1, .15, (14, 17, 21))
+for k in (-2, -1, 1, 2): b.text(.22, .46 + k * .13, str(110 - k * 10), 8, WT_, "rm"); b.text(.775, .46 + k * .13, f"{55 - k}00", 7, WT_, "lm")
+for x0, x1, t in ((.03, .24, "110"), (.76, .985, "5500")): b.rect(x0, .41, x1, .51, (5, 6, 8)); b.frame(x0, .41, x1, .51, WT_, 1); b.text((x0 + x1) / 2, .46, t, 9, WT_)
+b.text(.5, .1, "29.92 IN", 8, CY); b.text(.5, .87, "360°", 9, WT_); ball(SC_, SR["ball"])
+def on(n, u, v): r = SR[n]; return np.c_[r["x"] + 1 + np.clip(u, 0, 1) * (r["w"] - 2), r["y"] + 1 + np.clip(v, 0, 1) * (r["h"] - 2)] / (1024, 512)
+def screen_uv(node, p, o):
+    """uv on that picture; p in the playne's own frame, o the node's place (for the two horizons)."""
+    if node.startswith("attBall"): R = .078 if node == "attBall" else .031; return on("ball", .5 - (p[:, 0] - o[0]) / (2 * R), .5 - (p[:, 1] - o[1]) / (2 * R))
+    x, y = p[:, 0], p[:, 1]
+    if p[:, 1].mean() < 1.2: return on("stby", .5 - (x - STBY[0]) / (2 * STBY[2]), .5 - (y - STBY[1]) / (2 * STBY[2]))
+    n, S = ("pfd", PFD) if x.mean() > .1 else ("mfd", MFD); return on(n, .5 - (x - S[0]) / S[2], .5 - (y - S[1]) / S[3])
 # --- cloth and leather
 def tile(x, y, w, h): return tuple(int(v * SS) for v in (x, y, x + w, y + h))
 def fill(box, base, grain, ro, pat=None):
@@ -276,6 +323,7 @@ T0, T1, T2 = g.image(enc(col, SIZE, 90), "image/jpeg"), g.image(enc(orm, SIZE //
 SOLID = g.material(name="playne", doubleSided=True, pbrMetallicRoughness=dict(baseColorTexture=dict(index=T0), metallicRoughnessTexture=dict(index=T1), metallicFactor=1, roughnessFactor=1), emissiveTexture=dict(index=T2), emissiveFactor=[1, 1, 1])
 GLASS = g.material(name="cabinGlass", doubleSided=True, alphaMode="BLEND", pbrMetallicRoughness=dict(baseColorFactor=[.55, .66, .72, .17], metallicFactor=.0, roughnessFactor=.03))
 BLUR = g.material(name="propBlur", doubleSided=True, alphaMode="BLEND", pbrMetallicRoughness=dict(baseColorFactor=[1, 1, 1, .13], metallicFactor=0, roughnessFactor=.6))
+SCREEN = g.material(name="display", doubleSided=True, extensions={"KHR_materials_unlit": {}}, pbrMetallicRoughness=dict(baseColorTexture=dict(index=g.image(jpg(SC_.col.resize((1024, 512), Image.LANCZOS), 90), "image/jpeg")), metallicFactor=0, roughnessFactor=1)); g.j["extensionsUsed"] = sorted({*g.j.get("extensionsUsed", []), "KHR_materials_unlit"})
 # (The night lights keep their own materials: the game looks for them by name, src/engine/three/playneLights.ts.)
 LAMP = {k: g.material(name=k, pbrMetallicRoughness=dict(baseColorFactor=[*c, 1], metallicFactor=0, roughnessFactor=.4), emissiveFactor=list(c)) for k, c in (("navRed", (1, .06, .06)), ("navGreen", (.1, 1, .3)), ("white", (1, 1, 1)))}
 PICT = {"skin", "wing", "tailplane", "panel", "seat", "carpet", "headliner", "wall"}
@@ -287,6 +335,8 @@ for i, nd in enumerate(J["nodes"]):
         a = pr["attributes"]; name = J["materials"][pr["material"]]["name"]; p, n, c = acc(a["POSITION"]), acc(a["NORMAL"]), acc(a["COLOR_0"]); t = acc(pr["indices"]).astype(int).reshape(-1, 3); tris += len(t)
         if name in ("cabinGlass", "propBlur"): prims.append(g.prim(p, n, t, GLASS if name == "cabinGlass" else BLUR, col=c)); continue
         if name in LAMP and ((nd["name"] == "body" and name != "white") or nd["name"] in ("beacon", "strobe")): prims.append(g.prim(p, n, t, LAMP[name], col=c)); continue
+        if name == "screen":
+            wp = p @ M[:3, :3].T + M[:3, 3]; f = t.reshape(-1); uv = np.concatenate([screen_uv(nd["name"], wp[k], M[:3, 3]) for k in t]); prims.append(g.prim(p[f], n[f], np.arange(len(f)).reshape(-1, 3), SCREEN, uv=uv)); continue
         if name in PICT:
             wp = p @ M[:3, :3].T + M[:3, 3]; q = wp[t]; cn = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]); cn /= np.linalg.norm(cn, axis=1, keepdims=True) + 1e-12
             wn = (n @ M[:3, :3].T)[t].mean(1); cn = np.where((cn * wn).sum(1, keepdims=True) < 0, -cn, cn)

@@ -138,16 +138,29 @@ def inside():
     def gauge(u, v, rad, text, hand, colour=W_):
         x, y = b.p(U(u), V(v)); R = rad * PX; C.disc(x, y, R * 1.16, (22, 24, 26), 100); C.disc(x, y, R, (9, 10, 11), 40); [C.line([(x + np.cos(q) * R * .92, y + np.sin(q) * R * .92), (x + np.cos(q) * R * (.7 if k % 5 == 0 else .8), y + np.sin(q) * R * (.7 if k % 5 == 0 else .8))], W_, 1.5 if k % 5 == 0 else .9) for k, q in enumerate(np.linspace(-np.pi / 2, 1.2 * np.pi, 31))]
         q = np.radians(hand); C.line([(x - np.cos(q) * R * .2, y - np.sin(q) * R * .2), (x + np.cos(q) * R * .72, y + np.sin(q) * R * .72)], colour, 2.6); C.disc(x, y, R * .12, (150, 154, 160)); C.text(x, y + R * .42, text, R * .24, W_)
-    sub(.117, .31, -.112, .088); sub(-.31, -.117, -.112, .088); sub(-.1, .1, -.085, .19); sub(.13, .3, .092, .188); sub(-.3, -.13, .092, .188)
-    gauge(.062, -.142, .031, "KTS", -160); gauge(-.062, -.142, .031, "ALT", -70); sub(.12, .36, -.19, -.118); sub(-.36, -.12, -.19, -.118)
-    for k, (u, t, h) in enumerate(((.335, "OIL", -20), (-.335, "FUEL", 200))): gauge(u, .05, .024, t, h); gauge(u, -.03, .024, ("HYD", "FTIT")[k], h + 60)
+    sub(.117, .31, -.112, .088); sub(-.31, -.117, -.112, .088); sub(-.108, .108, -.195, .19); sub(.13, .3, .092, .188); sub(-.3, -.13, .092, .188)
+    gauge(.0585, .034, .031, "KTS", -160); gauge(-.0585, .034, .031, "ALT", -70); sub(.12, .36, -.19, -.118); sub(-.36, -.12, -.19, -.118)
+    # the two upright tapes: angle of attack left of the horizon, climb right of it
+    for u, t, c, L in ((.0815, "AOA", ("#ff4a3d", "#ffd21f", "#2fd467"), ("20", "15", "11", "5", "0")), (-.0815, "VVI", ("#d8dbde",) * 3, ("6", "3", "0", "3", "6"))):
+        b.rect(U(u + .0145), V(-.014), U(u - .0145), V(-.11), (18, 20, 22), 4); b.rect(U(u + .009), V(-.024), U(u - .009), V(-.1), (9, 10, 11), 2, ro=50); b.text(U(u), V(-.019), t, 6, W_)
+        for k in range(17): y = -.028 - k * .0042; b.line([(U(u - .008), V(y)), (U(u - (.003 if k % 4 else -.001)), V(y))], W_, 1)
+        for k, t_ in enumerate(L): b.text(U(u + .0045), V(-.03 - k * .0165), t_, 5.4, W_)
+        if t == "AOA": [b.rect(U(u - .0068), V(-.045 - k * .012), U(u - .0088), V(-.056 - k * .012), c[k]) for k in range(3)]
+        b.rect(U(u + .009), V(-.0625), U(u - .009), V(-.0635), "#ffb02a")
+    # right edge: the four engine dials, one under the other; left edge: arming and autopilot switches
+    for k, (t, h) in enumerate((("OIL", -20), ("NOZ", 30), ("RPM", 170), ("FTIT", 140))): gauge(-.336, .062 - k * .0535, .0215, t, h)
+    sub(.314, .362, -.112, .088)
+    for k, (t, a) in enumerate((("RF", "NORM"), ("LASER", "OFF"), ("ALT", "REL"), ("MASTER", "SAFE"), ("PITCH", "HOLD"), ("ROLL", "HDG"))):
+        v = .068 - k * .032; b.text(U(.338), V(v + .009), t, 5.4, W_); C.disc(*b.p(U(.338), V(v - .003)), 6, (24, 26, 28), 110) if k != 2 else b.rect(U(.347), V(v + .003), U(.329), V(v - .008), (190, 52, 44), 2)
+        if k != 2: C.line([b.p(U(.338), V(v - .003)), b.p(U(.338), V(v + .004))], (214, 218, 222), 3)
+        b.text(U(.338), V(v - .0135), a, 4.6, G_ if k == 3 else W_)
     for i in range(5):
         for s in (-1, 1): u = s * (.15 + i * .045); b.rect(U(u + .018), V(-.13), U(u - .018), V(-.176), (18, 20, 22), 3); lit = (i * 3 + (s > 0)) % 7 == 0; b.text(U(u), V(-.153), (("ENG", "FIRE"), ("OXY", "LOW"), ("HYD", "OIL"), ("FLCS", "DBU"), ("TO/LDG", "CONFIG"))[i][s > 0], 5.6, Y_ if lit else (120, 126, 132))
     sub(-.06, .06, -.465, -.335); [(b.rect(U(-.036 + i * .036 + .012), V(-.355 - j * .042), U(-.036 + i * .036 - .012), V(-.383 - j * .042), (20, 22, 24), 3), b.rect(U(-.036 + i * .036 + .006), V(-.358 - j * .042), U(-.036 + i * .036 - .006), V(-.371 - j * .042), (190, 195, 200), 2)) for i in range(3) for j in range(2)]
     sub(.243, .367, -.396, -.205); sub(-.367, -.243, -.396, -.205); [C.disc(*b.p(U(.305 + a), V(-.3 + c)), 5.5, "#2fd467", 60) for a, c in ((0, .072), (-.024, .046), (.024, .046))]; b.text(U(.305), V(-.385), "GEAR", 8, W_); b.rect(U(.309), V(-.27), U(.301), V(-.35), (10, 11, 12), 2)
-    [(C.disc(*b.p(U(-.28 - i * .05), V(-.235 - j * .055)), 9, (22, 24, 26), 110), C.disc(*b.p(U(-.28 - i * .05), V(-.235 - j * .055)), 6, (92, 98, 104), 90), C.line([b.p(U(-.28 - i * .05), V(-.235 - j * .055)), b.p(U(-.28 - i * .05 + .004), V(-.228 - j * .055))], W_, 1.6)) for i in range(2) for j in range(3)]
+    gauge(-.305, -.245, .031, "FUEL", 200); gauge(-.278, -.312, .021, "HYD A", 250); gauge(-.332, -.312, .021, "HYD B", 250); gauge(-.305, -.364, .0195, "EPU", 230)
     # side consoles: sub-panels with labels, dials and switches
-    for nm, names in (("consL", ("FLCS", "TRIM", "FUEL", "", "EPU", "ELEC", "AUDIO", "ANTI-G")), ("consR", ("SNSR", "HUD", "LIGHTS", "", "AIR COND", "ZEROIZE", "OXYGEN", "NVIS"))):
+    for nm, names in (("consL", ("MPO", "", "AUDIO", "ENG START", "UHF", "ELEC", "EPU", "EXT LIGHTS")), ("consR", ("SNSR PWR", "", "INT LIGHTS", "", "AIR COND", "ZEROIZE", "AVIONICS", "OXYGEN"))):
         b = Box(C, IN[nm]); b.rect(0, 0, 1, 1, (58, 62, 67), ro=160); n = len(names)
         for i, t in enumerate(names):
             y0, y1 = i / n + .004, (i + 1) / n - .004; b.rect(.03, y0, .97, y1, (50, 54, 59), 4, ro=150); b.frame(.03, y0, .97, y1, (94, 100, 106), 1, 4); [b.disc(x_, y_, 1.8, (128, 134, 140)) for x_ in (.08, .92) for y_ in (y0 + .008, y1 - .008)]

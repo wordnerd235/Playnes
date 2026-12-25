@@ -567,62 +567,98 @@ export function buildC172(ac, kit) {
   add("body", part(box(1.05, 0.74, 0.02, 0, 1.06, 1.385), MAT.dark, C("#2b2d30"), INSIDE));
   add("body", part(box(1.04, 0.03, 0.17, 0, FL, 1.31), XMAT.carpet, C("#ffffff"), INSIDE));
   for (const s of [-1, 1]) add("body", part(box(0.02, SILL - FL, 0.13, s * 0.522, (SILL + FL) / 2, 1.335), XMAT.wall, C("#ffffff"), INSIDE));
-  add("body", part(new RoundedBoxGeometry(0.085, 0.33, 0.2, 3, 0.012).applyMatrix4(T(0.015, 0.865, 1.13)), MAT.dark, C("#3a3d41"), INSIDE));
+  add("body", part(new RoundedBoxGeometry(0.13, 0.29, 0.2, 3, 0.012).applyMatrix4(T(0.005, 0.845, 1.13)), MAT.dark, C("#25272a"), INSIDE));
   // Panel: a vertical slab facing the seats, with a glareshield over it.
   const PZP = 1.24;
-  add("body", part(box(1.04, 0.42, 0.05, 0, 1.2, PZP + 0.025), XMAT.panel, C("#ffffff"), INSIDE));
-  add("body", part(new RoundedBoxGeometry(1.06, 0.045, 0.21, 4, 0.02).applyMatrix4(T(0, 1.43, PZP - 0.02)), MAT.dark, cBlack, INSIDE));
-  // Round dials: the classic "six-pack" in front of the pilot (left seat, +X).
-  const dial = (x, y, r = 0.04) => {
-    add("body", part(new THREE.TorusGeometry(r * 1.07, r * 0.1, 8, 32).applyMatrix4(T(x, y, PZP - 0.003)), MAT.dark, C("#1a1b1d"), { noAO: true }));
-    for (const q of [45, 135, 225, 315]) add("body", part(new THREE.CylinderGeometry(0.0035, 0.0035, 0.004, 8).applyMatrix4(RX(Math.PI / 2)).applyMatrix4(T(x + Math.cos((q * Math.PI) / 180) * r * 1.32, y + Math.sin((q * Math.PI) / 180) * r * 1.32, PZP - 0.002)), MAT.metal, C("#4a4d51"), { noAO: true }));
-  };
-  const needle = (name, x, y, len, color = "#f4f4f0") => {
-    nodes[name] = { parts: [part(new THREE.BoxGeometry(0.004, len, 0.002).applyMatrix4(T(0, len * 0.4, 0)), MAT.white, C(color), { noAO: true })], translation: [x, y, PZP - 0.016] };
-  };
-  const SIX = { x: 0.3, top: 1.3, bot: 1.19, dx: 0.095 };
-  for (const dy of [SIX.top, SIX.bot]) for (const dx of [SIX.dx, 0, -SIX.dx]) dial(SIX.x + dx, dy);
-  needle("needleIas", SIX.x + SIX.dx, SIX.top, 0.034);
-  needle("needleAlt", SIX.x - SIX.dx, SIX.top, 0.03);
-  // Attitude indicator: a sky-over-ground ball that turns with the bank, behind a fixed
-  // orange playne symbol.
+  // As in the maker's photo of today's Skyhawk (cessna.txtav.com): two Garmin screens with the audio panel between them,
+  // the standby instrument under it, switches and breakers on the left, throttle and mixture in the middle, flaps right.
+  // paint_c172.py draws the picture; PANEL there holds the same numbers.
+  const PFD = { x: 0.262, y: 1.302, w: 0.213, h: 0.157 }, MFD = { ...PFD, x: -0.082 }, STBY = { x: 0.0, y: 1.146, r: 0.034 };
+  const AH = { x: PFD.x, y: PFD.y + 0.02, w: 0.058, h: 0.044 }; // (the window the moving horizon shows through: half sizes)
+  const V2 = (x, y) => new THREE.Vector2(x, y);
+  const rectPath = (x, y, w, h) => new THREE.Path([V2(x - w, y - h), V2(x - w, y + h), V2(x + w, y + h), V2(x + w, y - h)]);
+  const roundPath = (x, y, r) => new THREE.Path().absarc(x, y, r, 0, Math.PI * 2, true);
+  /** A flat shape facing the seats. */
+  const flat = (shape, z, segs = 24) => { const g = new THREE.ShapeGeometry(shape, segs).applyMatrix4(T(0, 0, z)), n = g.attributes.normal, i = g.index; for (let k = 0; k < n.count; k++) n.setZ(k, -1); for (let k = 0; k < i.count; k += 3) { const a = i.getX(k); i.setX(k, i.getX(k + 2)); i.setX(k + 2, a); } return g; };
+  const rim = []; // the panel's top edge, rounded down at both ends
+  for (let i = 0; i <= 10; i++) { const a = (i / 10) * (Math.PI / 2); rim.push([0.36 + Math.cos(a) * 0.155, 1.25 + Math.sin(a) * 0.155]); }
+  const edge = [...rim, ...rim.slice().reverse().map(([x, y]) => [-x, y])];
   {
-    const r = 0.037;
-    const sky = new THREE.CircleGeometry(r, 20, 0, Math.PI).applyMatrix4(new THREE.Matrix4().makeRotationY(Math.PI));
-    const ground = new THREE.CircleGeometry(r, 20, Math.PI, Math.PI).applyMatrix4(new THREE.Matrix4().makeRotationY(Math.PI));
-    nodes.attBall = {
-      parts: [
-        part(sky, MAT.paint, C("#3f86d6"), { noAO: true }),
-        part(ground, MAT.paint, C("#8a5a32"), { noAO: true }),
-        part(new THREE.BoxGeometry(r * 2, 0.003, 0.002), MAT.white, C("#ffffff"), { noAO: true }),
-      ],
-      translation: [SIX.x, SIX.top, PZP - 0.014],
-    };
-    add("body", part(new THREE.BoxGeometry(0.045, 0.005, 0.003).applyMatrix4(T(SIX.x, SIX.top - 0.004, PZP - 0.02)), MAT.paint, C("#f29a1d"), { noAO: true }));
-    add("body", part(new THREE.BoxGeometry(0.006, 0.006, 0.003).applyMatrix4(T(SIX.x, SIX.top, PZP - 0.02)), MAT.paint, C("#f29a1d"), { noAO: true }));
+    const s = new THREE.Shape([V2(0.515, 0.99), ...edge.map(([x, y]) => V2(x, y)), V2(-0.515, 0.99)]);
+    s.holes.push(rectPath(AH.x, AH.y, AH.w + 0.002, AH.h + 0.002), roundPath(STBY.x, STBY.y, STBY.r));
+    add("body", part(flat(s, PZP), XMAT.panel, C("#ffffff"), INSIDE));
+    add("body", part(box(1.04, 0.42, 0.03, 0, 1.2, PZP + 0.045), MAT.dark, C("#141517"), INSIDE));
+    // The padded edge round the top, and the hood over it running on to the windshield.
+    const lip = new THREE.CatmullRomCurve3([[0.515, 1.1], ...edge, [-0.515, 1.1]].map(([x, y]) => V(x, y, PZP - 0.012)), false, "centripetal");
+    add("body", part(new THREE.TubeGeometry(lip, 90, 0.017, 10), XMAT.fabric, C("#1b1c1f"), INSIDE));
+    add("body", part(new RoundedBoxGeometry(1.06, 0.034, 0.15, 4, 0.015).applyMatrix4(T(0, 1.4325, PZP + 0.06)), XMAT.fabric, C("#1b1c1f"), INSIDE));
+    for (const sx of [1, -1]) { // the corners outside the round edge
+      const c = new THREE.Shape([V2(sx * 0.53, 0.99), V2(sx * 0.53, 1.43), V2(sx * 0.3, 1.43), V2(sx * 0.36, 1.4), ...rim.slice().reverse().map(([x, y]) => V2(sx * x, y)), V2(sx * 0.513, 0.99)]);
+      add("body", part(flat(c, PZP + 0.004), XMAT.fabric, C("#26282b"), INSIDE));
+    }
+    // The lower edge, padded, dipping under the engine controls.
+    add("body", part(new RoundedBoxGeometry(1.03, 0.022, 0.04, 3, 0.009).applyMatrix4(T(0, 0.988, PZP + 0.004)), MAT.dark, C("#1d1f22"), INSIDE));
   }
-  // The other needles are fixed (heading card, turn coordinator, climb).
-  for (const [dx, dy] of [[SIX.dx, SIX.bot], [0, SIX.bot], [-SIX.dx, SIX.bot]]) {
-    add("body", part(new THREE.BoxGeometry(0.004, 0.03, 0.002).applyMatrix4(RZ(dx > 0 ? 0.4 : dx < 0 ? -1.5 : 0)).applyMatrix4(T(SIX.x + dx, dy + 0.008, PZP - 0.016)), MAT.white, C("#ffffff"), { noAO: true }));
+  const SCR = { noAO: true, noOcclude: true };
+  {
+    const s = new THREE.Shape([V2(PFD.x - PFD.w / 2, PFD.y - PFD.h / 2), V2(PFD.x - PFD.w / 2, PFD.y + PFD.h / 2), V2(PFD.x + PFD.w / 2, PFD.y + PFD.h / 2), V2(PFD.x + PFD.w / 2, PFD.y - PFD.h / 2)]);
+    s.holes.push(rectPath(AH.x, AH.y, AH.w, AH.h));
+    add("body", part(flat(s, PZP - 0.006), XMAT.screen, C("#ffffff"), SCR));
+    add("body", part(new THREE.PlaneGeometry(MFD.w, MFD.h).applyMatrix4(T(MFD.x, MFD.y, PZP - 0.006)), XMAT.screen, C("#ffffff"), SCR));
+    const r = new THREE.Shape().absarc(STBY.x, STBY.y, STBY.r, 0, Math.PI * 2, false);
+    r.holes.push(rectPath(STBY.x, STBY.y + 0.003, 0.0165, 0.02));
+    add("body", part(flat(r, PZP - 0.004, 40), XMAT.screen, C("#ffffff"), SCR));
+    // The moving horizons behind their windows, with a yellow playne in front.
+    for (const [name, x, y, rad, u] of [["attBall", AH.x, AH.y, 0.078, 1], ["attBall2", STBY.x, STBY.y + 0.003, 0.031, 0.36]]) {
+      nodes[name] = { parts: [part(new THREE.CircleGeometry(rad, 40), XMAT.screen, C("#ffffff"), SCR)], translation: [x, y, PZP + 0.01] };
+      const mark = (w, h, dx, dy, rz, c = "#ffd21f") => add("body", part(new THREE.BoxGeometry(w * u, h * u, 0.001).applyMatrix4(RZ(rz)).applyMatrix4(T(x + dx * u, y + dy * u, PZP - 0.0075)), MAT.white, C(c), SCR));
+      for (const sx of [-1, 1]) { mark(0.028, 0.0036, sx * 0.015, -0.006, sx * 0.42); mark(0.011, 0.003, sx * 0.046, 0, 0); }
+      if (u === 1) for (const d of [-45, -30, -20, -10, 0, 10, 20, 30, 45]) { const t = (d * Math.PI) / 180, R = 0.0415; mark(0.0011, d % 30 ? 0.004 : 0.007, Math.sin(t) * R, Math.cos(t) * R, -t, "#ffffff"); }
+    }
+    add("body", part(new THREE.TorusGeometry(STBY.r + 0.004, 0.0055, 8, 40).applyMatrix4(T(STBY.x, STBY.y, PZP - 0.003)), MAT.dark, C("#17181a"), SCR));
   }
-  // Radio stack in the middle, engine gauges and a glovebox on the right.
-  for (let i = 0; i < 4; i++) for (const kx of [0.105, 0.118, -0.03]) add("body", part(new THREE.CylinderGeometry(0.0065, 0.0075, 0.014, 14).applyMatrix4(RX(Math.PI / 2)).applyMatrix4(T(kx, 1.36 - i * 0.055 + (kx < 0 ? 0 : 0), PZP - 0.007)), MAT.dark, C("#2a2b2e")));
-  for (const [x, y] of [[-0.14, 1.32], [-0.22, 1.32], [-0.14, 1.23], [-0.22, 1.23]]) dial(x, y, 0.028);
-  // Throttle (black) and mixture (red) knobs under the radios; the trim wheel low down.
-  add("body", part(cylinderBetween(V(0.05, 1.07, PZP), V(0.05, 1.07, PZP - 0.07), 0.006, 6), MAT.metal, cMetal));
-  add("body", part(new THREE.CylinderGeometry(0.018, 0.018, 0.02, 12).applyMatrix4(RX(Math.PI / 2)).applyMatrix4(T(0.05, 1.07, PZP - 0.08)), MAT.dark, cBlack));
-  add("body", part(cylinderBetween(V(-0.02, 1.07, PZP), V(-0.02, 1.07, PZP - 0.05), 0.005, 6), MAT.metal, cMetal));
-  add("body", part(new THREE.CylinderGeometry(0.015, 0.015, 0.018, 12).applyMatrix4(RX(Math.PI / 2)).applyMatrix4(T(-0.02, 1.07, PZP - 0.06)), MAT.paint, C("#c21f26")));
-  add("body", part(new THREE.CylinderGeometry(0.055, 0.055, 0.018, 28).applyMatrix4(RZ(Math.PI / 2)).applyMatrix4(T(0.015, 0.90, 1.04)), MAT.dark, cBlack, INSIDE));
+  const knob = (x, y, r, h, c, mat = MAT.dark, z = PZP) => add("body", part(new THREE.CylinderGeometry(r * 0.9, r, h, 14).applyMatrix4(RX(-Math.PI / 2)).applyMatrix4(T(x, y, z - h / 2)), mat, C(c), INSIDE));
+  // The Garmin units' frames stand out a little, with their knobs down both sides.
+  for (const g of [PFD, MFD]) {
+    const W = 0.147, H = 0.1, s = new THREE.Shape([V2(g.x - W, g.y - H), V2(g.x + W, g.y - H), V2(g.x + W, g.y + H), V2(g.x - W, g.y + H)]);
+    s.holes.push(rectPath(g.x, g.y, g.w / 2, g.h / 2));
+    for (const [w, h, dx, dy] of [[2 * W, 0.004, 0, H], [2 * W, 0.004, 0, -H], [0.004, 2 * H, W, 0], [0.004, 2 * H, -W, 0]]) add("body", part(box(w, h, 0.008, g.x + dx, g.y + dy, PZP - 0.003), MAT.dark, C("#0f1011"), INSIDE));
+    for (const [dx, dy, r] of [[1, 0.08, 0.006], [1, 0.045, 0.0085], [1, 0.01, 0.0085], [1, -0.078, 0.0085], [-1, 0.08, 0.006], [-1, 0.045, 0.0085], [-1, 0.01, 0.0085], [-1, -0.03, 0.0075], [-1, -0.078, 0.0085]]) { knob(g.x + dx * 0.127, g.y + dy, r, 0.012, "#17181a"); if (r > 0.008) knob(g.x + dx * 0.127, g.y + dy, r * 0.58, 0.02, "#202226"); }
+  }
+  // Left: the red master and white avionics rocker switches, the key, dimmers, light switches. Right: the emergency beacon's switch.
+  const rocker = (x, y, w, h, c) => add("body", part(box(w, h, 0.014, x, y, PZP - 0.004, 0.22), MAT.paint, C(c), INSIDE));
+  rocker(0.488, 1.182, 0.02, 0.034, "#c3201f"); rocker(0.449, 1.182, 0.02, 0.034, "#e9eaea"); rocker(-0.328, 1.352, 0.014, 0.022, "#c3201f");
+  for (const [x, y] of [[0.488, 1.118], [0.453, 1.118], [0.488, 1.085], [0.453, 1.085]]) knob(x, y, 0.0085, 0.014, "#1a1b1d");
+  for (const y of [1.14, 1.104]) for (let i = 0; i < 4; i++) add("body", part(cylinderBetween(V(0.414 - i * 0.021, y, PZP), V(0.414 - i * 0.021, y + 0.007, PZP - 0.017), 0.0032, 8), MAT.metal, C("#d5d8db"), INSIDE));
+  knob(0.473, 1.042, 0.013, 0.008, "#9a9ea3", MAT.metal); add("body", part(box(0.006, 0.022, 0.02, 0.473, 1.042, PZP - 0.014), MAT.metal, C("#c9ccd0"), INSIDE));
+  for (const y of [1.05, 1.022]) for (let i = 0; i < 14; i++) knob(0.43 - i * 0.0205, y, 0.0058, 0.007, i === 13 && y < 1.03 ? "#e6e7e8" : "#141517");
+  // Middle: static air (red), throttle (black shaft, bright end) and mixture (red, ribbed).
+  knob(0.104, 1.05, 0.009, 0.016, "#c3201f", MAT.paint);
+  const plunger = (x, len, r, c, cap, n) => {
+    add("body", part(new THREE.CylinderGeometry(0.016, 0.018, 0.012, 20).applyMatrix4(RX(-Math.PI / 2)).applyMatrix4(T(x, 1.052, PZP - 0.005)), MAT.metal, C("#a9adb2"), INSIDE));
+    add("body", part(cylinderBetween(V(x, 1.052, PZP), V(x, 1.047, PZP - len), 0.0055, 10), MAT.metal, C("#c5c8cc"), INSIDE));
+    add("body", part(new THREE.CylinderGeometry(r * 0.94, r, 0.022, n).applyMatrix4(RX(-Math.PI / 2)).applyMatrix4(T(x, 1.047, PZP - len - 0.01)), n < 12 ? MAT.paint : MAT.dark, C(c), INSIDE));
+    add("body", part(new THREE.CylinderGeometry(r * 0.6, r * 0.6, 0.004, 16).applyMatrix4(RX(-Math.PI / 2)).applyMatrix4(T(x, 1.047, PZP - len - 0.022)), MAT.metal, C(cap), INSIDE));
+  };
+  plunger(0.024, 0.062, 0.0175, "#17181a", "#dadcdf", 20); plunger(-0.046, 0.05, 0.0185, "#cf2029", "#dadcdf", 9);
+  // Flaps: a paddle in a slot. Cabin heat and air: two pull knobs.
+  add("body", part(new RoundedBoxGeometry(0.036, 0.011, 0.034, 2, 0.004).applyMatrix4(T(-0.168, 1.075, PZP - 0.018)), MAT.paint, C("#cfc8b6"), INSIDE));
+  for (const y of [1.082, 1.04]) { add("body", part(cylinderBetween(V(-0.262, y, PZP), V(-0.262, y, PZP - 0.022), 0.004, 8), MAT.metal, cMetal, INSIDE)); knob(-0.262, y, 0.0115, 0.014, "#1a1b1d", MAT.dark, PZP - 0.02); }
+  // The pedestal: the trim wheel seen edge-on at its left, the fuel selector's handle on its slope.
+  add("body", part(new THREE.CylinderGeometry(0.055, 0.055, 0.014, 30).applyMatrix4(RZ(Math.PI / 2)).applyMatrix4(T(0.048, 0.905, 1.04)), MAT.dark, cBlack, INSIDE));
+  add("body", part(box(0.026, 0.062, 0.02, 0.0, 0.86, 1.022, 0.1), MAT.paint, C("#d8dadc"), INSIDE)); add("body", part(new THREE.CylinderGeometry(0.02, 0.022, 0.012, 18).applyMatrix4(RX(-Math.PI / 2)).applyMatrix4(T(0, 0.885, 1.028)), MAT.dark, cBlack, INSIDE));
   // Two control wheels ("yokes") on shafts through the panel, and rudder pedals.
   const YZ = 0.765, UP = 0.07; // within reach of a grown person's arms, and clear of the knees getting in
   for (const x of [0.3, -0.3]) {
     add("body", part(cylinderBetween(V(x, 1.13, PZP), V(x, 1.13 + UP, YZ + 0.02), 0.016, 10), MAT.metal, cMetal, INSIDE));
-    add("body", part(new RoundedBoxGeometry(0.085, 0.06, 0.04, 3, 0.014).applyMatrix4(T(x, 1.13 + UP, YZ + 0.005)), MAT.dark, cBlack, INSIDE));
     add("body", part(new THREE.CylinderGeometry(0.03, 0.036, 0.02, 20).applyMatrix4(RX(Math.PI / 2)).applyMatrix4(T(x, 1.13, PZP - 0.01)), MAT.dark, cBlack, INSIDE));
-    add("body", part(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[-0.142, 1.255], [-0.146, 1.215], [-0.136, 1.155], [-0.105, 1.122], [-0.05, 1.122], [0, 1.128], [0.05, 1.122], [0.105, 1.122], [0.136, 1.155], [0.146, 1.215], [0.142, 1.255]].map(([dx, y]) => V(x + dx, y + UP, YZ))), 40, 0.0155, 10), MAT.dark, cBlack, INSIDE));
-    for (const s of [-1, 1]) add("body", part(new THREE.SphereGeometry(0.0158, 10, 8).applyMatrix4(T(x + s * 0.142, 1.255 + UP, YZ)), MAT.dark, cBlack, INSIDE));
-    add("body", part(new THREE.CylinderGeometry(0.006, 0.006, 0.01, 10).applyMatrix4(T(x + 0.142, 1.274 + UP, YZ)), MAT.paint, C("#c21f26"), INSIDE));
+    // Cessna's wheel: a wide pad in the middle, a bar low down, a grip each side leaning in, squared off at the top.
+    add("body", part(new RoundedBoxGeometry(0.074, 0.098, 0.04, 4, 0.014).applyMatrix4(T(x, 1.232, YZ + 0.004)), MAT.dark, C("#232528"), INSIDE));
+    add("body", part(new RoundedBoxGeometry(0.056, 0.07, 0.008, 3, 0.004).applyMatrix4(T(x, 1.232, YZ - 0.018)), MAT.dark, C("#15161a"), INSIDE));
+    const wheel = [[-0.113, 1.318], [-0.122, 1.27], [-0.137, 1.222], [-0.137, 1.202], [-0.118, 1.19], [-0.06, 1.193], [0, 1.196], [0.06, 1.193], [0.118, 1.19], [0.137, 1.202], [0.137, 1.222], [0.122, 1.27], [0.113, 1.318]];
+    add("body", part(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(wheel.map(([dx, y]) => V(x + dx, y, YZ))), 60, 0.0165, 10), MAT.dark, cBlack, INSIDE));
+    for (const s of [-1, 1]) add("body", part(new RoundedBoxGeometry(0.04, 0.034, 0.044, 3, 0.011).applyMatrix4(RZ(s * 0.18)).applyMatrix4(T(x + s * 0.112, 1.322, YZ - 0.002)), MAT.dark, C("#1b1c1f"), INSIDE));
+    add("body", part(new THREE.CylinderGeometry(0.0062, 0.0062, 0.01, 10).applyMatrix4(T(x + 0.116, 1.343, YZ - 0.004)), MAT.paint, C("#c21f26"), INSIDE));
     for (const s of [-1, 1]) add("body", part(box(0.08, 0.13, 0.02, x + s * 0.09, 0.84, 1.17, -0.5), MAT.metal, C("#5c6066"), INSIDE)), add("body", part(cylinderBetween(V(x + s * 0.09, 0.84, 1.18), V(x + s * 0.09, 0.66, 1.24), 0.011, 8), MAT.metal, cMetal, INSIDE));
   }
   // Seats: two in front, a bench behind. Backs recline (a negative turn about x tips the top
@@ -718,7 +754,7 @@ export function buildC172(ac, kit) {
   // the pilot's door: stand beside it to open it, then step up onto the step on the main gear
   // leg and slide into the seat. Playne frame: x left, y up, z forward (metres).
   // headroom: the highest the top of a head can be (under the headliner).
-  rig.seat = { hip: [0.27, 1.0, 0.37], rec: 0.3, headroom: 1.79, hands: [[0.42, 1.285, 0.765], [0.12, 1.285, 0.765]], feet: [[0.36, 0.81, 1.02], [0.18, 0.81, 1.02]] };
+  rig.seat = { hip: [0.27, 1.0, 0.37], rec: 0.3, headroom: 1.79, hands: [[0.428, 1.255, 0.765], [0.172, 1.255, 0.765]], feet: [[0.36, 0.81, 1.02], [0.18, 0.81, 1.02]] };
   rig.cabin = {
     door: {
       kind: "car",
