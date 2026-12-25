@@ -34,8 +34,8 @@ interface PatchInfo {
   /** Raised bridge decks (scripts/world/photo_bridges.py). */
   bridges?: { tileset: string; count: number; v?: number };
   runways?: Record<string, { ends: [number, number][]; bars: boolean[] }>;
-  /** Tree canopy, one bit per square (see scripts/world/photo_trees.py). */
-  trees?: { file: string; west: number; north: number; stepLon: number; stepLat: number; width: number; height: number; heights?: string };
+  /** Tree canopy, one bit per square (see scripts/world/photo_trees.py); `quarters`: one per quarter of a square, with the roads clear (photo_roads.py). */
+  trees?: { file: string; quarters?: string; west: number; north: number; stepLon: number; stepLat: number; width: number; height: number; heights?: string };
 }
 
 /** Buildings by 250 m square (key: column * 100000 + row), for quick lookups. */
@@ -48,8 +48,9 @@ class Patch {
   private kx: number;
   tall: Filed | null = null;
   private filed = new WeakMap<Tall, Filed>();
-  /** Tree canopy bits (packed, most significant bit first), once loaded. */
+  /** Tree canopy bits (packed, most significant bit first), once loaded: one a square, or 2 x 2. */
   trees: Uint8Array | null = null;
+  treesPer: 1 | 2 = 1;
   /** Tree height per square from laser scans (metres; 0 = not known), once loaded. */
   treeHeights: Uint8Array | null = null;
 
@@ -120,12 +121,11 @@ class Patch {
     const t = this.info.trees;
     const bits = this.trees;
     if (!t || !bits) return null;
-    const x = Math.floor((lon - t.west) / t.stepLon);
-    const y = Math.floor((t.north - lat) / t.stepLat);
+    const fx = (lon - t.west) / t.stepLon, fy = (t.north - lat) / t.stepLat, x = Math.floor(fx), y = Math.floor(fy), q = this.treesPer;
     if (x < 0 || y < 0 || x >= t.width || y >= t.height) return null;
-    const i = y * t.width + x;
+    const i = Math.floor(fy * q) * t.width * q + Math.floor(fx * q);
     if (((bits[i >> 3] >> (7 - (i & 7))) & 1) !== 1) return null;
-    return this.treeHeights ? this.treeHeights[i] : 0;
+    return this.treeHeights ? this.treeHeights[y * t.width + x] : 0;
   }
 
   /** The 250 m square a point is in (buildings are filed by their centre). */
@@ -238,8 +238,10 @@ export class PhotoPatches {
             .catch(() => undefined);
         }
         if (info.trees) {
-          void gunzip(`${base}${info.trees.file}`)
+          const { file, quarters } = info.trees;
+          void gunzip(`${base}${quarters ?? file}`)
             .then((buf) => {
+              patch.treesPer = quarters ? 2 : 1;
               patch.trees = new Uint8Array(buf);
               onTrees?.("trees");
               if (info.trees?.heights) {

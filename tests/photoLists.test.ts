@@ -29,6 +29,24 @@ describe("photo map lists", () => {
     expect(p.height(36.1, -81.9, () => 0)).toBeCloseTo(5);
     expect(p.attribution).toBe("Photos: X. Buildings: © Y. Far: © Z (2021).");
   });
+  it("knows trees by quarters of a square, where the roads were cleared out of them", async () => {
+    const trees = { file: "AAA/trees.bin.gz", quarters: "AAA/treeq.bin.gz", west: -82, north: 36.2, stepLon: 0.05, stepLat: 0.05, width: 4, height: 4 };
+    const list = (t: object) => ({ "h/patches.json": { ...A, patches: { AAA: { ...area("AAA", -82, 36), trees: t } } } });
+    // The square at column 1, row 1 has trees; of its quarters only the south-east one.
+    const files: Record<string, number[]> = { "h/AAA/trees.bin.gz": [0b00000100, 0], "h/AAA/treeq.bin.gz": [0, 0, 0, 0b00010000, 0, 0, 0, 0] };
+    const at = async (t: object, lat: number, lon: number) => {
+      serve(list(t));
+      const plain = globalThis.fetch;
+      vi.stubGlobal("fetch", async (u: string) => (files[u] ? new Response(gzipSync(Buffer.from(files[u]))) : plain(u)));
+      const p = await PhotoPatches.loadAll(undefined, ["h/"]);
+      await vi.waitFor(() => expect(p.patches[0].trees).not.toBeNull());
+      return p.treeAt(lat, lon);
+    };
+    const { quarters: _, ...whole } = trees;
+    expect(await at(whole, 36.14, -81.94)).toBe(0);
+    expect(await at(trees, 36.14, -81.94)).toBeNull();
+    expect(await at(trees, 36.11, -81.91)).toBe(0);
+  });
   it("goes on with one list when the other can't be had, and says so when none can", async () => {
     serve({ "h/patches.json": A });
     expect((await PhotoPatches.loadAll(undefined, ["h/", "h/next/"])).patches.length).toBe(1);
