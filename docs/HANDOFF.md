@@ -4,9 +4,20 @@ Written at the end of the first stage of the "make the graphics excellent" work.
 first, then `docs/AUDIT.md` (what is and isn't realistic in the game, with a suggested order)
 and the model section of `docs/SETUP.md`.
 
-## Start here (state on 24 Dec 2026)
+## Start here (state on 25 Dec 2026)
 
 - **Live on /test/, /test2/, /test3/**: the newest commit named "Test3 photo map: all the trees" or later (24 Dec: the Mobile test area), then "Photo map in pieces".
+- **25 Dec 2026: the owner's list after testing on the iPad.** Cabins, doors and models are Test3 only; flying, sound and clouds are shared.
+  *Doors* (`walker.ts`): a door shuts only when nobody is on it; your own pilot steps clear first (`doorSpot`, `steer`). Door and seat both in reach: two
+  buttons (`actionLabel` / `otherLabel`; B, Q). *Cabin camera*: stays inside on sofas and steps; the see-through cut that rolled seats up is gone.
+  *Steps*: both hands on the rails. *Cessna*: new climb-in. Tests of all this need Test3's own modules:
+  `PLAYNES_TEST=3 PLAYNES_ENGINE=three npx vitest run tests/doorsTest3.test.ts` (skipped in a plain run); browser: `tools/smoke-switch.cjs`.
+  *Models* (`jet-kit.mjs`, `ch47.mjs`): stair rails on parallel links; `python3 scripts/pilot/rails.py <unpainted folder> [ids]` moves every door from
+  shut to open and lists what the rails cut (clean, but for the Phenom 100's frame at its hinge). PC-12 propeller clear of the nose. Chinook: closed edges and moving rams at the ramp.
+  *Keep flying in another playne* (`src/game/otherPlayne.ts`): height, speed and power made to fit the new one.
+  *F-16*: since the physics update full stick could turn it 65 degrees a second; now 19-22, as the real one (`turning.test.ts`).
+  *PC-12*: a turboprop's sound. *Clouds* (`clouds3.ts`, `EDGE_GLSL`, `stirFor`): the library took points outside the picture as "not moved", which dragged
+  streaks in from the edge; and the clouds' memory lets go sooner while the view swings. No extra passes. Off the settled picture after a fast look round: 7.6% -> 5.8% at once, 4.4% -> 2.8% after 0.4 s.
 - **24 Dec 2026 (3): the owner's list of 23 Dec.** All on the branch; new models and pilot movement are Test3 only, the rest is shared.
   *Pilot movement* (`src/next/moves.ts`, `walker.ts`, `pose.ts`): new gait on steps (one foot per step, a hand on the forward rail),
   no joint turns faster than a person's, turns go the short way round. Cockpit seats: forward between the seats as far as the console allows
@@ -1109,63 +1120,42 @@ and the model section of `docs/SETUP.md`.
   drifted after a chat summary, 22 Dec 2026). Details for each are in
   the dated entries above.
   *Test3 on the iPad (new models):*
-  - [ ] You: the 1 m test area: Grown-up settings > map "Real photos (test)", then Free Flight from Mobile Regional (MOB). Fly over the homes, downtown and
-        the bay, land, then the same with Google's map. Sharp and lifelike enough? Smooth?
-  - [ ] You: fly several playnes one after another, then low and long near Mobile and in a big jet: any graphics crash? If so, send a
-        photo of the "GL lost" line in the performance numbers.
-  - [ ] You: the steps of the Global 8000 and another jet or two: walk up from in front, from the side and from behind.
-  - [ ] You: a big and a small jet: watch the door open and close, from outside and from inside: do the stairs unfold believably, and is
-        the speed right?
+  - [ ] You: the 1 m test area again (buildings, trees off the roads, detail further ahead and stutters fixed since you tried it): Grown-up settings >
+        map "Real photos (test)", then Free Flight from Mobile Regional (MOB). Sharp and lifelike enough? Smooth in the Bombardier?
+  - [ ] You: doors, in the Phenom 100, the PC-12, the Cessna and a big jet: open and close them from inside and from outside. Does your pilot always
+        stay clear, and do the rails fold without touching anything? (Two things in reach: two buttons; B on the controller is the second one.)
+  - [ ] You: up and down a jet's steps in third person: hands on the handrails?
+  - [ ] You: sit on a sofa in third person, and walk past the seats: does the camera stay inside, and do the seats stay whole?
+  - [ ] You: climb into the Cessna in third person: no more stretching?
+  - [ ] You: Free Flight, "Switch to your ...": go on from the saved flight in another playne.
+  - [ ] You: the PC-12's sound and its propeller from the cockpit; the Chinook's ramp, open, shut and moving.
+  - [ ] You: look around quickly under the clouds: is the smear gone?
+  - [ ] You: the pink path: does it show every time you pick an airport on the small map?
   - [ ] You: the iPhone Home Screen app: buttons and text are smaller now (75%). Right size, and nothing hidden by the notch?
         (Grown-up settings > Size of buttons and text: 50% to full size.)
-  - [ ] You: after a landing, do the engines fade out behind the card?
-  - [ ] You: controller: "Keep flying" picked on the Free Flight page, the pink line after resuming, and "Save your changes?" when you
-        press B in the settings.
-  - [ ] You: smooth now? Flaps up and down, lift-off, flying about 1,500 ft up, and when a message or the co-pilot comes on.
   - [ ] You: the new flight physics: a big jet's takeoff and landing (longer), Denver or Aspen, the F-16's afterburner and hard
         turns, gliding the Cessna at 68 knots. Realistic, and still fun?
   - [ ] You: the new flying options: "Weight in the controls" and "Chinook: rotor air" (Grown-up settings), and Cold / Hot air
         (Free Flight setup). Do they feel right, and should any be stronger or weaker?
-  - [ ] You: the sea near Boston: are the gaps gone?
   - [ ] You: first person: look down in the cockpit, in the cabin and outside: is your own body right?
-  - [ ] You: the Cessna's back seats: nothing sticks through any more?
-  - [ ] You: My pilot: save a pilot, change it, use the dice and Undo, pick, delete.
-  - [ ] You: sit on the sofas (G650ER, G700, Global 8000, Falcon 8X, Latitude).
-  - [ ] You: the tails of the Falcon 8X and your other jets: no overlapping parts?
   - [ ] You: Free Flight: pick an airport on the map; the pink path's turns; close the landing card and stay there.
-  - [ ] You: controller: X to get out, stand up and walk in flight; flap speeds and speed brakes in the clean view; the hangar's
-        top row when you scroll back up.
   - [ ] You: getting in and out: a jet's steps, the F-16's ladder, the Cessna's door (also the back
         seats), the Chinook's ramp, sitting down and getting up, and jumping (standing and running).
   - [ ] You: the third-person view inside the playnes: your whole pilot in view walking, sitting down
         and on the steps, and walking feels natural with it.
   - [ ] You: the PC-12's new front door and steps; with a friend, the Cessna's right-hand door, and
         seeing each other climb, sit, walk and jump.
-  - [ ] You: Google mode, third-person view: climb in and out of the F-16 several times. The map, jet
-        and pilot stay in colour; if they do go black for a moment, they all come back.
   - [ ] You: your pilot's head and feet in the Phenoms, HondaJet and PC-12 (try the tallest pilot):
         walking, the steps, and getting into the pilot's seat.
-  - [ ] You: Free Flight with "Start outside your playne" on: is the distance right, for a small
-        and a big playne?
-  - [ ] You: turns: the F-16 and a jet or two, stick all the way over, and over with some pull: as tight as they should
-        be, and still easy to fly?
-  - [ ] You: the cloud edges: is the flicker gone, flying straight and in turns, and do the clouds still look right?
-  - [ ] You: clean view with the controller: the small pictures of flaps, wheels and power in the corner: right size and
-        place?
+  - [ ] You: turns: the F-16 (it turned far too fast after the physics update, fixed 25 Dec) and a jet or two, stick all the way over, and over with
+        some pull: as tight as they should be, and still easy to fly?
   *Test2 on the iPad (Google mode unless said):*
   - [ ] You: Home Screen app (Test2 or Test3): is the top strip sharp now? If not, does the full screen button on
         the home screen (top right) get rid of it?
-  - [ ] You: My pilot screen: the 3D pilot always shows (or a "Tap to show your pilot" button
-        that brings it back); the new long hair, front and back.
   - [ ] You: Grown-up settings > Progress: "Save to a file" (Save to Files), then "Load a save
         file" in the other one (Safari and the Home Screen app keep separate progress): Wings,
         playnes, your pilot and your settings come across (make a new save file first).
-  *Test2 on the iPhone:*
-  - [ ] You: F-16 takeoff (chase camera jumping?); photo map around LaGuardia; big map button;
-        F-16 cockpit view; general feel and any UI bugs.
   *Other checks:*
-  - [ ] You: the map usage page (wordnerd235.github.io/Playnes/usage/): the one-time setup, then does it show this month's
-        number? Set a daily limit in Google Cloud.
   - [ ] You: Cloudflare: set a budget alert at $1 (Manage Account > Billing > Billable Usage > Create budget alert).
   - [ ] You: Fly with friends on two iPads, and across different networks (home Wi-Fi + phone on
         mobile data).

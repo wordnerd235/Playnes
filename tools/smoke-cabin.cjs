@@ -55,7 +55,7 @@ const path = require("path");
   check(w.label === null || w.label === "Fly", `by the cockpit (${JSON.stringify(w.local.map((v) => +v.toFixed(2)))}, ${w.label})`);
   await shot("1-stood-up");
   // Walk back toward the door (yaw 180 = toward the tail).
-  await walkerAt([0.1, 0.71 + 0.34, 3.85], 90);
+  await walkerAt([0.1, 0.71 + 0.34, 3.85], 270);
   await page.waitForTimeout(400);
   w = await W();
   check(w.label === "Open door", `at the door inside: "${w.label}"`);
