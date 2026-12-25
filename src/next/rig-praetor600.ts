@@ -152,12 +152,12 @@ export const PRAETOR600: Rig = {
           6.388
         ],
         "from": [
-          1.17,
-          1.792
+          1.187,
+          1.806
         ],
         "to": [
-          1.904,
-          0.917
+          1.892,
+          0.966
         ]
       }
     },
@@ -246,25 +246,64 @@ export const PRAETOR600: Rig = {
           "stow": true
         },
         {
-          "node": "doorRailA",
-          "axis": "x",
-          "deg": -90,
+          "node": "doorShoes",
+          "axis": "z",
+          "deg": 0,
           "when": [
             0.72,
             1
           ],
-          "slide": -0.087,
+          "slide": -0.283,
           "stow": true
         },
         {
-          "node": "doorRailB",
-          "axis": "x",
-          "deg": 87.5,
+          "node": "doorPost1",
+          "axis": "z",
+          "deg": -40,
           "when": [
             0.72,
             1
           ],
-          "slide": -0.087,
+          "stow": true
+        },
+        {
+          "node": "doorPost2",
+          "axis": "z",
+          "deg": -40,
+          "when": [
+            0.72,
+            1
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorPost3",
+          "axis": "z",
+          "deg": -40,
+          "when": [
+            0.72,
+            1
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorRail",
+          "axis": "z",
+          "deg": 40,
+          "when": [
+            0.72,
+            1
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorRailMid",
+          "axis": "z",
+          "deg": 40,
+          "when": [
+            0.72,
+            1
+          ],
           "stow": true
         }
       ],

@@ -178,16 +178,16 @@ export const GLOBAL8000: Rig = {
       ],
       "rail": {
         "z": [
-          13.912,
-          14.678
+          13.937,
+          14.493
         ],
         "from": [
-          1.423,
-          2.61
+          1.44,
+          2.624
         ],
         "to": [
-          2.757,
-          1.02
+          2.568,
+          1.279
         ]
       }
     },
@@ -306,25 +306,64 @@ export const GLOBAL8000: Rig = {
           "stow": true
         },
         {
-          "node": "doorRailA",
-          "axis": "x",
-          "deg": -90,
+          "node": "doorShoes",
+          "axis": "z",
+          "deg": 0,
           "when": [
             0.72,
             1
           ],
-          "slide": -0.075,
+          "slide": -0.271,
           "stow": true
         },
         {
-          "node": "doorRailB",
-          "axis": "x",
-          "deg": 87.5,
+          "node": "doorPost1",
+          "axis": "z",
+          "deg": -40,
           "when": [
             0.72,
             1
           ],
-          "slide": -0.075,
+          "stow": true
+        },
+        {
+          "node": "doorPost2",
+          "axis": "z",
+          "deg": -40,
+          "when": [
+            0.72,
+            1
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorPost3",
+          "axis": "z",
+          "deg": -40,
+          "when": [
+            0.72,
+            1
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorRail",
+          "axis": "z",
+          "deg": 40,
+          "when": [
+            0.72,
+            1
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorRailMid",
+          "axis": "z",
+          "deg": 40,
+          "when": [
+            0.72,
+            1
+          ],
           "stow": true
         }
       ],

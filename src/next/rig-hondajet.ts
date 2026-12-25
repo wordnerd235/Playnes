@@ -138,15 +138,15 @@ export const HONDAJET: Rig = {
       "rail": {
         "z": [
           2.232,
-          2.748
+          2.623
         ],
         "from": [
-          0.906,
-          1.403
+          0.92,
+          1.421
         ],
         "to": [
-          1.548,
-          0.902
+          1.528,
+          0.946
         ]
       }
     },
@@ -205,25 +205,64 @@ export const HONDAJET: Rig = {
           "stow": true
         },
         {
-          "node": "doorRailA",
-          "axis": "x",
-          "deg": -90,
+          "node": "doorShoes",
+          "axis": "z",
+          "deg": 0,
           "when": [
             0.72,
             1
           ],
-          "slide": -0.159,
+          "slide": -0.482,
           "stow": true
         },
         {
-          "node": "doorRailB",
-          "axis": "x",
-          "deg": 87.5,
+          "node": "doorPost1",
+          "axis": "z",
+          "deg": -52,
           "when": [
             0.72,
             1
           ],
-          "slide": -0.159,
+          "stow": true
+        },
+        {
+          "node": "doorPost2",
+          "axis": "z",
+          "deg": -52,
+          "when": [
+            0.72,
+            1
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorPost3",
+          "axis": "z",
+          "deg": -52,
+          "when": [
+            0.72,
+            1
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorRail",
+          "axis": "z",
+          "deg": 52,
+          "when": [
+            0.72,
+            1
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorRailMid",
+          "axis": "z",
+          "deg": 52,
+          "when": [
+            0.72,
+            1
+          ],
           "stow": true
         }
       ],

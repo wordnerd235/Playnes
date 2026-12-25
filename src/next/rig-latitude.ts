@@ -172,12 +172,12 @@ export const LATITUDE: Rig = {
           5.148
         ],
         "from": [
-          1.151,
-          1.793
+          1.168,
+          1.807
         ],
         "to": [
-          1.886,
-          0.917
+          1.847,
+          0.998
         ]
       }
     },
@@ -256,25 +256,64 @@ export const LATITUDE: Rig = {
           "stow": true
         },
         {
-          "node": "doorRailA",
-          "axis": "x",
-          "deg": -90,
+          "node": "doorShoes",
+          "axis": "z",
+          "deg": 0,
           "when": [
             0.72,
             1
           ],
-          "slide": -0.195,
+          "slide": -0.392,
           "stow": true
         },
         {
-          "node": "doorRailB",
-          "axis": "x",
-          "deg": 87.5,
+          "node": "doorPost1",
+          "axis": "z",
+          "deg": -40,
           "when": [
             0.72,
             1
           ],
-          "slide": -0.195,
+          "stow": true
+        },
+        {
+          "node": "doorPost2",
+          "axis": "z",
+          "deg": -40,
+          "when": [
+            0.72,
+            1
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorPost3",
+          "axis": "z",
+          "deg": -40,
+          "when": [
+            0.72,
+            1
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorRail",
+          "axis": "z",
+          "deg": 40,
+          "when": [
+            0.72,
+            1
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorRailMid",
+          "axis": "z",
+          "deg": 40,
+          "when": [
+            0.72,
+            1
+          ],
           "stow": true
         }
       ],

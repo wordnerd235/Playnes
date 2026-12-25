@@ -91,6 +91,17 @@ export const CH47: Rig = {
           "node": "rampDoor",
           "axis": "x",
           "deg": 75
+        },
+        {
+          "node": "ram",
+          "axis": "z",
+          "deg": -19.69
+        },
+        {
+          "node": "ramRod",
+          "axis": "z",
+          "deg": 0,
+          "slide": 0.63
         }
       ],
       "outside": [

@@ -155,12 +155,12 @@ export const PHENOM300: Rig = {
           4.098
         ],
         "from": [
-          0.892,
-          1.878
+          0.909,
+          1.892
         ],
         "to": [
-          1.525,
-          1.124
+          1.336,
+          1.383
         ]
       }
     },
@@ -239,25 +239,64 @@ export const PHENOM300: Rig = {
           "stow": true
         },
         {
-          "node": "doorRailA",
-          "axis": "x",
-          "deg": -90,
+          "node": "doorShoes",
+          "axis": "z",
+          "deg": 0,
           "when": [
             0.72,
             1
           ],
-          "slide": -0.48,
+          "slide": -0.677,
           "stow": true
         },
         {
-          "node": "doorRailB",
-          "axis": "x",
-          "deg": 87.5,
+          "node": "doorPost1",
+          "axis": "z",
+          "deg": -40,
           "when": [
             0.72,
             1
           ],
-          "slide": -0.48,
+          "stow": true
+        },
+        {
+          "node": "doorPost2",
+          "axis": "z",
+          "deg": -40,
+          "when": [
+            0.72,
+            1
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorPost3",
+          "axis": "z",
+          "deg": -40,
+          "when": [
+            0.72,
+            1
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorRail",
+          "axis": "z",
+          "deg": 40,
+          "when": [
+            0.72,
+            1
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorRailMid",
+          "axis": "z",
+          "deg": 40,
+          "when": [
+            0.72,
+            1
+          ],
           "stow": true
         }
       ],

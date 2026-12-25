@@ -298,13 +298,26 @@ export function buildCh47(ac, kit) {
 
   // The skin.
   add("body", part(lattice({ capStart: false, capEnd: false }), XMAT.skin, cBody));
-  add("ramp", part(lattice({ zone: 1 }), XMAT.skin, cBody));
-  add("rampDoor", part(lattice({ zone: 2, capEnd: true }), XMAT.skin, cBody));
+  // Behind the cabin the pictures of the sides, roof, belly and tail meet along one column or row
+  // each: picked triangle by triangle (as elsewhere), they met in a jagged edge round the ramp.
+  const colBot = COLS.reduce((best, t) => {
+    if (t > 0 || t < -1.5) return best;
+    const a = ringPt(-4.5, t - 0.01), b = ringPt(-4.5, t + 0.01), n = V(b.y - a.y, a.x - b.x, 0).normalize();
+    return Math.abs(n.y + 0.62) < best[0] ? [Math.abs(n.y + 0.62), t] : best;
+  }, [9, -1])[1];
+  const TAIL_ROW = ZROWS.filter((z) => z < -7.3 && sec(z).hw > sec(-7.3).hw - 0.1).at(-1) ?? -7.4;
+  const tailSkin = (q, c, n) => {
+    if (c.z > -4.9) return skin(q, c, n);
+    const pick = c.z < TAIL_ROW ? "back" : c.y > CEIL + 0.15 ? "top" : c.y < ringPt(c.z, bend(c.z, colBot)).y ? "bot" : "side";
+    return views(OUT, pick)(q, c, n);
+  };
+  nodes.body.parts.at(-1).tex = tailSkin;
+  add("ramp", part(lattice({ zone: 1 }), XMAT.skin, cBody, { tex: tailSkin }));
+  add("rampDoor", part(lattice({ zone: 2, capEnd: true }), XMAT.skin, cBody, { tex: tailSkin }));
   // Linings: the cockpit's dark grey, the cabin's quilted insulation (flat ceiling, down to the floor).
   const CK_LIN = 0.035, CB_LIN = 0.1, BULK_Z = 5.0, RAMP_END = -7.15;
   add("body", part(lattice({ inset: CK_LIN, z0: 7.8, z1: BULK_Z, kinds: ["cockpit"], capStart: true }), XMAT.skin, cCock, INSIDE));
   add("body", part(lattice({ inset: CB_LIN, z0: BULK_Z, z1: RAMP_END, kinds: ["port"], clampY: [(z) => floorY(z) - 0.02, () => CEIL] }), XMAT.quilt, cQuilt, INSIDE));
-  add("ramp", part(lattice({ inset: CB_LIN, z0: BULK_Z, z1: RAMP_END, kinds: ["port"], clampY: [(z) => floorY(z) - 0.02, () => CEIL], zone: 1 }), XMAT.quilt, cQuilt, INSIDE));
 
   // ---- glass, frames and reveals of the cockpit windows
   const bumpT = (z, th, w) => {
@@ -421,6 +434,10 @@ export function buildCh47(ac, kit) {
     })();
     const PZ0 = 3.55, PZF = 2.75, PR0 = -4.35, PZ1 = -5.65;
     const scale = (z) => (z > PZF ? Math.sqrt(Math.max(0, 1 - ((z - PZF) / (PZ0 - PZF)) ** 2)) : z < PR0 ? Math.sqrt(Math.max(0, 1 - ((PR0 - z) / (PR0 - PZ1)) ** 2)) : 1);
+    // (Its bottom, side and top pictures meet along one line each; and its tail end takes the plain
+    // part of the side's picture, not the loading ramp's painted edge.)
+    const yBot = (smoothProf[8][1] - 1.17), yTop = (smoothProf[20][1] - 1.17);
+    const podSkin = (q, c) => { const y = (c.y - 1.17) / Math.max(0.03, scale(c.z)); return views(OUT, y < yBot ? "bot" : y > yTop ? "top" : "side")(q.map((p) => (p.z < -4 ? V(p.x, p.y, -4 + (p.z + 4) * 0.5) : p)), c, null); };
     const zs = [];
     for (let z = PZ0; z > PZF; z -= 0.06) zs.push(z);
     for (let z = PZF; z > PR0; z -= 0.45) zs.push(z);
@@ -432,7 +449,7 @@ export function buildCh47(ac, kit) {
         return smoothProf.map(([x, y]) => V(side * (1.3 + (x - 1.3) * f), 1.17 + (y - 1.17) * f, z));
       });
       const g = strip(rows, true);
-      add("body", part(orient(g, (m) => V(m.x - side * 1.45, m.y - 1.17, 0).normalize()), XMAT.skin, cBody));
+      add("body", part(orient(g, (m) => V(m.x - side * 1.45, m.y - 1.17, 0).normalize()), XMAT.skin, cBody, { tex: podSkin }));
     }
   }
 
@@ -710,22 +727,64 @@ export function buildCh47(ac, kit) {
     const wy0 = floorY(RAMP_END) - 0.05, wh = CEIL - wy0 + 0.02;
     add("rampDoor", part(box(2 * (halfW(RAMP_END, CEIL) - CB_LIN - 0.02), wh, 0.05, 0, wy0 + wh / 2, RAMP_END + 0.03), XMAT.quilt, cQuilt, { ...INSIDE, tex: bulkTex(wy0 - 0.5, wy0 + wh, 1.2, 1) }));
     add("rampDoor", part(box(1.6, 0.04, 0.06, 0, floorY(RAMP_END) + 0.25, RAMP_END + 0.07), MAT.dark, cFrame, INSIDE));
-    // The rams that push the ramp, one each side.
+    // The ramp, the door over it and the body round them are closed boxes, not bare sheets: the
+    // edges between the skin and the floor or lining, seen as soon as the ramp comes down.
+    const LINT = CEIL + 0.15, hwF = FLOOR_HW - 0.04, zr = ZROWS.filter((z) => z <= -4.9 && z >= RAMP_END), cols = (t0, t1) => [t0, ...COLS.filter((t) => t > t0 + 1e-4 && t < t1 - 1e-4), t1];
+    const tipRow = (t) => ringPt(-7.3, bend(-7.3, t < -Math.PI / 2 ? t + Math.PI * 2 : t)), edge = cPaint.clone().multiplyScalar(0.7), rim = (node, rows) => { for (const flip of [false, true]) { const g = strip(rows); if (flip) { const k = g.index.array; for (let i = 0; i < k.length; i += 3) [k[i + 1], k[i + 2]] = [k[i + 2], k[i + 1]]; } g.computeVertexNormals(); add(node, part(g, XMAT.skin, edge, { spot: "paint" })); } };
+    const outer = (z, t) => { const p = ringPt(z, bend(z, t)); p.y = Math.min(p.y, LINT); return p; };
+    const lining = (z, t) => { const p = ringPt(z, bend(z, t), CB_LIN); p.y = clamp(p.y, floorY(z) - 0.02, CEIL); return p; };
     for (const side of [1, -1]) {
-      const x = side * 1.12;
-      at(cylinderBetween(V(x, 1.95, -5.5), V(x, 1.45, -6.05), 0.035, 12), MAT.metal, C("#5a5f55"));
-      at(cylinderBetween(V(x, 1.45, -6.05), V(x, 1.2, -6.33), 0.018, 10), MAT.metal, C("#d3d7da"));
+      const t = side > 0 ? TR : Math.PI - TR;
+      rim("body", zr.map((z) => [outer(z, t), lining(z, t)]));
+      rim("ramp", [...zr, -7.3].map((z) => [outer(z, t), V(side * hwF, floorY(Math.max(z, RAMP_END)) - 0.005, Math.max(z, RAMP_END))]));
     }
+    // the tip of the ramp; the body's edge at the back; the hinge's bulkhead under the floor
+    const under = COLS.filter((t) => t <= TR + 1e-4 || t >= Math.PI - TR - 1e-4).map((t) => (t > Math.PI / 2 ? t - Math.PI * 2 : t)).sort((a, b) => a - b);
+    rim("ramp", [under.map((t) => tipRow(t)), under.map((t) => { const p = tipRow(t); return V(clamp(p.x, -hwF, hwF), floorY(RAMP_END) - 0.03, RAMP_END); })]);
+    const arch = cols(TR, Math.PI - TR);
+    rim("body", [arch.map((t) => outer(-7.15, t)), arch.map((t) => lining(-7.15, t))]);
+    rim("body", [under.map((t) => ringPt(-4.9, t)), under.map((t) => { const p = ringPt(-4.9, t); return V(clamp(p.x, -hwF, hwF), 0.77, -4.9); })]);
+    // the door: from its skin's edge to the quilted plate inside it, and the lids where it leaves the body
+    const pw = halfW(RAMP_END, CEIL) - CB_LIN - 0.02, toPlate = (p) => V(clamp(p.x, -pw, pw), clamp(p.y, wy0, wy0 + wh), RAMP_END + 0.02);
+    const down = cols(TR, TD).reverse(), round = [...down.map((t) => ringPt(-7.15, bend(-7.15, t))), ...[...under].reverse().map((t) => tipRow(t)), ...[...down].reverse().map((t) => ringPt(-7.15, bend(-7.15, Math.PI - t)))];
+    rim("rampDoor", [round, round.map(toPlate)]);
+    const zt = ZROWS.filter((z) => z <= -7.15 + 1e-6 && sec(z).top > LINT + 0.03), lid = (dy) => zt.map((z) => [outer(z, TD), outer(z, Math.PI - TD)].map((p) => V(p.x, p.y + dy, p.z)));
+    rim("body", lid(0.004));
+    rim("rampDoor", lid(-0.012));
+    rim("rampDoor", [[V(-pw, wy0 + wh, RAMP_END + 0.02), V(pw, wy0 + wh, RAMP_END + 0.02)], [outer(-7.15, Math.PI - TD), outer(-7.15, TD)].map((p) => V(p.x, p.y - 0.012, p.z))]);
   }
   // The ramp hinges at the back of the cabin floor and lowers until its tip rests on the ground;
   // the upper door hinges at its top and swings up out of the way.
   const RAMP_HINGE = [0, 0.78, CAB_BACK], DOOR_HINGE = [0, CEIL + 0.15, RAMP_END];
   const turnX = (p, deg, h) => { const a = deg * DEG, y = p[1] - h[1], z = p[2] - h[2]; return [p[0], h[1] + y * Math.cos(a) - z * Math.sin(a), h[2] + y * Math.sin(a) + z * Math.cos(a)]; };
   let RAMP_OPEN = -60;
+  const RAMS = [];
   {
     const pts = [];
     for (const pt of nodes.ramp.parts) { const a = pt.geo.attributes.position; for (let k = 0; k < a.count; k += 3) pts.push([a.getX(k), a.getY(k), a.getZ(k)]); }
     for (let d = 0; d >= -70; d -= 0.25) if (Math.min(...pts.map((p) => turnX(p, d, RAMP_HINGE)[1])) <= 0.03) { RAMP_OPEN = d; break; }
+  }
+  // The two rams that lower and lift the ramp: each turns on a bracket on the wall while its rod
+  // slides out, the end staying on the ramp's edge all the way (within a centimetre: hidden in the lug).
+  {
+    const A = [1.95, -5.5], P0 = [floorY(-6.33) + 0.045, -6.33], [, y1, z1] = turnX([0, ...P0], RAMP_OPEN, RAMP_HINGE);
+    const d0 = [P0[0] - A[0], P0[1] - A[1]], d1 = [y1 - A[0], z1 - A[1]], L0 = Math.hypot(...d0), L1 = Math.hypot(...d1);
+    const turn = (Math.atan2(d1[1], d1[0]) - Math.atan2(d0[1], d0[0])) / DEG;
+    const X = V(0, d0[0] / L0, d0[1] / L0), Z = V(1, 0, 0), q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Z.clone().cross(X), Z));
+    const cRam = C("#5a5f55"), cRod = C("#d3d7da"), tube = L0 - 0.1, ram = [], rod = [];
+    for (const side of [1, -1]) {
+      const x = side * 1.12, on = (a, b, r, c, n = 12) => part(cylinderBetween(V(a, 0, x), V(b, 0, x), r, n), MAT.metal, c);
+      ram.push(on(-0.03, tube, 0.034, cRam), on(tube - 0.05, tube + 0.012, 0.042, cRam), on(-0.03, 0.05, 0.044, cRam));
+      rod.push(on(tube - (L1 - L0) + 0.02, L0 - 0.02, 0.017, cRod, 10), part(cylinderBetween(V(L0, 0, x - 0.03), V(L0, 0, x + 0.03), 0.026, 12), MAT.metal, cRam));
+      at(cylinderBetween(V(x - side * 0.05, A[0], A[1]), V(x + side * 0.09, A[0], A[1]), 0.02, 10), MAT.metal, cRod);
+      at(box(0.03, 0.16, 0.12, x + side * 0.055, A[0], A[1]), MAT.metal, cRam);
+      for (const s of [-1, 1]) add("ramp", part(box(0.012, 0.09, 0.1, x + s * 0.042, P0[0] - 0.012, P0[1]), MAT.metal, cRam));
+      add("ramp", part(cylinderBetween(V(x - 0.055, P0[0], P0[1]), V(x + 0.055, P0[0], P0[1]), 0.013, 10), MAT.metal, cRod));
+      add("ramp", part(box(0.16, 0.03, 0.2, side * 1.09, P0[0] - 0.05, P0[1]), MAT.metal, cRam));
+    }
+    nodes.ram = { parts: ram, translation: [0, ...A], rotation: [q.x, q.y, q.z, q.w], moving: true };
+    nodes.ramRod = { parts: rod, translation: [0, 0, 0], parent: "ram", moving: true };
+    RAMS.push({ node: "ram", axis: "z", deg: +turn.toFixed(2) }, { node: "ramRod", axis: "z", deg: 0, slide: +(L1 - L0).toFixed(3) });
   }
   for (const [name, h] of [["ramp", RAMP_HINGE], ["rampDoor", DOOR_HINGE]]) {
     for (const pt of nodes[name].parts) pt.geo.applyMatrix4(T(-h[0], -h[1], -h[2]));
@@ -938,7 +997,7 @@ export function buildCh47(ac, kit) {
       ramp: { x: [-0.7, 0.7], top: [CAB_BACK, 0.8], foot: [r3(foot[2]), r3(foot[1])] },
       door: {
         kind: "ramp",
-        parts: [{ node: "ramp", axis: "x", deg: RAMP_OPEN }, { node: "rampDoor", axis: "x", deg: 75 }],
+        parts: [{ node: "ramp", axis: "x", deg: RAMP_OPEN }, { node: "rampDoor", axis: "x", deg: 75 }, ...RAMS],
         outside: [0, r3(foot[2] - 0.9)],
         inside: [0, CAB_BACK + 0.5],
       },
@@ -978,6 +1037,7 @@ export function buildCh47(ac, kit) {
   finish(kit, nodes, { OUT, IN, X: XMAT, keep: [XMAT.glass, MAT.navRed, MAT.navGreen, MAT.white], insideOf: (pt) => pt.aoStrength !== undefined });
   if (process.env.OUT_DIR) writeFileSync(join(process.env.OUT_DIR, "ch47.json"), JSON.stringify({
     id: "ch47", OUT, IN, SPOTS, IN_SPOTS, livery: ac.livery, paint: "#" + cPaint.getHexString(), floorHW: FLOOR_HW,
+    shoulder: ZROWS.filter((z) => z < -4.9).map((z) => [z, halfW(z, CEIL + 0.15)]),
     hull: ZROWS.map((z) => { const f = sec(z); return [z, f.hw, f.top, f.mid, f.bot]; }), ports: PORTS.map((p) => [p.zc, p.yc, p.r]), cuts: CUTS.filter((w) => w.kind === "cockpit").map((w) => [w.z0, w.z1]),
   }));
   return { nodes, extraMaterials, rig };

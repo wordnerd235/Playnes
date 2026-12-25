@@ -155,12 +155,12 @@ export const PC24: Rig = {
           4.628
         ],
         "from": [
-          1.005,
-          1.888
+          1.022,
+          1.902
         ],
         "to": [
-          1.82,
-          0.917
+          1.635,
+          1.172
         ]
       }
     },
@@ -239,25 +239,64 @@ export const PC24: Rig = {
           "stow": true
         },
         {
-          "node": "doorRailA",
-          "axis": "x",
-          "deg": -90,
+          "node": "doorShoes",
+          "axis": "z",
+          "deg": 0,
           "when": [
             0.72,
             1
           ],
-          "slide": -0.455,
+          "slide": -0.651,
           "stow": true
         },
         {
-          "node": "doorRailB",
-          "axis": "x",
-          "deg": 87.5,
+          "node": "doorPost1",
+          "axis": "z",
+          "deg": -40,
           "when": [
             0.72,
             1
           ],
-          "slide": -0.455,
+          "stow": true
+        },
+        {
+          "node": "doorPost2",
+          "axis": "z",
+          "deg": -40,
+          "when": [
+            0.72,
+            1
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorPost3",
+          "axis": "z",
+          "deg": -40,
+          "when": [
+            0.72,
+            1
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorRail",
+          "axis": "z",
+          "deg": 40,
+          "when": [
+            0.72,
+            1
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorRailMid",
+          "axis": "z",
+          "deg": 40,
+          "when": [
+            0.72,
+            1
+          ],
           "stow": true
         }
       ],

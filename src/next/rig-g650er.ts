@@ -198,16 +198,16 @@ export const G650ER: Rig = {
       ],
       "rail": {
         "z": [
-          10.202,
-          10.828
+          10.222,
+          10.643
         ],
         "from": [
-          1.378,
-          2.088
+          1.395,
+          2.102
         ],
         "to": [
-          2.361,
-          0.917
+          2.303,
+          1.02
         ]
       }
     },
@@ -316,9 +316,20 @@ export const G650ER: Rig = {
           "stow": true
         },
         {
-          "node": "doorRailA",
-          "axis": "x",
-          "deg": -90,
+          "node": "doorShoes",
+          "axis": "z",
+          "deg": 0,
+          "when": [
+            0.72,
+            1
+          ],
+          "slide": -0.028,
+          "stow": true
+        },
+        {
+          "node": "doorPost1",
+          "axis": "z",
+          "deg": -40,
           "when": [
             0.72,
             1
@@ -326,9 +337,39 @@ export const G650ER: Rig = {
           "stow": true
         },
         {
-          "node": "doorRailB",
-          "axis": "x",
-          "deg": 87.5,
+          "node": "doorPost2",
+          "axis": "z",
+          "deg": -40,
+          "when": [
+            0.72,
+            1
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorPost3",
+          "axis": "z",
+          "deg": -40,
+          "when": [
+            0.72,
+            1
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorRail",
+          "axis": "z",
+          "deg": 40,
+          "when": [
+            0.72,
+            1
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorRailMid",
+          "axis": "z",
+          "deg": 40,
           "when": [
             0.72,
             1

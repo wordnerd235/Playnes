@@ -149,16 +149,16 @@ export const CHALLENGER3500: Rig = {
       ],
       "rail": {
         "z": [
-          6.082,
-          6.878
+          6.107,
+          6.833
         ],
         "from": [
-          1.316,
-          1.898
+          1.331,
+          1.914
         ],
         "to": [
-          2.413,
-          0.907
+          2.41,
+          0.94
         ]
       }
     },
@@ -247,25 +247,64 @@ export const CHALLENGER3500: Rig = {
           "stow": true
         },
         {
-          "node": "doorRailA",
-          "axis": "x",
-          "deg": -90,
+          "node": "doorShoes",
+          "axis": "z",
+          "deg": 0,
           "when": [
             0.72,
             1
           ],
-          "slide": -0.059,
+          "slide": -0.336,
           "stow": true
         },
         {
-          "node": "doorRailB",
-          "axis": "x",
-          "deg": 87.5,
+          "node": "doorPost1",
+          "axis": "z",
+          "deg": -47.93,
           "when": [
             0.72,
             1
           ],
-          "slide": -0.059,
+          "stow": true
+        },
+        {
+          "node": "doorPost2",
+          "axis": "z",
+          "deg": -47.93,
+          "when": [
+            0.72,
+            1
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorPost3",
+          "axis": "z",
+          "deg": -47.93,
+          "when": [
+            0.72,
+            1
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorRail",
+          "axis": "z",
+          "deg": 47.93,
+          "when": [
+            0.72,
+            1
+          ],
+          "stow": true
+        },
+        {
+          "node": "doorRailMid",
+          "axis": "z",
+          "deg": 47.93,
+          "when": [
+            0.72,
+            1
+          ],
           "stow": true
         }
       ],

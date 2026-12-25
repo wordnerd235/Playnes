@@ -29,7 +29,7 @@ def outside():
         if on: side.seam([(q, b), (q, t + .02)], SEAM, rivets=5); top.seam([(q, .0), (q, 1.37)], SEAM, rivets=5); bot.seam([(q, 0), (q, 1.37)], col(DEEP * .62), rivets=5)
         else: side.C.dots([side.p(q, b), side.p(q, t)], 5, .42, col(GREEN * .72)); top.C.dots([top.p(q, 0), top.p(q, 1.37)], 5, .42, col(GREEN * .78)); bot.C.dots([bot.p(q, 0), bot.p(q, 1.37)], 5, .42, col(DEEP * .75))
     for q in FWD: _, t, m, b = H(q); side.seam([(q, b), (q, min(t, 4.2) if q > 6.5 else t)], SEAM, rivets=5); top.seam([(q, 0), (q, 1.4)], SEAM, rivets=5); bot.seam([(q, 0), (q, 1.4)], col(DEEP * .62), rivets=5)
-    for v in (2.62, 1.5): side.seam([(5.3 if v > 2 else 6.9, v), (-7.4, v)], SEAM, .9, rivets=5)
+    for v in (2.62, 1.5): side.seam([(5.3 if v > 2 else 6.9, v), (-7.15, v)], SEAM, .9, rivets=5)
     for v in (.92,): top.seam([(6.2, v), (-7.3, v)], SEAM, .9, rivets=5)
     for v in (.45, .95): bot.seam([(6.6, v), (-4.9, v)], col(DEEP * .62), .9, rivets=5)
     # the ramp and the door above it
@@ -65,10 +65,10 @@ def outside():
     for q, v in ((4.7, 1.72), (3.2, 2.5), (.75, 1.72), (-1.3, 2.5), (-3.3, 1.9), (-5.2, 1.95), (-6.3, 2.5), (2.0, .7), (-.2, .7), (-4.6, .75), (6.0, 3.7), (-3.5, 4.35)): x_, y_ = side.p(q, v); [C.rect(x_, y_ + 3 * k, 13 - 4 * (k % 2), 1.2, MARK) for k in range(3)]
     for q, v in ((.8, .7), (-2.7, .6), (5.5, .5)): x_, y_ = bot.p(q, v); [C.rect(x_, y_ + 3 * k, 13 - 4 * (k % 2), 1.2, col(DEEP * .5)) for k in range(3)]
     # --- soot behind the engines and on the tail, oil under the rotor heads, a dark run below each fuel cap
-    z, y = side.grid(); soot = np.exp(-((y - 3.45) / .42) ** 2) * np.clip((-6.2 - z) / .8, 0, 1) * .55 + np.exp(-((y - 4.0) / .7) ** 2) * np.clip((-6.9 - z) / .8, 0, 1) * .25; oil = np.clip((y - 3.6) / .7, 0, 1) * np.exp(-((z - 6.2) / .5) ** 2) * .16 + np.clip((y - 4.3) / .7, 0, 1) * np.exp(-((z + 5.6) / .6) ** 2) * .16
+    z, y = side.grid(); soot = np.exp(-((y - 3.45) / .42) ** 2) * np.clip((-6.2 - z) / .8, 0, 1) * .55 * np.clip((y - 2.95) / .3, 0, 1) + np.exp(-((y - 4.0) / .7) ** 2) * np.clip((-6.9 - z) / .8, 0, 1) * .25; oil = np.clip((y - 3.6) / .7, 0, 1) * np.exp(-((z - 6.2) / .5) ** 2) * .16 + np.clip((y - 4.3) / .7, 0, 1) * np.exp(-((z + 5.6) / .6) ** 2) * .16
     r = OUT["side"]; C.shade(r["x"], r["y"], r["w"], r["h"], lambda a, b: (1 - soot - oil * streaks((a, b), .5))[..., None] * np.array([1, .985, .95]))
-    z, x = top.grid(); soot = np.exp(-((x - 1.15) / .5) ** 2) * np.clip((-6.3 - z) / .7, 0, 1) * .5; r = OUT["top"]; C.shade(r["x"], r["y"], r["w"], r["h"], lambda a, b: 1 - soot)
-    x, y = back.grid(); r = OUT["back"]; C.shade(r["x"], r["y"], r["w"], r["h"], lambda a, b: 1 - .4 * np.exp(-((y - 3.3) / .7) ** 2) * np.clip(x / 1.2, .2, 1))
+    z, x = top.grid(); shore = np.interp(z.ravel(), *np.array(I["shoulder"])[::-1].T).reshape(z.shape); soot = np.exp(-((x - .95) / .4) ** 2) * np.clip((-6.3 - z) / .7, 0, 1) * .5 * np.clip((shore - x) / .3, 0, 1); r = OUT["top"]; C.shade(r["x"], r["y"], r["w"], r["h"], lambda a, b: 1 - soot)
+    x, y = back.grid(); r = OUT["back"]; C.shade(r["x"], r["y"], r["w"], r["h"], lambda a, b: 1 - .4 * np.exp(-((y - 3.4) / .7) ** 2) * np.clip(x / 1.2, .2, 1) * np.clip((y - 2.95) / .3, 0, 1))
     # nose and tail from the front and back
     front.seam([(0, .7), (0, 1.55)], SEAM, .9); front.line([(0, 1.62), (.4, 1.6), (.9, 1.5)], SEAM, 1.4); front.seam([(0, 1.05), (.95, 1.05)], SEAM, .9, rivets=5); front.line([(.12, 1.5), (.5, 1.46), (.52, 1.12), (.12, 1.1), (.12, 1.5)], SEAM, 1.3)
     for v in (3.6, 3.95): front.seam([(0, v), (.66, v)], SEAM, .9, rivets=5)

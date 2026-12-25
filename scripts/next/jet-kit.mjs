@@ -953,8 +953,9 @@ export function buildJet(ac, kit, S) {
       const g = loft(prof).applyMatrix4(RZ(a));
       parts.push(part(g, MAT.dark, (p) => (Math.hypot(p.x, p.y) > P.r - 0.12 ? C("#e8e8e8") : C("#26282b"))));
     }
-    nodes.prop = { parts, translation: [0, P.y, P.z + 0.05] };
-    nodes.propDisc = { parts: [part(new THREE.RingGeometry(P.spinner, P.r, 48, 2), XMAT.blur, (p) => (Math.hypot(p.x, p.y) > P.r - 0.12 ? C("#d8d8d8") : C("#2a2c30")), { noAO: true, noOcclude: true })], translation: [0, P.y, P.z + 0.06] };
+    // (Clear of the engine cover's lip: at 5 cm the twisted blades cut 7 cm into it, seen from the cockpit.)
+    nodes.prop = { parts, translation: [0, P.y, P.z + 0.17] };
+    nodes.propDisc = { parts: [part(new THREE.RingGeometry(P.spinner, P.r, 48, 2), XMAT.blur, (p) => (Math.hypot(p.x, p.y) > P.r - 0.12 ? C("#d8d8d8") : C("#2a2c30")), { noAO: true, noOcclude: true })], translation: [0, P.y, P.z + 0.18] };
     for (const side of [1, -1]) {
       const zE = P.exhaustZ;
       add("body", part(cylinderBetween(V(side * (halfW(zE, P.y) - 0.03), P.y + 0.05, zE), V(side * (halfW(zE, P.y) + 0.1), P.y + 0.02, zE - 0.22), 0.07, 12), MAT.metal, C("#5a5550")));
@@ -1036,7 +1037,10 @@ export function buildJet(ac, kit, S) {
     if (lie > 50) { let u = -95, v = hi; for (let i = 0; i < 40; i++) { const m = (u + v) / 2; if (under(m) < 0.12) u = m; else v = m; } OPEN = v; }
     OPEN = +OPEN.toFixed(1);
     const n = clamp(Math.round(drop / 0.215) - 1, 3, 9), rise = drop / (n + 1), run = rise * (cs / sn);
-    const SD = 0.24, ST = 0.03, sz0 = w.z0 + 0.04, sz1 = Math.min(w.z1 - 0.04, S.cockpit.panelZ - 1.01), SWD = sz1 - sz0, sm = (sz0 + sz1) / 2;
+    // (Its back is where the shut stairs' front rail would be in the jets below, and the first seat's headrest or the
+    // door's trim behind them: measured with scripts/pilot/rails.py.)
+    const SEAT_BACK = { phenom100: 2.505, hondajet: 2.635, pc12: 1.505, g650er: 10.655, g700: 13.725, global8000: 14.505, challenger3500: 6.845, falcon8x: 9.185 }[ac.id] ?? Infinity, BEHIND = { phenom100: 0.075, challenger3500: 0.065, g700: 0.06, g650er: 0.06, global8000: 0.065 }[ac.id] ?? 0.04;
+    const SD = 0.24, ST = 0.03, sz0 = w.z0 + BEHIND, sz1 = Math.min(w.z1 - 0.04, S.cockpit.panelZ - 1.01, SEAT_BACK), SWD = sz1 - sz0, sm = (sz0 + sz1) / 2;
     // (Folded away behind the shut door, they must clear the left pilot's head and arm: where that seat is beside the
     // door's front edge, the stairs are a little narrower, and toward the tail.)
     // The stairs, as real ones are: solid pieces that fold, stowed on the inside of the door. The treads lie flat against
@@ -1046,9 +1050,9 @@ export function buildJet(ac, kit, S) {
     // Stair space: u down the slope from the sill, n square to it (up), z along the fuselage.
     const len = drop / sn, at2 = (u, n = 0) => [X0 + u * cs + n * sn, -u * sn + n * cs];
     const doorLen = Math.hypot(...face(D.y1 - 0.01)), HR = 0.84, rz = SWD / 2 - 0.012;
-    const xTop = Math.max(0.14, halfW(zc, D.y0 + HR) - hinge.x + 0.07), tTop = (xTop - X0) / cs, back = Math.max(0, 0.1 - (tTop - sn * HR));
-    // (Stowed, the rails end inside the door: `back` is how far they slide up it to clear the sill.)
-    const room = doorLen - 0.1 - back, tBot = Math.min(len - 0.1, tTop + doorLen - 0.06, room + sn * HR);
+    const xTop = Math.max(0.14, halfW(zc, D.y0 + HR) - hinge.x + 0.07), tTop = (xTop - X0) / cs, back = Math.max(0, 0.1 + HR - tTop);
+    // (Stowed, the rails end inside the door: `back` is how far their feet slide along it to clear the sill.)
+    const room = doorLen - 0.08 - back, tBot = Math.min(len - 0.1, room + 0.5, room + HR);
     const ts = Array.from({ length: n }, (_, k) => ((k + 1) * rise) / sn);
     // The joint: between two treads, inside the door's length.
     let joint = null;
@@ -1067,23 +1071,27 @@ export function buildJet(ac, kit, S) {
       folds.push({ node: name, axis, deg, when, ...(slide ? { slide: -slide } : {}), stow: true });
     };
     const beam = (u0, u1, h, th, z) => new THREE.BoxGeometry(u1 - u0, h, th).applyMatrix4(shift((u0 + u1) / 2, -0.03, z));
-    const plates = (u0, u1) => [-1, 1].map((sd) => part(beam(u0, u1, 0.08, 0.022, sd * (SWD / 2 - 0.011)), MAT.metal, C("#b9bec4")));
-    const treadAt = (u) => { // (level in the world: turned back by the slope in stair space)
+    // (The lower part is narrower, to fold back between the handrails of the upper one.)
+    const SWL = SWD - 0.08;
+    const plates = (u0, u1, wide = SWD) => [-1, 1].map((sd) => part(beam(u0, u1, 0.08, 0.022, sd * (wide / 2 - 0.011)), MAT.metal, C("#b9bec4")));
+    const treadAt = (u, wide) => { // (level in the world: turned back by the slope in stair space)
       const m = shift(u, 0, 0).multiply(turnZ(SLOPE)), at = (x, y, z) => m.clone().multiply(shift(x, y, z));
-      return [part(new THREE.BoxGeometry(SD, ST, SWD - 0.044).applyMatrix4(at(0.02, -ST / 2, 0)), MAT.metal, C("#4b5056")), part(new THREE.BoxGeometry(0.022, ST + 0.006, SWD - 0.044).applyMatrix4(at(0.129, -ST / 2, 0)), MAT.metal, C("#d9b640"))];
-    };
-    const up = V(-sn * HR, cs * HR, 0); // (straight up, in stair space)
-    const railAt = (u0, u1, sd, posts) => {
-      const foot = (u) => V(u, 0, sd * rz), out3 = [];
-      for (const u of posts) out3.push(part(cylinderBetween(foot(u), foot(u).add(up), 0.012, 8), MAT.metal, cMetal));
-      out3.push(part(cylinderBetween(foot(u0).add(up), foot(u1).add(up), 0.017, 10), MAT.metal, cMetal));
-      out3.push(part(cylinderBetween(foot(Math.max(u0, posts[0])).addScaledVector(up, 0.5), foot(Math.min(u1, posts[posts.length - 1])).addScaledVector(up, 0.5), 0.008, 6), MAT.metal, cMetal));
-      return out3;
+      return [part(new THREE.BoxGeometry(SD, ST, wide).applyMatrix4(at(0.02, -ST / 2, 0)), MAT.metal, C("#4b5056")), part(new THREE.BoxGeometry(0.022, ST + 0.006, wide).applyMatrix4(at(0.129, -ST / 2, 0)), MAT.metal, C("#d9b640"))];
     };
     const I = new THREE.Matrix4();
-    // Rails: they lie across the treads (one a little over the other), slid down the frame so they clear the sill.
-    const rails = (tag, parent, at, u0, u1, posts, when) => {
-      for (const sd of [-1, 1]) piece(`${tag}${sd < 0 ? "A" : "B"}`, parent, at, shift(0, NR0, sd * rz), "x", sd < 0 ? -90 : 87.5, when, railAt(u0, u1, sd, posts), back);
+    // Handrails: posts that turn on their feet and carry the rails down with them, always parallel to the stairs, until
+    // all of it lies along the frame's edges, toward the sill (a parallel link, as on real ones). They used to turn
+    // inward across the treads: taller than the stairs are wide, they went through each other and, on the small
+    // jets, the door's frame (owner, 25 Dec; scripts/pilot/rails.py measures it). Both sides move as one.
+    const upAt = (u, h) => V(u - sn * HR * h, NR0 + cs * HR * h, 0), both = (f) => [-1, 1].map((sd) => part(f(V(0, 0, sd * rz)), MAT.metal, cMetal));
+    const rails = (parent, at, u0, u1, posts, when) => {
+      const down = -(90 - SLOPE), feet = posts.map((u) => shift(u, NR0, 0));
+      // (The posts stand on shoes that slide along the frame.)
+      piece("doorShoes", parent, at, I, "z", 0, when, posts.flatMap((u) => both((z) => new THREE.BoxGeometry(0.05, 0.02, 0.022).applyMatrix4(shift(u, 0.018, z.z)))), back);
+      posts.forEach((u, k) => piece(`doorPost${k + 1}`, "doorShoes", I, feet[k], "z", down, when, both((z) => cylinderBetween(upAt(u, 0).add(z), upAt(u, 1).add(z), 0.012, 8))));
+      const line = (name, a, b, h, r, off = 0) => piece(name, "doorPost1", feet[0], shift(...upAt(posts[0], h).toArray()), "z", -down, when, both((z) => cylinderBetween(upAt(a, h).add(z).setZ(z.z - Math.sign(z.z) * off), upAt(b, h).add(z).setZ(z.z - Math.sign(z.z) * off), r, 10)));
+      line("doorRail", u0, u1, 1, 0.017);
+      line("doorRailMid", posts[0], posts[posts.length - 1], 0.5, 0.009, -0.027); // (on the outer side of the posts: the rail passes it as they fold)
     };
     const steps = [], uEnd = joint ?? len - 0.03, mainFrame = I;
     nodes.doorStair = { parts: plates(0.02, uEnd), ...pose(ride), parent: "door", moving: true };
@@ -1091,18 +1099,18 @@ export function buildJet(ac, kit, S) {
     folds.push({ node: "doorStair", axis: "z", deg: 0, stow: true });
     const lowAt = joint === null ? null : shift(joint, NJ, 0);
     if (lowAt) {
-      const hinges = [-1, 1].map((sd) => part(new THREE.BoxGeometry(0.05, NJ + 0.05, 0.014).applyMatrix4(shift(joint + 0.028, NJ / 2, sd * (SWD / 2 - 0.03))), MAT.metal, C("#8e949b")));
-      piece("doorStairLow", "doorStair", mainFrame, lowAt, "z", -178, [0.34, 0.9], [...plates(joint + 0.004, len - 0.03), ...hinges]);
+      const hinges = [-1, 1].map((sd) => part(new THREE.BoxGeometry(0.05, NJ + 0.05, 0.014).applyMatrix4(shift(joint + 0.028, NJ / 2, sd * (SWL / 2 - 0.014))), MAT.metal, C("#8e949b")));
+      piece("doorStairLow", "doorStair", mainFrame, lowAt, "z", -178, [0.34, 0.9], [...plates(joint + 0.004, len - 0.03, SWL), ...hinges]);
     }
     ts.forEach((u, k) => {
       const low = joint !== null && u > joint, x = at2(u)[0], y = at2(u)[1];
-      piece(`doorTread${k + 1}`, low ? "doorStairLow" : "doorStair", low ? lowAt : mainFrame, shift(u, 0, 0), "z", SLOPE, low ? [0.72, 0.98] : [0.3, 0.85], treadAt(u));
+      piece(`doorTread${k + 1}`, low ? "doorStairLow" : "doorStair", low ? lowAt : mainFrame, shift(u, 0, 0), "z", SLOPE, low ? [0.72, 0.98] : [0.3, 0.85], treadAt(u, low ? SWL - 0.044 : SWD - 0.06));
       steps.push({ x: [+(hinge.x + x - 0.1).toFixed(3), +(hinge.x + x - 0.1 + SD).toFixed(3)], y: +(hinge.y + y).toFixed(3) });
     });
-    const top = at2(tTop), bot = at2(tBot);
+    const top = at2(tTop, NR0), bot = at2(tBot, NR0);
     // (One rail a side, on the upper part: it reaches out over the lower one.)
     const last = Math.min(tBot - 0.02, uEnd - 0.04, room);
-    rails("doorRail", "doorStair", mainFrame, tTop, tBot, [tTop + 0.04, (tTop + last) / 2, last], joint === null ? [0.55, 1] : [0.72, 1]);
+    rails("doorStair", mainFrame, tTop, tBot, [tTop + 0.04, (tTop + last) / 2, last], joint === null ? [0.55, 1] : [0.72, 1]);
     // How far in the folded stairs reach, with the door shut (people keep clear of them).
     let stowed = Infinity;
     const pokes = {};
