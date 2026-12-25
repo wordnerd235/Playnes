@@ -328,7 +328,7 @@ export const PRAETOR600: Rig = {
         "facing": 0,
         "rec": 0.2,
         "stand": [
-          0.07,
+          0.052499999999999984,
           6.6
         ],
         "headroom": 3.2
@@ -343,7 +343,7 @@ export const PRAETOR600: Rig = {
         "facing": 0,
         "rec": 0.2,
         "stand": [
-          -0.07,
+          -0.052499999999999984,
           6.6
         ],
         "headroom": 3.2

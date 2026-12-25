@@ -95,8 +95,8 @@ export const PC12: Rig = {
     ],
     "stairs": {
       "z": [
-        1.23,
-        1.31
+        1.218,
+        1.298
       ],
       "steps": [
         {
@@ -311,7 +311,7 @@ export const PC12: Rig = {
         "facing": 0,
         "rec": 0.2,
         "stand": [
-          0.07,
+          0.015,
           1.34
         ],
         "headroom": 2.778
@@ -326,7 +326,7 @@ export const PC12: Rig = {
         "facing": 0,
         "rec": 0.2,
         "stand": [
-          -0.07,
+          -0.015,
           1.34
         ],
         "headroom": 2.778

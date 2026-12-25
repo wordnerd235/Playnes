@@ -10,6 +10,12 @@ def rig(id):
 
     return json.loads(subprocess.run(["node", "scripts/pilot/rigs.mjs", id], capture_output=True, text=True, check=True).stdout)
 def grid(x0, x1, z0, z1, d): return np.arange(x0 + d / 2, x1, d), np.arange(z0 + d / 2, z1, d)
+def dist(f, x, z):
+    """How far a point is from a floor area, for telling which floor it belongs to. (A doorway's area is only as wide as
+    you may stand in it: its feet's room either side is its own too, and past that it counts for less than the cabin's.)"""
+    door = len(f) > 6 and f[6] == 2; side = 0.1 if door else 0
+    dx, dz = np.maximum(np.maximum(f[0] - x, x - f[1]), 0), np.maximum(np.maximum(f[2] - z, z - f[3]) - side, 0)
+    return dx * .3 + dz + (0.3 * ((dx > 0.12) | (dz > 0)) if door else 0)
 os.makedirs("src/next/rooms", exist_ok=True)
 for id in sys.argv[1:]:
     c = rig(id); fl = c["floors"]; opened = c["door"].get("parts") or ()
@@ -20,7 +26,7 @@ for id in sys.argv[1:]:
     xs, zs = grid(-X, X, z0, z0 + nz * 0.05, d); gx, gz = np.meshgrid(xs, zs, indexing="ij"); o = np.stack([gx.ravel(), np.full(gx.size, base + 3.2), gz.ravel()], 1)
     loc, ri, ti = cab.ray.intersects_location(o + [1e-4, 0, 1.3e-4], np.tile([0, -1.0, 0], (len(o), 1)), multiple_hits=True)
     # the floor (or the nearest one) under each point
-    P = np.stack([gx.ravel(), gz.ravel()], 1); far = np.stack([np.maximum(np.maximum(f[0] - P[:, 0], P[:, 0] - f[1]), 0) * .3 + np.maximum(np.maximum(f[2] - P[:, 1], P[:, 1] - f[3]), 0) + (0.3 if len(f) > 6 and f[6] == 2 else 0) for f in fl], 1); fy = np.array([f[4] for f in fl])[far.argmin(1)]
+    P = np.stack([gx.ravel(), gz.ravel()], 1); far = np.stack([dist(f, P[:, 0], P[:, 1]) for f in fl], 1); fy = np.array([f[4] for f in fl])[far.argmin(1)]
     cx = np.minimum((P[:, 0] + X) / 0.05, nx - 1).astype(int); cz = np.minimum((P[:, 1] - z0) / 0.05, nz - 1).astype(int); cell = cx * nz + cz
     hits = [[] for _ in range(nx * nz)]; floor = np.zeros(nx * nz); floor[cell] = fy; y = loc[:, 1]
     for q, h in zip(cell[ri], y): hits[q].append(h)
@@ -42,7 +48,7 @@ for id in sys.argv[1:]:
                 l2, r2, t2 = cab.ray.intersects_location(o2, np.tile(D3, (len(o2), 1)), multiple_hits=True)
                 k = (np.abs(cab.face_normals[t2][:, 1]) < .5) & (np.abs(l2[:, 0]) < X - 1e-3) & (l2[:, 2] > z0) & (l2[:, 2] < z0 + nz * .05 - 1e-3); l2 = l2[k]
                 if not len(l2): continue
-                near = np.stack([np.maximum(np.maximum(f[0] - l2[:, 0], l2[:, 0] - f[1]), 0) * .3 + np.maximum(np.maximum(f[2] - l2[:, 2], l2[:, 2] - f[3]), 0) + (0.3 if len(f) > 6 and f[6] == 2 else 0) for f in fl], 1).argmin(1)
+                near = np.stack([dist(f, l2[:, 0], l2[:, 2]) for f in fl], 1).argmin(1)
                 l2 = l2[np.abs(np.array([f[4] for f in fl])[near] - f0) < .03]
                 foot[((l2[:, 0] + X) / .025).astype(int) * 2 * nz + ((l2[:, 2] - z0) / .025).astype(int)] = 255
     # (Surfaces: half centimetres above 20 cm under the lowest floor; 0: none.)

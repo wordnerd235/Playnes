@@ -80,7 +80,7 @@ export interface CabinRig {
   /** Where the aisle is lower than the floor under the seats: how far from the middle that starts. */
   ledge?: number;
   /** The door's steps when open: each with its x range and height; z range across them. */
-  stairs?: { z: number[]; steps: { x: number[]; y: number }[]; sill: number[]; rail?: { z: number[]; from: number[]; to: number[] } };
+  stairs?: { z: number[]; steps: { x: number[]; y: number }[]; sill: number[]; rail?: { /** Only the rear one is there. */ one?: boolean; z: number[]; from: number[]; to: number[] } };
   /** A ramp at the back, when open: across x[0]..x[1], from its top [z, y] down to its foot [z, y]. */
   ramp?: { x: number[]; top: number[]; foot: number[] };
   /** Test3: the free space inside (src/next/room.ts). */

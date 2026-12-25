@@ -131,8 +131,8 @@ export const FALCON8X: Rig = {
     ],
     "stairs": {
       "z": [
-        8.93,
-        9.01
+        8.923,
+        9.002
       ],
       "steps": [
         {

@@ -105,8 +105,8 @@ export const HONDAJET: Rig = {
     ],
     "stairs": {
       "z": [
-        2.41,
-        2.49
+        2.397,
+        2.478
       ],
       "steps": [
         {
@@ -136,9 +136,10 @@ export const HONDAJET: Rig = {
         0.82
       ],
       "rail": {
+        "one": true,
         "z": [
           2.232,
-          2.623
+          2.643
         ],
         "from": [
           0.92,
@@ -287,7 +288,7 @@ export const HONDAJET: Rig = {
         "facing": 0,
         "rec": 0.2,
         "stand": [
-          0.07,
+          0.015,
           2.44
         ],
         "headroom": 2.192
@@ -302,7 +303,7 @@ export const HONDAJET: Rig = {
         "facing": 0,
         "rec": 0.2,
         "stand": [
-          -0.07,
+          -0.015,
           2.44
         ],
         "headroom": 2.192

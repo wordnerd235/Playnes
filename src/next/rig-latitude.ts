@@ -338,7 +338,7 @@ export const LATITUDE: Rig = {
         "facing": 0,
         "rec": 0.2,
         "stand": [
-          0.07,
+          0.0455,
           5.236
         ],
         "headroom": 3.191
@@ -353,7 +353,7 @@ export const LATITUDE: Rig = {
         "facing": 0,
         "rec": 0.2,
         "stand": [
-          -0.07,
+          -0.0455,
           5.236
         ],
         "headroom": 3.191

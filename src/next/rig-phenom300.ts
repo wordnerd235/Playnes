@@ -321,7 +321,7 @@ export const PHENOM300: Rig = {
         "facing": 0,
         "rec": 0.2,
         "stand": [
-          0.07,
+          0.015,
           4.26
         ],
         "headroom": 2.472
@@ -336,7 +336,7 @@ export const PHENOM300: Rig = {
         "facing": 0,
         "rec": 0.2,
         "stand": [
-          -0.07,
+          -0.015,
           4.26
         ],
         "headroom": 2.472

@@ -559,7 +559,7 @@ export class Walker {
       // (Test3: between two seats, the one you face.)
       if (MOVES && d < bestD) {
         const to = Math.atan2(-(s.hip[0] - this.local[0]), s.hip[2] - this.local[2]) / DEG;
-        d += 0.12 * (1 - Math.cos((to - this.heading) * DEG));
+        d += (s.kind === "pax" ? 0.12 : 0.4) * (1 - Math.cos((to - this.heading) * DEG)); // (the pilots' are entered from almost the same spot)
         if (s.kind === "pilot" && !this.link!.guest) d -= 0.04;
       }
       if (d < bestD) {

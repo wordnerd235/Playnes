@@ -321,7 +321,7 @@ export const PC24: Rig = {
         "facing": 0,
         "rec": 0.2,
         "stand": [
-          0.07,
+          0.027999999999999983,
           4.849
         ],
         "headroom": 2.658
@@ -336,7 +336,7 @@ export const PC24: Rig = {
         "facing": 0,
         "rec": 0.2,
         "stand": [
-          -0.07,
+          -0.027999999999999983,
           4.849
         ],
         "headroom": 2.658

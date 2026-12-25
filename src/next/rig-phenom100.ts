@@ -96,8 +96,8 @@ export const PHENOM100: Rig = {
     ],
     "stairs": {
       "z": [
-        2.26,
-        2.34
+        2.25,
+        2.33
       ],
       "steps": [
         {
@@ -135,8 +135,8 @@ export const PHENOM100: Rig = {
       ],
       "rail": {
         "z": [
-          2.087,
-          2.493
+          2.081,
+          2.499
         ],
         "from": [
           0.884,
@@ -295,7 +295,7 @@ export const PHENOM100: Rig = {
         "facing": 0,
         "rec": 0.2,
         "stand": [
-          0.07,
+          0.015,
           2.34
         ],
         "headroom": 2.497
@@ -310,7 +310,7 @@ export const PHENOM100: Rig = {
         "facing": 0,
         "rec": 0.2,
         "stand": [
-          -0.07,
+          -0.015,
           2.34
         ],
         "headroom": 2.497

@@ -13,11 +13,19 @@ and the model section of `docs/SETUP.md`.
   *Steps*: both hands on the rails. *Cessna*: new climb-in. Tests of all this need Test3's own modules:
   `PLAYNES_TEST=3 PLAYNES_ENGINE=three npx vitest run tests/doorsTest3.test.ts` (skipped in a plain run); browser: `tools/smoke-switch.cjs`.
   *Models* (`jet-kit.mjs`, `ch47.mjs`): stair rails on parallel links; `python3 scripts/pilot/rails.py <unpainted folder> [ids]` moves every door from
-  shut to open and lists what the rails cut (clean, but for the Phenom 100's frame at its hinge). PC-12 propeller clear of the nose. Chinook: closed edges and moving rams at the ramp.
+  shut to open and lists what the rails cut (all clean). PC-12 propeller clear of the nose. Chinook: closed edges and moving rams at the ramp.
   *Keep flying in another playne* (`src/game/otherPlayne.ts`): height, speed and power made to fit the new one.
   *F-16*: since the physics update full stick could turn it 65 degrees a second; now 19-22, as the real one (`turning.test.ts`).
   *PC-12*: a turboprop's sound. *Clouds* (`clouds3.ts`, `EDGE_GLSL`, `stirFor`): the library took points outside the picture as "not moved", which dragged
   streaks in from the edge; and the clouds' memory lets go sooner while the view swings. No extra passes. Off the settled picture after a fast look round: 7.6% -> 5.8% at once, 4.4% -> 2.8% after 0.4 s.
+- **25 Dec 2026 (2): what was left over.** Test3 only. Moments with 5 cm or more in something hard (15 playnes, 3 pilot sizes; `walk.py`), beside
+  arms along a held rail: 1,141 -> 665; the steps' rails on top of that: 1,606 -> about 60.
+  *Steps*: hands on top of the rail with a nearly straight arm, feet closer together between narrow rails, body in the middle of the stairs. The HondaJet has
+  one folding rail (the rear one), as the real one; the Phenom 100 keeps two, its stair frame clear of the sill. *Pilots' seats* (`sit()` in `moves.ts`): a new way in,
+  found by a search against the console, wheel and armrests; standing nearly in the middle between tall headrests (`MIDDLE` in `jet-kit.mjs`), so the seat you FACE is
+  the one offered (`nearSeat`). *Cessna*: hands go to the lap first, then the wheel; hips further forward past the door post. *Tables* 4 cm shorter at each end.
+  Tried and dropped: feet lifted over the cockpit's step (looked like a stumble); standing nearer the Latitude's sofa (the pilot got stuck, `walk` found it).
+  `tests/avatar.test.ts` is for the older pilots: 4 of its tests fail if run with PLAYNES_TEST=3, before and after.
 - **24 Dec 2026 (3): the owner's list of 23 Dec.** All on the branch; new models and pilot movement are Test3 only, the rest is shared.
   *Pilot movement* (`src/next/moves.ts`, `walker.ts`, `pose.ts`): new gait on steps (one foot per step, a hand on the forward rail),
   no joint turns faster than a person's, turns go the short way round. Cockpit seats: forward between the seats as far as the console allows
@@ -36,7 +44,7 @@ and the model section of `docs/SETUP.md`.
   *Photo map on the iPad (25 Dec)*: roofs and walls are packed (ETC2) into one picture store (`roofPictures.ts`), each block one mesh; 19-70
   blocks used to be refused for memory, so no buildings showed. Ground photos with see-through edges are packed too; detail goes ahead of the
   playne (`terrain.ts` `focus`). Trees: 6 m squares with the roads clear (`photo_roads.py`, then `photo_split.py --trees=t2`; `pieces.trees` in
-  patches.json); New York and Tri-Cities still have the old ones. Tests that stand for an iPad must set `maxTouchPoints` to 5 (Playwright says 1).
+  patches.json); in New York and Tri-Cities too since 25 Dec (the map host answers with an hour-old list after an upload). Tests that stand for an iPad must set `maxTouchPoints` to 5 (Playwright says 1).
   *Pink path*: shows for every airport picked, the Chinook too (it was only for airports never landed at).
   *Flying*: flaps move over a second or two, lift-off without a jump (`smoothFlying.test.ts`); the pink path turns no tighter than the
   playne (`route.ts`); "speed brakes out" only when they open; the controller view shows flap speeds and the brakes; X gets
@@ -1175,8 +1183,8 @@ and the model section of `docs/SETUP.md`.
   - [ ] Invite codes, daily flight counter, "resting" message (after the sharing decision).
   - [ ] UI touch-up (owner to point out the worst spots).
   - [ ] Offline cartoon map for the whole country; 3D buildings at more airports.
-  - [ ] Pilots inside the playnes, what is left: brief touches of feet, arms and hats in the tighter
-        cabins (up to about 18 cm for a moment).
+  - [ ] Pilots inside the playnes, what is left: short touches, mostly the tallest pilot in the tightest
+        cabins (usually 5 to 10 cm, at worst 19 cm for a moment).
   - [ ] Automatic tests for the biggest untested files.
   - [ ] Housekeeping: split src/game/flight.ts, a linter, shared test-script helpers, trim the site.
   - [ ] Reword the game for a general audience (after your go-ahead).

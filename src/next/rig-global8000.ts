@@ -104,8 +104,8 @@ export const GLOBAL8000: Rig = {
     ],
     "stairs": {
       "z": [
-        14.19,
-        14.27
+        14.175,
+        14.255
       ],
       "steps": [
         {

@@ -1039,7 +1039,7 @@ export function buildJet(ac, kit, S) {
     const n = clamp(Math.round(drop / 0.215) - 1, 3, 9), rise = drop / (n + 1), run = rise * (cs / sn);
     // (Its back is where the shut stairs' front rail would be in the jets below, and the first seat's headrest or the
     // door's trim behind them: measured with scripts/pilot/rails.py.)
-    const SEAT_BACK = { phenom100: 2.505, hondajet: 2.635, pc12: 1.505, g650er: 10.655, g700: 13.725, global8000: 14.505, challenger3500: 6.845, falcon8x: 9.185 }[ac.id] ?? Infinity, BEHIND = { phenom100: 0.075, challenger3500: 0.065, g700: 0.06, g650er: 0.06, global8000: 0.065 }[ac.id] ?? 0.04;
+    const SEAT_BACK = { phenom100: 2.505, hondajet: 2.655, pc12: 1.505, g650er: 10.655, g700: 13.725, global8000: 14.505, challenger3500: 6.845, falcon8x: 9.185 }[ac.id] ?? Infinity, BEHIND = { phenom100: 0.075, challenger3500: 0.065, g700: 0.06, g650er: 0.06, global8000: 0.065 }[ac.id] ?? 0.04;
     const SD = 0.24, ST = 0.03, sz0 = w.z0 + BEHIND, sz1 = Math.min(w.z1 - 0.04, S.cockpit.panelZ - 1.01, SEAT_BACK), SWD = sz1 - sz0, sm = (sz0 + sz1) / 2;
     // (Folded away behind the shut door, they must clear the left pilot's head and arm: where that seat is beside the
     // door's front edge, the stairs are a little narrower, and toward the tail.)
@@ -1049,7 +1049,7 @@ export function buildJet(ac, kit, S) {
     // is when open, each piece about its own pivot, and saved in the model as it is stowed; `folds` says how it opens.
     // Stair space: u down the slope from the sill, n square to it (up), z along the fuselage.
     const len = drop / sn, at2 = (u, n = 0) => [X0 + u * cs + n * sn, -u * sn + n * cs];
-    const doorLen = Math.hypot(...face(D.y1 - 0.01)), HR = 0.84, rz = SWD / 2 - 0.012;
+    const doorLen = Math.hypot(...face(D.y1 - 0.01)), HR = 0.84, rz = SWD / 2 - 0.012 + (ac.id === "phenom100" ? 0.006 : 0);
     const xTop = Math.max(0.14, halfW(zc, D.y0 + HR) - hinge.x + 0.07), tTop = (xTop - X0) / cs, back = Math.max(0, 0.1 + HR - tTop);
     // (Stowed, the rails end inside the door: `back` is how far their feet slide along it to clear the sill.)
     const room = doorLen - 0.08 - back, tBot = Math.min(len - 0.1, room + 0.5, room + HR);
@@ -1083,7 +1083,9 @@ export function buildJet(ac, kit, S) {
     // all of it lies along the frame's edges, toward the sill (a parallel link, as on real ones). They used to turn
     // inward across the treads: taller than the stairs are wide, they went through each other and, on the small
     // jets, the door's frame (owner, 25 Dec; scripts/pilot/rails.py measures it). Both sides move as one.
-    const upAt = (u, h) => V(u - sn * HR * h, NR0 + cs * HR * h, 0), both = (f) => [-1, 1].map((sd) => part(f(V(0, 0, sd * rz)), MAT.metal, cMetal));
+    // (The HondaJet's door has one, as its maker describes: "folding handrail". On its rear edge: the pilot's seat is at the other.)
+    const SIDES = ac.id === "hondajet" ? [-1] : [-1, 1];
+    const upAt = (u, h) => V(u - sn * HR * h, NR0 + cs * HR * h, 0), both = (f) => SIDES.map((sd) => part(f(V(0, 0, sd * rz)), MAT.metal, cMetal));
     const rails = (parent, at, u0, u1, posts, when) => {
       const down = -(90 - SLOPE), feet = posts.map((u) => shift(u, NR0, 0));
       // (The posts stand on shoes that slide along the frame.)
@@ -1094,7 +1096,8 @@ export function buildJet(ac, kit, S) {
       line("doorRailMid", posts[0], posts[posts.length - 1], 0.5, 0.009, -0.027); // (on the outer side of the posts: the rail passes it as they fold)
     };
     const steps = [], uEnd = joint ?? len - 0.03, mainFrame = I;
-    nodes.doorStair = { parts: plates(0.02, uEnd), ...pose(ride), parent: "door", moving: true };
+    // (The Phenom 100's starts further down: its thick, narrow door frame is in the way of the top of it.)
+    nodes.doorStair = { parts: plates(ac.id === "phenom100" ? 0.11 : 0.02, uEnd), ...pose(ride), parent: "door", moving: true };
     for (const pt of nodes.doorStair.parts) pt.noAO = pt.noOcclude = true;
     folds.push({ node: "doorStair", axis: "z", deg: 0, stow: true });
     const lowAt = joint === null ? null : shift(joint, NJ, 0);
@@ -1117,7 +1120,7 @@ export function buildJet(ac, kit, S) {
     const worldOf = (nm) => { const q = nodes[nm], m = new THREE.Matrix4().compose(V(...q.translation), new THREE.Quaternion(...(q.rotation ?? [0, 0, 0, 1])), V(1, 1, 1)); return q.parent ? worldOf(q.parent).multiply(m) : m; };
     for (const f of folds) { const m = worldOf(f.node); for (const pt of nodes[f.node].parts) { const P = pt.geo.attributes.position; for (let i = 0; i < P.count; i++) { const q = V().fromBufferAttribute(P, i).applyMatrix4(m); stowed = Math.min(stowed, q.x); if (process.env.KIT_FOLDS) { const o = q.x - (halfW(q.z, q.y, 0) || 0) + 0.02; if (o > (pokes[f.node]?.[0] ?? 0)) pokes[f.node] = [+o.toFixed(3), +(q.y - D.y1).toFixed(2)]; } } } }
     if (process.env.KIT_FOLDS) console.log(`POKES ${ac.id} ${JSON.stringify(pokes)}`); // (stowed pieces through the skin)
-    const rail = { z: [+(sm - rz).toFixed(3), +(sm + rz).toFixed(3)], from: [+(hinge.x + top[0]).toFixed(3), +(hinge.y + top[1] + HR).toFixed(3)], to: [+(hinge.x + bot[0]).toFixed(3), +(hinge.y + bot[1] + HR).toFixed(3)] };
+    const rail = { ...(SIDES.length === 1 ? { one: true } : {}), z: [+(sm - rz).toFixed(3), +(sm + rz).toFixed(3)], from: [+(hinge.x + top[0]).toFixed(3), +(hinge.y + top[1] + HR).toFixed(3)], to: [+(hinge.x + bot[0]).toFixed(3), +(hinge.y + bot[1] + HR).toFixed(3)] };
     if (process.env.KIT_CABIN) console.log(`STAIR ${ac.id} slope ${SLOPE.toFixed(0)} door ${OPEN} treads ${n} rise ${rise.toFixed(3)} run ${run.toFixed(3)} width ${SWD.toFixed(2)} stairs ${len.toFixed(2)} door ${doorLen.toFixed(2)} joint ${joint?.toFixed(2)}`);
     if (process.env.KIT_FOLDS) console.log(`FOLDS ${JSON.stringify([{ node: "door", axis: "z", deg: OPEN }, ...folds])}`); // (for tools/preview-door.cjs)
     if (process.env.KIT_FOLDS) console.log(`HINGE ${hinge.x} ${hinge.y} ${hinge.z} ${-LIFT}`);
@@ -1450,7 +1453,7 @@ export function buildJet(ac, kit, S) {
   }
   for (const tz of CB.tables ?? []) for (const side of [1, -1]) {
     const fore = CB.rows.filter((q) => q.z > tz && q.facing === "aft").map((q) => q.z), aftZ = CB.rows.filter((q) => q.z < tz && q.facing !== "aft").map((q) => q.z);
-    const tl = Math.min(0.56, (fore.length && aftZ.length ? Math.min(...fore) - Math.max(...aftZ) : 9) - 0.46);
+    const tl = Math.min(0.56, (fore.length && aftZ.length ? Math.min(...fore) - Math.max(...aftZ) : 9) - 0.54); // (room for a tall pilot's knees while sitting down)
     // A polished table on a slim post, with a bright edge.
     inPut(soft(0.4, 0.026, tl, { r: 0.012, face: "y", n: [1, 1] }), cWood, faceOn("wood", "y", 0.42, tl + 0.04, "wood"), at(side * (SX + 0.07), LEDGE + 0.672, tz), { mat: XMAT.wood });
     add("body", part(box(0.404, 0.008, tl + 0.004, side * (SX + 0.07), LEDGE + 0.668, tz), MAT.metal, C("#cdb083"), { ...INSIDE, spot: "brass" }));
@@ -1784,10 +1787,12 @@ const vestX = Math.min(WELLX - 0.085, halfW(zc, AISLE + 1.0) - LIN - 0.02);
       const wide = Math.min(wallAt((sofa.z0 + sofa.z1) / 2), halfW((sofa.z0 + sofa.z1) / 2, LEDGE + 0.02) - LIN) - 0.36, hx = wide - 0.03, drop = hx - 0.47 < aisleHalf ? LEDGE - AISLE : 0;
       for (const z of [sofa.z0 + 0.3, sofa.z1 - 0.3]) lounge.push({ kind: "pax", hip: [r3(sofa.side * hx), L(LEDGE + 0.5), r3(z)], facing: sofa.side * 90, rec: 0.2, ...(drop > 0.01 ? { floor: r3(0.5 + drop) } : {}), stand: [r3(by || sofa.side * -0.02), r3(clamp(z, z0 + 0.02, aisleZ1))] });
     }
+    // (Between the pilots' seats: hardly off the middle, or a tall head stands in a headrest.)
+    const MIDDLE = clamp((CX - 0.33) * 0.35, 0.015, 0.07);
     rig.cabin = {
       ...(AISLE < LEDGE - 0.01 ? { ledge: r3(aisleHalf) } : {}),
       floors: floors.map((f) => f.map((v, i) => (i < 4 ? r3(v) : v))),
-      stairs: { z: [r3(zs - 0.04), r3(zs + 0.04)], steps: steps.map((st) => ({ x: st.x, y: L(st.y) })), sill: [r3(sillX), L(D.y0)], rail: { z: doorRig.rail.z.map(r3), from: [r3(doorRig.rail.from[0]), L(doorRig.rail.from[1])], to: [r3(doorRig.rail.to[0]), L(doorRig.rail.to[1])] } },
+      stairs: { z: [-0.04, 0.04].map((o) => r3((doorRig.rail.z[0] + doorRig.rail.z[1]) / 2 + o)), steps: steps.map((st) => ({ x: st.x, y: L(st.y) })), sill: [r3(sillX), L(D.y0)], rail: { ...(doorRig.rail.one ? { one: true } : {}), z: doorRig.rail.z.map(r3), from: [r3(doorRig.rail.from[0]), L(doorRig.rail.from[1])], to: [r3(doorRig.rail.to[0]), L(doorRig.rail.to[1])] } },
       door: {
         kind: "airstair",
         parts: [{ node: "door", axis: "z", deg: doorRig.open }, ...doorRig.folds.map((f) => ({ ...f, deg: r3(f.deg), ...(f.slide ? { slide: r3(f.slide) } : {}) }))],
@@ -1796,8 +1801,8 @@ const vestX = Math.min(WELLX - 0.085, halfW(zc, AISLE + 1.0) - LIN - 0.02);
         inside: [r3(vestX - 0.04), r3(Math.min(zm, front))],
       },
       seats: [
-        { kind: "pilot", hip: [r3(CX), L(FY + 0.5), r3(PZ - 0.75)], facing: 0, rec: 0.2, stand: [0.07, r3(standZ)] },
-        { kind: "copilot", hip: [r3(-CX), L(FY + 0.5), r3(PZ - 0.75)], facing: 0, rec: 0.2, stand: [-0.07, r3(standZ)] },
+        { kind: "pilot", hip: [r3(CX), L(FY + 0.5), r3(PZ - 0.75)], facing: 0, rec: 0.2, stand: [MIDDLE, r3(standZ)] },
+        { kind: "copilot", hip: [r3(-CX), L(FY + 0.5), r3(PZ - 0.75)], facing: 0, rec: 0.2, stand: [-MIDDLE, r3(standZ)] },
         ...pax,
         ...lounge,
       ],

@@ -96,8 +96,8 @@ export const CHALLENGER3500: Rig = {
     ],
     "stairs": {
       "z": [
-        6.44,
-        6.52
+        6.43,
+        6.51
       ],
       "steps": [
         {
@@ -329,7 +329,7 @@ export const CHALLENGER3500: Rig = {
         "facing": 0,
         "rec": 0.2,
         "stand": [
-          0.07,
+          0.06649999999999999,
           6.86
         ],
         "headroom": 3.427
@@ -344,7 +344,7 @@ export const CHALLENGER3500: Rig = {
         "facing": 0,
         "rec": 0.2,
         "stand": [
-          -0.07,
+          -0.06649999999999999,
           6.86
         ],
         "headroom": 3.427
