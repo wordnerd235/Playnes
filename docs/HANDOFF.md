@@ -6,7 +6,7 @@ and the model section of `docs/SETUP.md`.
 
 ## Start here (state on 25 Dec 2026)
 
-- **Live on /test/, /test2/, /test3/**: the newest commit named "Test3 photo map: all the trees" or later (24 Dec: the Mobile test area), then "Photo map in pieces".
+- **Live on /test/, /test2/, /test3/**: the newest commit named "Test3 cabins: each of the 12 jets" or later (24 Dec: the Mobile test area), then "Photo map in pieces".
 - **25 Dec 2026: the owner's list after testing on the iPad.** Cabins, doors and models are Test3 only; flying, sound and clouds are shared.
   *Doors* (`walker.ts`): a door shuts only when nobody is on it; your own pilot steps clear first (`doorSpot`, `steer`). Door and seat both in reach: two
   buttons (`actionLabel` / `otherLabel`; B, Q). *Cabin camera*: stays inside on sofas and steps; the see-through cut that rolled seats up is gone.
@@ -67,7 +67,7 @@ and the model section of `docs/SETUP.md`.
   A stand-up spot outside that lane let the pilot sink half a metre into the floor: `stand()` keeps it inside.
   `soft(..., { even: true })`: for blocks bent afterwards; without it slits open along their edges (`holes.py` finds them).
   The ceiling rail stops at the entry door (its posts swing through there: `rails.py`).
-  *Pictures from the real game*: `tools/shot-cabins.cjs`. Files are 6-15% bigger, the number of draws is the same to +1.
+  *Pictures from the real game*: `tools/shot-cabins.cjs`. Files are 8-18% bigger, the number of draws is the same to +1. All 33 browser checks passed.
   Left: at tables for four only the aisle seats can be sat in; hands brush seat backs for a moment in narrow places.
 - **24 Dec 2026 (3): the owner's list of 23 Dec.** All on the branch; new models and pilot movement are Test3 only, the rest is shared.
   *Pilot movement* (`src/next/moves.ts`, `walker.ts`, `pose.ts`): new gait on steps (one foot per step, a hand on the forward rail),

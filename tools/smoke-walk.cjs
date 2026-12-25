@@ -72,7 +72,7 @@ const path = require("path");
   check(!!w && w.door < 1.5, `standing at the door (${w && w.door.toFixed(2)} m)`);
   check(!(await page.isVisible(".hud-top")), "flight HUD hidden while walking");
   check(await page.isVisible(".walk-pad"), "walking controls shown");
-  check(await page.isVisible(".walk-btn.action"), "Climb in button at the door");
+  check(await page.isVisible(".walk-btn.action:not(.other)"), "Climb in button at the door");
   await shot("1-first-person");
 
   // Walk forward (away from the playne) for a few seconds.
@@ -90,7 +90,7 @@ const path = require("path");
   const moved = Math.hypot((w.lat - before.lat) * 111320, (w.lon - before.lon) * 111320 * Math.cos((w.lat * Math.PI) / 180));
   check(moved > 1, `walks with W (${moved.toFixed(1)} m)`);
   check(Math.abs(w.h - before.h) < 3, `stays on the ground (${(w.h - before.h).toFixed(2)} m)`);
-  check(!(await page.isVisible(".walk-btn.action")), "no Climb in button away from the door");
+  check(!(await page.isVisible(".walk-btn.action:not(.other)")), "no Climb in button away from the door");
   await shot("2-walked");
 
   // Over-the-shoulder view, turn around with the arrows.
@@ -135,7 +135,7 @@ const path = require("path");
     w.lon = p.lon + (p.door.z * Math.sin(hr) + right * Math.cos(hr)) / (111320 * Math.cos((p.lat * Math.PI) / 180));
   });
   await page.waitForTimeout(1200);
-  check(await page.isVisible(".walk-btn.action"), "Climb in button back at the door");
+  check(await page.isVisible(".walk-btn.action:not(.other)"), "Climb in button back at the door");
   await page.keyboard.press("e");
   const climbed = await page.waitForFunction(() => !window.playnes.flight.walker, null, { timeout: 90000 }).then(() => true, () => false);
   if (!climbed) console.log("info", JSON.stringify(await page.evaluate(() => { const w = window.playnes.flight.walker; return { where: w.where, label: w.actionLabel(), door: w.doorDistance() }; })));
