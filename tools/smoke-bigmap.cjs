@@ -18,7 +18,7 @@ const { chromium } = require("playwright");
     const out = {}; const run = async (name, n, step) => { made = 0; const L = []; for (let i = 0; i < n; i++) { step(i); await frame(); L.push(blue()); } await new Promise((q) => setTimeout(q, 1500)); const end = blue(); out[name] = { blankMax: +Math.max(...L).toFixed(1), blankAtEnd: +end.toFixed(1), made }; };
     await run("zoom in", 60, () => map.zoom(1, 1 / 30)); await run("move", 60, () => map.pan(-1, 0, 1 / 30)); await run("zoom out", 55, () => map.zoom(-1, 1 / 30)); await run("move wide", 40, () => map.pan(-0.7, 0, 1 / 30));
     return out; });
-  let failed = false;
-  for (const [k, v] of Object.entries(r)) { const ok = v.blankMax <= v.blankAtEnd + 6 && v.made < 80; failed ||= !ok; console.log(`${ok ? "ok  " : "FAIL"} ${k}: at most ${v.blankMax}% blank (${v.blankAtEnd}% is sea in the end), ${v.made} marks made`); }
+  let failed = false, sea = 0; // (plain blue is also the sea in view when a move starts or ends)
+  for (const [k, v] of Object.entries(r)) { const ok = v.blankMax <= Math.max(sea, v.blankAtEnd) + 6 && v.made < 80; sea = v.blankAtEnd; failed ||= !ok; console.log(`${ok ? "ok  " : "FAIL"} ${k}: at most ${v.blankMax}% blank (${v.blankAtEnd}% is sea in the end), ${v.made} marks made`); }
   await p.screenshot({ path: require("path").join(process.argv[3], "bigmap.png") }); console.log(errors.length ? errors.join("\n") : "no page errors"); await b.close(); process.exit(failed || errors.length ? 1 : 0);
 })().catch((e) => { console.log("FAILED", e.message.slice(0, 300)); process.exit(1); });

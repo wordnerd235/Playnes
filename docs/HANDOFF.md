@@ -6,7 +6,24 @@ and the model section of `docs/SETUP.md`.
 
 ## Start here (state on 26 Dec 2026)
 
-- **Live on /test/, /test2/, /test3/**: 0465c45 (26 Dec 2026), the whole second round below. Main game still built from `.stable-ref`.
+- **Live on /test/, /test2/, /test3/**: LIVEHASH (26 Dec 2026), the third round below. Main game still built from `.stable-ref`.
+- **26 Dec 2026 (3): the owner's photos of the misses.** Lesson, in the owner's words "these misses": look from the pilot's own seat and in the game's own
+  conditions, not only at the part that was changed. Models are Test3 only; maps.ts, Night and the Moon are shared.
+  *Doorways* (`jet-kit.mjs` `FWD`): the pilots' seats and the side ledge stood across the front of the door in the Global 8000, Falcon 8X, G650ER and G700; those cockpits are
+  now 36-45 cm further forward (first the folded rail was blamed, wrongly). New checks: `DOOR=1 scripts/pilot/fixtures.py` (what stands in a doorway), `seen.py` (outside skin seen
+  from inside). Room maps (`src/next/rooms/`) must be made again after any such move.
+  *Windows*: a side window's frame ends where the windshield's begins (they overlapped on the Gulfstreams and the PC-12), dark ledge; the folded head-up glass is a real pane (was a wire loop).
+  *Parking brake* (`cockpit.mjs`): a small red T-handle on its own plate (it was a fat red bar through other switches).
+  *Landing gear* (`LEGS`): legs ahead of the flaps (20-119 cm of wing between), trailing arms, open wheel bays. The PC-24 and HondaJet are checked against the makers' drawings; the
+  other jets' wheelbases are not confirmed from a source.
+  *Engine mounts* (`cowl`, `mount`): shaped arms that blend into the body and the engine.
+  *Clouds* (`clouds3.ts`): the vertical streaks: sky at no distance (nothing there) was "moved" by a bogus amount while the view turned.
+  *Big map* (`maps.ts` `standIn`, `marks`): it was painted blank at every zoom step until the new pictures came, and every marker was made again. Now what is loaded stands in, and markers only move.
+  `tools/smoke-bigmap.cjs`.
+  *Night* (Free Flight, Test2 and Test3; `engine3.ts` `moonlitNight`): dark, near a full Moon, the Moon about 10 degrees up in the east. "Now" keeps the Moon at its real place, often too high for
+  the view behind the playne; and black night clouds hid it: they are moonlit now, and the disc is twice its real size and brighter. The map's light is unchanged. `tools/smoke-moon.cjs`.
+  *Phones* (`PHONE_POINTS`): Test3 drew 1 in 9 of the screen's points with no edge smoothing; now about 1 in 4 with it. iPads were 1 in 4 with it already: unchanged.
+  *Photo map, Tri-Cities*: big plain buildings outside cities are metal sheds, not three-storey offices (`photo_shapes.py` `style`); uploaded. New York and Mobile not made again.
 - **26 Dec 2026: the owner's model and movement checks, second round.** Models and movement are Test3 only; hangar, controls, F-16 view, clouds are shared.
   *Hangar crash* (`src/ui/planeSpin.ts`, `modelStore.ts`): every card opened its own 3D view and never closed its pictures (45 MB a playne: 655 MB after 15); now one view for all, emptied each time.
   *Landing gear and tails* (`jet-kit.mjs`, `tail.mjs`): the wheels stand clear of legs and doors, wheel counts and door shapes as on each real one; the PC-12's
@@ -1194,22 +1211,20 @@ and the model section of `docs/SETUP.md`.
         stay clear, and do the rails fold without touching anything? (Two things in reach: two buttons; B on the controller is the second one.)
   - [ ] You: the new cockpits, all 15 (each now laid out like the real aircraft), by day and after dark: which look wrong, and can you read the
         screens and switches?
-  - [ ] You: the new cabins of the 12 jets: walk through each, sit on the sofas and the beds (G650ER, G700, Global 8000), by day and after dark. Fancy enough,
-        does each feel like its own jet, and is it still smooth?
-  - [ ] You: the hangar with the controller: pick many playnes one after another. No stutter, no crash?
   - [ ] You: up and down a jet's steps in third person: do the arms and hands look natural on the rails now?
   - [ ] You: walk the aisles, narrow (Phenom 100, HondaJet, PC-12) and wide: no holding on any more, a sidestep where it is tight. Natural?
-  - [ ] You: the F-16 from the pilot's seat: turn hard and look left and right. Does the view stay with the cockpit, and the green figures on the glass?
-  - [ ] You: controller: LB / RB zoom on the big map and on foot (read a cockpit screen). Right speed and range?
-  - [ ] You: touch controls: the throttle's new labels and percentage, on the iPad and the iPhone.
-  - [ ] You: Free Flight at "Now" after dark: the Moon. Right size and brightness?
-  - [ ] You: a jet's galley and the divider behind the cockpit: do they look built in now?
+  - [ ] You: Free Flight at "Night" (new) and at "Now" after dark: do you see the Moon? Right size and brightness?
+  - [ ] You: from the captain's seat of the Global 8000, Falcon 8X and a Gulfstream, look back at the door and round the windows: nothing through anything?
+  - [ ] You: the parking brake (small red handle on the centre pedestal): fine now?
+  - [ ] You: the wheels' place under the wings, and the engine mounts, on a few jets: right now?
+  - [ ] You: the big map: zoom and move. Is the flicker gone?
+  - [ ] You: the iPhone over Tri-Cities, photo map: sharper, and do the hangars look like hangars?
   - [ ] You: first person, sitting: look round as far as it goes. No bit of your own head or hair any more?
   - [ ] You: a walk round the models: wheels, their legs and doors (all; PC-12 first), tails (PC-12, Falcon 8X, Praetor, Latitude), HondaJet engine
         mounts, stairs folded (no bar through the floor), the F-16's canopy edge and wheel doors, the Chinook's side sensors and ceiling panel.
   - [ ] You: climb into and out of the Cessna in third person (new way in, foot on the step): natural?
   - [ ] You: the PC-12's sound and its propeller from the cockpit; the Chinook's ramp, open, shut and moving.
-  - [ ] You: look around quickly under the clouds: is the smear gone?
+  - [ ] You: look around, and up and down, under the clouds: are the smear and the streaks gone?
   - [ ] You: the pink path: does it show every time you pick an airport on the small map?
   - [ ] You: the new flight physics: a big jet's takeoff and landing (longer), Denver or Aspen, the F-16's afterburner and hard
         turns, gliding the Cessna at 68 knots. Realistic, and still fun?
@@ -1224,8 +1239,6 @@ and the model section of `docs/SETUP.md`.
         seeing each other climb, sit, walk and jump.
   - [ ] You: your pilot's head and feet in the Phenoms, HondaJet and PC-12 (try the tallest pilot):
         walking, the steps, and getting into the pilot's seat.
-  - [ ] You: turns: the F-16 (it turned far too fast after the physics update, fixed 25 Dec) and a jet or two, stick all the way over, and over with
-        some pull: as tight as they should be, and still easy to fly?
   *Test2 on the iPad (Google mode unless said):*
   - [ ] You: Home Screen app (Test2 or Test3): is the top strip sharp now? If not, does the full screen button on
         the home screen (top right) get rid of it?
