@@ -5,6 +5,7 @@
 
 import { Cartesian3, Color } from "cesium";
 import { LANDMARKS } from "../data/airports.ts";
+import type { Landmark } from "../data/landmarks.ts";
 import type { Engine, EngineLabel, LabelSet } from "../engine/types.ts";
 import type { LatLon } from "../sim/geo.ts";
 import { landmarkTitle, placeFont, placeReach, type Place } from "./placeData.ts";
@@ -108,13 +109,14 @@ export class LandmarkPins {
   private labels: LabelSet;
   private items: EngineLabel[] = [];
 
-  constructor(engine: Engine, groundHeight: (lat: number, lon: number) => number) {
+  /** top: how high each landmark reaches on this map (m, the map's own heights). */
+  constructor(engine: Engine, top: (l: Landmark) => number) {
     this.labels = engine.labels();
     const gold = Color.fromCssColorString("#ffc61a");
     const rim = Color.fromCssColorString("#7a4a00");
     const dark = Color.fromCssColorString("#1d2733");
     for (const l of LANDMARKS) {
-      const pos = Cartesian3.fromDegrees(l.lon, l.lat, groundHeight(l.lat, l.lon) + 90);
+      const pos = Cartesian3.fromDegrees(l.lon, l.lat, top(l) + 45);
       this.items.push(
         this.labels.add({ position: pos, text: "★", font: "900 44px system-ui, sans-serif", fill: gold, outline: rim, outlineWidth: 4, liftPx: 30, scaleNear: 1, scaleFar: 0.55, maxDistance: 32_000 }),
         this.labels.add({ position: pos, text: landmarkTitle(l.spoken), font: "800 20px system-ui, -apple-system, sans-serif", fill: Color.WHITE, outline: dark, outlineWidth: 5, liftPx: 0, scaleNear: 1, scaleFar: 0.55, maxDistance: 32_000 }),

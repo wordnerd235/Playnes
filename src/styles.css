@@ -738,6 +738,32 @@ label.check input { flex: none; }
   .lever-notches span { font-size: 12px; line-height: 15px; }
 }
 @media (max-height: 450px) { .lever { height: 150px; } }
+/* On a phone the names button sat on the throttle's GO!, and the co-pilot's words covered the playne (26 Dec 2026):
+   the button (and the friends' ones) go under the speed, the words are smaller. */
+@media (max-height: 450px) {
+  .names-btn, .group-hud-btn { right: auto; top: calc(118px + var(--safe-t)); height: 44px; }
+  .names-btn { left: calc(max(12px, var(--safe-l)) + 114px); }
+  .group-hud-btn { left: calc(max(12px, var(--safe-l)) + 176px); }
+  .group-hud-btn.say { right: auto; left: calc(max(12px, var(--safe-l)) + 238px); }
+  .caption { top: calc(166px + var(--safe-t)); font-size: 15px; gap: 8px; padding: 6px 14px 6px 8px; border-radius: 16px; }
+  .caption.tower { font-size: 14px; }
+  .caption-who { font-size: 24px; }
+  /* School and charters: every card in view. */
+  .lesson-row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .lesson { min-height: 128px; padding: 8px 6px; gap: 4px; border-radius: 18px; box-shadow: 0 5px 0 rgba(0,0,0,.18); }
+  .lesson-icon { font-size: 38px; }
+  .lesson-num { top: 6px; left: 10px; font-size: 16px; }
+  .lesson-title { font-size: 15px; }
+  .charter-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .charter-card { padding: 10px 8px; gap: 4px; border-radius: 18px; min-height: 0; }
+  .charter-top { font-size: 34px; }
+  .charter-route { font-size: 17px; }
+  .charter-name { font-size: 18px; }
+  .charter-blurb { font-size: 13px; }
+  .charter-meta { font-size: 13px; gap: 8px; }
+  .charter-meta .reward { padding: 2px 8px; }
+  .charter-go { font-size: 16px; padding: 6px 18px; margin-top: 2px; }
+}
 
 /* Optional performance readout (grown-up setting): top middle, under the route bar, clear of the controls. */
 .perf-stats { position: fixed; left: 50%; top: calc(var(--safe-t, 0px) + 66px); transform: translateX(-50%); margin: 0; padding: 4px 8px; border-radius: 8px; background: rgba(0,0,0,.55); color: #fff; font: 600 10px/1.35 ui-monospace, Menlo, monospace; pointer-events: none; z-index: 50;

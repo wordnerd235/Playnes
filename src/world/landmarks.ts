@@ -16,6 +16,7 @@ import {
   type Scene,
 } from "cesium";
 import { LANDMARKS } from "../data/airports.ts";
+import type { Landmark } from "../data/landmarks.ts";
 import { landmarkTitle } from "./placeData.ts";
 
 /** Star-on-a-stem pin, drawn once. */
@@ -54,14 +55,14 @@ export class LandmarkMarkers {
   private pins: BillboardCollection;
   private labels: LabelCollection;
 
-  constructor(private scene: Scene, groundHeight: (lat: number, lon: number) => number) {
+  constructor(private scene: Scene, top: (l: Landmark) => number) {
     this.pins = scene.primitives.add(new BillboardCollection({ scene })) as BillboardCollection;
     this.labels = scene.primitives.add(new LabelCollection({ scene })) as LabelCollection;
     const img = pinImage();
     const show = new DistanceDisplayCondition(0, 32000);
     const scale = new NearFarScalar(1500, 1.0, 30000, 0.55);
     for (const l of LANDMARKS) {
-      const pos = Cartesian3.fromDegrees(l.lon, l.lat, groundHeight(l.lat, l.lon) + 90);
+      const pos = Cartesian3.fromDegrees(l.lon, l.lat, top(l) + 45);
       this.pins.add({
         position: pos,
         image: img,

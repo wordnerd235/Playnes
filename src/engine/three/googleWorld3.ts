@@ -4,6 +4,8 @@
 // (groundIndex.ts, the one place the ground is read); runway heights measured on purpose
 // (a small camera over each point); Google's credits; and the place names and landmark stars.
 
+import { geoid } from "../../data/geoid.ts";
+import { landmarkTop } from "../../data/landmarks.ts";
 import { Vector3 } from "three";
 import { ALL_AIRPORTS } from "../../data/airports.ts";
 import type { LatLon } from "../../sim/geo.ts";
@@ -97,7 +99,7 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
   // ---- Clouds, landmark stars and place names (no cartoon trees or houses here) ----
   const scenery = new Scenery(engine, null, q === "high" ? 1 : q === "medium" ? 0.75 : 0.4);
   const labelGround = (lat: number, lon: number) => (cartoon?.inside(lat, lon) ? cartoon.height(lat, lon) : roughGround(lat, lon));
-  const pins = new LandmarkPins(engine, labelGround);
+  const pins = new LandmarkPins(engine, (l) => landmarkTop(l) + geoid(l.lat, l.lon));
   const places = new PlaceNames(engine, labelGround);
 
   // ---- Detail: base x frame-rate governor x speed ----

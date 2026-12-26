@@ -1,5 +1,6 @@
 """Writes src/data/landmarkHeights.json: how high (m above the sea) to fly past each landmark of
-src/data/landmarks.ts: 170 m over the highest ground within 2.5 km, or 60 m over what stands there.
+src/data/landmarks.ts: 170 m over the highest ground within 2.5 km, or 60 m over what stands there;
+and the height of the ground at the landmark itself.
 Run:  python3 scripts/world/landmark-heights.py <folder for the elevation tiles>   (the same as hills.py)
 """
 import io, json, math, os, subprocess, sys, urllib.request
@@ -26,6 +27,6 @@ for m in L:
     kx = 111320 * math.cos(math.radians(m["lat"]))
     top = max(dem(m["lat"] + n / 111320, m["lon"] + e / kx) for n in range(-2500, 2501, 100) for e in range(-2500, 2501, 100) if n * n + e * e < 2500 ** 2)
     here = dem(m["lat"], m["lon"])
-    out[m["id"]] = round(max(top + 170, here + m.get("tall", 0) * 0.3048 + 60))
-    print(m["id"], round(here), round(top), out[m["id"]])
-json.dump(out, open(f"{ROOT}/src/data/landmarkHeights.json", "w"), indent=0)
+    out[m["id"]] = [round(max(top + 170, here + m.get("tall", 0) * 0.3048 + 60)), round(here)]
+    print(m["id"], round(top), *out[m["id"]])
+open(f"{ROOT}/src/data/landmarkHeights.json", "w").write("{\n" + ",\n".join(f'"{k}": [{a}, {b}]' for k, (a, b) in out.items()) + "\n}\n")

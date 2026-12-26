@@ -246,6 +246,9 @@ export function standOff(door: readonly number[], length: number): { x: number; 
 /** Speed brakes stay in with the power lever above this, as on real jets. */
 const SPEEDBRAKE_LEVER = 0.7;
 
+/** How far the camera swings towards a landmark a deg off the nose: it comes into view beside the playne, not hidden behind it. */
+const besidePlayne = (a: number): number => Math.sign(a) * clamp(Math.abs(a) - 15, 0, 60);
+
 export class FlightSession {
   onDone: (r: FlightResult) => void = () => {};
   paused = false;
@@ -3345,7 +3348,7 @@ export class FlightSession {
     const s = this.s;
     // Past a landmark: look towards it (as far as the playne still belongs in the picture).
     const f = this.phase === "cruise" ? this.fly : null;
-    const cam = this.view.updateCamera(s, dt, f && !f.waiting ? clamp(angleDiff(bearing(s, f.lm), s.heading) * 0.7, -55, 55) : 0);
+    const cam = this.view.updateCamera(s, dt, f && !f.waiting ? besidePlayne(angleDiff(bearing(s, f.lm), s.heading)) : 0);
     // Never let the camera fly through a hoop (it would fill the screen with a yellow flash).
     for (const h of this.hoops) {
       if (!h.model || !h.model.show || h.state === "ahead") continue;

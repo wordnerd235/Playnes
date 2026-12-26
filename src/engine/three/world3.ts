@@ -117,7 +117,7 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
   const buildings = cartoon ? new AirportBuildings(engine, cartoon) : null;
   const onPhoto = (lat: number, lon: number) => (photo ? photo.covers(lat, lon) : false);
   // Landmark stars and (a HUD button) town and city names, on every map in Test2.
-  const pins = new LandmarkPins(engine, ground);
+  const pins = new LandmarkPins(engine, (l) => ground(l.lat, l.lon) + (l.tall ?? 0) * 0.3048);
   const places = new PlaceNames(engine, ground);
   if (photo) {
     scenery.realTrees = PHOTO_GAIN !== 1;

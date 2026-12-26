@@ -4,6 +4,8 @@
 //   basic  - key-free globe with Cesium's bundled Natural Earth imagery (works offline; flat)
 // The rest of the game only talks to the World interface, so switching is a settings change.
 
+import { geoid } from "../data/geoid.ts";
+import { landmarkTop } from "../data/landmarks.ts";
 import {
   Color,
   BoundingSphere,
@@ -214,7 +216,7 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
     buildings.onLoaded = () => scenery.refreshProps();
   }
   // Star pins over the landmarks (every map type), standing on the ground below them.
-  const markers = new LandmarkMarkers(w.widget.scene, (lat, lon) => cartoon?.height(lat, lon) ?? 0);
+  const markers = new LandmarkMarkers(w.widget.scene, (l) => (kind === "google" || kind === "ion" || !cartoon ? landmarkTop(l) + geoid(l.lat, l.lon) : cartoon.height(l.lat, l.lon) + (l.tall ?? 0) * 0.3048));
   // Town and city names (a button in Google mode; the cartoon map has its own look).
   // Ground height for the labels: the offline terrain where it reaches, else the elevation of
   // the nearest airport (good to a few hundred meters, plenty for a floating name).

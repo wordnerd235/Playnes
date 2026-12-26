@@ -15,7 +15,9 @@ export interface Landmark extends LatLon {
 }
 
 /** A height above the sea (m) that passes low but safely over everything within 2.5 km. */
-export const landmarkHeight = (id: string): number => (HEIGHTS as Record<string, number>)[id] ?? 2500;
+export const landmarkHeight = (id: string): number => (HEIGHTS as unknown as Record<string, [number, number]>)[id]?.[0] ?? 2500;
+/** The top of a landmark, m above the sea (its star floats over it). */
+export const landmarkTop = (l: Landmark): number => ((HEIGHTS as unknown as Record<string, [number, number]>)[l.id]?.[1] ?? 0) + (l.tall ?? 0) * 0.3048;
 
 export const LANDMARKS: Landmark[] = [
   { id: "grandfather", spoken: "Grandfather Mountain", lat: 36.0967, lon: -81.8317, fact: "It has a swinging bridge way up high!" },
