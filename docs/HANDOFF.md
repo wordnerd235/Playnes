@@ -6,7 +6,7 @@ and the model section of `docs/SETUP.md`.
 
 ## Start here (state on 26 Dec 2026)
 
-- **Live on /test/, /test2/, /test3/**: the newest commit named "Test3 cabins: each of the 12 jets" or later (24 Dec: the Mobile test area), then "Photo map in pieces".
+- **Live on /test/, /test2/, /test3/**: 0465c45 (26 Dec 2026), the whole second round below. Main game still built from `.stable-ref`.
 - **26 Dec 2026: the owner's model and movement checks, second round.** Models and movement are Test3 only; hangar, controls, F-16 view, clouds are shared.
   *Hangar crash* (`src/ui/planeSpin.ts`, `modelStore.ts`): every card opened its own 3D view and never closed its pictures (45 MB a playne: 655 MB after 15); now one view for all, emptied each time.
   *Landing gear and tails* (`jet-kit.mjs`, `tail.mjs`): the wheels stand clear of legs and doors, wheel counts and door shapes as on each real one; the PC-12's
