@@ -29,7 +29,7 @@ function model(look) {
     const g = joinPieces(kit, piecesOf(look), "_ROUND", null), n = new DataView(g.buffer).getUint32(12, true), j = JSON.parse(new TextDecoder().decode(g.subarray(20, 20 + n)));
     const get = (i, T, w) => { const a = j.accessors[i], v = j.bufferViews[a.bufferView]; return new T(g.buffer.slice(28 + n + v.byteOffset, 28 + n + v.byteOffset + a.count * w * T.BYTES_PER_ELEMENT)); };
     const a = j.meshes[0].primitives[0].attributes;
-    models.set(key, { j, pos: get(a.POSITION, Float32Array, 3), jo: get(a.JOINTS_0, Uint8Array, 4), we: get(a.WEIGHTS_0, Uint8Array, 4), idx: get(j.meshes[0].primitives[0].indices, Uint16Array, 1), ibm: get(j.skins[0].inverseBindMatrices, Float32Array, 16) });
+    models.set(key, { j, pos: get(a.POSITION, Float32Array, 3), jo: get(a.JOINTS_0, Uint8Array, 4), we: get(a.WEIGHTS_0, Uint8Array, 4), idx: Uint16Array.from(j.meshes.flatMap((m) => [...get(m.primitives[0].indices, Uint16Array, 1)])), ibm: get(j.skins[0].inverseBindMatrices, Float32Array, 16) });
   }
   return models.get(key);
 }

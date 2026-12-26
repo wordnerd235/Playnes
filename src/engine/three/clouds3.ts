@@ -8,7 +8,7 @@
 //   of the painted puffy clouds. Phones keep the painted ones (the governor and the look tiers
 //   step down to them if frames get slow).
 
-import { Color, Data3DTexture, LinearFilter, LinearMipMapLinearFilter, Mesh, NoColorSpace, PlaneGeometry, Quaternion, RedFormat, RepeatWrapping, ShaderMaterial, TextureLoader, Uniform, Vector2, Vector3, type PerspectiveCamera, type Scene, type Texture, type WebGLArrayRenderTarget, type WebGLRenderer, type WebGLRenderTarget } from "three";
+import { Color, Data3DTexture, LinearFilter, LinearMipMapLinearFilter, Matrix4, Mesh, NoColorSpace, PlaneGeometry, Quaternion, RedFormat, RepeatWrapping, ShaderMaterial, TextureLoader, Uniform, Vector2, Vector3, type PerspectiveCamera, type Scene, type Texture, type WebGLArrayRenderTarget, type WebGLRenderer, type WebGLRenderTarget } from "three";
 import { CloudsEffect, CLOUD_SHAPE_DETAIL_TEXTURE_SIZE, CLOUD_SHAPE_TEXTURE_SIZE } from "@takram/three-clouds";
 import { DataTextureLoader, parseUint8Array, STBNLoader } from "@takram/three-geospatial";
 import type { AerialPerspectiveEffect, PrecomputedTextures } from "@takram/three-atmosphere";
@@ -211,10 +211,19 @@ const SETTLE_GLSL = `  vec2 softUv = (gl_FragCoord.xy - jitterOffset) / (4.0 * v
  * Looking around quickly, that slow drift left the clouds smeared for most of a second (owner, 25 Dec
  * 2026). While the view swings, and for a third of a second after, the memory lets go sooner (uStir,
  * stirFor: not in the game's own turns, where the flicker would show). And see EDGE_GLSL.
+ *
+ * That still left boxes and upright streaks where new sky came in (owner, 26 Dec 2026: "still visible", looking round
+ * as the avatar): each new point had one single ray to go by. So for its first 16 frames in the picture (counted back
+ * along the way it came: `age`) a point is the running average of the smooth blend, as after a restart (SETTLE_GLSL);
+ * and while the view swings the memory is read with a sharper filter, or it gets blurrier with every frame. Measured
+ * right after half a second's quick turn: 8.5% of the points clearly wrong -> 7.5%, and none of it boxes.
  */
 const KEEP_GLSL = `  bool covered = currentColor.a <= 0.0 && texelFetch(depthVelocityBuffer, lowResCoord, 0).r < 40000.0;
   vec4 kept = mix(historyColor, clippedColor, covered ? 1.0 : max(uDrift, 0.15 * uStir));
-  outputColor = currentFrame ? mix(kept, currentColor, covered ? 1.0 : mix(fresh, 0.5, uStir)) : kept;`;
+  outputColor = currentFrame ? mix(kept, currentColor, covered ? 1.0 : mix(fresh, 0.5, uStir)) : kept;
+  vec2 tEdge = vec2(velocity.x > 0.0 ? vUv.x : 1.0 - vUv.x, velocity.y > 0.0 ? vUv.y : 1.0 - vUv.y) / max(abs(velocity), vec2(1e-7));
+  float age = floor(min(tEdge.x, tEdge.y));
+  if (age < 16.0 && !covered) outputColor = mix(historyColor, soft, 1.0 / (age + 1.0));`;
 
 /**
  * How far each point moved is read from the 9 points round it; at the picture's rim some of those lie
@@ -226,6 +235,25 @@ const EDGE_GLSL: [string, string] = [
   "vec4 getClosestFragment(const ivec2 coord) {",
   "vec4 getClosestFragment(const ivec2 at) {\n  ivec2 coord = clamp(at, ivec2(1), textureSize(depthVelocityBuffer, 0) - 2);",
 ];
+
+/**
+ * Where each point was in the last frame, exactly. The library takes it from one of the nine points round it (the nearest
+ * to the camera), worked out for that point's own place, up to 8 pixels away: turning, those move by different
+ * amounts, and every frame's memory is made from the last one's. A turn moves every point by an
+ * amount known exactly from the two views (uTurn: this view's point to the last view's, far away), so that is
+ * worked out for the point itself, and only the rest (how far the camera moved, small for a cloud) is borrowed.
+ */
+const MOTION_GLSL = `
+uniform mat4 uTurn;
+vec2 tWas(vec2 uv) { vec4 p = uTurn * vec4(uv * 2.0 - 1.0, 1.0, 1.0); return p.xy / p.w * 0.5 + 0.5; }
+vec2 tMoved(ivec2 low) {
+  low = clamp(low, ivec2(1), textureSize(depthVelocityBuffer, 0) - 2);
+  vec4 best = vec4(1e7, 0.0, 0.0, 0.0); ivec2 at = low;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec4 q = texelFetch(depthVelocityBuffer, low + ivec2(x, y), 0); if (q.r < best.r) { best = q; at = low + ivec2(x, y); } }
+  vec2 from = (vec2(at) * 4.0 + 2.0 + jitterOffset) / (4.0 * vec2(textureSize(colorBuffer, 0)));
+  return vUv - tWas(vUv) + best.gb - (from - tWas(from));
+}
+`;
 
 /**
  * (tCloud, 20 Dec: also held to what a cloud can be, light 0 or more and cover 0 to 1. The
@@ -267,8 +295,11 @@ function guardAgainstNaN(fx: CloudsEffect): void {
     ["outputShadowLength = shadowLength * METER_TO_LENGTH_UNIT;", "outputShadowLength = tSafe1(shadowLength * METER_TO_LENGTH_UNIT);"],
   ]);
   patch(cp.resolveMaterial, [
+    ["void temporalUpscale(", MOTION_GLSL + "void temporalUpscale("],
+    ["vec4 depthVelocity = getClosestFragment(lowResCoord);\n  vec2 velocity = depthVelocity.gb;", "vec2 velocity = tMoved(lowResCoord);"],
     ["uniform vec2 jitterOffset;", "uniform vec2 jitterOffset;\nuniform float uSince;\nuniform float uDrift;\nuniform float uStir;"],
     EDGE_GLSL,
+    ["vec4 historyColor = texture(colorHistoryBuffer, prevUv);", "vec4 historyColor = uStir > 0.01 ? mix(texture(colorHistoryBuffer, prevUv), tCloud(textureCatmullRom(colorHistoryBuffer, prevUv)), uStir) : texture(colorHistoryBuffer, prevUv);"],
     ["  if (currentFrame) {", SETTLE_GLSL],
     ["  outputColor = clippedColor;", KEEP_GLSL],
     [
@@ -380,11 +411,16 @@ export class VolumetricClouds {
     cp.resolveMaterial.uniforms.uSince = this.since;
     cp.resolveMaterial.uniforms.uDrift = this.drift;
     cp.resolveMaterial.uniforms.uStir = this.stir;
+    cp.resolveMaterial.uniforms.uTurn = this.turn;
+    const lens = new Matrix4().copy(camera.projectionMatrix);
     const before = new Quaternion().copy(camera.quaternion);
     const cloudUpdate = cp.update.bind(cp);
     cp.update = (r, frame, dt) => {
       this.drift.value = driftFor(dt);
       this.stir.value = stirFor(this.stir.value, before.angleTo(camera.quaternion), dt);
+      // (Ray of this view's point -> the world -> the last view's.)
+      this.turn.value.copy(lens).multiply(_m.makeRotationFromQuaternion(before.invert().multiply(camera.quaternion))).multiply(camera.projectionMatrixInverse);
+      lens.copy(camera.projectionMatrix);
       before.copy(camera.quaternion);
       cloudUpdate(r, frame, dt);
       this.since.value = Math.min(1000, this.since.value + 1);
@@ -401,6 +437,7 @@ export class VolumetricClouds {
   private readonly since = new Uniform(0);
   private readonly drift = new Uniform(0.06);
   private readonly stir = new Uniform(0);
+  private readonly turn = new Uniform(new Matrix4());
 
   private readonly fullPreset: "low" | "medium" | "high";
   /** The lighter look (owner, 22 Dec: on the iPad the 3D clouds cost ~7 ms of a 25 ms frame). */
@@ -562,3 +599,4 @@ export class VolumetricClouds {
 }
 
 const _clear = new Color();
+const _m = new Matrix4();

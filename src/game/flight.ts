@@ -3452,7 +3452,8 @@ export class FlightSession {
     const w = this.walker!;
     const pad = this.walkPad!;
     const k = this.d.controls.walkInput(dt);
-    if (k.turn || k.lookUp) w.addLook(k.turn * 110, k.lookUp * 70);
+    if (k.turn || k.lookUp) w.addLook((k.turn * 110) / w.zoom, (k.lookUp * 70) / w.zoom);
+    if (k.zoom) w.addZoom(k.zoom);
     if (k.view) w.toggleView();
     if (k.act) this.walkAction();
     if (k.other && w.link) w.act(true);

@@ -447,7 +447,7 @@ export function buildC172(ac, kit) {
     add("body", part(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => p.clone().add(V(0, 0.002, -0.036)))), 12, 0.005, 5), MAT.dark, cBlack));
     add("body", part(new THREE.BoxGeometry(0.03, 0.07, 0.05).applyMatrix4(T(side * 1.175, MR + 0.02, -0.085)), MAT.metal, C("#7c8186")));
     // A step on the leg, for climbing in.
-    add("body", part(new RoundedBoxGeometry(0.13, 0.014, 0.1, 2, 0.006).applyMatrix4(T(side * 0.8, 0.562, 0.02)), MAT.dark, cMetal));
+    add("body", part(new RoundedBoxGeometry(0.14, 0.014, 0.13, 2, 0.006).applyMatrix4(T(side * 0.9, 0.5, 0.01)), MAT.dark, cMetal));
     const W = V(side * 1.27, MR, 0);
     nodes[side > 0 ? "wheelL" : "wheelR"] = { parts: wheelParts(MR, MW), translation: [W.x, W.y, W.z], moving: true };
     rig.wheelRadius[side > 0 ? "wheelL" : "wheelR"] = MR;
@@ -766,7 +766,7 @@ export function buildC172(ac, kit) {
       // (Low and sideways, turning out as you go, so your head clears the roof and the wing:
       // checked with scripts/pilot/pose.mjs climb.)
       // (Test3's movement: near foot, sill, floor, the step on the gear leg, the front post and the rear edge of the doorway.)
-      entry: { foot: [0.86, 0, 0.46], sill: 0.54, floor: 0.71, step: [0.8, 0.57, 0.02], post: [0.53, 1.42, 0.93], rear: [0.55, 1.45, 0.06] },
+      entry: { foot: [0.86, 0, 0.46], sill: 0.54, floor: 0.71, step: [0.9, 0.507, -0.07], behind: [0.95, -0.52], post: [0.53, 1.42, 0.93], rear: [0.55, 1.45, 0.06] },
       path: [[1.3, 0, 0.6, 0], [1.05, 0.05, 0.55, 0.35], [0.8, 0.14, 0.45, 0.9]],
     },
     seats: [

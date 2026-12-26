@@ -22,6 +22,8 @@ export interface HudGlassRect {
   y: number;
   half: number;
   degHalf: number;
+  /** Seen at a slant (looking aside): where its corners are: top left, top right, bottom right, bottom left. */
+  corners?: { x: number; y: number }[];
 }
 
 const NS = "http://www.w3.org/2000/svg";
@@ -32,6 +34,14 @@ function s(tag: string, attrs: Record<string, string | number>, parent: Element)
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
   parent.append(e);
   return e;
+}
+
+/** CSS that puts a square of `px` pixels (its top left at 0, 0) onto four corners on screen, in perspective. */
+export function cornerPin(px: number, [a, b, c, d]: { x: number; y: number }[]): string {
+  const dx1 = b.x - c.x, dx2 = d.x - c.x, dx3 = a.x - b.x + c.x - d.x, dy1 = b.y - c.y, dy2 = d.y - c.y, dy3 = a.y - b.y + c.y - d.y;
+  const den = dx1 * dy2 - dx2 * dy1 || 1e-9, g = (dx3 * dy2 - dx2 * dy3) / den, h = (dx1 * dy3 - dx3 * dy1) / den;
+  const m = [(b.x - a.x + g * b.x) / px, (b.y - a.y + g * b.y) / px, 0, g / px, (d.x - a.x + h * d.x) / px, (d.y - a.y + h * d.y) / px, 0, h / px, 0, 0, 1, 0, a.x, a.y, 0, 1];
+  return `matrix3d(${m.map((v) => v.toFixed(8)).join(",")})`;
 }
 
 export class HudGlass {
@@ -91,10 +101,18 @@ export class HudGlass {
     }
     if (this.el.hidden) this.el.hidden = false;
     const st = this.el.style;
+    this.unitsPerDeg = 100 / Math.max(1, r.degHalf);
+    if (r.corners) {
+      const px = Math.round(r.half * 2);
+      if (st.left !== "0px") st.left = st.top = "0px";
+      st.width = st.height = `${px}px`;
+      st.transform = cornerPin(px, r.corners);
+      return;
+    }
+    if (st.transform) st.transform = "";
     st.left = `${(r.x - r.half).toFixed(1)}px`;
     st.top = `${(r.y - r.half).toFixed(1)}px`;
     st.width = st.height = `${(r.half * 2).toFixed(1)}px`;
-    this.unitsPerDeg = 100 / Math.max(1, r.degHalf);
   }
 
   update(d: HudGlassData): void {

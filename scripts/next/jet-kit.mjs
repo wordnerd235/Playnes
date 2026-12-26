@@ -1544,10 +1544,12 @@ export function buildJet(ac, kit, S) {
     const zm = (WZ0 + WZ1) / 2, zw = WZ1 - WZ0;
     if (WELLN) for (let i = 0; i < WELLN; i++) {
       const y = AISLE - (DROP * (i + 1)) / WELLN, up = DROP / WELLN, x0 = WELLX + i * WD, out = i === WELLN - 1 ? 0.012 : 0;
-      flat(WD + out, zw, x0 + (WD + out) / 2, y, zm, cCock, RUBBER);
+      // (Its sides and corners stop at the skin, which curves in beside the door.)
+      const reach = (z) => Math.min(x0 + WD + out, halfW(z, y - 0.002) + (z > D.z0 + 0.06 && z < D.z1 - 0.06 ? -0.001 : -0.012)) - x0, nz = 14;
+      for (let k = 0; k < nz; k++) { const a = lerp(WZ0, WZ1, k / nz), b = lerp(WZ0, WZ1, (k + 1) / nz), e = Math.min(reach(a), reach(b)); flat(e, b - a, x0 + e / 2, y, (a + b) / 2, cCock, RUBBER); }
       add("body", part(box(0.014, up, zw, x0 - 0.007, y + up / 2 - 0.004, zm), XMAT.wood, cWood, INSIDE)); // the riser, and a bright edge on it
       add("body", part(box(0.022, 0.012, zw, x0 - 0.009, y + up - 0.005, zm), MAT.metal, cMetal, INSIDE));
-      for (const z of [WZ0 - 0.006, WZ1 + 0.006]) add("body", part(box(WD + out, y < AISLE ? AISLE - y : 0.01, 0.012, x0 + (WD + out) / 2, (AISLE + y) / 2 - 0.002, z), XMAT.wood, cWood, INSIDE));
+      for (const z of [WZ0 - 0.006, WZ1 + 0.006]) { const rw = Math.min(reach(z), halfW(z, AISLE) - 0.012 - x0); add("body", part(box(rw, y < AISLE ? AISLE - y : 0.01, 0.012, x0 + rw / 2, (AISLE + y) / 2 - 0.002, z), XMAT.wood, cWood, INSIDE)); }
     }
     // (Past a dropped aisle's edge, its floor carries on to the door.)
     if (WELLX > aisleHalf) flat(WELLX - aisleHalf, zw, (WELLX + aisleHalf) / 2, AISLE, zm, cCarpet, CARPET);

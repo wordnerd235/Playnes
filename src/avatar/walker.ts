@@ -239,7 +239,8 @@ export class Walker {
     if (!p || this.inside) return Infinity;
     const d = this.toPlayne(this.lat, this.lon);
     const at = this.link?.cabin?.door.outside;
-    return at ? Math.hypot(d.x - at[0], d.z - at[1]) : Math.hypot(d.x - p.door.x, d.z - p.door.z);
+    const b = MOVES ? this.link?.cabin?.door.entry?.behind : undefined; // (or where you step up, behind the gear leg)
+    return at ? Math.min(Math.hypot(d.x - at[0], d.z - at[1]), b ? Math.hypot(Math.abs(d.x) - b[0], d.z - b[1]) : Infinity) : Math.hypot(d.x - p.door.x, d.z - p.door.z);
   }
 
   /** The next thing the flight should do (door, take the controls), if any. */
@@ -248,6 +249,7 @@ export class Walker {
   }
 
   toggleView(): void {
+    this.zoom = 1;
     // Sitting in a cabin: your eyes, then you in your seat, then the playne from outside.
     if (this.sofaView && this.view === "third" && !this.outside) {
       this.outside = true;
@@ -284,8 +286,15 @@ export class Walker {
     return this.view === "third" && (this.outside || !this.sofaView) && this.where === "seat" && !!this.seat && this.seat.kind !== "pilot" && !!this.playne;
   }
 
+  /** How much closer you look (the controller's bumpers): 1 as usual, up to 5 times, to read a small screen. */
+  zoom = 1;
+  addZoom(d: number): void {
+    this.zoom = clamp(this.zoom * Math.exp(d * 1.6), 1, this.view === "first" ? 5 : 3);
+  }
+
   /** Look straight ahead again (the controller's right stick click). */
   resetLook(): void {
+    this.zoom = 1;
     this.pitch = 0;
     this.orbit = { yaw: 0, pitch: 0 };
   }
@@ -355,8 +364,10 @@ export class Walker {
     const keys = this.pathKeys().reverse();
     // A passenger: from their own seat to the pilot's, then out along the same path.
     if (this.seat.kind !== "pilot") keys.unshift({ p: seatRoot(this.seat.hip, this.scale * seatFit(this.seat, this.scale, this.look.hat)), yaw: this.seat.facing, sit: 1 });
-    const ground: V3 = [door.outside[0], 0, door.outside[1]], script = this.seatScript(this.seat, ground, door.right ? -90 : 90);
-    this.startMove(keys, this.seat.kind !== "pilot" ? 3.0 : 2.2, () => this.toGround(keys[keys.length - 1].p, door.outside), script && backwards(script));
+    // (Test3's Cessna, a short pilot: down by the step on the gear leg, and you stand behind it.)
+    const low = MOVES && door.entry && this.seat.kind !== "pax" && this.scale < 0.9, spot = low ? [door.entry!.behind[0] * (door.right ? -1 : 1), door.entry!.behind[1]] : door.outside;
+    const ground: V3 = [spot[0], 0, spot[1]], script = this.seatScript(this.seat, ground, low ? 0 : door.right ? -90 : 90);
+    this.startMove(keys, this.seat.kind !== "pilot" ? 3.0 : 2.2, () => this.toGround(keys[keys.length - 1].p, spot, low ? 0 : undefined), script && backwards(script));
     if (script) this.climbedOut = true;
   }
 
@@ -613,7 +624,7 @@ export class Walker {
   private climbedOut = false;
 
   /** Outside again, standing at a playne-frame spot (on the ground). */
-  private toGround(p: V3, at: number[]): void {
+  private toGround(p: V3, at: number[], facing?: number): void {
     void p;
     const pk = this.playne;
     this.where = "ground";
@@ -623,7 +634,7 @@ export class Walker {
     this.lat = ll.lat;
     this.lon = ll.lon;
     this.h = this.ground = this.groundTarget = pk.alt;
-    this.heading = this.yaw = (pk.heading + ((this.climbedOut ? 90 : -90) * (this.link?.cabin?.door.right ? -1 : 1)) + 360) % 360; // facing away from the door (it is on the left), or the ladder
+    this.heading = this.yaw = (pk.heading + (facing ?? (this.climbedOut ? 90 : -90) * (this.link?.cabin?.door.right ? -1 : 1)) + 360) % 360; // facing away from the door (it is on the left), or the ladder
     this.climbedOut = false;
     this.fig = null;
     this.mixT = 1;
@@ -1123,7 +1134,7 @@ export class Walker {
   /** Put the camera at the eyes (first person) or over the shoulder (third). */
   updateCamera(): void {
     const cam = this.world.engine.camera;
-    cam.fov = (this.view === "first" ? this.firstFov() : 62) * DEG;
+    cam.fov = 2 * Math.atan(Math.tan(((this.view === "first" ? this.firstFov() : 62) * DEG) / 2) / this.zoom);
     if (cam.near !== 0.05) cam.near = 0.05;
     this.camYaw = null;
     if (this.actor) this.actor.headShown = this.view !== "first";

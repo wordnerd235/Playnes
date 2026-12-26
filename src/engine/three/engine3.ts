@@ -758,6 +758,7 @@ export class ThreeEngine implements Engine {
         v3(eye, self.cam.position);
         v3(up, self.cam.up);
         self.cam.lookAt(_v.set(eye.x + dir.x, eye.y + dir.y, eye.z + dir.z));
+        self.cam.updateMatrixWorld(); // (toScreen in this same frame: it used the last frame's place)
       },
       setViewHpr(eye, heading, pitch, roll) {
         const c = self.cam;
@@ -1401,6 +1402,8 @@ export class ThreeEngine implements Engine {
     // sunlit white wall, a soft disc with no glare (owner, 20 Dec: "the moon seems bright to
     // look at"; the game draws no moon, and at Sunset the low sun is the bright disc). Only the
     // disc: the sunlight on the map and the playne is unchanged.
+    // (The Moon with the real clock only: Day and Sunset are moments picked for their light.)
+    this.sky.setMoon(this.timeOfDay === "now" ? this.date : null, cam.position, night);
     this.sky.setSunDiscMax(Math.max(1e-4, lum * 1.5) * Math.pow(1e6, Math.max(0, 1 - night / 0.3)));
     for (const b of this.billboardSets) b.frame(cam);
     this.updateLabels(cam);

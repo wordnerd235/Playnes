@@ -217,9 +217,10 @@ export class Hud {
     );
     const flaps = this.buildFlapLever();
     this.lever = el("div", "lever");
-    // Five notch labels: top, three between, bottom (the middle one is HOVER on the helicopter).
+    // Labels above and below the slider; the middle one is the helicopter's hover mark across it.
+    // The knob says how much power (owner, 26 Dec 2026).
     this.lever.innerHTML = `<div class="lever-notches"><span>GO!</span><span></span><span></span><span></span><span>STOP</span></div><div class="lever-track"><div class="lever-fill"></div></div>`;
-    this.leverHandle = el("div", "lever-handle");
+    this.leverHandle = el("div", "lever-handle", "0%");
     this.lever.append(this.leverHandle);
     this.setupLever();
     // Helicopter only: hold to slide sideways (in place of the flap lever).
@@ -816,7 +817,10 @@ export class Hud {
       setStyle(this.progressPlane, "left", `${pct}%`);
     }
     const thr = ((this.leverDragging ? this.controls.state.throttle : d.throttle) * 100).toFixed(1);
-    setStyle(this.leverHandle, "bottom", `calc(${thr}% * 0.86 + 2%)`);
+    setStyle(this.leverHandle, "bottom", `calc(var(--end) + (100% - 2 * var(--end) - var(--knob)) * ${(Number(thr) / 100).toFixed(3)})`);
+    const hover = Math.abs(Number(thr) - 50) < 2.5 && this.root.classList.contains("heli");
+    setText(this.leverHandle, hover ? "HOVER" : `${Math.round(Number(thr))}%`);
+    this.leverHandle.classList.toggle("word", hover);
     this.leverFill ??= this.lever.querySelector(".lever-fill") as HTMLElement;
     setStyle(this.leverFill, "height", `${thr}%`);
     this.miniState.update({

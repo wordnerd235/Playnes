@@ -688,7 +688,7 @@ export class BigMap {
       this.goBtn.hidden = !a;
       if (!a) {
         this.info.textContent = pad.connected
-          ? "Move the map with the left stick, zoom with the right stick. Put the cross on an airport and press A."
+          ? "Move the map with the left stick, zoom in with RB and out with LB. Put the cross on an airport and press A."
           : "Tap an airport to start there. Zoom in to see the smaller ones.";
         return;
       }
@@ -700,7 +700,7 @@ export class BigMap {
     this.clearBtn.hidden = !s?.target;
     if (!this.picked || !s) {
       this.info.textContent = pad.connected
-        ? "Move the map with the left stick, zoom with the right stick. Put the cross on an airport and press A."
+        ? "Move the map with the left stick, zoom in with RB and out with LB. Put the cross on an airport and press A."
         : playableBounds ? "Tap an airport to plan a trip. The dashed line is the edge of the map." : "Tap an airport to plan a trip. Drag to move the map; + and − zoom.";
       this.goBtn.hidden = true;
       return;

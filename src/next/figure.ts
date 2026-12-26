@@ -14,11 +14,9 @@ export async function figureOf(look: AvatarLook): Promise<Object3D> {
   const turns = spread(standPose({ speed: 0, phase: 0, airborne: false }).turns);
   for (const j of ALL_JOINTS) scene.getObjectByName(j)?.rotation.set(turns[j][0], 0, turns[j][1], "ZXY");
   scene.updateMatrixWorld(true);
-  let body: SkinnedMesh | null = null;
-  scene.traverse((o) => {
-    if ((o as SkinnedMesh).isSkinnedMesh) body = o as SkinnedMesh;
-  });
-  const skinned = body as SkinnedMesh | null;
+  const both: SkinnedMesh[] = []; // the body and the head: two halves of the same points
+  scene.traverse((o) => void ((o as SkinnedMesh).isSkinnedMesh && both.push(o as SkinnedMesh)));
+  const skinned = both[0];
   if (!skinned) return scene;
   const g = (skinned.geometry as BufferGeometry).clone(), n = g.getAttribute("position").count, p = new Float32Array(n * 3), q = new Float32Array(n * 3);
   const src = skinned.geometry.getAttribute("position"), nor = skinned.geometry.getAttribute("normal"), v = new Vector3(), w = new Vector3();
@@ -31,6 +29,7 @@ export async function figureOf(look: AvatarLook): Promise<Object3D> {
   }
   g.setAttribute("position", new BufferAttribute(p, 3));
   g.setAttribute("normal", new BufferAttribute(q, 3));
+  g.setIndex(both.flatMap((m) => [...m.geometry.index!.array]));
   g.deleteAttribute("skinIndex");
   g.deleteAttribute("skinWeight");
   g.computeBoundingBox();
@@ -38,7 +37,7 @@ export async function figureOf(look: AvatarLook): Promise<Object3D> {
   const mesh = new Mesh(g, skinned.material as MeshStandardMaterial);
   mesh.name = "pilotFigure";
   mesh.scale.setScalar(bodySize(look.build).scale);
-  skinned.geometry.dispose();
+  for (const m of both) m.geometry.dispose();
   skinned.skeleton.dispose();
   return mesh;
 }

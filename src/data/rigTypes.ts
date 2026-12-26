@@ -69,7 +69,7 @@ export interface CabinRig {
     /** A ladder: its rungs from the bottom up [x, y], where it is along the playne, and the rail it hooks over. */
     ladder?: { rungs: number[][]; z: number; rail: number[] };
     /** "car" without one: where the near foot stands, the sill, the cabin floor, a step on the way up, and what the hands hold. */
-    entry?: { foot: number[]; sill: number; floor: number; step: number[]; post: number[]; rear: number[] };
+    entry?: { foot: number[]; sill: number; floor: number; step: number[]; post: number[]; rear: number[]; behind: number[] };
     /** On the playne's right side (the numbers above are then for the right side too). */
     right?: boolean;
   };

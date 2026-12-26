@@ -5,7 +5,7 @@
 // computed on the device (no download; how long it takes there is shown in the perf overlay).
 
 import { HalfFloatType, LoadingManager, Uniform, Vector3, type Data3DTexture, type PerspectiveCamera, type Scene, type Texture, type WebGLRenderer } from "three";
-import { AerialPerspectiveEffect, getSunDirectionECEF, PrecomputedTexturesGenerator, PrecomputedTexturesLoader, SkyLightProbe, SunDirectionalLight, type PrecomputedTextures } from "@takram/three-atmosphere";
+import { AerialPerspectiveEffect, getMoonDirectionECEF, getSunDirectionECEF, PrecomputedTexturesGenerator, PrecomputedTexturesLoader, SkyLightProbe, SunDirectionalLight, type PrecomputedTextures } from "@takram/three-atmosphere";
 
 export class Sky {
   readonly sun = new SunDirectionalLight({ distance: 300 });
@@ -30,6 +30,22 @@ export class Sky {
     this.discMax.value = Number.isFinite(v) && v > 0 ? v : 1e9;
   }
 
+  private moonLight = new Uniform(0);
+  private moonAt = -Infinity;
+
+  /**
+   * The Moon, where it really is at this moment, seen from `at` (null: none). Only a disc in the sky: nothing on the
+   * map or the playne is lit by it (owner, 26 Dec 2026: "make sure it doesn't mess up the map lighting").
+   * `night` 0..1: by day it is a pale disc, at night bright, but too little to glow.
+   */
+  setMoon(date: Date | null, at: Vector3, night: number): void {
+    this.moonLight.value = date ? 0.05 + 0.12 * night : 0;
+    if (!date) return void (this.moonAt = -Infinity);
+    if (Math.abs(date.getTime() - this.moonAt) < 10_000) return; // (it moves its own width in two minutes)
+    this.moonAt = date.getTime();
+    getMoonDirectionECEF(date, this.aerial.moonDirection, at);
+  }
+
   constructor(
     private renderer: WebGLRenderer,
     camera: PerspectiveCamera,
@@ -38,6 +54,7 @@ export class Sky {
     this.aerial = new AerialPerspectiveEffect(camera, { sky: true, sun: true, moon: true, ground: true, correctAltitude: true });
     dimmableSunDisc(this.aerial, this.discMax);
     saneCloudOverlay(this.aerial);
+    moonFace(this.aerial, this.moonLight);
     scene.add(this.sun, this.sun.target, this.skyLight);
   }
 
@@ -142,6 +159,33 @@ function dimmableSunDisc(fx: AerialPerspectiveEffect, max: Uniform<number>): voi
   );
   e.setFragmentShader(f);
   e.uniforms.set("playneSunDiscMax", max);
+}
+
+/**
+ * The Moon's face: the library draws an even disc with the right phase (it knows where the sun is). This gives it the
+ * dark "seas" in their places, the brightness the game asks for (`light`; 0 = no Moon), and half again its real width,
+ * or it would be ten pixels across.
+ */
+function moonFace(fx: AerialPerspectiveEffect, light: Uniform<number>): void {
+  const e = fx as unknown as { getFragmentShader(): string; setFragmentShader(s: string): void; uniforms: Map<string, Uniform> };
+  const term = "getLunarRadiance(moonAngularRadius) *", gate = "if (intersection > 0.0) {", head = "vec3 getSkyRadiance(";
+  const f = e.getFragmentShader();
+  if (![term, gate, head].every((t) => f.includes(t))) return console.warn("sky: moon patch didn't apply");
+  e.uniforms.set("playneMoonLight", light);
+  fx.moonAngularRadius = 0.0068;
+  // (Seas: how far to the right and up on the face, how wide, how dark; the Moon's north towards the sky's pole.)
+  const seas = [[-0.25, 0.55, 0.3, 0.42], [0.27, 0.46, 0.2, 0.42], [0.48, 0.14, 0.23, 0.45], [0.8, 0.29, 0.1, 0.4], [-0.64, 0.2, 0.33, 0.4], [-0.27, -0.34, 0.2, 0.34], [-0.6, -0.4, 0.13, 0.36], [0.73, -0.12, 0.15, 0.36], [0.5, -0.26, 0.1, 0.32]];
+  const n = (v: number) => v.toFixed(3);
+  const face = `uniform float playneMoonLight;
+float playneMoonFace(const vec3 normal, const vec3 moon) {
+  vec3 right = normalize(cross(moon, vec3(0.0, 0.0, 1.0))), up = cross(right, moon);
+  vec2 p = vec2(dot(normal, right), dot(normal, up)), d;
+  float dark = 0.0;
+${seas.map(([x, y, r, k]) => `  d = (p - vec2(${n(x)}, ${n(y)})) / ${n(r)}; dark = max(dark, ${n(k)} * (1.0 - smoothstep(0.35, 1.2, length(d))));`).join("\n")}
+  return 1.0 - dark;
+}
+`;
+  e.setFragmentShader(f.replace(head, face + head).replace(gate, "if (intersection > 0.0 && playneMoonLight > 0.0) {").replace(term, "vec3(1.0, 0.97, 0.9) * playneMoonLight * playneMoonFace(-normal, moonDirection) *"));
 }
 
 /** The atmosphere's lookup tables from ./atmosphere/*.bin.gz (unzipped in the browser). */

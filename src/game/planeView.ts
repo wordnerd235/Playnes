@@ -386,7 +386,7 @@ export class PlaneView {
   }
 
   /** Where the HUD glass is on screen right now (null if it isn't in view). */
-  hudOnScreen(): { x: number; y: number; half: number; degHalf: number } | null {
+  hudOnScreen(): { x: number; y: number; half: number; degHalf: number; corners?: { x: number; y: number }[] } | null {
     const rig = RIGS[this.ac.id];
     if (!rig?.hud || !rig.eye || !this.model) return null;
     const cam = this.world.engine.camera;
@@ -396,8 +396,19 @@ export class PlaneView {
     const a = toScreen(c);
     const b = toScreen([c[0], c[1] + rig.hud.halfHeight, c[2]]);
     if (!a || !b) return null;
+    // Looking aside: the glass is seen at a slant, so its four corners say where it is; and well off to the side it is
+    // out of view. (It was drawn as an upright square whose size grew without end towards 90 degrees: the "zoomed"
+    // green figures, owner, 26 Dec 2026.)
+    let corners: { x: number; y: number }[] | undefined;
+    const pitch = this.lookPitch - (rig.eyePitch ?? 0);
+    if (Math.abs(this.lookYaw) > 0.05 || Math.abs(pitch) > 0.05) {
+      if (Math.cos(this.lookYaw * DEG) * Math.cos(pitch * DEG) < 0.35) return null;
+      const h = rig.hud.halfHeight, four = [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([x, y]) => toScreen([c[0] + x * h, c[1] + y * h, c[2]]));
+      if (four.some((p) => !p)) return null;
+      corners = four as { x: number; y: number }[];
+    }
     const dist = Math.hypot(c[0] - rig.eye[0], c[1] - rig.eye[1], c[2] - rig.eye[2]);
-    return { x: a.x, y: a.y, half: Math.hypot(b.x - a.x, b.y - a.y), degHalf: Math.atan(rig.hud.halfHeight / dist) / DEG };
+    return { x: a.x, y: a.y, half: Math.hypot(b.x - a.x, b.y - a.y), degHalf: Math.atan(rig.hud.halfHeight / dist) / DEG, corners };
   }
 
   /** Detailed models: legs that fold away, wheels that turn, speedbrakes, afterburner. */
@@ -530,7 +541,7 @@ export class PlaneView {
         ),
         new Cartesian3(),
       );
-      const f = frameVectors(s, s.alt + this.susY, s.heading - (seat ? 88 : 112) + this.lookYaw, s.pitch - 10 + this.lookPitch, s.bank);
+      const f = headFrame(base, this.lookYaw - (seat ? 88 : 112), this.lookPitch - 10);
       const ec = Cartographic.fromCartesian(eye);
       const safe = this.aboveTerrain(ec.latitude / DEG, ec.longitude / DEG, ec.height);
       const dest = safe === ec.height ? eye : Cartesian3.fromRadians(ec.longitude, ec.latitude, safe);
@@ -540,8 +551,8 @@ export class PlaneView {
 
     if (this.mode === "cockpit") {
       this.neck();
-      const f = frameVectors(s, s.alt + this.susY, s.heading + this.lookYaw, s.pitch + this.lookPitch - (lookDown ? 35 : 0) - (RIGS[this.ac.id]?.eyePitch ?? 0), s.bank);
       const base = frameVectors(s, s.alt + this.susY, s.heading, s.pitch, s.bank);
+      const f = headFrame(base, this.lookYaw, this.lookPitch - (lookDown ? 35 : 0) - (RIGS[this.ac.id]?.eyePitch ?? 0));
       // A 3D cockpit has a real seat to look out from; the others use a spot above the nose.
       const at = RIGS[this.ac.id]?.eye;
       const ahead = at ? at[2] : L * 0.36;
@@ -661,6 +672,18 @@ export function frameVectors(p: LatLon, alt: number, heading: number, pitch: num
   const right = Cartesian3.subtract(Cartesian3.multiplyByScalar(right0, Math.cos(ph), new Cartesian3()), Cartesian3.multiplyByScalar(up0, Math.sin(ph), new Cartesian3()), new Cartesian3());
   const up = Cartesian3.add(Cartesian3.multiplyByScalar(up0, Math.cos(ph), new Cartesian3()), Cartesian3.multiplyByScalar(right0, Math.sin(ph), new Cartesian3()), new Cartesian3());
   return { pos, fwd, right, up };
+}
+
+/**
+ * Which way a head in the playne looks: `yaw` degrees to the right of the nose and `pitch` up, as it sits in its seat.
+ * (Until 26 Dec 2026 these were added to the heading and pitch over the ground, which is only the same with the wings
+ * level: in a steep turn the view swung about inside the cockpit; owner: "instead of having it locked to the cockpit".)
+ */
+export function headFrame(b: { fwd: Cartesian3; right: Cartesian3; up: Cartesian3 }, yaw: number, pitch: number): { fwd: Cartesian3; right: Cartesian3; up: Cartesian3 } {
+  const mix = (p: Cartesian3, a: number, q: Cartesian3, c: number) => Cartesian3.add(Cartesian3.multiplyByScalar(p, a, new Cartesian3()), Cartesian3.multiplyByScalar(q, c, new Cartesian3()), new Cartesian3());
+  const cy = Math.cos(yaw * DEG), sy = Math.sin(yaw * DEG), cp = Math.cos(pitch * DEG), sp = Math.sin(pitch * DEG);
+  const level = mix(b.fwd, cy, b.right, sy);
+  return { fwd: mix(level, cp, b.up, sp), right: mix(b.right, cy, b.fwd, -sy), up: mix(b.up, cp, level, -sp) };
 }
 
 /**

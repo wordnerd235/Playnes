@@ -38,6 +38,9 @@ export interface ControlState {
 
 type Listener = (e: ControlEvent) => void;
 
+/** The bumpers as a zoom: 1 the right one (in), -1 the left one (out). */
+const bumpers = () => (pad.pressed[PB.RB] ? 1 : 0) - (pad.pressed[PB.LB] ? 1 : 0);
+
 export class Controls {
   state: ControlState = { roll: 0, pitch: 0, throttle: 0, brake: 0, throttleTouched: false, slide: 0 };
   invertPitch = false;
@@ -234,12 +237,12 @@ export class Controls {
   /**
    * Walking (call once per frame): W/S or up/down arrows move, A/D step sideways, left/right
    * arrows turn, Shift runs, Space jumps, E or Enter acts (climb in). A game controller: left
-   * stick moves, right stick looks, A jumps, X acts (the View button switches view and Menu
+   * stick moves, right stick looks, the bumpers zoom (right: in), A jumps, X acts (the View button switches view and Menu
    * pauses: onPadButton).
    */
-  walkInput(dt: number): { fwd: number; side: number; turn: number; lookUp: number; run: boolean; jump: boolean; act: boolean; other: boolean; view: boolean } {
+  walkInput(dt: number): { fwd: number; side: number; turn: number; lookUp: number; zoom: number; run: boolean; jump: boolean; act: boolean; other: boolean; view: boolean } {
     const k = this.keys;
-    let fwd = 0, side = 0, turn = 0, lookUp = 0;
+    let fwd = 0, side = 0, turn = 0, lookUp = 0, zoom = 0;
     if (k.has("w") || k.has("ArrowUp")) fwd += 1;
     if (k.has("s") || k.has("ArrowDown")) fwd -= 1;
     if (k.has("d")) side += 1;
@@ -260,6 +263,7 @@ export class Controls {
       const k = lookScale(this.stickLevel.right);
       turn += r.x * k;
       lookUp -= r.y * k;
+      zoom = bumpers();
       // (A and X arrive as presses: onPadButton.)
       jump ||= this.padJump;
       act ||= this.padAct;
@@ -272,6 +276,7 @@ export class Controls {
       side: clamp(side, -1, 1),
       turn: clamp(turn, -1, 1) * dt,
       lookUp: clamp(lookUp, -1, 1) * dt,
+      zoom: zoom * dt,
       run: k.has("Shift") || padRun,
       jump: jump && !p.jump,
       act: act && !p.act,
@@ -319,7 +324,8 @@ export class Controls {
       const l = pad.stick(0);
       if (l.x || l.y) this.mapPad.pan(l.x, l.y, dt);
       const r = pad.stick(1);
-      if (r.y) this.mapPad.zoom(-r.y, dt);
+      const z = clamp(bumpers() - r.y, -1, 1); // (right bumper: in, left: out; or the right stick)
+      if (z) this.mapPad.zoom(z, dt);
       const d = (pad.pressed[PB.RIGHT] ? 1 : 0) - (pad.pressed[PB.LEFT] ? 1 : 0), e = (pad.pressed[PB.DOWN] ? 1 : 0) - (pad.pressed[PB.UP] ? 1 : 0);
       if (d || e) this.mapPad.pan(d * 0.7, e * 0.7, dt);
     }

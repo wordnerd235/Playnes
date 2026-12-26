@@ -9,10 +9,10 @@ const [{ Walker }, { DEFAULT_LOOK }, { RIGS }, { JOINTS }, { Matrix4 }] = await 
 const only = process.argv.slice(2), DT = 1 / 60;
 const LOOKS = [["cap", {}], ["tall", { build: "tall", hat: "beanie" }], ["small", { build: "small", hat: "none" }]];
 /** Where the head, hands and feet are, from the drawn pose. */
-const rot = ([x, y, z], [a, b]) => { const y1 = y * Math.cos(a) - z * Math.sin(a), z1 = y * Math.sin(a) + z * Math.cos(a); return [x * Math.cos(b) - y1 * Math.sin(b), x * Math.sin(b) + y1 * Math.cos(b), z1]; };
+const rot = ([x0, y, z0], [a, b, c = 0]) => { const x = x0 * Math.cos(c) + z0 * Math.sin(c), z = z0 * Math.cos(c) - x0 * Math.sin(c), y1 = y * Math.cos(a) - z * Math.sin(a), z1 = y * Math.sin(a) + z * Math.cos(a); return [x * Math.cos(b) - y1 * Math.sin(b), x * Math.sin(b) + y1 * Math.cos(b), z1]; };
 const add = (a, b) => a.map((v, i) => v + b[i]);
-function points(g, turns) {
-  const t = (j) => turns[j] ?? [0, 0], out = {}, hips = JOINTS.hips, torso = add(hips, JOINTS.torso);
+function points(g, { turns, twist }) {
+  const t = (j) => (/^arm/.test(j) && twist ? [...(turns[j] ?? [0, 0]), twist[j === "armL" ? 0 : 1]] : turns[j] ?? [0, 0]), out = {}, hips = JOINTS.hips, torso = add(hips, JOINTS.torso);
   out.hips = hips; out.head = add(torso, rot(add(JOINTS.head, [0, 0.1, 0]), t("torso")));
   for (const s of ["L", "R"]) {
     out["hand" + s] = add(torso, rot(add(JOINTS["arm" + s], rot(add(JOINTS["fore" + s], rot([0, -0.32, 0], t("fore" + s))), t("arm" + s))), t("torso")));
@@ -34,7 +34,7 @@ for (const [id, r] of Object.entries(RIGS)) {
     let pose = null; w.show = (p) => (pose = p); w.view = view;
     const st = cab.stairs, z = (st.z[0] + st.z[1]) / 2, foot = st.steps.at(-1).x[1] + 0.2, log = [];
     let what = "";
-    const run = (name, secs, inp, spin = 0) => { what = name; for (let i = 0; i < secs * 60; i++) { if (spin) w.addLook(spin * DT, 0); w.update(DT, { fwd: 0, side: 0, run: false, jump: false, ...inp }); if (!w.fig || w.where !== "cabin") continue; const p = points(w.fig, pose.turns); p.camera = cam.e; p.view = cam.d && cam.d.map((v) => v * 1.5); log.push({ p, what, at: [...w.local], yaw: w.fig.yaw, duck: w.duck }); if (process.env.TRACE && what.startsWith(process.env.TRACE) && who === (process.env.WHO ?? "cap") && view === "third") { const fl = w.floorAt(w.local[0], w.local[2]); console.log(what, i, "at", w.local.map((v) => v.toFixed(3)).join(), "tight", fl?.tight, "st", !!fl?.stairs, "yaw", w.fig.yaw.toFixed(0), "hd", w.heading.toFixed(0), "duck", w.duck.toFixed(3), "hips", w.fig.root.map((v) => v.toFixed(3)).join(), "torso", pose.turns.torso.map((v) => v.toFixed(2)).join(), "handL", p.handL.map((v) => v.toFixed(3)).join(), "footL", p.footL.map((v) => v.toFixed(3)).join(), "footR", p.footR.map((v) => v.toFixed(3)).join()); } } };
+    const run = (name, secs, inp, spin = 0) => { what = name; for (let i = 0; i < secs * 60; i++) { if (spin) w.addLook(spin * DT, 0); w.update(DT, { fwd: 0, side: 0, run: false, jump: false, ...inp }); if (!w.fig || w.where !== "cabin") continue; const p = points(w.fig, pose); p.camera = cam.e; p.view = cam.d && cam.d.map((v) => v * 1.5); log.push({ p, what, at: [...w.local], yaw: w.fig.yaw, duck: w.duck }); if (process.env.TRACE && what.startsWith(process.env.TRACE) && who === (process.env.WHO ?? "cap") && view === "third") { const fl = w.floorAt(w.local[0], w.local[2]); console.log(what, i, "at", w.local.map((v) => v.toFixed(3)).join(), "tight", fl?.tight, "st", !!fl?.stairs, "yaw", w.fig.yaw.toFixed(0), "hd", w.heading.toFixed(0), "duck", w.duck.toFixed(3), "hips", w.fig.root.map((v) => v.toFixed(3)).join(), "torso", pose.turns.torso.map((v) => v.toFixed(2)).join(), "handL", p.handL.map((v) => v.toFixed(3)).join(), "footL", p.footL.map((v) => v.toFixed(3)).join(), "footR", p.footR.map((v) => v.toFixed(3)).join()); } } };
     w.enterCabin([foot, 0, z], 90); w.local[1] = 0;
     run("up the steps", 6, { fwd: 1 }); run("stand in the doorway", 1.5, {});
     for (const [n, i] of [["left", { side: -1 }], ["right", { side: 1 }], ["forward", { fwd: 1 }], ["back", { fwd: -1 }], ["slantwise", { fwd: 0.7, side: 0.7 }]]) { w.enterCabin([...cab.door.inside.slice(0, 1), w.floorAt(cab.door.inside[0], cab.door.inside[1])?.y ?? st.sill[1], cab.door.inside[1]], 90); run(`doorway: stick ${n}`, 2, i); run(`doorway: stick ${n}, let go`, 0.7, {}); }

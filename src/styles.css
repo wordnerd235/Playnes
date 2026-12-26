@@ -325,12 +325,19 @@ svg { display: block; }
 
 .right-controls { position: absolute; right: max(18px, var(--safe-r)); bottom: calc(18px + var(--safe-b)); display: flex; align-items: flex-end; gap: 22px; }
 .btn-col { display: grid; grid-template-columns: repeat(2, auto); gap: 10px; align-items: end; justify-items: center; }
-.lever { position: relative; width: 96px; height: 300px; touch-action: none; }
-.lever-track { position: absolute; left: 34px; top: 8px; bottom: 8px; width: 28px; border-radius: 14px; background: rgba(16,35,58,.6); border: 3px solid rgba(255,255,255,.8); overflow: hidden; }
+/* The throttle: its labels right above and below the slider (--end: their height), the power on the knob. */
+.lever { --end: 22px; --knob: 42px; position: relative; width: 76px; height: 300px; touch-action: none; }
+.lever-track { position: absolute; left: 24px; top: var(--end); bottom: var(--end); width: 28px; border-radius: 14px; background: rgba(16,35,58,.6); border: 3px solid rgba(255,255,255,.8); overflow: hidden; }
 .lever-fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(0deg, var(--grass), var(--sun) 70%, var(--coral)); }
-.lever-handle { position: absolute; left: 6px; width: 84px; height: 44px; bottom: 2%; border-radius: 14px; background: #1f2a37; border: 4px solid var(--paper); box-shadow: 0 4px 0 rgba(0,0,0,.3); pointer-events: none; }
-.lever-handle::after { content: ""; position: absolute; left: 12px; right: 12px; top: 50%; height: 4px; margin-top: -2px; background: var(--sun); border-radius: 2px; }
-.lever-notches { position: absolute; left: -54px; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 6px 0; font-size: 14px; font-weight: 900; color: var(--paper); text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+.lever-handle { position: absolute; left: 0; right: 0; height: var(--knob); bottom: var(--end); border-radius: 14px; background: #1f2a37; border: 4px solid var(--paper); box-shadow: 0 4px 0 rgba(0,0,0,.3); pointer-events: none; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 18px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+.lever-handle.word { font-size: 14px; color: var(--sun); }
+.lever-notches { position: absolute; inset: 0; pointer-events: none; }
+.lever-notches span { position: absolute; left: -10px; right: -10px; text-align: center; white-space: nowrap; font-size: 14px; line-height: 18px; font-weight: 900; color: var(--paper); text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+.lever-notches span:first-child { top: 0; }
+.lever-notches span:last-child { bottom: 0; }
+/* (The helicopter's hover mark: a line across the slider's middle; the knob says HOVER there.) */
+.lever-notches span:nth-child(3) { display: none; }
+.hud.heli .lever-notches span:nth-child(3) { display: block; left: 14px; right: 14px; top: calc(50% - 2px); height: 4px; border-radius: 2px; background: var(--sun); font-size: 0; }
 .lever.pulse .lever-track { border-color: var(--sun); animation: pulse-ring 1s infinite; }
 .lever.pulse-down .lever-track { border-color: var(--coral); animation: pulse-ring 1s infinite; }
 
@@ -519,7 +526,7 @@ label.check input { flex: none; }
 .flap-detent.blocked span { color: rgba(255,255,255,.55); text-decoration: line-through; }
 .flap-detent.blocked em { color: #ffd0d0; }
 .flap-handle { position: absolute; left: 6px; width: 34px; height: 25%; display: flex; align-items: center; pointer-events: none; transition: top .25s ease; }
-.flap-handle::before { content: ""; width: 34px; height: 22px; border-radius: 8px; background: linear-gradient(180deg, #ffd34d, #e0a400); border: 3px solid #fff; box-shadow: 0 3px 6px rgba(0,0,0,.35); }
+.flap-handle::before { content: ""; width: 26px; height: 22px; border-radius: 8px; background: linear-gradient(180deg, #ffd34d, #e0a400); border: 3px solid #fff; box-shadow: 0 3px 6px rgba(0,0,0,.35); }
 .flap-lever[data-level="0"] .flap-detent:nth-child(1) span,
 .flap-lever[data-level="1"] .flap-detent:nth-child(2) span,
 .flap-lever[data-level="2"] .flap-detent:nth-child(3) span,
@@ -575,13 +582,6 @@ label.check input { flex: none; }
 .arrival-reward { display: inline-flex; align-items: center; gap: 6px; margin: 2px 0 6px; padding: 6px 14px; border-radius: 999px; background: #fff4c2; color: #6b4a00; font-weight: 900; font-size: 20px; }
 .arrival-reward .wing-icon { width: 26px; height: 26px; display: inline-flex; }
 .arrival-actions { flex-wrap: wrap; justify-content: center; }
-/* The throttle's labels (GO!/STOP, UP/HOVER/DOWN) sit in the gap to its left, clear of the
-   flap lever or the slide buttons. */
-.right-controls .lever { margin-left: 46px; }
-.lever-notches { width: 50px; left: -50px !important; text-align: right; padding-right: 4px !important; }
-.lever-notches span { white-space: nowrap; }
-.hud.heli .lever-notches span:nth-child(3) { color: #ffd34d; }
-
 /* Height bar: progress toward cruising altitude */
 .gauge-alt .alt-bar { width: 100%; height: 8px; margin-top: 5px; border-radius: 4px; background: rgba(255,255,255,.22); overflow: hidden; }
 .gauge-alt .alt-fill { height: 100%; width: 0; border-radius: 4px; background: linear-gradient(90deg, #7fd0ff, #ffd34d); transition: width .4s; }
@@ -718,17 +718,19 @@ label.check input { flex: none; }
   .hud-btn { width: 58px; height: 58px; border-radius: 18px; }
   .hud-btn svg { width: 28px; height: 28px; }
   .hud-btn span { font-size: 11px; }
-  .lever { height: 168px; width: 84px; }
-  .lever-handle { width: 72px; height: 36px; }
+  .lever { --end: 17px; --knob: 34px; height: 176px; width: 64px; }
+  .lever-track { left: 18px; }
+  .lever-handle { font-size: 15px; border-width: 3px; }
+  .lever-handle.word { font-size: 12px; }
   .flap-lever { height: 150px !important; width: 70px !important; }
   .flap-handle { left: 4px; width: 24px; }
   .flap-handle::before { width: 24px; height: 18px; }
   .flap-detent { padding-right: 5px; }
   .flap-detent span { font-size: 11px; }
   .slide-btn { width: 56px; height: 52px; }
-  .lever-notches { font-size: 12px; }
+  .lever-notches span { font-size: 12px; line-height: 15px; }
 }
-@media (max-height: 450px) { .lever { height: 136px; } }
+@media (max-height: 450px) { .lever { height: 150px; } }
 
 /* Optional performance readout (grown-up setting): top middle, under the route bar, clear of the controls. */
 .perf-stats { position: fixed; left: 50%; top: calc(var(--safe-t, 0px) + 66px); transform: translateX(-50%); margin: 0; padding: 4px 8px; border-radius: 8px; background: rgba(0,0,0,.55); color: #fff; font: 600 10px/1.35 ui-monospace, Menlo, monospace; pointer-events: none; z-index: 50;
@@ -744,7 +746,7 @@ label.check input { flex: none; }
 .tour-keys span { color: #6a7d92; font-size: 12px; font-weight: 700; }
 
 /* Figures on the HUD glass of a 3D cockpit (placed over the glass every frame). */
-.hud-glass { position: absolute; pointer-events: none; overflow: hidden; }
+.hud-glass { position: absolute; pointer-events: none; overflow: hidden; transform-origin: 0 0; }
 .hud-glass svg { width: 100%; height: 100%; display: block; overflow: hidden; }
 
 /* Speed test (grown-up settings) */

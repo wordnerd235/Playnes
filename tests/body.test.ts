@@ -14,7 +14,7 @@ describe("friends see each other move", () => {
 
   it("a pose arrives as it was sent", () => {
     const g = climb(1).at(0.5), b = { inside: true, root: g.root, yaw: g.yaw, scale: g.scale, pose: g.pose }, sent = JSON.parse(JSON.stringify(packBody(b)));
-    expect(sent.length).toBe(BODY_LEN);
+    expect(readBody(sent)).toEqual(sent); // (with the wrists and upper arms when they turn: 9 numbers more)
     expect(JSON.stringify(sent).length).toBeLessThan(260);
     const got = unpackBody(readBody(sent)!);
     expect(got.inside).toBe(true);

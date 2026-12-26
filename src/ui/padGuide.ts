@@ -29,6 +29,8 @@ const TEXT: Record<Tab, Partial<Record<Key, [string, string]>>> = {
   },
   walk: {
     LT: ["LT", "Town names on / off"],
+    LB: ["LB", "Hold: zoom out"],
+    RB: ["RB", "Hold: zoom in, to read small screens"],
     LSTICK: ["Left stick", "Walk"],
     RSTICK: ["Right stick", "Look around"],
     RS: ["Click right stick", "Look ahead again"],
@@ -45,6 +47,8 @@ const TEXT: Record<Tab, Partial<Record<Key, [string, string]>>> = {
     B: ["B", "Back"],
     X: ["X", "Map: fly there"],
     Y: ["Y", "Map: clear the route"],
+    LB: ["LB", "Map: zoom out"],
+    RB: ["RB", "Map: zoom in"],
     RSTICK: ["Right stick", "Map: zoom in / out"],
     RS: ["Click right stick", "Map: the whole map"],
     RT: ["RT", "Map: open / close"],

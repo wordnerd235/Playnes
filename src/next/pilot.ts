@@ -133,14 +133,18 @@ async function picturesOf(k: Kit, l: AvatarLook): Promise<[Uint8Array, Uint8Arra
 // ---------------------------------------------------------------- the model
 /** Joins the pieces and pictures into one glTF. */
 export function joinPieces(k: Kit, names: string[], mood: string, pics: [Uint8Array, Uint8Array] | null): Uint8Array {
-  names = names.filter((n) => k.j.meshes.some((m) => m.name === n));
+  // (What sits on the neck goes last, as a part of its own: in first person the whole of it is hidden. Shrunk to
+  // nothing with the head's joint, the ends of long hair, which hang from the shoulders, stayed in view; owner, 26 Dec 2026.)
+  const onHead = (n: string) => /^(head|eyes|glasses)$|^(hair|hat)\./.test(n);
+  names = names.filter((n) => k.j.meshes.some((m) => m.name === n)).sort((a, b) => +onHead(a) - +onHead(b));
   const prims = names.map((n) => k.j.meshes.find((m) => m.name === n)!.primitives[0]);
   const count = (p: (typeof prims)[number]) => k.j.accessors[p.attributes.POSITION].count;
   const nv = prims.reduce((s, p) => s + count(p), 0), ni = prims.reduce((s, p) => s + k.j.accessors[p.indices].count, 0);
   const pos = new Float32Array(nv * 3), nor = new Int8Array(nv * 4), uv = new Uint16Array(nv * 2), jo = new Uint8Array(nv * 4), we = new Uint8Array(nv * 4), col = new Uint8Array(nv * 4), idx = new Uint16Array(ni);
   const helmet = names.includes("hat.helmet");
-  let v = 0, t = 0;
+  let v = 0, t = 0, body = 0;
   for (const [pi, p] of prims.entries()) {
+    if (!onHead(names[pi])) body = t + k.j.accessors[p.indices].count;
     const a = p.attributes, n = count(p);
     pos.set(read(k, a.POSITION), v * 3);
     nor.set(read(k, a.NORMAL), v * 4);
@@ -190,15 +194,16 @@ export function joinPieces(k: Kit, names: string[], mood: string, pics: [Uint8Ar
     JOINTS_0: acc(jo, 5121, nv, "VEC4"),
     WEIGHTS_0: acc(we, 5121, nv, "VEC4", { normalized: true }),
   };
-  const indices = acc(idx, 5123, ni, "SCALAR", {}, { target: 34963 });
+  const parts = [idx.subarray(0, body), idx.subarray(body)].map((d) => (d.length ? acc(d, 5123, d.length, "SCALAR", {}, { target: 34963 }) : -1));
+  const meshes = ["pilotBody", "pilotHead"].flatMap((name, i) => (parts[i] < 0 ? [] : [{ name, primitives: [{ attributes, indices: parts[i], material: 0 }] }]));
   const skin = k.j.skins[0], inverseBindMatrices = acc(read(k, skin.inverseBindMatrices), 5126, skin.joints.length, "MAT4", {}, {});
   const bones = k.j.nodes.filter((n) => n.mesh === undefined).map(({ name, children, translation }) => ({ name, children, translation }));
   const images = pics?.map((p) => ({ bufferView: view(p), mimeType: "image/jpeg" }));
   const json = {
     asset: { version: "2.0", generator: "playnes" }, extensionsUsed: ["KHR_mesh_quantization"], extensionsRequired: ["KHR_mesh_quantization"],
-    scene: 0, scenes: [{ nodes: [skin.skeleton, bones.length] }],
-    nodes: [...bones, { name: "pilotBody", mesh: 0, skin: 0 }],
-    meshes: [{ name: "pilotBody", primitives: [{ attributes, indices, material: 0 }] }],
+    scene: 0, scenes: [{ nodes: [skin.skeleton, ...meshes.map((_, i) => bones.length + i)] }],
+    nodes: [...bones, ...meshes.map(({ name }, mesh) => ({ name, mesh, skin: 0 }))],
+    meshes,
     skins: [{ joints: skin.joints, skeleton: skin.skeleton, inverseBindMatrices }],
     materials: [{ name: "pilotSkin", doubleSided: true, pbrMetallicRoughness: images ? { baseColorTexture: { index: 0 }, metallicRoughnessTexture: { index: 1 }, metallicFactor: 1, roughnessFactor: 1 } : {} }],
     ...(images ? { images, textures: [{ source: 0, sampler: 0 }, { source: 1, sampler: 0 }], samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 33071, wrapT: 33071 }] } : {}),

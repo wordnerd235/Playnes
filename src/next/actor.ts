@@ -24,6 +24,7 @@ export class AvatarActor {
   private pending: Pose | null = null;
   private last: Pose | null = null;
   private head = true;
+  private headPart: EngineNode | null = null;
 
   constructor(private world: World, private look: AvatarLook) {
     this.scale = bodySize(look.build).scale;
@@ -52,6 +53,7 @@ export class AvatarActor {
         this.nodes[j] = n;
         this.originals[j] = Matrix4.clone(n.originalMatrix);
       }
+      this.headPart = model.getNode("pilotHead") ?? null;
       this.ready = true;
       if (this.pending) this.setPose(this.pending);
     });
@@ -69,8 +71,7 @@ export class AvatarActor {
     return !!this.model?.show;
   }
 
-  /** Hide the head (first person: the camera is inside it). The body is one skin, so its head
-   *  shrinks to nothing inside the collar instead. */
+  /** Hide the head, hair and hat (first person: the camera is inside them). */
   set headShown(v: boolean) {
     if (v === this.head) return;
     this.head = v;
@@ -89,6 +90,7 @@ export class AvatarActor {
       return;
     }
     this.last = p;
+    if (this.headPart) this.headPart.show = this.head;
     const turns = spread(p.turns, p.feet, p.hands, p.twist);
     for (const j of ALL_JOINTS) {
       const node = this.nodes[j], orig = this.originals[j];
@@ -98,7 +100,7 @@ export class AvatarActor {
       if (t[2]) Matrix3.multiply(r, Matrix3.fromRotationY(t[2]), r); // (a wrist, an upper arm, the head)
       let m = Matrix4.multiply(orig, Matrix4.fromRotation(r), new Matrix4());
       if (j === "hips" && p.drop) m = Matrix4.multiply(Matrix4.fromTranslation(new Cartesian3(0, -p.drop, 0)), m, new Matrix4());
-      // (The neck too: only the head gone, the neck ran up to a point, a face stretched over it.)
+      // (The collar closes over the neck.)
       if ((j === "head" || j === "neck") && !this.head) m = Matrix4.multiplyByUniformScale(m, 1e-3, m);
       node.matrix = m;
     }
