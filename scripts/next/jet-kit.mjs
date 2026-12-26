@@ -949,8 +949,9 @@ export function buildJet(ac, kit, S) {
     const half = (c) => (F.thickness ?? 0.11) * 5 * fin.rootChord * (0.2969 * Math.sqrt(c) - 0.126 * c - 0.3516 * c * c + 0.2843 * c ** 3 - 0.1036 * c ** 4);
     // low(z): the rudder's lower edge there. The foot fills the space under it, and its rear edge carries the rudder's on
     // down to the tailcone. (Its shape is settled in clearances.mjs, once the rudder's own is.)
-    const build = (low, end) => {
-      const rows = [], N = 48;
+    const build = (low, last) => {
+      // (Not past the end of the body: on the Phenom 100 it stood out behind as a blunt block.)
+      const rows = [], N = 48, end = Math.max(last, Z_TAIL + 0.02);
       for (let i = 0; i <= N; i++) {
         const z = lerp(fin.rootLE.z, end, i / N), t = z >= hz ? ry + 0.02 : low(z), hull = FUS(Math.max(Z_TAIL, z))[1] - (z > Z_TAIL + 0.02 ? 0.05 : 0), rear = z < tz ? ry + (tz - z) * slope : -1e3;
         const b = Math.min(Math.max(hull, rear), t - 0.004), w = Math.max(0.006, half(Math.min(0.999, (fin.rootLE.z - z) / (fin.rootLE.z - end))) * (z < hz ? 0.92 : 1));
@@ -1647,13 +1648,17 @@ export function buildJet(ac, kit, S) {
     const inner = CK.bulkheadZ > PZ - 1.28 ? Math.max(bx - 0.14, CX + (CK.seatWidth ?? 0.5) / 2 + 0.06) : bx - 0.14, bw = bx + 0.02 - inner;
     if (bw < 0.04) continue;
     // (Its outer edge follows the wall: a straight board left a gap you could see through.)
-    const board = new THREE.Shape(), wallAt = (y) => Math.max(inner + bw, Math.min(halfW(CK.bulkheadZ - 0.04, y), halfW(CK.bulkheadZ + 0.04, y)) - LIN + 0.01);
-    board.moveTo(inner, py - ph / 2); for (let k = 0; k <= 10; k++) { const y = py - ph / 2 + (ph * k) / 10; board.lineTo(wallAt(y), y); } board.lineTo(inner, py + ph / 2); board.closePath();
+    // From the floor up to the ceiling (26 Dec 2026: it hung on the wall, short of both).
+    const board = new THREE.Shape(), wallAt = (y) => Math.min(halfW(CK.bulkheadZ - 0.04, y), halfW(CK.bulkheadZ + 0.04, y)) - LIN + 0.01, foot = LEDGE - (CK.floorDrop ?? 0.03) - 0.01;
+    // (Its opening widens above the shoulders, like an arch: heads brushed a straight edge in the narrow jets.)
+    const edge = (y) => { const k = clamp((y - LEDGE - 0.95) / 0.35, 0, 1); return inner + 0.09 * k * k * (3 - 2 * k); };
+    let head = py; while (head < HEADY && wallAt(head + 0.01) > edge(head + 0.01) + 0.012) head += 0.01;
+    board.moveTo(inner, foot); for (let k = 0; k <= 20; k++) { const y = foot + ((head - foot) * k) / 20; board.lineTo(Math.max(edge(y) + 0.012, wallAt(y)), y); } for (let k = 0; k < 24; k++) { const y = head - ((head - foot) * k) / 24; board.lineTo(edge(y), y); } board.closePath();
     const slab = new THREE.ExtrudeGeometry(board, { depth: 0.06, bevelEnabled: false }).applyMatrix4(T(0, 0, CK.bulkheadZ - 0.03));
     if (side < 0) { slab.applyMatrix4(new THREE.Matrix4().makeScale(-1, 1, 1)); const P = slab.attributes.position, N = slab.attributes.normal; for (let t = 0; t < P.count; t += 3) for (const at_ of [P, N]) { const q = [at_.getX(t), at_.getY(t), at_.getZ(t)]; at_.setXYZ(t, at_.getX(t + 1), at_.getY(t + 1), at_.getZ(t + 1)); at_.setXYZ(t + 1, ...q); } }
     slab.deleteAttribute("uv");
     inPut(slab, cOne, (q, c, n) => (Math.abs(n.z) > 0.55 ? q.map((p) => inPlace(IN, IN.panel, (Math.abs(p.x) - inner) / 0.75, 1 - (p.y - LEDGE) / 1.85)) : plainIn("veneer")()), null, { mat: XMAT.wood });
-    add("body", part(box(0.008, ph, 0.064, side * (inner - 0.004), py, CK.bulkheadZ), MAT.metal, cOne, { ...INSIDE, spot: "accent" }));
+    for (let k = 0; k < 12; k++) { const y0 = foot + ((head - foot) * k) / 12, y1 = foot + ((head - foot) * (k + 1)) / 12, x0 = edge(y0), x1 = edge(y1), g = box(0.008, Math.hypot(y1 - y0, x1 - x0) + 0.002, 0.064, 0, 0, 0).applyMatrix4(new THREE.Matrix4().makeRotationZ(-side * Math.atan2(x1 - x0, y1 - y0))); add("body", part(g.applyMatrix4(T(side * ((x0 + x1) / 2 - 0.004), (y0 + y1) / 2, CK.bulkheadZ)), MAT.metal, cOne, { ...INSIDE, spot: "accent" })); }
   }
 
   SECTION = "cockpit";

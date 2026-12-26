@@ -141,7 +141,7 @@ const path = require("path");
   check(await soon(async () => Math.abs((await fov()) - wide) < 1), "left bumper: back out again");
   await hold(4, false);
   check(await look(() => Math.abs(window.playnes.controls.state.throttle - 0.3) < 0.02), "...and the power stayed where it was");
-  await press(7);
+  await look(() => window.playnes.flight.openMap()); // (RT opens it from the seat; here you're on foot)
   await page.waitForSelector(".bigmap", { state: "visible" });
   await page.waitForTimeout(400);
   const scale = () => look(() => (window.playnes.bigMap ?? window.playnes.flight.d.bigMap).view.scale);

@@ -445,18 +445,38 @@ export function buildCabin(K) {
 
   // ------------------------------------------------------------ galley, across from the door
   {
-    const nearCrew = CB.galleyZ > CK.panelZ - 3, g1 = Math.min(CB.galleyZ + 0.3, CK.panelZ - 1.3), g0 = CB.galleyZ - 0.3, gz = nearCrew ? (g0 + g1) / 2 : CB.galleyZ, GL = nearCrew ? g1 - g0 : 0.6, wl = Math.min(wallAt(gz), wallAt(gz + GL / 2, 0), wallAt(gz - GL / 2, 0)), gw = Math.min(0.34, wl - aisleHalf - 0.03), gx = -(wl - gw / 2 - 0.02);
-    const lower = (q, c, n) => (n.z > 0.55 ? q.map((p) => inPlace(IN, IN.galley, (p.x / GL) * Math.min(1, GL / 0.6) + 0.5, 0.42 + 0.58 * (0.5 - p.y / 0.84))) : plainIn("veneer")());
-    inPut(new THREE.BoxGeometry(GL, 0.84, gw), WHITE, lower, at(gx, LEDGE + 0.42, gz, 0, Math.PI / 2), GLOSS);
-    inPut(soft(GL + 0.02, 0.03, gw + 0.03, { r: 0.012, face: "y", n: [1, 1] }), WHITE, faceOn("stone", "y", GL + 0.02, gw + 0.03, "gloss"), at(gx + 0.01, LEDGE + 0.855, gz, 0, Math.PI / 2), GLOSS);
+    // One built-in unit (owner's photo, 26 Dec 2026: "Almost like they are floating": it was three loose boxes against
+    // a curved wall): two side panels from the floor to the ceiling, cut to the wall's curve; between them a recessed
+    // plinth, the drawers, a worktop with a lit niche over it, and cupboards that run up into the ceiling.
+    const nearCrew = CB.galleyZ > CK.panelZ - 3, g1 = nearCrew ? Math.min(CB.galleyZ + 0.315, CK.panelZ - 1.3) : CB.galleyZ + 0.315, low = roofY(CB.galleyZ, 0.36) - LEDGE < 1.42, g0 = CB.galleyZ - (low ? 0.3 : 0.335), gz = (g0 + g1) / 2, GL = g1 - g0, side = 0.024;
+    const ends = [g0 + side / 2, gz, g1 - side / 2], wl = Math.min(...ends.map((z) => wallAt(z)), ...ends.map((z) => wallAt(z, 0))), gw = Math.min(0.34, wl - aisleHalf - 0.03), gx = -(wl - gw / 2 - 0.02), front = -(gx + gw / 2);
+    // (How far out the wall is, at a height over the ledge; where the ceiling comes in to `x`.)
+    const topAt = (zs, x) => { let y = 1; while (y < 2.4 && zs.every((z) => LEDGE + y < roofY(z, x) - 0.004 && wallAt(z, y) > x + 0.004)) y += 0.01; return y; };
+    const y0 = 1.22, ow = Math.min(...ends.map((z) => wallAt(z, y0))), upFront = Math.max(front + 0.05, aisleHalf + 0.06, 0.36), upper1 = topAt(ends, upFront) - y0 > 0.2 && ow - upFront > 0.08;
+    /** The outline, x and height, of a panel from the front line to the wall and up to the ceiling. */
+    const outline = (zs, from, to, face) => {
+      const back = [], N = 16;
+      for (let q = 0; q <= N; q++) { const y = from + ((to - from) * q) / N; back.push([Math.max(face(y) + 0.002, Math.min(...zs.map((z) => wallAt(z, y))) - 0.003), y]); }
+      const f = [...Array(N + 1)].map((_, q) => { const y = to - ((to - from) * q) / N; return [face(y), y]; });
+      return [...back, ...f];
+    };
+    const slab = (pts, za, zb, skin, mat = GLOSS) => { const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(-x, LEDGE + y))), { depth: zb - za, bevelEnabled: false }); inPut(g, WHITE, skin, T(0, 0, za), mat); };
+    const veneer = plainIn("veneer"), high = upper1 ? topAt(ends, upFront) : y0;
+    // (The side panels: as deep as the worktop below, drawn in to the cupboards' front above it.)
+    const cheek = (y) => (y < 0.9 ? front - 0.012 : upFront - 0.012 - (upFront - front) * (1 - Math.min(1, (y - 0.9) / 0.2)));
+    for (const z of [g0, g1 - side]) { const t = upper1 ? topAt([z, z + side], upFront - 0.012) : 0.875; slab(outline([z, z + side], 0, t, cheek), z, z + side, veneer); }
+    const in0 = g0 + side, in1 = g1 - side, IL = in1 - in0;
+    slab(outline(ends, 0, 0.075, () => front + 0.05), in0, in1, plainIn("piano"), GLOSS);
+    const art = (from, to, v0, v1) => (q, c, n) => (n.z > 0.55 ? q.map((p) => inPlace(IN, IN.galley, p.x / IL + 0.5, v0 + (v1 - v0) * (0.5 - p.y / (to - from)))) : veneer());
+    slab(outline(ends, 0.07, 0.84, () => front + 0.02), in0, in1, veneer);
+    inPut(new THREE.BoxGeometry(IL, 0.765, 0.02), WHITE, art(0.075, 0.84, 0.42, 1), at(-(front + 0.01), LEDGE + 0.4575, gz, 0, Math.PI / 2), GLOSS);
+    slab(outline(ends, 0.84, 0.87, () => front - 0.02), in0, in1, (q, c, n) => (n.y > 0.55 ? q.map((v) => inPlace(IN, IN.stone, (v.z - 0) / IL, (v.x + wl) / 0.7)) : q.map(() => inPlace(IN, IN.stone, 0.5, 0.5))));
     // A stone back wall with light over it.
-    run(gz - GL / 2, gz + GL / 2, (z) => [0.87, 0.98, 1.1, 1.22].map((y) => [-(wallAt(z, y) - 0.01), LEDGE + y]), (q) => q.map((v) => inPlace(IN, IN.stone, (v.z - gz) / GL + 0.5, 0.5 - (v.y - LEDGE - 1.045) / 0.4)), GLOSS);
-    // The cupboards above it, as deep as the curved wall leaves: glass-fronted and lit in some.
-    const y0 = LEDGE + 1.22, y1 = Math.min(HEADY - 0.05, LEDGE + 1.72), ow = Math.min(wallAt(gz - GL / 2, y1 - LEDGE), wallAt(gz + GL / 2, y1 - LEDGE)) - 0.01, od = Math.min(gw * 0.8, ow - aisleHalf - 0.06);
-    if (y1 - y0 > 0.25 && od > 0.1) {
-      const upper = (q, c, n) => (n.z > 0.55 ? q.map((p) => inPlace(IN, IN.galley, (p.x / GL) * Math.min(1, GL / 0.6) + 0.5, 0.42 * (0.5 - p.y / (y1 - y0)))) : plainIn("veneer")());
-      inPut(new THREE.BoxGeometry(GL, y1 - y0, od), WHITE, upper, at(-(ow - od / 2), (y0 + y1) / 2, gz, 0, Math.PI / 2), GLOSS);
-      lamp(box(od * 0.5, 0.008, GL - 0.1, 0, 0, 0), at(-(ow - od / 2), y0 - 0.004, gz), "#fff0d0");
+    run(in0, in1, (z) => [0.865, 0.98, 1.1, y0 + 0.01].map((y) => [-(wallAt(z, y) - 0.008), LEDGE + y]), (q) => q.map((v) => inPlace(IN, IN.stone, (v.z - gz) / IL + 0.5, 0.5 - (v.y - LEDGE - 1.045) / 0.4)), GLOSS);
+    if (upper1) {
+      slab(outline(ends, y0, high, () => upFront + 0.02), in0, in1, veneer);
+      inPut(new THREE.BoxGeometry(IL, high - y0, 0.02), WHITE, art(y0, high, 0, 0.42), at(-(upFront + 0.01), LEDGE + (y0 + high) / 2, gz, 0, Math.PI / 2), GLOSS);
+      lamp(box((ow - upFront) * 0.4, 0.008, IL - 0.08, 0, 0, 0), at(-(ow + upFront) / 2, LEDGE + y0 - 0.004, gz), "#fff0d0");
     }
     // A tap over the sink, a coffee pot, cups and two flutes.
     const yT = LEDGE + 0.87, back = gx - gw * 0.32;

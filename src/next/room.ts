@@ -52,8 +52,10 @@ function inside(r: Room, x: number, z: number, top: number, chin: number, k: num
 /**
  * The least the body has to move aside for its head to be clear. `head` says where the head is
  * for a given Aside: [x, z, top, chin]. Starts from the last moment's answer, and stays near it.
+ * `goal`: the last answer, kept unless another is clearly better (the free space is known in 5 cm squares: a head
+ * near the edge of one went to and fro between two equally good places, a tremble even when standing still).
  */
-export function clearHead(f: RoomFile, head: (a: Aside) => [number, number, number, number], last: Aside, k: number, most = 0.3): Aside {
+export function clearHead(f: RoomFile, head: (a: Aside) => [number, number, number, number], last: Aside, k: number, most = 0.3, goal?: Aside): Aside {
   const r = room(f);
   const cost = (a: Aside) => {
     const [x, z, top, chin] = head(a);
@@ -62,6 +64,9 @@ export function clearHead(f: RoomFile, head: (a: Aside) => [number, number, numb
   let best = NOWHERE, c = cost(best);
   const lastC = cost(last);
   if (lastC < c) { best = last; c = lastC; }
+  const goalC = goal ? cost(goal) : Infinity;
+  // (Nothing in the way any more: upright again, gently.)
+  if (goal && c < 1e-6 && goalC < KEEP) return { lean: goal.lean * 0.97, roll: goal.roll * 0.97, sink: goal.sink * 0.97 };
   if (c < 1e-6) return best;
   for (const step of [0.24, 0.12, 0.06, 0.03, 0.015]) {
     for (let n = 0; n < 6; n++) {
@@ -74,8 +79,9 @@ export function clearHead(f: RoomFile, head: (a: Aside) => [number, number, numb
       best = next;
     }
   }
-  return best;
+  return goal && goalC < c + KEEP ? goal : best;
 }
+const KEEP = 0.0012;
 const MOVES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1], [1, 1, 0], [1, -1, 0], [-1, 1, 0], [-1, -1, 0], [1, 0, 1], [-1, 0, 1], [1, 0, -1], [-1, 0, -1]];
 
 /** How much room there is between what stands on either side of an aisle at z, from hand height up (metres). */

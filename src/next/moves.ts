@@ -283,7 +283,7 @@ interface FloorFoot { at: V3; from: V3; to: V3; t: number; dur: number }
 const LIMBS: ["legL" | "legR" | "armL" | "armR", "shinL" | "shinR" | "foreL" | "foreR", number][] = [["legL", "shinL", -1], ["legR", "shinR", -1], ["armL", "foreL", 0], ["armR", "foreR", 1]];
 const LIVELY = { leg: 430 * DEG, arm: 480 * DEG };
 function walker(): (m: WalkMoment) => Figure {
-  let still = 1, yaw: number | null = null, turning = 0, axis: number | null = null, held = 0, steps = 0, hipY: number | null = null, away = NOWHERE, drift = NOWHERE, tuck = 0, lean = 0, stride = 0.45, par = 0, turnK = 0, at: [number, number] | null = null, vx = 0, vz = 0, was: Pose["turns"] | null = null;
+  let still = 1, yaw: number | null = null, turning = 0, axis: number | null = null, held = 0, steps = 0, hipY: number | null = null, goal = NOWHERE, away = NOWHERE, drift = NOWHERE, tuck = 0, lean = 0, stride = 0.45, par = 0, turnK = 0, at: [number, number] | null = null, vx = 0, vz = 0, was: Pose["turns"] | null = null;
   const floorFeet: FloorFoot[] = [], hold: Grip[] = [0, 1].map(() => ({ n: NaN, at: null, to: null, w: 0 })), swings = [0, 0], wrist: V3[] = [[0, 0, 0], [0, 0, 0]], twist: V3 = [0, 0, 0];
   /** Sideways (0 to 1) down an aisle too narrow for the arms, facing right (1) or left (-1), going forward (1) or aft; and the head turned to see where. */
   let crab = 0, crabs = false, sideOn = 1, along1 = 1, look = 0, room1 = 1;
@@ -507,7 +507,7 @@ function walker(): (m: WalkMoment) => Figure {
     // Round what the head would meet (the ceiling's curve, a door frame, a headrest).
     if (m.cabin.room) {
       const soon: Body = { ...body, hip: [back[0] + vx * 0.11, back[1], back[2] + vz * 0.11] };
-      const to = clearHead(m.cabin.room, headOf(soon, m.hat), away, k), w = q(14), n = q(16); // (where it is about to be: moving aside takes a moment)
+      const to = (goal = clearHead(m.cabin.room, headOf(soon, m.hat), away, k, undefined, goal)), w = q(14), n = q(16); // (where it is about to be: moving aside takes a moment)
       // (Twice smoothed: two ways round a door frame are often equally good, and it must not dart between them.)
       drift = { lean: mix(drift.lean, to.lean, w), roll: mix(drift.roll, to.roll, w), sink: mix(drift.sink, to.sink, w) };
       away = { lean: mix(away.lean, drift.lean, n), roll: mix(away.roll, drift.roll, n), sink: mix(away.sink, drift.sink, n) };

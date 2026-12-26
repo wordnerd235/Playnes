@@ -4,9 +4,26 @@ Written at the end of the first stage of the "make the graphics excellent" work.
 first, then `docs/AUDIT.md` (what is and isn't realistic in the game, with a suggested order)
 and the model section of `docs/SETUP.md`.
 
-## Start here (state on 25 Dec 2026)
+## Start here (state on 26 Dec 2026)
 
 - **Live on /test/, /test2/, /test3/**: the newest commit named "Test3 cabins: each of the 12 jets" or later (24 Dec: the Mobile test area), then "Photo map in pieces".
+- **26 Dec 2026: the owner's model and movement checks, second round.** Models and movement are Test3 only; hangar, controls, F-16 view, clouds are shared.
+  *Hangar crash* (`src/ui/planeSpin.ts`, `modelStore.ts`): every card opened its own 3D view and never closed its pictures (45 MB a playne: 655 MB after 15); now one view for all, emptied each time.
+  *Landing gear and tails* (`jet-kit.mjs`, `tail.mjs`): the wheels stand clear of legs and doors, wheel counts and door shapes as on each real one; the PC-12's
+  rudder goes down to the tail cone. Checks: `scripts/pilot/{tyres,geardoors,gear,surfaces}.py`. *Steps*: the support bar no longer goes through the carpet (`rails.py` sees it now).
+  *Movement* (`src/next/moves.ts`): no hands on tables or seats: arms hang where there is room, else a stooped sidestep. Arms are blended and limited as turns in
+  space (`quatOf`, `shoulderBetween`): blending the three angles jerked the hand near a straight-down arm. A hand lets go of a rail nearer than 0.42 of the arm's length.
+  Cessna: a new way in and out (`entry.behind` in the rig). `shake.mjs` counts the upper arm's own turn now, so its older numbers were too kind.
+  The head keeps its place unless another is clearly better (`KEEP` in `room.ts`): in tight doorways it trembled between two equal ones, 5 cm squares apart. Jerks, live before / now:
+  Phenom 100 776 / 450, PC-12 581 / 476, HondaJet 488 / 482.
+  *Own head* (`figure.ts`): the head is its own mesh, hidden in first person. *Galleys and the cockpit divider* (`cabins.mjs`, `jet-kit.mjs`): built in, floor to ceiling
+  (they were boxes hung on a curved wall).
+  *F-16 view* (`planeView.ts` `headFrame`, `hudGlass.ts` `cornerPin`): the view turns with the cockpit; the green figures lie on the glass from any side. `tools/smoke-cockpitview.cjs`.
+  *F-16 against real figures*: held turn 20.1 deg/s at sea level (real, informal sources: 20-21.5), best 23 (about 25), 16.7 held at 10,000 ft (17.5), Mach 1.2 low (1.2),
+  Mach 1.81 at 40,000 ft (about 2.0). Nothing changed; the top speed high up is the one thing a bit low.
+  *Moon* (`sky.ts` `setMoon`, `moonFace`): with "Now" only; real place and phase, half again its real width; lights nothing. `tools/smoke-moon.cjs`.
+  *Clouds* (`clouds3.ts`): newly seen sky settles over 16 pictures, and the memory is read sharper while the view swings.
+  *Controller*: LB / RB zoom on the big map and on foot (in the pilot's seat they stay the throttle). *Touch*: GO! / STOP above and below the throttle, the percentage on its knob.
 - **25 Dec 2026: the owner's list after testing on the iPad.** Cabins, doors and models are Test3 only; flying, sound and clouds are shared.
   *Doors* (`walker.ts`): a door shuts only when nobody is on it; your own pilot steps clear first (`doorSpot`, `steer`). Door and seat both in reach: two
   buttons (`actionLabel` / `otherLabel`; B, Q). *Cabin camera*: stays inside on sofas and steps; the see-through cut that rolled seats up is gone.
@@ -1179,15 +1196,18 @@ and the model section of `docs/SETUP.md`.
         screens and switches?
   - [ ] You: the new cabins of the 12 jets: walk through each, sit on the sofas and the beds (G650ER, G700, Global 8000), by day and after dark. Fancy enough,
         does each feel like its own jet, and is it still smooth?
-  - [ ] You: up and down a jet's steps in third person: do the hands hold the handrails now, and is the shaking by the door gone?
-  - [ ] You: walk a narrow aisle (Phenom 100, HondaJet, PC-12): hands on the seat backs. Natural? And slide into the pilot's seat.
-  - [ ] You: run outside: does it look like a person running?
-  - [ ] You: first person, sitting: look round as far as it goes. Far enough, and never your own face?
-  - [ ] You: a walk round the models: wheels joined to the wings (PC-12, Phenom 300), tails (Falcon 8X, Praetor, Latitude), HondaJet engine
-        mounts, Gulfstream stairs, the F-16's canopy edge and wheel doors, the Chinook's side sensors and ceiling panel.
-  - [ ] You: sit on a sofa in third person, and walk past the seats: does the camera stay inside, and do the seats stay whole?
-  - [ ] You: climb into the Cessna in third person: no more stretching?
-  - [ ] You: Free Flight, "Switch to your ...": go on from the saved flight in another playne.
+  - [ ] You: the hangar with the controller: pick many playnes one after another. No stutter, no crash?
+  - [ ] You: up and down a jet's steps in third person: do the arms and hands look natural on the rails now?
+  - [ ] You: walk the aisles, narrow (Phenom 100, HondaJet, PC-12) and wide: no holding on any more, a sidestep where it is tight. Natural?
+  - [ ] You: the F-16 from the pilot's seat: turn hard and look left and right. Does the view stay with the cockpit, and the green figures on the glass?
+  - [ ] You: controller: LB / RB zoom on the big map and on foot (read a cockpit screen). Right speed and range?
+  - [ ] You: touch controls: the throttle's new labels and percentage, on the iPad and the iPhone.
+  - [ ] You: Free Flight at "Now" after dark: the Moon. Right size and brightness?
+  - [ ] You: a jet's galley and the divider behind the cockpit: do they look built in now?
+  - [ ] You: first person, sitting: look round as far as it goes. No bit of your own head or hair any more?
+  - [ ] You: a walk round the models: wheels, their legs and doors (all; PC-12 first), tails (PC-12, Falcon 8X, Praetor, Latitude), HondaJet engine
+        mounts, stairs folded (no bar through the floor), the F-16's canopy edge and wheel doors, the Chinook's side sensors and ceiling panel.
+  - [ ] You: climb into and out of the Cessna in third person (new way in, foot on the step): natural?
   - [ ] You: the PC-12's sound and its propeller from the cockpit; the Chinook's ramp, open, shut and moving.
   - [ ] You: look around quickly under the clouds: is the smear gone?
   - [ ] You: the pink path: does it show every time you pick an airport on the small map?
@@ -1196,7 +1216,6 @@ and the model section of `docs/SETUP.md`.
   - [ ] You: the new flying options: "Weight in the controls" and "Chinook: rotor air" (Grown-up settings), and Cold / Hot air
         (Free Flight setup). Do they feel right, and should any be stronger or weaker?
   - [ ] You: first person: look down in the cockpit, in the cabin and outside: is your own body right?
-  - [ ] You: Free Flight: pick an airport on the map; the pink path's turns; close the landing card and stay there.
   - [ ] You: getting in and out: a jet's steps, the F-16's ladder, the Cessna's door (also the back
         seats), the Chinook's ramp, sitting down and getting up, and jumping (standing and running).
   - [ ] You: the third-person view inside the playnes: your whole pilot in view walking, sitting down
