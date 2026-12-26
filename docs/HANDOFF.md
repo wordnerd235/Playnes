@@ -11,7 +11,7 @@ and the model section of `docs/SETUP.md`.
 - **Maps, decided 26 Dec 2026**: the cartoon map is not extended; it goes as a place to fly once the photo map covers the 48 states and works offline (its tiles stay: the small and big
   maps draw them in every mode, and the photo map's ground outside its areas and all offline play use it today). **The national photo map is NOT to be started yet, and nothing that adds storage
   fees** (R2 holds 7.6 GB of the free 10). The owner wants it built later on their laptop, output on a portable drive. The builders (`scripts/world/photo_*.py`) take an output folder, can be stopped
-  and go on, and `tools/serve-maps.mjs` + `?photomaps=` shows the result on that computer without uploading. First step there: one airport, to measure download, time and space.
+  and go on, and `tools/serve-maps.mjs` + `?photomaps=` shows the result on that computer without uploading. First step there: one airport, to measure download, time and space. It is a Windows laptop: steps for the owner and for Claude there are in `docs/LAPTOP-MAP.md`.
 - **Live on /test/, /test2/, /test3/**: 236bf54 (26 Dec 2026, evening), all of (4) below. Main game still built from `.stable-ref`.
 - **26 Dec 2026 (4): lessons and charters reviewed, then all ten bugs and the ideas done** (`docs/MISSIONS-REVIEW.md`, "What was done"). Shared by every copy, but the cloud
   sea is Test3 only. New: `src/game/flightPlan.ts` (clear approaches and climbs, runway needed), `src/data/{geoid,hills,landmarks}.ts` (made by `scripts/world/{geoid.mjs,hills.py,landmark-heights.py}`),
