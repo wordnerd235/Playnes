@@ -7,6 +7,7 @@ and the model section of `docs/SETUP.md`.
 ## Start here (state on 26 Dec 2026)
 
 - **Live on /test/, /test2/, /test3/**: 6e0a4ce (26 Dec 2026), the third round below. Main game still built from `.stable-ref`.
+- **26 Dec 2026 (4): review of the lessons and charters, nothing changed**: `docs/MISSIONS-REVIEW.md` (ten bugs, worst first, and ideas). Waits for the owner's go-ahead to fix.
 - **26 Dec 2026 (3): the owner's photos of the misses.** Lesson, in the owner's words "these misses": look from the pilot's own seat and in the game's own
   conditions, not only at the part that was changed. Models are Test3 only; maps.ts, Night and the Moon are shared.
   *Doorways* (`jet-kit.mjs` `FWD`): the pilots' seats and the side ledge stood across the front of the door in the Global 8000, Falcon 8X, G650ER and G700; those cockpits are
@@ -1251,6 +1252,7 @@ and the model section of `docs/SETUP.md`.
         mobile data).
   - [ ] You: photo map test (Tri-Cities, New York): decide whether to grow it.
   *Decisions:*
+  - [ ] You: the lessons and charters review: which of the ten bugs and the ideas should be fixed?
   - [ ] You: photo map: after trying Mobile, decide how sharp it should be near airports: 2 m, 1 m or 0.5 m photos (about $0.43, $0.55 or $0.62 a month,
         and about 1 to 2 days of building).
   - [ ] You: how to share the game with the Google map (plan: docs/PLAN-sharing-and-google-costs.md),
