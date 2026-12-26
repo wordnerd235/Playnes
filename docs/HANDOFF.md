@@ -6,7 +6,7 @@ and the model section of `docs/SETUP.md`.
 
 ## Start here (state on 26 Dec 2026)
 
-- **Live on /test/, /test2/, /test3/**: LIVEHASH (26 Dec 2026), the third round below. Main game still built from `.stable-ref`.
+- **Live on /test/, /test2/, /test3/**: 6e0a4ce (26 Dec 2026), the third round below. Main game still built from `.stable-ref`.
 - **26 Dec 2026 (3): the owner's photos of the misses.** Lesson, in the owner's words "these misses": look from the pilot's own seat and in the game's own
   conditions, not only at the part that was changed. Models are Test3 only; maps.ts, Night and the Moon are shared.
   *Doorways* (`jet-kit.mjs` `FWD`): the pilots' seats and the side ledge stood across the front of the door in the Global 8000, Falcon 8X, G650ER and G700; those cockpits are
@@ -14,7 +14,7 @@ and the model section of `docs/SETUP.md`.
   from inside). Room maps (`src/next/rooms/`) must be made again after any such move.
   *Windows*: a side window's frame ends where the windshield's begins (they overlapped on the Gulfstreams and the PC-12), dark ledge; the folded head-up glass is a real pane (was a wire loop).
   *Parking brake* (`cockpit.mjs`): a small red T-handle on its own plate (it was a fat red bar through other switches).
-  *Landing gear* (`LEGS`): legs ahead of the flaps (20-119 cm of wing between), trailing arms, open wheel bays. The PC-24 and HondaJet are checked against the makers' drawings; the
+  *Landing gear* (`LEGS`): legs forward (12-30 cm on most, only 2 cm on the Gulfstreams, 4 cm on the Phenom 300; the HondaJet's 32 cm back, as in its drawing), 20-119 cm of wing before the flap, trailing arms, open wheel bays. The PC-24 and HondaJet are checked against the makers' drawings; the
   other jets' wheelbases are not confirmed from a source.
   *Engine mounts* (`cowl`, `mount`): shaped arms that blend into the body and the engine.
   *Clouds* (`clouds3.ts`): the vertical streaks: sky at no distance (nothing there) was "moved" by a bogus amount while the view turned.
