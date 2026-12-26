@@ -3,12 +3,13 @@
 // the photos are shown unlit (the sun is baked into them) at a brightness that matches the
 // atmosphere's sunlight. Attribution (Google's logo and the data credits) is required.
 
+import { tryAgain } from "./tryAgain.ts";
 import { Material, Matrix4, MeshBasicMaterial, Raycaster, Sphere, Vector3, type Mesh, type Object3D, type PerspectiveCamera, type WebGLRenderer } from "three";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { TilesRenderer } from "3d-tiles-renderer";
 import { llhFromEcef } from "../geo.ts";
 import { detailDistance, detailWeight, lookAheadM, offMiddle, SHARE_FOCUS, ViewSpeed } from "./detailShare.ts";
-import { loadOrder, type Ordered } from "./loadOrder.ts";
+import { loadOrder, neededFirst, type Ordered } from "./loadOrder.ts";
 import { keepListSmall, LeanBounds } from "./mapList.ts";
 import { MapPace } from "./mapPace.ts";
 import { PicturePacker, type PictureParser } from "./packPictures.ts";
@@ -24,6 +25,9 @@ export function reloadTiles(tiles: TilesRenderer): void {
   tiles.forEachLoadedModel((_scene: Object3D, tile: unknown) => void all.push(tile));
   for (const t of all) (tiles.lruCache as unknown as { remove(t: unknown): boolean }).remove(t);
 }
+
+type Queue = { priorityCallback: ((a: unknown, b: unknown) => number) | null };
+const ownOrder = new Map<Queue, Queue["priorityCallback"]>();
 
 export class GoogleTiles {
   readonly tiles: TilesRenderer;
@@ -100,6 +104,14 @@ export class GoogleTiles {
       });
     });
     this.tiles = tiles;
+    tryAgain(tiles as never);
+    const asked = tiles as unknown as { usedSet: Set<unknown>; downloadQueue: Queue; parseQueue: Queue };
+    const needed = (t: unknown) => !(t as { traversal?: object }).traversal || asked.usedSet.has(t);
+    for (const q of [asked.downloadQueue, asked.parseQueue]) {
+      // (The library shares its queues between maps: its own order is kept, so a second map doesn't pile up on the first.)
+      if (!ownOrder.has(q)) ownOrder.set(q, q.priorityCallback);
+      q.priorityCallback = neededFirst(ownOrder.get(q)!, needed);
+    }
     const own = tiles as unknown as { calculateTileViewError(tile: MapTile, target: ViewError): void };
     const even = own.calculateTileViewError.bind(own);
     own.calculateTileViewError = (tile, target) => (this.focused && this.view ? this.viewError(tile, target) : even(tile, target));

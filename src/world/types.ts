@@ -30,6 +30,8 @@ export interface BenchSettings {
 export interface WorldDebug {
   /** The camera: where it is (degrees, metres above the ellipsoid) and where it looks (degrees). */
   camera(): { lat: number; lon: number; height: number; heading: number; pitch: number };
+  /** What the streamed map is doing right now (Test2 and Test3; for tests). */
+  mapNow?(): object;
   /** Is this world drawing and on screen? */
   shown(): boolean;
   /** Has the visible map finished loading? */

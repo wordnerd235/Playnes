@@ -322,6 +322,7 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
       },
       shown: () => engine.rendering && (container.closest(".world-layer") as HTMLElement | null)?.style.display !== "none",
       tilesLoaded: () => g.settled(),
+      mapNow: () => ({ ...g.stats(), detail: g.tiles.errorTarget, goal, fit: fit.k, refused: g.refused(), lists: g.listsComing(), probes: probesActive, blanks, ...(g.tiles as unknown as { stats: object }).stats }),
     },
     drawnGround: null,
     groundHeight: (p, precise) => (groundShown ? fixAt(p.lat, p.lon, precise)?.h : undefined),

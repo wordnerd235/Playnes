@@ -30,3 +30,16 @@ export function loadOrder(tile: Ordered, error: number, wanted: boolean): void {
   tile.gate = tile.internal.hasRenderableContent ? error : holdsUp;
   tile.priority = tile.forView ? 1 + holdsUp : Math.min(0.9, holdsUp * 1e-6);
 }
+
+/**
+ * Pieces the map has stopped asking for go to the back of the queue. They kept the urgency they had when they were
+ * last looked at: after a jump (a charter's approach, a landmark, the next flight) the hundreds still in line for
+ * the old place were unpacked first, and the new place stayed a blur for as long as that took (26 Dec 2026).
+ * Sorted as the library's queues are: the one to load first goes last.
+ */
+export function neededFirst<T>(own: ((a: T, b: T) => number) | null, needed: (t: T) => boolean): (a: T, b: T) => number {
+  return (a, b) => {
+    const x = needed(a), y = needed(b);
+    return x !== y ? (x ? 1 : -1) : own ? own(a, b) : 0;
+  };
+}

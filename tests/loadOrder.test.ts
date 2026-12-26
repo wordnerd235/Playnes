@@ -32,3 +32,11 @@ describe("what loads first", () => {
     expect(order([partOfPart, part])).toEqual([part, partOfPart]);
   });
 });
+
+it("pieces nobody asks for any more wait for the ones that are, whatever their urgency was", async () => {
+  const { neededFirst } = await import("../src/engine/three/loadOrder.ts");
+  const items = [{ n: "old", p: 900, now: false }, { n: "new far", p: 2, now: true }, { n: "older", p: 1, now: false }, { n: "new near", p: 50, now: true }];
+  const own = (a: { p: number }, b: { p: number }) => a.p - b.p;
+  // (The queue takes from the end.)
+  expect(items.sort(neededFirst(own, (t) => t.now)).map((t) => t.n).reverse()).toEqual(["new near", "new far", "old", "older"]);
+});
