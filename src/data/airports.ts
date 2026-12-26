@@ -208,34 +208,7 @@ export const CORE_AIRPORTS: Airport[] = [
   },
 ];
 
-export interface Landmark extends LatLon {
-  id: string;
-  /** Spoken in "Look down! That's ___!" */
-  spoken: string;
-  fact: string;
-}
-
-export const LANDMARKS: Landmark[] = [
-  { id: "grandfather", spoken: "Grandfather Mountain", lat: 36.0967, lon: -81.8317, fact: "It has a swinging bridge way up high!" },
-  { id: "norman", spoken: "Lake Norman", lat: 35.5506, lon: -80.9442, fact: "People made this giant lake by building a dam!" },
-  { id: "mitchell", spoken: "Mount Mitchell", lat: 35.7648, lon: -82.2652, fact: "It's the tallest mountain east of the Mississippi River." },
-  { id: "charlotte", spoken: "the city of Charlotte", lat: 35.2271, lon: -80.8431, fact: "Look at all the tall buildings!" },
-  { id: "boone", spoken: "Boone Lake", lat: 36.4433, lon: -82.4386, fact: "Boats love this lake near home." },
-  { id: "pee-dee", spoken: "the Pee Dee River", lat: 34.27, lon: -79.69, fact: "This river flows all the way to the ocean." },
-  { id: "clingmans", spoken: "Clingmans Dome", lat: 35.5628, lon: -83.4985, fact: "It's the tallest mountain in the Great Smoky Mountains." },
-  { id: "smokies", spoken: "the Great Smoky Mountains", lat: 35.65, lon: -83.55, fact: "The trees make a blue mist, so the mountains look smoky!" },
-  { id: "biltmore", spoken: "the Biltmore House", lat: 35.5408, lon: -82.5523, fact: "It's the biggest house in America!" },
-  { id: "chimney", spoken: "Chimney Rock", lat: 35.4392, lon: -82.2468, fact: "It's a giant rock tower on the side of a mountain." },
-  { id: "rogers", spoken: "Mount Rogers", lat: 36.6597, lon: -81.5446, fact: "It's the tallest mountain in Virginia, and wild ponies live nearby!" },
-  { id: "pilot", spoken: "Pilot Mountain", lat: 36.3401, lon: -80.4745, fact: "Long ago, travelers used it to find their way, just like a pilot!" },
-  { id: "linville", spoken: "Linville Gorge", lat: 35.95, lon: -81.93, fact: "People call it the Grand Canyon of the East." },
-  { id: "stone", spoken: "Stone Mountain", lat: 33.8053, lon: -84.1455, fact: "The whole mountain is one giant rock!" },
-  { id: "atlanta", spoken: "the city of Atlanta", lat: 33.749, lon: -84.388, fact: "Look at all the skyscrapers!" },
-  { id: "lanier", spoken: "Lake Lanier", lat: 34.2, lon: -83.95, fact: "People made this giant lake by building a dam!" },
-  { id: "murray", spoken: "Lake Murray", lat: 34.06, lon: -81.27, fact: "People made this giant lake by building a dam!" },
-  { id: "roanokestar", spoken: "the Roanoke Star", lat: 37.2508, lon: -79.9353, fact: "It's a giant star that lights up the mountain at night!" },
-  { id: "atlantic", spoken: "the Atlantic Ocean", lat: 33.68, lon: -78.75, fact: "If you kept going, you'd fly all the way to Africa!" },
-];
+export { LANDMARKS, type Landmark } from "./landmarks.ts";
 
 const CORE_STATE: Record<string, string> = { TRI: "TN", CLT: "NC", AVL: "NC", MYR: "SC", ATL: "GA", TYS: "TN", CHA: "TN", GSP: "SC", CAE: "SC", GSO: "NC", RDU: "NC", ROA: "VA" };
 for (const a of CORE_AIRPORTS) a.state ??= CORE_STATE[a.code];

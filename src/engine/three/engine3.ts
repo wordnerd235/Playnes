@@ -82,6 +82,7 @@ import { Sky } from "./sky.ts";
 import { isPhone, PlayneShadow, pickTier, SkyReflections, TierWatch, type Tier } from "./look.ts";
 import { pageZoom, ResolutionGovernor, resolutionFloorFor } from "./resolution.ts";
 import { CloudDeck3, VolumetricClouds } from "./clouds3.ts";
+import { CloudSea } from "./cloudSea.ts";
 import { addPlayneLights, playneLightMaterial } from "./playneLights.ts";
 import { getMoonDirectionECEF, getSunDirectionECEF } from "@takram/three-atmosphere";
 import { cloudPrefs } from "../../world/cloudPrefs.ts";
@@ -1715,6 +1716,7 @@ export class ThreeEngine implements Engine {
 
   cloudLayer(): CloudLayer {
     // The sea of cloud tops at cruise (charter flights).
+    if (TEST3) return new CloudSea(this.scene, this.bright, () => this.sky.sunDirection, () => cloudPrefs.on && gfxOn("cloudDeck"));
     return new CloudDeck3(this.scene, this.bright, () => cloudPrefs.on && gfxOn("cloudDeck"));
   }
 

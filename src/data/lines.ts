@@ -150,6 +150,21 @@ export const LINES = {
   // Lesson 5: landing
   l5Intro: c("Now for the most important part: landing! Steer toward the hoops."),
   l5Done: c("You landed the playne! Amazing!"),
+  // Lesson 6: climbing and descending
+  l6Intro: c("Let's climb and descend! Pull back to go up, and push forward to go down. I'll keep the wings level."),
+  l6Done: c("You can climb and descend like a pro!"),
+  // Lesson 7: going around
+  l7Intro: c("Let's fly toward the runway, just like a normal landing."),
+  l7Tower: t(`${CALLSIGN}, go around! There's another playne on the runway.`),
+  l7Power: c("We're going around! Push the throttle all the way up!"),
+  l7Flaps: c("We're climbing! Now move the flap lever up to the first notch."),
+  flapsHelp7: c("I'll bring the flaps up a bit."),
+  l7Again: c("Great go-around! Now let's come back and land."),
+  l7Done: c("You went around and landed safely. That's how real pilots do it!"),
+  // Guided flights: when things don't go to plan
+  backOnTrack: c("Let's go back a little and line up with the next hoop."),
+  autoland: c("I'll fly this landing. Watch how we line up with the runway!"),
+  shortRunway: c("The runway here is too short for that playne, so we'll take a smaller one."),
 } satisfies Record<string, Line>;
 
 export type LineKey = keyof typeof LINES;
@@ -160,6 +175,8 @@ export interface Passenger {
   /** Singular subject, e.g. "The Lopez family". */
   spoken: string;
   count: number;
+  /** Introduced as "We have ___ today!" and the airport's "Next stop" line: one recording for all airports. */
+  short?: boolean;
 }
 
 export const PASSENGERS: Passenger[] = [
@@ -170,6 +187,13 @@ export const PASSENGERS: Passenger[] = [
   { id: "band", icon: "🎸", spoken: "A rock band", count: 5 },
   { id: "puppies", icon: "🐶", spoken: "A puppy rescue team", count: 3 },
   { id: "party", icon: "🎂", spoken: "A birthday party", count: 6 },
+  { id: "photographer", icon: "📷", spoken: "a wildlife photographer", count: 1, short: true },
+  { id: "chef", icon: "👩‍🍳", spoken: "a famous chef", count: 2, short: true },
+  { id: "couple", icon: "💍", spoken: "a couple on their honeymoon", count: 2, short: true },
+  { id: "business", icon: "💼", spoken: "a business team", count: 4, short: true },
+  { id: "climbers", icon: "🧗", spoken: "a group of mountain climbers", count: 5, short: true },
+  { id: "scientists", icon: "🔬", spoken: "a team of scientists", count: 6, short: true },
+  { id: "orchestra", icon: "🎻", spoken: "a string orchestra", count: 12, short: true },
 ];
 
 // ----- Templated lines -----
@@ -184,6 +208,7 @@ export const tpl = {
   planeIntro: (spoken: string) => c(`This is the ${spoken}!`),
   planeWow: (wow: string) => c(wow),
   charter: (who: string, airport: string) => c(`${who} wants to fly to ${airport}!`),
+  passenger: (who: string) => c(`We have ${who} today!`),
   nextStop: (airport: string) => c(`Next stop, ${airport}!`),
 };
 
@@ -205,11 +230,12 @@ export function voiceLines(): { line: Line; group?: string }[] {
     }
     out.push({ line: tpl.welcomeTo(a.spoken), group });
     out.push({ line: tpl.nextStop(a.spoken), group });
-    for (const p of PASSENGERS) out.push({ line: tpl.charter(p.spoken, a.spoken), group });
+    for (const p of PASSENGERS) if (!p.short) out.push({ line: tpl.charter(p.spoken, a.spoken), group });
   };
   // The hand-made airports first (their files stay where they were), then all the others.
   for (const a of CORE_AIRPORTS) forAirport({ ...a, code: "" });
   for (const a of ALL_AIRPORTS) if (!CORE_AIRPORTS.some((c) => c.code === a.code)) forAirport(a);
+  for (const p of PASSENGERS) if (p.short) out.push({ line: tpl.passenger(p.spoken) });
   for (const l of LANDMARKS) out.push({ line: tpl.landmark(l.spoken, l.fact) });
   for (const ac of AIRCRAFT) {
     out.push({ line: tpl.planeIntro(ac.spoken) });

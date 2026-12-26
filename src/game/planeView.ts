@@ -504,7 +504,8 @@ export class PlaneView {
    * where you're going. `lookDown` tilts the view toward the ground (landmark moments).
    * Returns the camera position (used for the cloud deck).
    */
-  updateCamera(s: FlightState, dt: number, lookDown = false): LatLon & { height: number } {
+  /** `turn`: the chase view swings this far round to the right, degrees (a landmark beside us). */
+  updateCamera(s: FlightState, dt: number, turn = 0): LatLon & { height: number } {
     const cam = this.world.engine.camera;
     const L = this.ac.shape.length;
     const k = dt === 0 ? 1 : 1 - Math.exp(-dt * 2.5);
@@ -552,7 +553,7 @@ export class PlaneView {
     if (this.mode === "cockpit") {
       this.neck();
       const base = frameVectors(s, s.alt + this.susY, s.heading, s.pitch, s.bank);
-      const f = headFrame(base, this.lookYaw, this.lookPitch - (lookDown ? 35 : 0) - (RIGS[this.ac.id]?.eyePitch ?? 0));
+      const f = headFrame(base, this.lookYaw + turn, this.lookPitch - (RIGS[this.ac.id]?.eyePitch ?? 0));
       // A 3D cockpit has a real seat to look out from; the others use a spot above the nose.
       const at = RIGS[this.ac.id]?.eye;
       const ahead = at ? at[2] : L * 0.36;
@@ -572,10 +573,11 @@ export class PlaneView {
     }
 
     const dist = Math.max(18, L * 2.4);
-    const elevTarget = 11 + this.lookPitch + (lookDown ? 35 : 0);
+    const elevTarget = 11 + this.lookPitch;
     this.camPitchSmooth += (elevTarget - this.camPitchSmooth) * k;
     const elev = clamp(this.camPitchSmooth, -20, 80) * DEG;
-    const camHdg = this.camHeading + 180 + this.lookYaw;
+    this.turned += (turn - this.turned) * k;
+    const camHdg = this.camHeading + 180 + this.lookYaw + this.turned;
     const horiz = dist * Math.cos(elev);
     const ground = destination(s, camHdg, horiz);
     // Keep the camera above the ground, but smoothly: over a city the "ground" under the
@@ -631,6 +633,8 @@ export class PlaneView {
   private tileGround: number | undefined;
   /** How far the chase camera is lifted above where it wants to be (eased). */
   private camLift = 0;
+  /** How far the chase view has swung round towards something beside us (eased), degrees. */
+  private turned = 0;
   private tileGroundAge = 0;
   private tileGroundAt: { lat: number; lon: number } | null = null;
 

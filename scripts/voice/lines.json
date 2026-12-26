@@ -738,6 +738,78 @@
   "speak": "You landed the plane! Amazing!"
  },
  {
+  "id": "13c99498",
+  "who": "copilot",
+  "text": "Let's climb and descend! Pull back to go up, and push forward to go down. I'll keep the wings level.",
+  "speak": "Let's climb and descend! Pull back to go up, and push forward to go down. I'll keep the wings level."
+ },
+ {
+  "id": "eb53f7fa",
+  "who": "copilot",
+  "text": "You can climb and descend like a pro!",
+  "speak": "You can climb and descend like a pro!"
+ },
+ {
+  "id": "dd56053b",
+  "who": "copilot",
+  "text": "Let's fly toward the runway, just like a normal landing.",
+  "speak": "Let's fly toward the runway, just like a normal landing."
+ },
+ {
+  "id": "55a90043",
+  "who": "tower",
+  "text": "Playne one two three, go around! There's another playne on the runway.",
+  "speak": "Plane one two three, go around! There's another plane on the runway."
+ },
+ {
+  "id": "03c432ab",
+  "who": "copilot",
+  "text": "We're going around! Push the throttle all the way up!",
+  "speak": "We're going around! Push the throttle all the way up!"
+ },
+ {
+  "id": "fcbd87f1",
+  "who": "copilot",
+  "text": "We're climbing! Now move the flap lever up to the first notch.",
+  "speak": "We're climbing! Now move the flap lever up to the first notch."
+ },
+ {
+  "id": "70c727cf",
+  "who": "copilot",
+  "text": "I'll bring the flaps up a bit.",
+  "speak": "I'll bring the flaps up a bit."
+ },
+ {
+  "id": "e26d0ba5",
+  "who": "copilot",
+  "text": "Great go-around! Now let's come back and land.",
+  "speak": "Great go-around! Now let's come back and land."
+ },
+ {
+  "id": "722779a9",
+  "who": "copilot",
+  "text": "You went around and landed safely. That's how real pilots do it!",
+  "speak": "You went around and landed safely. That's how real pilots do it!"
+ },
+ {
+  "id": "26352788",
+  "who": "copilot",
+  "text": "Let's go back a little and line up with the next hoop.",
+  "speak": "Let's go back a little and line up with the next hoop."
+ },
+ {
+  "id": "c2b89cd7",
+  "who": "copilot",
+  "text": "I'll fly this landing. Watch how we line up with the runway!",
+  "speak": "I'll fly this landing. Watch how we line up with the runway!"
+ },
+ {
+  "id": "89c6e714",
+  "who": "copilot",
+  "text": "The runway here is too short for that playne, so we'll take a smaller one.",
+  "speak": "The runway here is too short for that plane, so we'll take a smaller one."
+ },
+ {
   "id": "195b72fc",
   "who": "copilot",
   "text": "Tri-Cities Tower, Playne one two three, ready for takeoff, runway five.",
@@ -45714,6 +45786,48 @@
   "group": "YUM"
  },
  {
+  "id": "3ee13a21",
+  "who": "copilot",
+  "text": "We have a wildlife photographer today!",
+  "speak": "We have a wildlife photographer today!"
+ },
+ {
+  "id": "5d54bfc3",
+  "who": "copilot",
+  "text": "We have a famous chef today!",
+  "speak": "We have a famous chef today!"
+ },
+ {
+  "id": "68fb128b",
+  "who": "copilot",
+  "text": "We have a couple on their honeymoon today!",
+  "speak": "We have a couple on their honeymoon today!"
+ },
+ {
+  "id": "6db4d67b",
+  "who": "copilot",
+  "text": "We have a business team today!",
+  "speak": "We have a business team today!"
+ },
+ {
+  "id": "3630ddc8",
+  "who": "copilot",
+  "text": "We have a group of mountain climbers today!",
+  "speak": "We have a group of mountain climbers today!"
+ },
+ {
+  "id": "c54e2685",
+  "who": "copilot",
+  "text": "We have a team of scientists today!",
+  "speak": "We have a team of scientists today!"
+ },
+ {
+  "id": "e4d4b5d0",
+  "who": "copilot",
+  "text": "We have a string orchestra today!",
+  "speak": "We have a string orchestra today!"
+ },
+ {
   "id": "a861761a",
   "who": "copilot",
   "text": "Look down! That's Grandfather Mountain! It has a swinging bridge way up high!",
@@ -45826,6 +45940,360 @@
   "who": "copilot",
   "text": "Look down! That's the Atlantic Ocean! If you kept going, you'd fly all the way to Africa!",
   "speak": "Look down! That's the Atlantic Ocean! If you kept going, you'd fly all the way to Africa!"
+ },
+ {
+  "id": "fb300aea",
+  "who": "copilot",
+  "text": "Look down! That's the Statue of Liberty! It came from France by ship, in 350 pieces!",
+  "speak": "Look down! That's the Statue of Liberty! It came from France by ship, in 350 pieces!"
+ },
+ {
+  "id": "a720da13",
+  "who": "copilot",
+  "text": "Look down! That's the Empire State Building! It was the tallest building in the world for about forty years.",
+  "speak": "Look down! That's the Empire State Building! It was the tallest building in the world for about forty years."
+ },
+ {
+  "id": "19be26d1",
+  "who": "copilot",
+  "text": "Look down! That's the Golden Gate Bridge! Its two towers stand 746 feet above the water.",
+  "speak": "Look down! That's the Golden Gate Bridge! Its two towers stand 746 feet above the water."
+ },
+ {
+  "id": "f619a7d2",
+  "who": "copilot",
+  "text": "Look down! That's Alcatraz Island! It used to be a famous prison, with cold water all around.",
+  "speak": "Look down! That's Alcatraz Island! It used to be a famous prison, with cold water all around."
+ },
+ {
+  "id": "217e85e7",
+  "who": "copilot",
+  "text": "Look down! That's the Hollywood Sign! Each letter is as tall as a four-story building.",
+  "speak": "Look down! That's the Hollywood Sign! Each letter is as tall as a four-story building."
+ },
+ {
+  "id": "2955c345",
+  "who": "copilot",
+  "text": "Look down! That's the Grand Canyon! It's about a mile deep!",
+  "speak": "Look down! That's the Grand Canyon! It's about a mile deep!"
+ },
+ {
+  "id": "8d718838",
+  "who": "copilot",
+  "text": "Look down! That's Hoover Dam! It's 726 feet tall, and it holds back all of Lake Mead.",
+  "speak": "Look down! That's Hoover Dam! It's 726 feet tall, and it holds back all of Lake Mead."
+ },
+ {
+  "id": "e5d13fd5",
+  "who": "copilot",
+  "text": "Look down! That's the Las Vegas Strip! At night, it's one of the brightest places on Earth.",
+  "speak": "Look down! That's the Las Vegas Strip! At night, it's one of the brightest places on Earth."
+ },
+ {
+  "id": "328440e1",
+  "who": "copilot",
+  "text": "Look down! That's Mount Rushmore! Each president's face is sixty feet tall.",
+  "speak": "Look down! That's Mount Rushmore! Each president's face is sixty feet tall."
+ },
+ {
+  "id": "5ed3adf3",
+  "who": "copilot",
+  "text": "Look down! That's the Gateway Arch! At 630 feet, it's the tallest arch in the world.",
+  "speak": "Look down! That's the Gateway Arch! At 630 feet, it's the tallest arch in the world."
+ },
+ {
+  "id": "87d10c76",
+  "who": "copilot",
+  "text": "Look down! That's the Willis Tower! It was the tallest building in the world for almost twenty-five years.",
+  "speak": "Look down! That's the Willis Tower! It was the tallest building in the world for almost twenty-five years."
+ },
+ {
+  "id": "fbd804c9",
+  "who": "copilot",
+  "text": "Look down! That's Niagara Falls! More than three thousand tons of water go over the edge every second.",
+  "speak": "Look down! That's Niagara Falls! More than three thousand tons of water go over the edge every second."
+ },
+ {
+  "id": "3c1a95a9",
+  "who": "copilot",
+  "text": "Look down! That's the Washington Monument! It was the tallest thing in the world when it was finished in 1884.",
+  "speak": "Look down! That's the Washington Monument! It was the tallest thing in the world when it was finished in 1884."
+ },
+ {
+  "id": "147db403",
+  "who": "copilot",
+  "text": "Look down! That's the Space Needle! It was built for the 1962 World's Fair.",
+  "speak": "Look down! That's the Space Needle! It was built for the 1962 World's Fair."
+ },
+ {
+  "id": "c05fe4f5",
+  "who": "copilot",
+  "text": "Look down! That's Mount Rainier! It's a volcano covered in ice!",
+  "speak": "Look down! That's Mount Rainier! It's a volcano covered in ice!"
+ },
+ {
+  "id": "6092dffd",
+  "who": "copilot",
+  "text": "Look down! That's Mount Saint Helens! This volcano blew its top off in 1980.",
+  "speak": "Look down! That's Mount Saint Helens! This volcano blew its top off in 1980."
+ },
+ {
+  "id": "cb78a629",
+  "who": "copilot",
+  "text": "Look down! That's Crater Lake! It's the deepest lake in the country, and it's inside an old volcano!",
+  "speak": "Look down! That's Crater Lake! It's the deepest lake in the country, and it's inside an old volcano!"
+ },
+ {
+  "id": "50ae2baa",
+  "who": "copilot",
+  "text": "Look down! That's the Grand Prismatic Spring! It's the biggest hot spring in the country.",
+  "speak": "Look down! That's the Grand Prismatic Spring! It's the biggest hot spring in the country."
+ },
+ {
+  "id": "7ee40264",
+  "who": "copilot",
+  "text": "Look down! That's Devils Tower! It was America's very first national monument.",
+  "speak": "Look down! That's Devils Tower! It was America's very first national monument."
+ },
+ {
+  "id": "fb006f08",
+  "who": "copilot",
+  "text": "Look down! That's Half Dome! It stands almost a mile above Yosemite Valley.",
+  "speak": "Look down! That's Half Dome! It stands almost a mile above Yosemite Valley."
+ },
+ {
+  "id": "0eccf5c5",
+  "who": "copilot",
+  "text": "Look down! That's Mount Shasta! It's a volcano more than fourteen thousand feet tall.",
+  "speak": "Look down! That's Mount Shasta! It's a volcano more than fourteen thousand feet tall."
+ },
+ {
+  "id": "75a7cff8",
+  "who": "copilot",
+  "text": "Look down! That's Emerald Bay on Lake Tahoe! Lake Tahoe is the second deepest lake in the country.",
+  "speak": "Look down! That's Emerald Bay on Lake Tahoe! Lake Tahoe is the second deepest lake in the country."
+ },
+ {
+  "id": "154d25a0",
+  "who": "copilot",
+  "text": "Look down! That's Monument Valley! You've probably seen these red rocks in western movies.",
+  "speak": "Look down! That's Monument Valley! You've probably seen these red rocks in western movies."
+ },
+ {
+  "id": "84630b60",
+  "who": "copilot",
+  "text": "Look down! That's Meteor Crater! A rock from space made this hole about fifty thousand years ago!",
+  "speak": "Look down! That's Meteor Crater! A rock from space made this hole about fifty thousand years ago!"
+ },
+ {
+  "id": "be97263b",
+  "who": "copilot",
+  "text": "Look down! That's Zion Canyon! Its red cliffs are up to two thousand feet high.",
+  "speak": "Look down! That's Zion Canyon! Its red cliffs are up to two thousand feet high."
+ },
+ {
+  "id": "f36294ee",
+  "who": "copilot",
+  "text": "Look down! That's Pikes Peak! You can drive all the way to the top, above fourteen thousand feet.",
+  "speak": "Look down! That's Pikes Peak! You can drive all the way to the top, above fourteen thousand feet."
+ },
+ {
+  "id": "352a50c9",
+  "who": "copilot",
+  "text": "Look down! That's the city of Denver! It's called the Mile High City, because it's a mile above the sea.",
+  "speak": "Look down! That's the city of Denver! It's called the Mile High City, because it's a mile above the sea."
+ },
+ {
+  "id": "66894520",
+  "who": "copilot",
+  "text": "Look down! That's the city of Dallas! At night, the outlines of its towers light up in color.",
+  "speak": "Look down! That's the city of Dallas! At night, the outlines of its towers light up in color."
+ },
+ {
+  "id": "b5aaaf22",
+  "who": "copilot",
+  "text": "Look down! That's the Johnson Space Center! Astronauts train here, and Mission Control is here, too.",
+  "speak": "Look down! That's the Johnson Space Center! Astronauts train here, and Mission Control is here, too."
+ },
+ {
+  "id": "c9dae6e0",
+  "who": "copilot",
+  "text": "Look down! That's the Kennedy Space Center! Rockets to the Moon took off from here!",
+  "speak": "Look down! That's the Kennedy Space Center! Rockets to the Moon took off from here!"
+ },
+ {
+  "id": "5bf86f5b",
+  "who": "copilot",
+  "text": "Look down! That's Miami Beach! It's an island, with the ocean on one side and a bay on the other.",
+  "speak": "Look down! That's Miami Beach! It's an island, with the ocean on one side and a bay on the other."
+ },
+ {
+  "id": "1fcd8312",
+  "who": "copilot",
+  "text": "Look down! That's the Seven Mile Bridge! It's part of the road across the ocean to Key West.",
+  "speak": "Look down! That's the Seven Mile Bridge! It's part of the road across the ocean to Key West."
+ },
+ {
+  "id": "7edbbd1e",
+  "who": "copilot",
+  "text": "Look down! That's the Superdome in New Orleans! Its roof is one of the biggest domes in the world.",
+  "speak": "Look down! That's the Superdome in New Orleans! Its roof is one of the biggest domes in the world."
+ },
+ {
+  "id": "81ece0a9",
+  "who": "copilot",
+  "text": "Look down! That's the battleship USS Alabama! It sailed in World War Two, and now it's a museum.",
+  "speak": "Look down! That's the battleship USS Alabama! It sailed in World War Two, and now it's a museum."
+ },
+ {
+  "id": "ae0f8abd",
+  "who": "copilot",
+  "text": "Look down! That's the Memphis Pyramid! It's even taller than the Statue of Liberty!",
+  "speak": "Look down! That's the Memphis Pyramid! It's even taller than the Statue of Liberty!"
+ },
+ {
+  "id": "2ab0f0b3",
+  "who": "copilot",
+  "text": "Look down! That's the Indianapolis Motor Speedway! It has more seats than any other sports arena in the world.",
+  "speak": "Look down! That's the Indianapolis Motor Speedway! It has more seats than any other sports arena in the world."
+ },
+ {
+  "id": "037bb36d",
+  "who": "copilot",
+  "text": "Look down! That's the Mackinac Bridge! It's five miles long, and it joins the two halves of Michigan.",
+  "speak": "Look down! That's the Mackinac Bridge! It's five miles long, and it joins the two halves of Michigan."
+ },
+ {
+  "id": "df974ddb",
+  "who": "copilot",
+  "text": "Look down! That's the Sleeping Bear Dunes! These hills of sand are up to 450 feet above Lake Michigan.",
+  "speak": "Look down! That's the Sleeping Bear Dunes! These hills of sand are up to 450 feet above Lake Michigan."
+ },
+ {
+  "id": "65d025b5",
+  "who": "copilot",
+  "text": "Look down! That's Cadillac Mountain! For part of the year, it's the first place in the country to see the sun rise.",
+  "speak": "Look down! That's Cadillac Mountain! For part of the year, it's the first place in the country to see the sun rise."
+ },
+ {
+  "id": "8a321abc",
+  "who": "copilot",
+  "text": "Look down! That's Mount Washington! The wind here once blew 231 miles an hour!",
+  "speak": "Look down! That's Mount Washington! The wind here once blew 231 miles an hour!"
+ },
+ {
+  "id": "f01cfc22",
+  "who": "copilot",
+  "text": "Look down! That's Fenway Park! It's the oldest ballpark in the major leagues.",
+  "speak": "Look down! That's Fenway Park! It's the oldest ballpark in the major leagues."
+ },
+ {
+  "id": "75d3b295",
+  "who": "copilot",
+  "text": "Look down! That's the Cape Hatteras Lighthouse! It's the tallest brick lighthouse in the country.",
+  "speak": "Look down! That's the Cape Hatteras Lighthouse! It's the tallest brick lighthouse in the country."
+ },
+ {
+  "id": "b036b79d",
+  "who": "copilot",
+  "text": "Look down! That's the Wright Brothers Memorial! The very first airplane flights took off right here, in 1903!",
+  "speak": "Look down! That's the Wright Brothers Memorial! The very first airplane flights took off right here, in 1903!"
+ },
+ {
+  "id": "86654bc8",
+  "who": "copilot",
+  "text": "Look down! That's Fort Sumter! The first shots of the Civil War were fired here.",
+  "speak": "Look down! That's Fort Sumter! The first shots of the Civil War were fired here."
+ },
+ {
+  "id": "e6cc1b84",
+  "who": "copilot",
+  "text": "Look down! That's the city of Pittsburgh! Three rivers meet here, and it has more than four hundred bridges.",
+  "speak": "Look down! That's the city of Pittsburgh! Three rivers meet here, and it has more than four hundred bridges."
+ },
+ {
+  "id": "6b941ba4",
+  "who": "copilot",
+  "text": "Look down! That's the New River Gorge Bridge! It's 876 feet above the river!",
+  "speak": "Look down! That's the New River Gorge Bridge! It's 876 feet above the river!"
+ },
+ {
+  "id": "5d3da65d",
+  "who": "copilot",
+  "text": "Look down! That's Chimney Rock in Nebraska! Pioneers on the Oregon Trail used it to find their way.",
+  "speak": "Look down! That's Chimney Rock in Nebraska! Pioneers on the Oregon Trail used it to find their way."
+ },
+ {
+  "id": "7c074d29",
+  "who": "copilot",
+  "text": "Look down! That's the Badlands! Wind and water carved these hills, and they're full of fossils.",
+  "speak": "Look down! That's the Badlands! Wind and water carved these hills, and they're full of fossils."
+ },
+ {
+  "id": "51dc24c0",
+  "who": "copilot",
+  "text": "Look down! That's White Sands! It's the biggest field of white gypsum dunes in the world.",
+  "speak": "Look down! That's White Sands! It's the biggest field of white gypsum dunes in the world."
+ },
+ {
+  "id": "906ae04e",
+  "who": "copilot",
+  "text": "Look down! That's Glacier National Park! Rivers of ice carved these valleys long ago.",
+  "speak": "Look down! That's Glacier National Park! Rivers of ice carved these valleys long ago."
+ },
+ {
+  "id": "0cdcc131",
+  "who": "copilot",
+  "text": "Look down! That's the Grand Teton! It rises seven thousand feet straight up from the valley.",
+  "speak": "Look down! That's the Grand Teton! It rises seven thousand feet straight up from the valley."
+ },
+ {
+  "id": "0de61892",
+  "who": "copilot",
+  "text": "Look down! That's Shoshone Falls! It's even taller than Niagara Falls!",
+  "speak": "Look down! That's Shoshone Falls! It's even taller than Niagara Falls!"
+ },
+ {
+  "id": "175109d7",
+  "who": "copilot",
+  "text": "Look down! That's Grand Coulee Dam! It's one of the biggest concrete structures in the world.",
+  "speak": "Look down! That's Grand Coulee Dam! It's one of the biggest concrete structures in the world."
+ },
+ {
+  "id": "5209ac7b",
+  "who": "copilot",
+  "text": "Look down! That's Badwater Basin in Death Valley! It's the lowest place in North America, below the level of the sea!",
+  "speak": "Look down! That's Badwater Basin in Death Valley! It's the lowest place in North America, below the level of the sea!"
+ },
+ {
+  "id": "75d5f520",
+  "who": "copilot",
+  "text": "Look down! That's the Coronado Bridge! It's tall enough for big Navy ships to sail underneath.",
+  "speak": "Look down! That's the Coronado Bridge! It's tall enough for big Navy ships to sail underneath."
+ },
+ {
+  "id": "dcb8196b",
+  "who": "copilot",
+  "text": "Look down! That's Monticello! Thomas Jefferson designed this house himself. It's on the back of a nickel!",
+  "speak": "Look down! That's Monticello! Thomas Jefferson designed this house himself. It's on the back of a nickel!"
+ },
+ {
+  "id": "c58b3c88",
+  "who": "copilot",
+  "text": "Look down! That's Palo Duro Canyon! It's the second biggest canyon in the country.",
+  "speak": "Look down! That's Palo Duro Canyon! It's the second biggest canyon in the country."
+ },
+ {
+  "id": "0e59c414",
+  "who": "copilot",
+  "text": "Look down! That's Lambeau Field! Football fans here wear hats shaped like cheese!",
+  "speak": "Look down! That's Lambeau Field! Football fans here wear hats shaped like cheese!"
+ },
+ {
+  "id": "c1407551",
+  "who": "copilot",
+  "text": "Look down! That's the Air Force Museum in Ohio! It's the biggest military airplane museum in the world.",
+  "speak": "Look down! That's the Air Force Museum in Ohio! It's the biggest military airplane museum in the world."
  },
  {
   "id": "ff239ce2",

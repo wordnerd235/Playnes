@@ -3,16 +3,17 @@
 
 import { asset } from "../assets.ts";
 import { AIRCRAFT, aircraftById, carriesPassengers, isHelicopter, type AircraftDef } from "../data/aircraft.ts";
-import { AIRPORTS, CORE_AIRPORTS, airportByCode, sameArea, type Airport } from "../data/airports.ts";
+import { AIRPORTS, CORE_AIRPORTS, airportByCode, isPlayable, sameArea, type Airport } from "../data/airports.ts";
 import { LINES, PASSENGERS, tpl, type Line, type Passenger } from "../data/lines.ts";
 import type { FlightResult, FreeSnapshot, LessonId, Mission } from "../game/flight.ts";
 import { deliverSave, makeSave, readSave } from "../game/saveFile.ts";
-import { buy, canBuy, charterKey, charterPlaneId, charterRewards, REWARDS, landedBefore, owns, waitingForOthers, type Progress, type Reward } from "../game/progress.ts";
+import { buy, canBuy, charterKey, charterPlaneAt, charterRewards, REWARDS, landedBefore, owns, waitingForOthers, type Progress, type Reward } from "../game/progress.ts";
 import type { Settings } from "../game/settings.ts";
 import { deviceClass } from "../world/device.ts";
 import { inPlayne } from "../game/otherPlayne.ts";
 import { PHOTO_LISTS } from "../world/photoData.ts";
-import type { AirTemp } from "../sim/physics.ts";
+import { perfFor, type AirTemp } from "../sim/physics.ts";
+import { runwayFits } from "../game/flightPlan.ts";
 import type { TimeOfDay } from "../engine/types.ts";
 import { distance, NM } from "../sim/geo.ts";
 import { saveForOffline } from "../game/offline.ts";
@@ -62,12 +63,15 @@ export interface RejoinInfo {
 
 const STATE_NAMES: Record<string, string> = { AL: "Alabama", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut", DE: "Delaware", DC: "Washington, D.C.", FL: "Florida", GA: "Georgia", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland", MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey", NM: "New Mexico", NY: "New York", NC: "North Carolina", ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island", SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah", VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming" };
 
-export const LESSONS: { id: string; title: string; icon: string }[] = [
+/** `extra`: more practice after graduating (not needed for it). */
+export const LESSONS: { id: string; title: string; icon: string; extra?: boolean }[] = [
   { id: "l1", title: "Meet your playne", icon: "✈️" },
   { id: "l2", title: "Go fast, go slow", icon: "🏁" },
   { id: "l3", title: "Takeoff!", icon: "🛫" },
   { id: "l4", title: "Turning", icon: "↪️" },
   { id: "l5", title: "Landing", icon: "🛬" },
+  { id: "l6", title: "Up and down", icon: "↕️", extra: true },
+  { id: "l7", title: "Go around", icon: "🔄", extra: true },
 ];
 
 export class Screens {
@@ -431,8 +435,7 @@ export class Screens {
           onclick: () => {
             this.host.sfx("click");
             if (!unlocked) return this.host.say(LINES.schoolLocked, true);
-            if (l.id === "l1") return this.lessonMeet();
-            this.host.startMission({ kind: "lesson", lesson: l.id as LessonId, airport: p.currentAirport });
+            this.startLesson(l.id);
           },
         },
         [
@@ -443,7 +446,12 @@ export class Screens {
         ],
       );
     });
-    this.show(h("div.school", {}, [this.topBar("Flight School", () => this.home()), h("div.lesson-row", {}, tiles), h("p.hint", {}, "Finish all five to graduate and get your first jet!")]));
+    this.show(h("div.school", {}, [this.topBar("Flight School", () => this.home()), h("div.lesson-row", {}, tiles), h("p.hint", {}, p.graduated ? "Lessons 6 and 7 are extra practice. Fly any lesson again as often as you like!" : "Finish the first five to graduate and get your first jet!")]));
+  }
+
+  startLesson(id: string): void {
+    if (id === "l1") this.lessonMeet();
+    else this.host.startMission({ kind: "lesson", lesson: id as LessonId, airport: this.host.progress.currentAirport });
   }
 
   lessonMeet(): void {
@@ -466,11 +474,10 @@ export class Screens {
     const wrap = h("div.meet", {}, [stage]);
     const labels = h("div.meet-labels");
     for (const part of parts) {
-      const hot = wrap.querySelector(`[data-part="${part.id}"]`);
+      const hot = wrap.querySelector(`[data-part="${part.id}"]`)!;
       const chip = h("span.meet-chip", {}, part.label);
       labels.append(chip);
-      hot?.addEventListener("pointerdown", (e) => {
-        e.preventDefault();
+      const tap = () => {
         this.host.say(part.line, true);
         hot.classList.add("found");
         chip.classList.add("found");
@@ -478,12 +485,22 @@ export class Screens {
           found.add(part.id);
           this.host.sfx("star");
           if (found.size === parts.length) {
+            // (Not if the lesson was left meanwhile: its result card used to pop up over the menu.)
             setTimeout(() => {
+              if (!wrap.isConnected) return;
               this.host.say(LINES.l1Done);
               this.host.completeLesson1();
             }, 2600);
           }
         }
+      };
+      hot.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        tap();
+      });
+      // Enter or space on the keyboard, or a controller's button (a finger or mouse was handled above).
+      hot.addEventListener("click", (e) => {
+        if ((e as MouseEvent).detail === 0) tap();
       });
     }
     this.host.say(LINES.l1Intro, true);
@@ -494,21 +511,30 @@ export class Screens {
 
   charters(): void {
     const p = this.host.progress;
-    const plane = aircraftById(charterPlaneId(p));
-    if (plane.id !== p.selectedPlane) this.host.say(isHelicopter(aircraftById(p.selectedPlane)) ? LINES.heliFreeOnly : LINES.fighterFreeOnly);
-    const here = airportByCode(p.currentAirport);
-    const inRange = AIRPORTS.filter((a) => a.code !== here.code && distance(here, a) / NM <= plane.rangeNm && sameArea(here, a));
+    // (Last landed somewhere this map doesn't reach, e.g. Seattle and now the cartoon map: from home, or the board is empty.)
+    const here = airportByCode(isPlayable(p.currentAirport) ? p.currentAirport : "TRI");
+    const plane = charterPlaneAt(p, here);
+    const perf = perfFor(plane);
+    const inRange = AIRPORTS.filter((a) => a.code !== here.code && distance(here, a) / NM <= plane.rangeNm && sameArea(here, a) && runwayFits(a, plane.id, perf));
     const fits = PASSENGERS.filter((x) => x.count <= plane.seats);
     const seed = p.flights * 7 + here.code.charCodeAt(0);
-    // Three trips: the home-region airports first (two of them, taking turns from flight to
-    // flight), then somewhere new from the rest of the country (with the 3D map).
+    // Three trips. In the home region: two of its airports (taking turns from flight to flight), then
+    // somewhere new nearby. Anywhere else: one near, one further, one far (they used to lead back to
+    // the Southeast nearly every time).
+    const byDistance = (list: Airport[]) => [...list].sort((a, b) => distance(here, a) - distance(here, b));
     const core = inRange.filter((a) => CORE_AIRPORTS.includes(a));
-    const rest = inRange.filter((a) => !CORE_AIRPORTS.includes(a)).sort((a, b) => distance(here, a) - distance(here, b));
+    const rest = byDistance(inRange.filter((a) => !CORE_AIRPORTS.includes(a)));
     const take = (list: Airport[], n: number, off: number) => (list.length <= n ? list : Array.from({ length: n }, (_, i) => list[(off + i) % list.length]));
-    const fromCore = take(core, rest.length ? 2 : 3, p.flights);
-    const dests = [...fromCore, ...take(rest.slice(0, 40), 3 - fromCore.length, seed)];
+    const atHome = CORE_AIRPORTS.some((a) => distance(here, a) < 120 * NM);
+    const fromCore = atHome || !rest.length ? take(core, rest.length ? 2 : 3, p.flights) : [];
+    let dests = [...fromCore, ...take(rest.slice(0, 40), 3 - fromCore.length, seed)];
+    if (!atHome && inRange.length >= 9) {
+      const all = byDistance(inRange);
+      const near = Math.min(12, Math.floor(all.length / 3)), mid = Math.floor((near + all.length) / 2);
+      dests = [take(all.slice(0, near), 1, seed)[0], take(all.slice(near, mid), 1, seed * 3)[0], take(all.slice(mid), 1, seed * 5)[0]];
+    }
     const cards = dests.slice(0, 3).map((a, i) => {
-      const pax: Passenger = fits[(seed + i * 3) % fits.length];
+      const pax: Passenger = fits[(seed + i) % fits.length];
       const nm = Math.round(distance(here, a) / NM);
       const reward = charterRewards({ from: here.code, to: a.code, distanceNm: nm, seats: plane.seats, stars: 0, butter: false, newLanding: false })[0].wings;
       const firstVisit = !p.airportsVisited.includes(a.code);
@@ -523,21 +549,28 @@ export class Screens {
         solo ? h("div.charter-solo", { title: "You've landed here before: no rings or co-pilot help this time" }, "✈ Solo flight") : null,
         h("div.charter-go", {}, "Let's go!"),
       ]);
-      let armed = false;
+      // One tap picks a card, a second one on the same card goes. (Each card used to remember its first
+      // tap for ever, so going back to one started the flight at once.)
       card.addEventListener("click", () => {
         this.host.sfx("click");
-        if (!armed) {
-          armed = true;
+        if (!card.classList.contains("armed")) {
           for (const c of Array.from(card.parentElement?.children ?? [])) c.classList.remove("armed");
           card.classList.add("armed");
-          this.host.say(tpl.charter(pax.spoken, a.spoken), true);
+          if (pax.short) {
+            this.host.say(tpl.passenger(pax.spoken), true);
+            this.host.say(tpl.nextStop(a.spoken));
+          } else this.host.say(tpl.charter(pax.spoken, a.spoken), true);
           return;
         }
         this.host.startMission(mission);
       });
       return card;
     });
-    this.host.say(LINES.pickFlight, true);
+    // (Another playne than the picked one: say why, before "where should we fly".)
+    const picked = aircraftById(p.selectedPlane);
+    const why = plane.id === picked.id ? null : isHelicopter(picked) ? LINES.heliFreeOnly : !carriesPassengers(picked) ? LINES.fighterFreeOnly : LINES.shortRunway;
+    if (why) this.host.say(why, true);
+    this.host.say(LINES.pickFlight, !why);
     this.show(
       h("div.charters", {}, [
         this.topBar("Charter Flights", () => this.home()),
@@ -928,7 +961,7 @@ export class Screens {
 
   // ------------------------------------------------------------ debrief
 
-  debrief(r: FlightResult, rewards: Reward[], newStamp: boolean, onAgain: () => void, onHome: () => void): void {
+  debrief(r: FlightResult, rewards: Reward[], newStamp: boolean, next: { label: string; go: () => void }, onAgain: (() => void) | null, onHome: () => void): void {
     const total = rewards.reduce((a, b) => a + b.wings, 0);
     const stars = h("div.stars");
     if (r.landing) {
@@ -958,7 +991,8 @@ export class Screens {
         newStamp ? h("div.stamp", {}, [h("span", {}, "✈ PASSPORT"), h("b", {}, airportByCode((r.mission as { to: string }).to).code)]) : null,
         h("div.debrief-actions", {}, [
           h("button.btn.secondary", { type: "button", onclick: onHome }, [h("span", { html: ICONS.home }), "Home"]),
-          h("button.btn.primary", { type: "button", onclick: onAgain }, [h("span", { html: ICONS.plane }), "Fly again"]),
+          onAgain ? h("button.btn.secondary", { type: "button", onclick: onAgain }, [h("span.again-icon", { "aria-hidden": "true" }, "↻"), "Fly again"]) : null,
+          h("button.btn.primary", { type: "button", onclick: next.go }, [h("span", { html: ICONS.plane }), next.label]),
         ]),
       ]),
     );

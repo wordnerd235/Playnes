@@ -11,7 +11,7 @@ import { setAttr, setStyle, setText } from "./dom.ts";
 import { BigMap, Minimap, type MapState } from "./maps.ts";
 import type { Airport } from "../data/airports.ts";
 
-export type Prompt = "radio" | "throttle" | "throttle-back" | "pull" | "gear" | "flaps" | "brake" | "steer-left" | "steer-right" | null;
+export type Prompt = "radio" | "throttle" | "throttle-back" | "pull" | "push" | "gear" | "flaps" | "brake" | "steer-left" | "steer-right" | null;
 
 export interface TourStep {
   /** CSS selector inside the HUD (null = a message in the middle of the screen). */
@@ -597,6 +597,19 @@ export class Hud {
     b.setAttribute("aria-disabled", on ? "false" : "true");
   }
 
+  /** The stick only steers (the co-pilot flies up and down): hide the nose up / nose down words. */
+  setSteerOnly(on: boolean): void {
+    if (on === this.steerOnly) return;
+    this.steerOnly = on;
+    this.root.classList.toggle("steer-only", on);
+  }
+  private steerOnly = false;
+
+  /** No radio call in this lesson: no radio button. */
+  setRadioShown(on: boolean): void {
+    this.root.classList.toggle("no-radio", !on);
+  }
+
   /** Flaps that work by themselves (the F-16): no flap lever. */
   setAutoFlaps(on: boolean): void {
     this.root.classList.toggle("autoflaps", on);
@@ -627,6 +640,8 @@ export class Hud {
   show(from: string, to: string): void {
     this.setHeli(false);
     this.setRadioEnabled(true);
+    this.setRadioShown(true);
+    this.setSteerOnly(false);
     this.root.hidden = false;
     this.routeEl.style.visibility = "";
     this.lookReset.hidden = true;
@@ -780,6 +795,10 @@ export class Hud {
       this.hintEl.hidden = false;
       this.hintEl.classList.add("pull");
       this.hintEl.textContent = "⬇";
+    } else if (p === "push") {
+      this.hintEl.hidden = false;
+      this.hintEl.classList.add("push");
+      this.hintEl.textContent = "⬆";
     } else if (p === "steer-left" || p === "steer-right") {
       this.hintEl.hidden = false;
       this.hintEl.classList.add(p);

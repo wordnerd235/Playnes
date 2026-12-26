@@ -11,7 +11,7 @@ import { fillStandaloneScreen } from "./ui/fullHeight.ts";
 import { applyPageSize } from "./ui/pageSize.ts";
 import { Audio } from "./audio/audio.ts";
 import { FlightSession, type FlightResult, type FreeLanding, type FreeSnapshot, type Mission } from "./game/flight.ts";
-import { charterKey, charterPlaneId, charterRewards, freeLandingRewards, landedBefore, landingRewards, loadProgress, recordLanding, REWARDS, ringRewards, takeoffBonus, total, requestPersistence, saveProgress, type Progress, type Reward } from "./game/progress.ts";
+import { charterKey, charterPlaneAt, charterRewards, freeLandingRewards, landedBefore, landingRewards, loadProgress, recordLanding, REWARDS, ringRewards, takeoffBonus, total, requestPersistence, saveProgress, type Progress, type Reward } from "./game/progress.ts";
 import { googleKey, ionToken, loadSettings, resolveWorld, saveSettings, SPEED_TEST_PLANE, speedTestSettings, type Settings } from "./game/settings.ts";
 import { Controls } from "./input/controls.ts";
 import { destination, distance } from "./sim/geo.ts";
@@ -597,7 +597,7 @@ class Game implements ScreenHost {
     if (!this.speedTesting) this.lastMission = m;
     if (m.kind === "sandbox" && !this.speedTesting && this.net.status === "ready") this.groupFlown = this.net.code;
     this.screens.loading(m.kind === "charter" ? `Flying to ${airportByCode(m.to).spoken}...` : m.kind === "sandbox" ? "Getting ready for free flight..." : "Heading to the runway...");
-    const planeId = this.speedTesting ? SPEED_TEST_PLANE : m.kind === "lesson" ? "c172" : m.kind === "sandbox" ? (m.resume ? m.resume.aircraft : this.progress.selectedPlane) : charterPlaneId(this.progress);
+    const planeId = this.speedTesting ? SPEED_TEST_PLANE : m.kind === "lesson" ? "c172" : m.kind === "sandbox" ? (m.resume ? m.resume.aircraft : this.progress.selectedPlane) : m.kind === "charter" ? charterPlaneAt(this.progress, airportByCode(m.from)).id : this.progress.selectedPlane;
     const ac = aircraftById(planeId);
     // Free Flight from an airport: that's where you are now (the home screen, the menus'
     // map and "Near you" follow it). Not for the speed test, which always starts at LGA.
@@ -756,7 +756,14 @@ class Game implements ScreenHost {
 
   completeLesson1(): void {
     const reward = this.markLesson("l1");
-    this.screens.debrief({ mission: { kind: "lesson", lesson: "l2", airport: this.progress.currentAirport }, completed: true, stars: 0, landing: null, sinkFpm: null, centerline: false, zone: false, distanceNm: 0, hoopsPassed: 0, hoopsTotal: 0 }, reward, false, () => this.screens.school(), () => this.screens.home());
+    this.screens.debrief({ mission: { kind: "lesson", lesson: "l2", airport: this.progress.currentAirport }, completed: true, stars: 0, landing: null, sinkFpm: null, centerline: false, zone: false, distanceNm: 0, hoopsPassed: 0, hoopsTotal: 0 }, reward, false, this.nextLesson("l1"), () => this.screens.lessonMeet(), () => this.screens.home());
+  }
+
+  /** After a lesson: straight on to the next one not flown yet. */
+  private nextLesson(id: string): { label: string; go: () => void } {
+    const i = LESSONS.findIndex((l) => l.id === id);
+    const l = LESSONS.slice(i + 1).find((x) => !this.progress.lessonsDone.includes(x.id));
+    return l ? { label: "Next lesson", go: () => this.screens.startLesson(l.id) } : { label: "Flight School", go: () => this.screens.school() };
   }
 
   // ----- flights -----
@@ -817,15 +824,21 @@ class Game implements ScreenHost {
     // Takeoff bonuses were paid at liftoff; list them too.
     rewards.push(...this.flightBonuses);
     this.endFlight();
-    const graduatedNow = !p.graduated && LESSONS.every((l) => p.lessonsDone.includes(l.id));
+    const graduatedNow = !p.graduated && LESSONS.every((l) => l.extra || p.lessonsDone.includes(l.id));
     if (graduatedNow) {
       p.graduated = true;
       if (!p.planes.includes("phenom100")) p.planes.push("phenom100");
       p.selectedPlane = "phenom100";
       this.saveProgress();
     }
-    const again = () => (this.lastMission?.kind === "charter" ? this.screens.charters() : this.screens.school());
-    this.screens.debrief(r, rewards, newStamp, graduatedNow ? () => this.screens.graduation(() => this.screens.hangar()) : again, graduatedNow ? () => this.screens.graduation(() => this.screens.hangar()) : () => this.screens.home());
+    if (graduatedNow) {
+      const graduate = () => this.screens.graduation(() => this.screens.hangar());
+      this.screens.debrief(r, rewards, newStamp, { label: "Continue", go: graduate }, null, graduate);
+    } else {
+      // "Fly again" is the same flight again; the big button goes on to the next one.
+      const next = r.mission.kind === "lesson" ? this.nextLesson(r.mission.lesson) : { label: "Next flight", go: () => this.screens.charters() };
+      this.screens.debrief(r, rewards, newStamp, next, () => this.startMission(r.mission), () => this.screens.home());
+    }
     this.say(LINES.wingsEarned);
     if (newStamp) this.say(LINES.newStamp);
   }

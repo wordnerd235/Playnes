@@ -19,7 +19,8 @@ beforeAll(async () => {
 describe("offline world", () => {
   it("covers every airport and landmark", () => {
     for (const a of AIRPORTS) expect(inRegion(a.lat, a.lon), a.code).toBe(true);
-    for (const l of LANDMARKS) expect(inRegion(l.lat, l.lon), l.id).toBe(true);
+    // (Landmarks all over the country since Dec 2026: the cartoon map's own ones are still there.)
+    expect(LANDMARKS.filter((l) => inRegion(l.lat, l.lon)).length).toBeGreaterThanOrEqual(19);
     expect(data.meta.bounds).toEqual(REGION);
   });
 

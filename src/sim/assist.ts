@@ -33,6 +33,8 @@ export interface Guidance {
   runwayAgl: number | null;
   landing: boolean;
   autoFlare: boolean;
+  /** How fast the runway under us rises (+) or falls away (-) at our speed, m/s: the flare follows it. */
+  groundVs?: number;
   /** Ground roll: hold this heading (centerline). */
   groundHeading: number | null;
   /** Lesson wants the player to pull back for rotation. */
@@ -203,7 +205,7 @@ export function computeCommands(
 
   // Flare: below ~30 ft the co-pilot eases the descent for a soft touchdown.
   if (g.autoFlare && g.runwayAgl !== null && g.runwayAgl < 12) {
-    const flareVs = -(0.55 + Math.max(0, g.runwayAgl) * 0.11);
+    const flareVs = (g.groundVs ?? 0) - (0.55 + Math.max(0, g.runwayAgl) * 0.11);
     targetVs = Math.max(targetVs, flareVs);
   }
 

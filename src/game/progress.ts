@@ -1,7 +1,10 @@
 // The player's progress: Wings, planes, lessons, passport stamps. Saved on this device,
 // with a backup code parents can copy out and paste back (docs/GAME_PLAN.md §11).
 
-import { AIRCRAFT, carriesPassengers, type AircraftDef } from "../data/aircraft.ts";
+import { AIRCRAFT, aircraftById, carriesPassengers, type AircraftDef } from "../data/aircraft.ts";
+import type { Airport } from "../data/airports.ts";
+import { perfFor } from "../sim/physics.ts";
+import { runwayFits } from "./flightPlan.ts";
 
 export interface Progress {
   v: 1;
@@ -80,6 +83,17 @@ function sanitize(p: Partial<Progress>): Progress {
   }
   out.freeLandedAt = Array.isArray(out.freeLandedAt) ? out.freeLandedAt : [];
   return out;
+}
+
+/**
+ * The playne for a charter from here: the picked one, or (its runway too short) the biggest owned one
+ * that can use it. The board only offers places the playne can land at.
+ */
+export function charterPlaneAt(p: Progress, a: Airport): AircraftDef {
+  const picked = aircraftById(charterPlaneId(p));
+  const fits = (ac: AircraftDef) => runwayFits(a, ac.id, perfFor(ac));
+  if (fits(picked)) return picked;
+  return AIRCRAFT.filter((ac) => carriesPassengers(ac) && owns(p, ac) && fits(ac)).sort((x, y) => y.seats - x.seats)[0] ?? picked;
 }
 
 export function loadProgress(): Progress {
