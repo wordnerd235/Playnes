@@ -6,9 +6,9 @@
 
 import type { CabinRig, CabinSeat } from "../data/rigTypes.ts";
 import type { Figure, Moves, Script, SeatMove, WalkMoment } from "../avatar/moves.ts";
-import { blendPose, headTop, reach, standPose, type Pose, type V3 } from "../avatar/pose.ts";
+import { blendPose, headTop, reach, standPose, type Pose, type Turn, type V3 } from "../avatar/pose.ts";
 import { seatFit, seatPose } from "../avatar/cabin.ts";
-import { clearFoot, clearHead, NOWHERE, support, type Aside } from "./room.ts";
+import { clearFoot, clearHead, gapAt, NOWHERE, type Aside } from "./room.ts";
 import { gait, stepLength } from "./gait.ts";
 import { ARM_OUT, EYE_IN_HEAD, FORE_LEN, JOINTS, LEAN_DROP, SHIN_LEN } from "./rig.ts";
 export { backwards } from "../avatar/moves.ts";
@@ -56,14 +56,14 @@ interface Body {
   /** Arms' own turns: swing of the left and right (radians, + back), and how far they are tucked in. */
   swing?: [number, number];
   tuck?: number;
+  /** The head turned to its left (radians). */
+  look?: number;
 }
 /** `grip`: the fingers close on it from above: how far the wrist bends back (radians), and how the
- *  thing held slopes (up ahead of you: +). Then `at` is the middle of what is held. */
-type Hold = { at: V3; w: number; grip?: [number, number] };
+ *  thing held slopes (up ahead of you: +). Then `at` is the middle of what is held.
+ *  `rail`: which way a handrail runs, the way you face: the hand lies over it, fingers forward and round it. */
+type Hold = { at: V3; w: number; grip?: [number, number]; rail?: V3; free?: boolean };
 
-/** Where arms kept close in go, from the shoulder (scale 1): loosely in front of the thighs. (Until
- *  25 Dec 2026 the hands were folded in front of the belt: "very awkward and unnatural".) */
-const CLOSE: [V3, V3] = [[-0.045, -0.53, 0.13], [0.045, -0.53, 0.13]];
 /** The middle of what a closed hand holds, from the wrist, and from the elbow to the wrist. */
 const GRIP: V3 = [0.036, -0.082, 0.004], WRIST = 0.2512;
 
@@ -76,6 +76,27 @@ const joint3 = (x: number, z: number, y = 0): M3 => {
   return y ? mul3(m, [[Math.cos(y), 0, Math.sin(y)], [0, 1, 0], [-Math.sin(y), 0, Math.cos(y)]]) : m;
 };
 
+const cross3 = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit3 = (a: V3): V3 => { const n = Math.hypot(...a) || 1; return [a[0] / n, a[1] / n, a[2] / n]; };
+const dot3 = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+/** A turn as the joints do it (about X, then Z, and about the limb itself first), from its three axes. */
+const turnsOf = (x: V3, y: V3, z: V3): V3 => { const s = y[1] < -1e-6 ? -1 : 1; return [Math.atan2(y[2], s * Math.hypot(y[0], y[1])), Math.atan2(-y[0] * s, y[1] * s), Math.atan2(-x[2] * s, z[2] * s)]; };
+/**
+ * An arm reaching for a point (from the shoulder, in the chest's frame) as a person's does: the elbow
+ * is a plain hinge, and hangs down, a little out and back; the upper arm turns about itself to let it.
+ * (Until 26 Dec 2026 the elbow could only move in the plane straight ahead of the shoulder: with a hand
+ * on a handrail close by it stuck out behind the back. Owner: "Unnatural bending.")
+ */
+function armTo(p: V3, sg: number, low: number): { arm: V3; bend: number; fore: M3 } {
+  const far = Math.hypot(...p) || 1e-6, d = clamp(far, Math.abs(UPPER - low) + 0.02, UPPER + low - 0.002), n = unit3(p);
+  const a = (UPPER * UPPER + d * d - low * low) / (2 * UPPER * d), h = Math.sqrt(Math.max(0, 1 - a * a)), pole: V3 = [0.5 * sg, -1, -0.45], on = dot3(pole, n);
+  const e = unit3([pole[0] - n[0] * on, pole[1] - n[1] * on, pole[2] - n[2] * on]);
+  const u: V3 = [n[0] * a + e[0] * h, n[1] * a + e[1] * h, n[2] * a + e[2] * h]; // the upper arm
+  const v = unit3([n[0] * d - u[0] * UPPER, n[1] * d - u[1] * UPPER, n[2] * d - u[2] * UPPER]), c = clamp(dot3(u, v), -1, 1), z = unit3([v[0] - u[0] * c, v[1] - u[1] * c, v[2] - u[2] * c]);
+  const y: V3 = [-u[0], -u[1], -u[2]], x = cross3(y, z), bend = Math.acos(c), arm = turnsOf(x, y, z);
+  return { arm, bend: -bend, fore: mul3([[x[0], y[0], z[0]], [x[1], y[1], z[1]], [x[2], y[2], z[2]]], joint3(-bend, 0)) };
+}
+
 /** The body with its feet and hands where they are asked to be. */
 export function figure(b: Body): Figure {
   const k = b.scale, root: V3 = [b.hip[0], b.hip[1] - HIP_Y * k, b.hip[2]], f = ahead(b.yaw), l = leftOf(b.yaw);
@@ -85,6 +106,7 @@ export function figure(b: Body): Figure {
   turns.torso = [b.lean, roll];
   turns.head = [-b.lean * (b.lean > 0 ? 0.7 : 0.85) + (b.headPitch ?? 0), -roll * 0.8];
   let wrists: [V3, V3] | undefined;
+  const twist: V3 = [0, 0, b.look ?? 0];
   const foot: [number, number] = [b.toes?.[0] ?? 0, b.toes?.[1] ?? 0];
   // The chest (what the shoulders hang from), bent forward with the back.
   const T: V3 = [0, HIP_Y + JOINTS.torso[1], JOINTS.torso[2]];
@@ -105,29 +127,49 @@ export function figure(b: Body): Figure {
     turns[`shin${s}`] = low;
     const aj = JOINTS[`arm${s}`], sg = i === 0 ? 1 : -1, tuck = b.tuck ?? 0, sw = b.swing?.[i] ?? 0;
     let arm: [number, number] = [sw, sg * ARM_OUT * DEG - roll], fore: [number, number] = [-0.2 - Math.max(0, -sw) * 0.5, 0];
-    // Tucked in for a tight place: hands together in front of the belt, elbows at the sides.
+    // Close in, for a tight place: arms hanging loosely just in front, elbows a little bent.
     if (tuck > 0.01) {
-      const c = Math.cos(b.lean * 0.8), n = Math.sin(b.lean * 0.8), d = CLOSE[i], o: V3 = [aj[0], aj[1] - CHEST, aj[2] - CHEST_Z];
-      const [a1, a2] = reach(o, [o[0] + d[0], o[1] + d[1] * c + d[2] * n, o[2] - d[1] * n + d[2] * c], UPPER, FORE_LEN, false);
-      arm = [mix(sw - b.lean * 0.75, a1[0], tuck), mix(sg * ARM_OUT * DEG, a1[1], tuck)];
-      fore = [mix(-0.2 - Math.max(0, -sw) * 0.5, a2[0], tuck), a2[1] * tuck];
+      arm = [mix(sw, sw * 0.35 - 0.1, tuck) - b.lean * 0.75, mix(sg * ARM_OUT * DEG - roll, sg * 4 * DEG - roll, tuck)];
+      fore = [mix(-0.2 - Math.max(0, -sw) * 0.5, -0.42, tuck), 0];
+      twist[i] = -sg * 0.45 * tuck;
     } else arm[0] -= b.lean * 0.75; // (Arms hang down even when the body leans over.)
     const h = b.hands?.[i];
     if (h && h.w > 0) {
       const c = Math.cos(b.lean), n = Math.sin(b.lean), o: V3 = [aj[0], aj[1] - CHEST, aj[2] - CHEST_Z];
       const to = (p0: V3, len: number) => {
         const dy = p0[1] - T[1], p: V3 = [p0[0] * cr + dy * sr, T[1] - p0[0] * sr + dy * cr, p0[2]], y = p[1] - chest[1], z = p[2] - chest[2];
-        return reach(o, [p[0], y * c + z * n, -y * n + z * c], UPPER, len, false);
+        const q: V3 = [p[0], y * c + z * n, -y * n + z * c];
+        return h.rail || h.free ? armTo([q[0] - o[0], q[1] - o[1], q[2] - o[2]], sg, len) : reach(o, q, UPPER, len, false);
       };
-      const at = local(h.at);
-      let [a1, a2] = to(at, FORE_LEN);
+      const at = local(h.at), first = to(at, FORE_LEN);
+      let a1: number[], a2: number[];
+      if (!Array.isArray(first)) {
+        let got = first;
+        if (h.rail) {
+          // The hand lies over the rail, fingers forward and round its far side, as far as the wrist comfortably turns.
+          const t = unit3([h.rail[0] * l[0] + h.rail[2] * l[2], h.rail[1], h.rail[0] * f[0] + h.rail[2] * f[2]]), down = unit3([-t[0] * -t[1], -1 + t[1] * t[1], t[2] * t[1]]), side = cross3(t, down);
+          const out = side[0] * sg > 0 ? side : (side.map((q) => -q) as V3), hand = unit3([0, 1, 2].map((q) => t[q] * 0.78 + out[q] * 0.62) as V3), X = down.map((q) => -sg * q) as V3, Y = hand.map((q) => -q) as V3, Z = cross3(X, Y);
+          const G: V3 = [-sg * GRIP[0], GRIP[1], GRIP[2]], back = joint3(b.lean, roll);
+          let H: M3 = [[X[0], Y[0], Z[0]], [X[1], Y[1], Z[1]], [X[2], Y[2], Z[2]]], w: V3 = [0, 0, 0];
+          for (let q = 0; q < 4; q++) {
+            const d = turned3(H, G);
+            got = to([at[0] - d[0], at[1] - d[1], at[2] - d[2]], WRIST) as typeof first;
+            const F = mul3(back, got.fore), M = mul3([0, 1, 2].map((q2) => [F[0][q2], F[1][q2], F[2][q2]]) as M3, H);
+            w = [clamp(Math.asin(clamp(M[2][1], -1, 1)), -0.4, 0.4), clamp(Math.atan2(-M[0][1], M[1][1]) * sg, -0.6, 0.8) * sg, clamp(Math.atan2(-M[2][0], M[2][2]), -1.45, 1.45)];
+            H = mul3(F, joint3(...w));
+          }
+          (wrists ??= [[0, 0, 0], [0, 0, 0]])[i] = w.map((v) => v * h.w) as V3;
+        }
+        twist[i] = mix(twist[i], got.arm[2], h.w);
+        a1 = got.arm; a2 = [got.bend, 0];
+      } else [a1, a2] = first;
       if (h.grip) {
         // The hand lies over what it holds, as far as the wrist bends; the arm brings the wrist there.
         const G: V3 = [-sg * GRIP[0], GRIP[1], GRIP[2]], back = joint3(b.lean, roll);
         let H = joint3(-h.grip[1], sg * h.grip[0]), w: V3 = [0, 0, 0];
         for (let q = 0; q < 3; q++) {
           const d = turned3(H, G);
-          [a1, a2] = to([at[0] - d[0], at[1] - d[1], at[2] - d[2]], WRIST);
+          [a1, a2] = to([at[0] - d[0], at[1] - d[1], at[2] - d[2]], WRIST) as [Turn, Turn];
           const F = mul3(back, mul3(joint3(a1[0], a1[1]), joint3(a2[0], a2[1]))), M = mul3([0, 1, 2].map((q2) => [F[0][q2], F[1][q2], F[2][q2]]) as M3, H);
           w = [clamp(Math.asin(clamp(M[2][1], -1, 1)), -0.85, 0.85), clamp(Math.atan2(-M[0][1], M[1][1]) * sg, -0.7, 1.25) * sg, clamp(Math.atan2(-M[2][0], M[2][2]), -1.2, 1.2)];
           H = mul3(F, joint3(...w));
@@ -143,7 +185,7 @@ export function figure(b: Body): Figure {
   const up = JOINTS.head[1] - CHEST, hz = JOINTS.head[2] - CHEST_Z;
   const c = Math.cos(b.lean), n = Math.sin(b.lean), neckY = chest[1] + up * c - hz * n, neckZ = chest[2] + up * n + hz * c;
   const ez = neckZ + EYE_IN_HEAD[2], ex = -(neckY - T[1]) * sr, ey = T[1] + (neckY - T[1]) * cr + EYE_IN_HEAD[1];
-  return { root, yaw: b.yaw, scale: k, pose: { turns, drop: 0, feet: foot, hands: wrists }, eye: [root[0] + (f[0] * ez + l[0] * ex) * k, root[1] + ey * k, root[2] + (f[2] * ez + l[2] * ex) * k] };
+  return { root, yaw: b.yaw, scale: k, pose: { turns, drop: 0, feet: foot, hands: wrists, twist }, eye: [root[0] + (f[0] * ez + l[0] * ex) * k, root[1] + ey * k, root[2] + (f[2] * ez + l[2] * ex) * k] };
 }
 
 /** Where a shoulder is, for hips at `hip` (0: the left one). */
@@ -212,8 +254,8 @@ function footPhase(s: number, odd: number, ON: number, OFF: number): { from: num
   return { from: j, to: j + 2, t: (d - OFF) / (2 - ON - OFF) };
 }
 
-/** What a hand holds on to: from where to where it moves, how far (t) and how firmly (w) it holds. */
-interface Grip { from: V3 | null; at: V3 | null; t: number; w: number; e: number; slope: number; wait: number }
+/** A hand on a handrail: the hold it is on (counted like the steps), where that is, where the next one is, how firmly (w) it holds. */
+interface Grip { n: number; at: V3 | null; to: V3 | null; w: number }
 /** A foot on the floor: where it stands, and (t below 1) from where to where it is stepping. */
 interface FloorFoot { at: V3; from: V3; to: V3; t: number; dur: number }
 /** Each limb: its two joints, and which hand (0, 1) is at its end. */
@@ -221,7 +263,9 @@ const LIMBS: ["legL" | "legR" | "armL" | "armR", "shinL" | "shinR" | "foreL" | "
 const LIVELY = { leg: 430 * DEG, arm: 480 * DEG };
 function walker(): (m: WalkMoment) => Figure {
   let still = 1, yaw: number | null = null, turning = 0, axis: number | null = null, held = 0, steps = 0, hipY: number | null = null, away = NOWHERE, drift = NOWHERE, tuck = 0, lean = 0, stride = 0.45, par = 0, turnK = 0, at: [number, number] | null = null, vx = 0, vz = 0, was: Pose["turns"] | null = null;
-  const floorFeet: FloorFoot[] = [], hold: Grip[] = [0, 1].map(() => ({ from: null, at: null, t: 1, w: 0, e: 0, slope: 0, wait: 0 })), swings = [0, 0], wrist: V3[] = [[0, 0, 0], [0, 0, 0]];
+  const floorFeet: FloorFoot[] = [], hold: Grip[] = [0, 1].map(() => ({ n: NaN, at: null, to: null, w: 0 })), swings = [0, 0], wrist: V3[] = [[0, 0, 0], [0, 0, 0]], twist: V3 = [0, 0, 0];
+  /** Sideways (0 to 1) down an aisle too narrow for the arms, facing right (1) or left (-1), going forward (1) or aft; and the head turned to see where. */
+  let crab = 0, crabs = false, sideOn = 1, along1 = 1, look = 0, room1 = 1;
   return (m) => {
     const k = m.scale, q = (r: number) => 1 - Math.exp(-m.dt * r);
     // (Sliding along a door post comes in little jerks: the body goes by the way it moves on the whole.)
@@ -249,13 +293,27 @@ function walker(): (m: WalkMoment) => Figure {
       // (Which end of it: the one faced now, unless it is clearly the other.)
       const off = Math.abs(turnBy(face, axis)), nowOff = Math.abs(turnBy(now, axis));
       want = off < 80 || (off < 100 && nowOff <= 90) ? axis : axis + 180;
-    } else axis = null;
+      // An aisle with too little room for the arms: sideways through it, as people do. (Until 26 Dec 2026 a hand
+      // went from seat back to table to seat back: "looks very unnatural".)
+      if (narrow1 && !across && axis === 0 && m.cabin.room) {
+        if (Math.abs(v.z) > 0.15) along1 = Math.sign(v.z);
+        let gap = 9;
+        for (let d = -0.55; d <= 0.76; d += 0.1) gap = Math.min(gap, gapAt(m.cabin.room, m.at[0], m.at[1], m.at[2] + d * along1));
+        room1 += (Math.min(gap, 1.2) - room1) * q(5);
+        const was1 = crabs;
+        crabs = gap < (crabs ? 0.62 : 0.56) * k;
+        if (crabs && !was1) sideOn = Math.sin(now * DEG) < -0.25 ? -1 : 1;
+        if (crabs) want = sideOn * (90 - 16 * along1);
+      } else { crabs = false; room1 += (1.2 - room1) * q(5); }
+    } else { axis = null; crabs = false; room1 += (1.2 - room1) * q(5); }
+    crab += ((crabs ? 1 : 0) - crab) * q(6);
     if (yaw === null) { yaw = want; steps = stair ? 1 : 0; }
     // (Turning starts and ends gently, at a person's pace.)
     const dy = turnBy(yaw, want), pace = clamp(dy * 7, -260, 260);
     turning += (pace - turning) * q(16);
     yaw = (yaw + turning * m.dt + 360) % 360;
     steps += ((stair ? 1 : 0) - steps) * q(9);
+    look += (-clamp(turnBy(yaw, along1 > 0 ? 0 : 180), -72, 72) * DEG * crab - look) * q(8);
     const f = ahead(yaw), l = leftOf(yaw), going = speed > 0.05 ? [v.x / speed, v.z / speed] : [f[0], f[2]];
     const fwd = going[0] * f[0] + going[1] * f[2], side = going[0] * l[0] + going[1] * l[2];
     const wantStride = (0.28 + 0.24 * clamp(speed / 1.1, 0, 1.4)) * k * mix(1, 0.55, Math.abs(side));
@@ -352,7 +410,7 @@ function walker(): (m: WalkMoment) => Figure {
     turnK += ((stair ? 0 : Math.max(narrow1 ? Math.abs(Math.sin(yaw * DEG)) : 0, clamp(Math.abs(dy) / 40, 0, 1))) - turnK) * q(7);
     const turned = turnK, knees = Math.min(m.duck * mix(0.45, 0.85, turned), mix(0.28, 0.46, turned));
     const sink = knees + 0.17 * m.give, up = !!stair && f[0] < 0, bend = leanTo((m.duck - knees) / k);
-    const wantLean = bend + 0.12 * m.give + (stair && speed > 0.1 ? (up ? 0.15 : 0.05) : 0.03 * clamp(speed, 0, 1.5));
+    const wantLean = bend + 0.12 * m.give + (stair && speed > 0.1 ? (up ? 0.2 : 0.05) : 0.03 * clamp(speed, 0, 1.5));
     lean += (wantLean - lean) * (hipY === null ? 1 : q(14));
     // The hips: as high as both planted legs allow.
     let y = m.at[1] + (HIP_Y - 0.02) * k - sink * (sink > 0 ? 1 : 0) - steps * mix(0.085 * (stair ? clamp(along(stair, m.at[0]) - 0.4, 0, 1) : 1), 0.03, upward) * (1 - still * 0.7) * k;
@@ -363,55 +421,67 @@ function walker(): (m: WalkMoment) => Figure {
     hipY = hipY === null ? y - m.at[1] : hipY + (y - m.at[1] - hipY) * q(12);
     const hop = m.hop;
     if (hop > 0) for (const g of [L, R]) { g.p[1] += hop; g.toe += 0.5 * clamp(hop * 8, 0, 1); }
-    const narrow = stair ? 0.7 : m.narrow ? 1 : m.duck > 0.25 ? 0.6 : 0;
+    const narrow = stair ? 0.35 : m.narrow === 2 ? 1 : Math.max(crab, m.duck > 0.25 ? 0.6 : 0, clamp((0.8 * k - room1) / (0.24 * k), 0, 1));
     tuck += (narrow - tuck) * q(8);
     const back: V3 = [m.at[0] - f[0] * lean * 0.16 * k, m.at[1] + hipY + hop, m.at[2] - f[2] * lean * 0.16 * k];
-    // Hands: on the handrails of the steps, one after the other up (or down) them, and still on the
-    // rail's end while they reach it; in a narrow aisle on the seat backs and tables you pass.
-    const r = stair || steps > 0.4 ? m.cabin.stairs?.rail : undefined, hands: Body["hands"] = [null, null], armLen = (UPPER + FORE_LEN) * k;
-    // (One hand at a time: the other keeps its hold.)
-    let busy = hold.some((g) => g.t < 1 || (g.w > 0 && g.w < 0.5));
+    // Hands: on the handrails of the steps, each moving on up (or down) the rail as the opposite foot steps, held just
+    // ahead of the body and let go beside the hip. (Until 26 Dec 2026 they went by themselves, in short quick hops, the
+    // elbows out behind: "terrible… Unnatural bending". Real people's hands go with the opposite foot.)
+    const rl = stair || steps > 0.02 ? m.cabin.stairs?.rail : undefined, hands: Body["hands"] = [null, null], armLen = (UPPER + FORE_LEN) * k;
     for (const i of [0, 1]) {
-      const g = hold[i], sg = i === 0 ? 1 : -1, S = shoulderOf(back, yaw, k, lean + away.lean, i), away3 = (p: V3) => Math.hypot(p[0] - S[0], p[1] - S[1], p[2] - S[2]) / armLen;
-      const onward = (p: V3) => (p[0] - S[0]) * f[0] + (p[2] - S[2]) * f[2];
-      let to: V3 | null = null, e = 0.95, slope = 0, may = false;
-      g.wait -= m.dt;
-      if (hop > 0.02 || g.wait > 0) { /* (both hands free, or it has just let go) */ } else if (r && Math.abs(f[0]) > 0.7) {
-        const fwdSide = l[2] * sg > 0;
-        may = !(r.one && fwdSide);
-        if (may && (!busy || steps < 0.9)) {
-          // (Along the rail, u from its upper end; it is held a little ahead, and let go once behind.)
-          const a = Math.atan2(r.from[1] - r.to[1], r.to[0] - r.from[0]), ca = Math.cos(a), sa = Math.sin(a), len = Math.hypot(r.to[0] - r.from[0], r.to[1] - r.from[1]);
-          const u0 = (S[0] - r.from[0]) * ca - (S[1] - r.from[1]) * sa, dir = Math.sign(f[0]), z = fwdSide ? r.z[1] : r.z[0], spot = (u: number): V3 => [r.from[0] + u * ca, r.from[1] - u * sa, z];
-          slope = a * -Math.sign(f[0]);
-          const u = clamp(u0 + dir * mix(0.4, 0.34, upward) * k, 0.04, len - 0.04), old = g.at && g.w > 0.3 ? (g.at[0] - r.from[0]) * ca - (g.at[1] - r.from[1]) * sa : null;
-          const late = old === null || dir * (old - u0) < mix(0.1, 0.04, upward) * k || away3(g.at!) > 0.985;
-          if (late && away3(spot(u)) < 0.97 && (old === null || Math.abs(u - old) > 0.08)) to = spot(u);
+      const g = hold[i], sg = i === 0 ? 1 : -1, S = shoulderOf(back, yaw, k, lean + away.lean, i), away3 = (p: V3, o = S) => Math.hypot(p[0] - o[0], p[1] - o[1], p[2] - o[2]) / armLen;
+      const outer = l[2] * sg > 0, use = !!rl && !(rl.one && outer) && Math.abs(f[0]) > 0.7;
+      let p: V3 | null = g.at, way: V3 | undefined;
+      if (rl && m.cabin.stairs) {
+        const a = Math.atan2(rl.from[1] - rl.to[1], rl.to[0] - rl.from[0]), ca = Math.cos(a), sa = Math.sin(a), len = Math.hypot(rl.to[0] - rl.from[0], rl.to[1] - rl.from[1]);
+        const dir = f[0] < 0 ? -1 : 1; // (-1: up; u runs down the rail from its upper end)
+        way = [ca * dir, -sa * dir, 0];
+        if (use && stair) {
+          const n = along(stair, m.at[0]), pos = (c: number): [number, number] => { const c2 = clamp(c, 0, stair.length - 1), b = Math.min(stair.length - 2, Math.floor(c2)), t = c2 - b; return [mix(stair[b].x, stair[b + 1].x, t), mix(stair[b].y, stair[b + 1].y, t)]; };
+          const here = pos(n), shoulder = (c: number): V3 => { const o = pos(c); return [S[0] + o[0] - here[0], S[1] + o[1] - here[1], S[2]]; };
+          const z = outer ? rl.z[1] : rl.z[0], spot = (u: number): V3 => [rl.from[0] + clamp(u, 0.04, len - 0.04) * ca, rl.from[1] - clamp(u, 0.04, len - 0.04) * sa, z];
+          /** Where hold number c is: as far ahead as is comfortable, and still in reach when the body has gone past it. */
+          const holdAt = (c: number): V3 => {
+            const A = shoulder(c - 0.8), B = shoulder(c + 0.4), u = (o: V3) => (o[0] - rl.from[0]) * ca - (o[1] - rl.from[1]) * sa;
+            let best = spot(u(A)), least = 9;
+            for (let on = 0.4; on > -0.4; on -= 0.04) { const q3 = spot(u(A) - on * k), far = Math.max(away3(q3, A), away3(q3, B)); if (far < 0.93) return q3; if (far < least) { least = far; best = q3; } }
+            return best;
+          };
+          const lo = 0.8, odd = (1 - i + par) % 2, J = Math.floor((n + lo - odd) / 2) * 2 + odd, d = n - J, moving1 = d > 1.2, t0 = moving1 ? (d - 1.2) / 0.8 : 0, t = mix(t0, Math.round(t0), still);
+          if (dir > 0) {
+            // Down, the rail ahead falls away out of reach: the hand slides loosely along it beside the hip, a little to and fro with the steps.
+            const beside = (S[0] - rl.from[0]) * ca - (S[1] - rl.from[1]) * sa, sway = Math.sin((n - odd) * Math.PI) * 0.06 * (1 - still);
+            let on = 0.12;
+            while (on > -0.12 && away3(spot(beside + (on + 0.06) * k)) > 0.95) on -= 0.02;
+            const aim = spot(beside + (on + sway) * k);
+            g.at = g.at && g.w > 0.05 && Math.hypot(g.at[0] - aim[0], g.at[1] - aim[1]) < 0.4 ? mix3(g.at, aim, q(16)) : aim;
+            g.n = NaN;
+            p = g.at;
+          } else if (!moving1 || t < 0.02 || t > 0.98) {
+            const c = moving1 && t > 0.5 ? J + 2 : J;
+            if (g.n !== c || !g.at) { g.at = g.to ?? holdAt(c); g.n = c; }
+            g.to = null;
+            p = g.at;
+          } else {
+            const from = J, t2 = t, aim = holdAt(J + 2);
+            if (g.n !== from || !g.at) { g.at = g.at && g.w > 0.05 ? g.at : holdAt(from); g.n = from; }
+            // (Where it goes is settled on the way.)
+            g.to = g.to ? mix3(g.to, aim, q(12) * clamp((1 - t2) * 2, 0, 1)) : aim;
+            const e = ease(t2), up = Math.sin(Math.PI * t2) * 0.045;
+            p = mix3(g.at, g.to, e);
+            p = [p[0], p[1] + up, p[2] - Math.sign(l[2] * sg) * up * 0.3];
+          }
         }
-      } else if (narrow1 && !across && Math.abs(f[2]) > 0.8 && m.cabin.room) {
-        may = true;
-        if (!busy && (!g.at || g.w < 0.05 || (speed > 0.1 ? onward(g.at) * Math.sign(fwd || 1) < 0.02 * k : Math.abs(onward(g.at)) > 0.42 * k) || away3(g.at) > 0.96))
-          { const q3 = support(m.cabin.room, m.at[1], S, Math.sign(l[0] * sg), f[2] * (speed > 0.1 ? Math.sign(fwd || 1) : 1), armLen, k); if (q3) { to = q3.at; e = q3.e; } else if (g.w < 0.05) g.wait = 0.12; }
       }
-      if (to) {
-        // (A free hand goes straight there; one that held on to something is lifted over to the next.)
-        g.from = g.at && g.w > 0.3 ? g.at : null;
-        Object.assign(g, { at: to, t: g.from ? 0 : 1, e, slope });
-        busy = true;
-      }
-      g.t = Math.min(1, g.t + m.dt / 0.3);
-      const keep = g.at && away3(g.at) < 1.0 && (may || (!!r || steps > 0.02) && onward(g.at) > -0.3 * k) && (f[0] < 0.7 || onward(g.at) > -0.1 * k) && hop < 0.02 && onward(g.at) > -0.36 * k;
-      g.w = clamp(g.w + (keep ? m.dt / 0.3 : -m.dt / 0.26), 0, 1);
-      if (!keep && g.w <= 0) { g.at = g.from = null; }
-      if (g.at && g.w > 0) {
-        const t = ease(g.t), p = g.from ? mix3(g.from, g.at, t) : g.at, up = g.from ? Math.sin(Math.PI * g.t) * 0.05 : 0;
-        hands[i] = { at: [p[0] - l[0] * sg * up * 0.6, p[1] + up, p[2] - l[2] * sg * up * 0.6], w: ease(g.w), grip: [g.e, g.slope] };
-      }
+      const keep = !!p && !!rl && use && hop < 0.02 && away3(p) < 1.02 && (p[0] - S[0]) * f[0] > (stair ? -0.2 : -0.1) * k;
+      g.w = clamp(g.w + (keep ? m.dt / 0.4 : -m.dt / 0.3), 0, 1);
+      if (!keep && g.w <= 0) Object.assign(g, { n: NaN, at: null, to: null });
+      if (p && g.w > 0 && way) hands[i] = { at: p, w: ease(g.w), rail: way };
     }
     // Arms swing against the legs.
     const reachF = (g: V3) => ((g[0] - m.at[0]) * f[0] + (g[2] - m.at[2]) * f[2] + 0.05 * k) / k, sw = mix(0.75, 0.4, steps);
     [L, R].forEach((g, i) => (swings[i] += (clamp(reachF(g.p), -0.45, 0.45) * sw - swings[i]) * q(11)));
-    const body: Body = { hip: back, yaw, scale: k, lean, headPitch: m.headPitch, feet: [L.p, R.p], toes: [L.toe, R.toe], hands, swing: [swings[0], swings[1]], tuck };
+    const body: Body = { hip: back, yaw, scale: k, lean, headPitch: m.headPitch, feet: [L.p, R.p], toes: [L.toe, R.toe], hands, swing: [swings[0], swings[1]], tuck, look };
     // Round what the head would meet (the ceiling's curve, a door frame, a headrest).
     if (m.cabin.room) {
       const soon: Body = { ...body, hip: [back[0] + vx * 0.11, back[1], back[2] + vz * 0.11] };
@@ -424,14 +494,17 @@ function walker(): (m: WalkMoment) => Figure {
     // Whatever happens (a turn on the spot, a pushed stick let go), no joint turns faster than a person's.
     // (All of a limb by the same part of its way: each joint for itself, the hand or foot wobbled on its way there.)
     if (was) for (const [up, low, i] of LIMBS) {
-      const a = was[up]!, b = t[up]!, c = was[low]!, d = t[low]!, most = i < 0 ? LIVELY.leg : LIVELY.arm, way = Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), Math.abs(d[0] - c[0]) * 0.7, Math.abs(d[1] - c[1]) * 0.7);
+      const a = was[up]!, b = t[up]!, c = was[low]!, d = t[low]!, most = i < 0 ? LIVELY.leg : LIVELY.arm, way = Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), i < 0 ? 0 : Math.abs(g.pose.twist![i] - twist[i]) * 0.7, Math.abs(d[0] - c[0]) * 0.7, Math.abs(d[1] - c[1]) * 0.7);
       let part: number = way > most * m.dt ? (most * m.dt) / way : 1;
       if (i >= 0) part = Math.min(part, q(30));
       t[up] = [mix(a[0], b[0], part), mix(a[1], b[1], part)];
       t[low] = [mix(c[0], d[0], part), mix(c[1], d[1], part)];
+      if (i >= 0) twist[i] = mix(twist[i], g.pose.twist![i], part);
       if (i >= 0) wrist[i] = mix3(wrist[i], g.pose.hands?.[i as 0 | 1] ?? [0, 0, 0], part);
     }
     g.pose.hands = [wrist[0], wrist[1]];
+    g.pose.twist = [twist[0], twist[1], look];
+    g.pace = mix(1, 0.55, crab);
     was = t;
     return g;
   };

@@ -3,14 +3,14 @@ import type { Rig } from "../data/rigs.ts";
 
 export const PC24: Rig = {
   "retractDeg": {
-    "gearL": 107.8,
-    "gearR": 107.8,
-    "gearN": 112.5
+    "gearL": 88.8,
+    "gearR": 88.8,
+    "gearN": 110
   },
   "wheelRadius": {
-    "wheelL": 0.3,
-    "wheelR": 0.3,
-    "wheelN": 0.22
+    "wheelL": 0.29,
+    "wheelR": 0.29,
+    "wheelN": 0.23
   },
   "seat": {
     "hip": [

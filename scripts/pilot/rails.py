@@ -1,4 +1,4 @@
-# What do the stairs' handrails go through while a jet's door opens? And how far do the moving door and
+# What do the stairs' handrails, and the door itself, go through while a jet's door opens? And how far do the moving door and
 # stairs reach into the cabin, moment by moment (someone is standing there)?
 # Usage: python3 scripts/pilot/rails.py [models folder] [ids...]      (default: public-next/models, all airstairs)
 import json, struct, sys, re, os
@@ -63,9 +63,11 @@ for id in ids:
             for k, h in hit.items():
                 if len(h) > 3: out.setdefault((r, k), []).append((t, len(h), h.mean(0).round(2).tolist()))
         for r in W: # (anything that moves, through the playne: its edges through the playne's faces, and the other way round)
-            if r == 'door': continue
+            if r == 'door' and t < .1: continue # (shut, it is meant to touch its frame)
             h = crossings(W[r].vertices[W[r].edges_unique], S); g = SE[((SE.min(1) <= W[r].bounds[1]) & (SE.max(1) >= W[r].bounds[0])).all(1)]; k = crossings(g, RayMeshIntersector(W[r])) if len(g) else np.zeros((0, 3))
             h = np.vstack([h, k])
+            if r == 'door' and len(h): # (but for its hinge, and the frame its edges slide along)
+                H = world(names[r], t)[:3, 3]; z0, z1 = W[r].bounds[:, 2]; h = h[(np.minimum(h[:, 2] - z0, z1 - h[:, 2]) > .006) & (np.hypot(h[:, 0] - H[0], h[:, 1] - H[1]) > .05)]
             if len(h): out.setdefault((r, 'playne'), []).append((t, len(h), h.mean(0).round(2).tolist()))
         A = np.vstack([m.vertices for m in W.values()]); q = A[(A[:, 1] > sill[1] + .15)]; reach.append(q[:, 0].min() if len(q) else 9)
     print(f"{id}: folded reach {reach[0]:.2f} (stowed {stowed}), furthest in while moving {min(reach):.2f} at t={T[int(np.argmin(reach))]:.2f}")

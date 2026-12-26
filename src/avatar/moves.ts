@@ -13,6 +13,8 @@ export interface Figure {
   scale: number;
   pose: Pose;
   eye: V3;
+  /** How fast you get along like this, as a part of a walk (shuffling sideways down a narrow aisle). */
+  pace?: number;
 }
 export interface WalkMoment {
   dt: number;

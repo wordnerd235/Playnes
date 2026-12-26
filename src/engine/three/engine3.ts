@@ -8,6 +8,7 @@
 // to a centre) and get their ECEF placement from object matrices, which three computes in
 // float64 on the CPU, so nothing jitters far from the Earth's centre.
 
+import { stage } from "../stage.ts";
 import { ModelStore, sendOnce } from "./modelStore.ts";
 import { noteGlLost, readGlLost } from "./glCare.ts";
 import {
@@ -1221,6 +1222,12 @@ export class ThreeEngine implements Engine {
     if (this.destroyed) return;
     this.raf = requestAnimationFrame(this.frame);
     if (!this._rendering || !this.ready) return;
+    // (Held still behind a menu's 3D viewer; a resize wipes the picture, so then it is drawn once more.)
+    if (stage.on && !this.resizeWanted) {
+      this.last = performance.now();
+      this.historyStale = true;
+      return;
+    }
     // Resizing wipes the canvas: done right before drawing, so a blank canvas never reaches the
     // screen (phones flashed black when the speed governor changed the resolution).
     if (this.resizeWanted) {

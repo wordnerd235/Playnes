@@ -3,14 +3,14 @@ import type { Rig } from "../data/rigs.ts";
 
 export const GLOBAL8000: Rig = {
   "retractDeg": {
-    "gearL": 93.1,
-    "gearR": 93.1,
-    "gearN": 105
+    "gearL": 91,
+    "gearR": 91,
+    "gearN": 95
   },
   "wheelRadius": {
-    "wheelL": 0.5,
-    "wheelR": 0.5,
-    "wheelN": 0.33
+    "wheelL": 0.483,
+    "wheelR": 0.483,
+    "wheelN": 0.267
   },
   "seat": {
     "hip": [

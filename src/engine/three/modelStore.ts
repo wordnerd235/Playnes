@@ -18,7 +18,7 @@ export function picturesOf(o: Object3D): Set<Texture> {
 type Opened = { width?: number; height?: number; close?: () => void } | null;
 const opened = (t: Texture): Opened => t.source.data as Opened;
 
-function letGo(t: Texture): void {
+export function letGo(t: Texture): void {
   opened(t)?.close?.();
   t.source.data = null;
 }

@@ -56,7 +56,7 @@ export function clearances(nodes, matOf, id, only = null) {
         for (const w of wall) { through(mine, w, hits); through(w, mine, hits); }
         for (const h of hits) {
           h.applyMatrix4(back);
-          if (-h.z < Math.max(0.045, 0.12 * chord)) continue;
+          if (-h.z < Math.max(kind(n) === "rudder" ? 0.06 : 0.045, 0.12 * chord)) continue; // (right at the hinge it only brushes the fin's own rear face)
           for (const e of ["lo", "hi"]) h[e] = Math.abs(h.x - (L[e][0] + (L[e][1] - L[e][0]) * Math.min(1, -h.z / chord / aftF[e])));
           const e = h.lo < h.hi ? "lo" : "hi", u = Math.min(1, -h.z / chord / aftF[e]), need = h[e] + GAP, c = cut[e];
           if (e === inner || need > 0.4 * len) continue;
@@ -84,11 +84,12 @@ export function clearances(nodes, matOf, id, only = null) {
       lay(); twin.lay();
     }
     if (kind(n) === "rudder") {
-      // The fin's foot stays below the rudder's lower edge wherever that swings.
+      // The fin's foot fills the space under the rudder's lower edge, wherever that swings.
       const ends = angles.map((d) => { const m = at(n, d), P0 = new THREE.Vector3(L.lo[0] + cut.lo[0], 0, 0).applyMatrix4(m), P1 = new THREE.Vector3(L.lo[1] + cut.lo[1], 0, -chord * aftF.lo).applyMatrix4(m); return [P0, P1]; });
       const z0 = Math.min(...ends.map(([a]) => a.z));
       const low = (z) => Math.min(...ends.map(([a, b]) => a.y + (b.y - a.y) * Math.min(1.1, Math.max(0, (a.z - z) / (a.z - b.z)))));
-      for (const p of nodes.body.parts.filter((p) => p.foot)) { const Q = p.geo.attributes.position; for (let i = 0; i < Q.count; i++) if (Q.getZ(i) < z0 + 0.03) Q.setY(i, Math.min(Q.getY(i), low(Q.getZ(i)) - 0.015)); p.geo.computeVertexNormals(); }
+      const zEnd = Math.min(...ends.map(([, b]) => b.z));
+      for (const p of nodes.body.parts.filter((p) => p.foot)) Object.assign(p, p.foot((z) => low(z) - 0.015, zEnd), { foot: p.foot });
       foot.splice(0, foot.length, ...nodes.body.parts.filter((p) => p.foot).flatMap((p) => corners(p.geo, matOf(nodes.body))));
     }
     for (const e of ["lo", "hi"]) if (Math.max(...cut[e]) > 0.03) said.push(`${n} ${e} ${cut[e].map((v) => Math.round(v * 100)).join("/")}`);

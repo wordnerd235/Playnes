@@ -3,14 +3,14 @@ import type { Rig } from "../data/rigs.ts";
 
 export const CHALLENGER3500: Rig = {
   "retractDeg": {
-    "gearL": 98.1,
-    "gearR": 98.1,
-    "gearN": 107.5
+    "gearL": 93.4,
+    "gearR": 93.4,
+    "gearN": 110
   },
   "wheelRadius": {
-    "wheelL": 0.42,
-    "wheelR": 0.42,
-    "wheelN": 0.26
+    "wheelL": 0.337,
+    "wheelR": 0.337,
+    "wheelN": 0.229
   },
   "seat": {
     "hip": [

@@ -36,7 +36,7 @@ function model(look) {
 /** The posed body: points in the avatar's frame, and the joint each belongs to. */
 function posed(look, p) {
   if (OLD) return posedOld(look, p);
-  const m = model(look), turns = rig.spread(p.turns, p.feet, p.hands), world = {}, { nodes, skins } = m.j;
+  const m = model(look), turns = rig.spread(p.turns, p.feet, p.hands, p.twist), world = {}, { nodes, skins } = m.j;
   const walk = (i, parent) => { const n = nodes[i], [x, y, z] = n.translation; const l = mul(move(x, y - (n.name === "hips" ? p.drop : 0), z), turns[n.name] ? turn(turns[n.name]) : move(0, 0, 0)); world[i] = parent ? mul(parent, l) : l; for (const c of n.children ?? []) walk(c, world[i]); };
   walk(skins[0].skeleton, null);
   const M = skins[0].joints.map((n, k) => mul(world[n], [...m.ibm.subarray(k * 16, k * 16 + 16)])), v = new Float32Array(m.pos.length), who = new Uint8Array(m.pos.length / 3);

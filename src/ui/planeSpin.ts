@@ -7,9 +7,75 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { stage } from "../engine/stage.ts";
+import { letGo, picturesOf } from "../engine/three/modelStore.ts";
 
 const MAX_PITCH = 1.25; // radians: nearly straight down or up at the belly
 const AUTO_SPIN = 0.35; // radians per second when nobody is touching it
+
+/** The viewer's 3D engine: its canvas, lights and reflections. */
+interface Studio { canvas: HTMLCanvasElement; renderer: THREE.WebGLRenderer; scene: THREE.Scene; end(): void }
+/**
+ * One for all the cards, handed from one to the next. (Until 26 Dec 2026 every card started its own, and the
+ * pictures it opened, some 45 MB a playne, were never closed: 15 playnes looked at with a controller left 655 MB
+ * behind, and the iPad threw the page away. Owner: "a short stutter or a total crash that relaunches the game".)
+ */
+let studio: Studio | null = null;
+/** Who has it now, and how to take it from them. */
+let holder: (() => void) | null = null;
+let ending = 0;
+
+function openStudio(): Studio {
+  const canvas = document.createElement("canvas");
+  canvas.className = "plane-spin";
+  canvas.setAttribute("aria-label", "3D playne: drag to spin it");
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" });
+  // iPad Safari can hand out a 3D context that is already lost (too much graphics memory in
+  // use, e.g. the map behind the menus), or take it back a moment later: say so, so the caller
+  // can try again (an empty box otherwise).
+  if (renderer.getContext().isContextLost()) {
+    renderer.dispose();
+    throw new Error("3D context lost at start");
+  }
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  renderer.setClearColor(0x000000, 0);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  const scene = new THREE.Scene();
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  pmrem.dispose();
+  scene.environment = envTex;
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.1));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.4);
+  sun.position.set(-6, 12, 8);
+  scene.add(sun);
+  const fill = new THREE.DirectionalLight(0xdde8ff, 0.8);
+  fill.position.set(8, 4, -6);
+  scene.add(fill);
+  return {
+    canvas, renderer, scene,
+    end() {
+      if (studio === this) studio = null;
+      disposeTree(scene);
+      envTex.dispose();
+      renderer.dispose();
+      // iPad Safari allows only a few live WebGL canvases: give this one back right away.
+      renderer.forceContextLoss();
+      canvas.remove();
+    },
+  };
+}
+/** Nobody has it: kept while the hangar is open (another card is likely), given back soon after. */
+function endLater(): void {
+  clearTimeout(ending);
+  ending = window.setTimeout(() => {
+    if (holder || !studio) return;
+    if (document.querySelector(".hangar-grid")) endLater();
+    else studio.end();
+  }, 600);
+}
 
 /**
  * Turns `host` (the big picture box) into a live 3D view of `modelUrl`. The picture already in
@@ -21,47 +87,22 @@ export interface Spinner {
 }
 
 export function mountPlaneSpinner(host: HTMLElement, model: string | THREE.Object3D, onError?: (e: unknown) => void, view?: { yaw?: number; pitch?: number }): Spinner | null {
-  const canvas = document.createElement("canvas");
-  canvas.className = "plane-spin";
-  canvas.setAttribute("aria-label", "3D playne: drag to spin it");
-  let renderer: THREE.WebGLRenderer;
+  holder?.();
   try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" });
+    studio ??= openStudio();
   } catch (e) {
     onError?.(e);
     return null;
   }
-  // iPad Safari can hand out a 3D context that is already lost (too much graphics memory in
-  // use, e.g. the map behind the menus), or take it back a moment later: say so, so the caller
-  // can try again (an empty box otherwise).
-  if (renderer.getContext().isContextLost()) {
-    renderer.dispose();
-    onError?.(new Error("3D context lost at start"));
-    return null;
-  }
+  const own = studio, { canvas, renderer, scene } = own, listen = new AbortController(), signal = listen.signal;
+  canvas.classList.remove("ready");
   canvas.addEventListener("webglcontextlost", (e) => {
     e.preventDefault();
     if (disposed) return;
     cleanup();
+    own.end();
     onError?.(new Error("3D context lost"));
-  });
-  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-  renderer.setClearColor(0x000000, 0);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-
-  const scene = new THREE.Scene();
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environment = envTex;
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.1));
-  const sun = new THREE.DirectionalLight(0xffffff, 2.4);
-  sun.position.set(-6, 12, 8);
-  scene.add(sun);
-  const fill = new THREE.DirectionalLight(0xdde8ff, 0.8);
-  fill.position.set(8, 4, -6);
-  scene.add(fill);
+  }, { signal });
   const camera = new THREE.PerspectiveCamera(30, 16 / 9, 0.1, 2000);
   camera.position.set(0, 0, 30);
   camera.lookAt(0, 0, 0);
@@ -83,7 +124,7 @@ export function mountPlaneSpinner(host: HTMLElement, model: string | THREE.Objec
 
   let current: THREE.Object3D | null = null;
   const setModel = (m: THREE.Object3D): void => {
-    if (disposed) return;
+    if (disposed) return disposeTree(m);
     if (current) {
       turnNode.remove(current);
       disposeTree(current);
@@ -109,6 +150,7 @@ export function mountPlaneSpinner(host: HTMLElement, model: string | THREE.Objec
       for (let i = 0; i < pos.count; i += step) all.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld));
     });
     points = all;
+    stage.on = true;
     if (!canvas.isConnected) {
       host.append(canvas);
       host.classList.add("spinning");
@@ -119,15 +161,36 @@ export function mountPlaneSpinner(host: HTMLElement, model: string | THREE.Objec
     const loader = new GLTFLoader();
     // (Test3's playne files are packed: scripts/next/squeeze.mjs.)
     if (__TEST3__) loader.setMeshoptDecoder(MeshoptDecoder);
-    loader.load(
-      model,
-      (g) => setModel(g.scene),
-      undefined,
-      (e) => {
-        onError?.(e);
-        cleanup();
-      },
-    );
+    // (Not for a playne only flicked past.)
+    setTimeout(() => {
+      if (disposed || !host.isConnected) return cleanup();
+      loader.load(
+        model,
+        async (g) => {
+          // Got ready a bit at a time, while the picture still shows: the drawing programs, then one of its
+          // pictures a frame. Then their opened copies go: the graphics chip has them.
+          const pictures = picturesOf(g.scene);
+          const next = () => new Promise((ok) => requestAnimationFrame(ok)), gone = () => disposed || !host.isConnected;
+          try {
+            if (!gone()) await renderer.compileAsync(g.scene, camera, scene);
+            for (const t of pictures) {
+              if (gone()) break;
+              renderer.initTexture(t);
+              await next();
+            }
+          } catch (e) {
+            console.warn("3D viewer: getting ready", e);
+          }
+          for (const t of pictures) letGo(t);
+          setModel(g.scene);
+        },
+        undefined,
+        (e) => {
+          onError?.(e);
+          cleanup();
+        },
+      );
+    }, 180);
   } else setModel(model);
 
   // ----- Touch and mouse -----
@@ -146,7 +209,7 @@ export function mountPlaneSpinner(host: HTMLElement, model: string | THREE.Objec
       zoomStart = zoom;
     }
     e.preventDefault();
-  });
+  }, { signal });
   canvas.addEventListener("pointermove", (e) => {
     const prev = pointers.get(e.pointerId);
     if (!prev) return;
@@ -168,15 +231,15 @@ export function mountPlaneSpinner(host: HTMLElement, model: string | THREE.Objec
       spinV = 0;
     }
     e.preventDefault();
-  });
+  }, { signal });
   const up = (e: PointerEvent) => {
     pointers.delete(e.pointerId);
     if (pointers.size < 2) pinchStart = 0;
     if (performance.now() - lastMoveT > 80) spinV = 0; // held still before letting go: no flick
     lastTouch = performance.now();
   };
-  canvas.addEventListener("pointerup", up);
-  canvas.addEventListener("pointercancel", up);
+  canvas.addEventListener("pointerup", up, { signal });
+  canvas.addEventListener("pointercancel", up, { signal });
   canvas.addEventListener(
     "wheel",
     (e) => {
@@ -184,12 +247,12 @@ export function mountPlaneSpinner(host: HTMLElement, model: string | THREE.Objec
       lastTouch = performance.now();
       e.preventDefault();
     },
-    { passive: false },
+    { passive: false, signal },
   );
   // Double tap: back to the whole playne.
   canvas.addEventListener("dblclick", () => {
     zoom = 1;
-  });
+  }, { signal });
 
   // ----- Drawing -----
   const v = new THREE.Vector3();
@@ -243,18 +306,22 @@ export function mountPlaneSpinner(host: HTMLElement, model: string | THREE.Objec
   };
   requestAnimationFrame(frame);
 
+  /** Off the page: this card's playne goes, all of it, and the engine waits for the next one. */
   function cleanup(): void {
     if (disposed) return;
     disposed = true;
-    disposeTree(scene);
-    envTex.dispose();
-    pmrem.dispose();
-    renderer.dispose();
-    // iPad Safari allows only a few live WebGL canvases: give this one back right away.
-    renderer.forceContextLoss();
+    stage.on = false;
+    listen.abort();
+    scene.remove(tiltNode);
+    if (current) disposeTree(current);
+    current = null;
+    renderer.renderLists.dispose();
     canvas.remove();
     host.classList.remove("spinning");
+    if (holder === cleanup) holder = null;
+    endLater();
   }
+  holder = cleanup;
   return { setModel };
 }
 
@@ -265,7 +332,10 @@ function disposeTree(root: THREE.Object3D): void {
     mesh.geometry.dispose();
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     for (const m of mats) {
-      for (const val of Object.values(m)) if (val instanceof THREE.Texture) val.dispose();
+      for (const val of Object.values(m)) if (val instanceof THREE.Texture) {
+        val.dispose();
+        (val.source.data as { close?: () => void } | null)?.close?.();
+      }
       m.dispose();
     }
   });

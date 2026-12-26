@@ -3,14 +3,14 @@ import type { Rig } from "../data/rigs.ts";
 
 export const G700: Rig = {
   "retractDeg": {
-    "gearL": 94.2,
-    "gearR": 94.2,
+    "gearL": 89.8,
+    "gearR": 89.8,
     "gearN": 107.5
   },
   "wheelRadius": {
-    "wheelL": 0.5,
-    "wheelR": 0.5,
-    "wheelN": 0.3
+    "wheelL": 0.476,
+    "wheelR": 0.476,
+    "wheelN": 0.267
   },
   "seat": {
     "hip": [

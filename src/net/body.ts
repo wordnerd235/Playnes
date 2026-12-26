@@ -11,16 +11,16 @@ export interface Body extends Omit<Figure, "eye"> {
   inside: boolean;
 }
 
-/** inside, x, y, z, yaw, size, hips' drop, toes (2), then each joint's two turns (and after these, now and then, each wrist's three). */
+/** inside, x, y, z, yaw, size, hips' drop, toes (2), then each joint's two turns (and after these, now and then, each wrist's three, the upper arms' own two and the head's). */
 export const BODY_LEN = 9 + JOINT_NAMES.length * 2;
-const WRISTS = 6;
+const WRISTS = 9;
 const r = (v: number, d: number) => Math.round(v * d) / d;
 
 export function packBody(b: Body): number[] {
   const out = [b.inside ? 1 : 0, ...b.root.map((v) => r(v, 1000)), r(b.yaw, 10), r(b.scale, 1000), r(b.pose.drop, 1000), r(b.pose.feet?.[0] ?? 0, 100), r(b.pose.feet?.[1] ?? 0, 100)];
   for (const j of JOINT_NAMES) out.push(r(b.pose.turns[j]?.[0] ?? 0, 100), r(b.pose.turns[j]?.[1] ?? 0, 100));
   // (The wrists only while they turn: a hand on a rail or a seat back.)
-  const h = b.pose.hands?.flat().map((x) => r(x, 100)) ?? [];
+  const h = b.pose.hands || b.pose.twist ? [...(b.pose.hands?.flat() ?? [0, 0, 0, 0, 0, 0]), ...(b.pose.twist ?? [0, 0, 0])].map((x) => r(x, 100)) : [];
   if (h.some((x) => x !== 0)) out.push(...h);
   return out;
 }
@@ -28,7 +28,7 @@ export function packBody(b: Body): number[] {
 export function unpackBody(v: number[]): Body {
   const turns: Pose["turns"] = {};
   JOINT_NAMES.forEach((j, i) => (turns[j] = [v[9 + i * 2], v[10 + i * 2]]));
-  return { inside: v[0] === 1, root: [v[1], v[2], v[3]], yaw: v[4], scale: v[5], pose: { turns, drop: v[6], feet: [v[7], v[8]], ...(v.length > BODY_LEN ? { hands: [v.slice(BODY_LEN, BODY_LEN + 3), v.slice(BODY_LEN + 3)] as Pose["hands"] } : {}) } };
+  return { inside: v[0] === 1, root: [v[1], v[2], v[3]], yaw: v[4], scale: v[5], pose: { turns, drop: v[6], feet: [v[7], v[8]], ...(v.length > BODY_LEN ? { hands: [v.slice(BODY_LEN, BODY_LEN + 3), v.slice(BODY_LEN + 3, BODY_LEN + 6)] as Pose["hands"], twist: v.slice(BODY_LEN + 6) as Pose["twist"] } : {}) } };
 }
 
 /** What a friend sent, checked: the right length, and every number a sensible one. */

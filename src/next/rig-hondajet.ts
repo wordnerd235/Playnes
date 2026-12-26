@@ -3,14 +3,14 @@ import type { Rig } from "../data/rigs.ts";
 
 export const HONDAJET: Rig = {
   "retractDeg": {
-    "gearL": 104.3,
-    "gearR": 104.3,
+    "gearL": 104.8,
+    "gearR": 104.8,
     "gearN": 112.5
   },
   "wheelRadius": {
     "wheelL": 0.25,
     "wheelR": 0.25,
-    "wheelN": 0.19
+    "wheelN": 0.203
   },
   "seat": {
     "hip": [

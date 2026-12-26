@@ -21,6 +21,7 @@
 //   beacon strobe            blink
 //   pilot canopy             hidden when the camera is inside (rig.eye, rig.windowEye)
 
+import { tailMaker } from "./tail.mjs";
 import { clearances } from "./clearances.mjs";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
@@ -348,7 +349,7 @@ export function buildC172(ac, kit) {
   add("body", part(surface({ rootLE: fin.rootLE, tipLE: fin.tipLE, rootChord: fin.rootChord, tipChord: fin.tipChord, thickness: 0.1, camber: 0, up: V(1, 0, 0), stations: [{ t: 0, cut: 1 - RF }, { t: 1, cut: 1 - RF }] }), XMAT.skin, cWhite));
   {
     const a = fin.rootLE.clone().add(V(0, -0.12, -(1 - RF) * fin.rootChord)), b = fin.tipLE.clone().add(V(0, 0, -(1 - RF) * fin.tipChord));
-    const cs = controlSurface(a, b, RF * fin.rootChord, RF * fin.tipChord, 0.06);
+    const cs = tailMaker(kit)(a, b, RF * fin.rootChord, RF * fin.tipChord, 0.06);
     nodes.rudder = { parts: [part(cs.geo, XMAT.skin, cWhite)], translation: cs.translation, rotation: cs.rotation };
   }
   // Dorsal fillet: wide where it meets the tailcone and narrowing to a rounded ridge, rising from
@@ -456,12 +457,12 @@ export function buildC172(ac, kit) {
     const P = V(0, 0.8, 1.5), W = V(0, NR, 1.65);
     const parts = [
       part(cylinderBetween(P, V(0, 0.5, 1.6), 0.042, 12), MAT.paint, cWhite),
-      part(cylinderBetween(V(0, 0.52, 1.6), V(0, 0.36, 1.635), 0.03, 12), MAT.metal, C("#e8eaec")),
-      part(cylinderBetween(V(0.085, 0.38, 1.64), V(0.085, NR, 1.65), 0.018, 8), MAT.paint, cWhite),
-      part(cylinderBetween(V(-0.085, 0.38, 1.64), V(-0.085, NR, 1.65), 0.018, 8), MAT.paint, cWhite),
-      part(new RoundedBoxGeometry(0.2, 0.035, 0.065, 3, 0.012).applyMatrix4(T(0, 0.39, 1.64)), MAT.paint, cWhite),
+      part(cylinderBetween(V(0, 0.52, 1.6), V(0, 0.405, 1.635), 0.03, 12), MAT.metal, C("#e8eaec")),
+      part(cylinderBetween(V(0.087, 0.415, 1.64), V(0.087, NR, 1.65), 0.018, 8), MAT.paint, cWhite),
+      part(cylinderBetween(V(-0.087, 0.415, 1.64), V(-0.087, NR, 1.65), 0.018, 8), MAT.paint, cWhite),
+      part(new RoundedBoxGeometry(0.2, 0.035, 0.065, 3, 0.012).applyMatrix4(T(0, 0.415, 1.64)), MAT.paint, cWhite),
       part(cylinderBetween(V(0, 0.54, 1.59), V(0, 0.47, 1.52), 0.011, 8), MAT.metal, C("#b9bdc2")),
-      part(cylinderBetween(V(0, 0.47, 1.52), V(0, 0.4, 1.62), 0.011, 8), MAT.metal, C("#b9bdc2")),
+      part(cylinderBetween(V(0, 0.47, 1.52), V(0, 0.42, 1.62), 0.011, 8), MAT.metal, C("#b9bdc2")),
       part(cylinderBetween(V(-0.11, NR, 1.65), V(0.11, NR, 1.65), 0.012, 10), MAT.metal, C("#b9bdc2")),
     ];
     nodes.gearN = asNode(parts, P, V(1, 0, 0), V(0, 1, 0), { moving: true });

@@ -801,7 +801,7 @@ export class Walker {
 
   private updateCabin(dt: number, input: WalkInput): void {
     const mag = Math.min(1, Math.hypot(input.fwd, input.side));
-    let speed = mag * CABIN_WALK * (input.run ? 1.4 : 1);
+    let speed = mag * CABIN_WALK * (input.run ? 1.4 : 1) * (this.fig?.pace ?? 1);
     // Test3: on the steps, no faster than a person goes up or down them (steps a second).
     const st = MOVES && this.link?.cabin?.stairs;
     if (st && st.steps.length > 1 && this.local[0] > st.sill[0] - 0.05 && this.floorAt(this.local[0], this.local[2])?.stairs) {

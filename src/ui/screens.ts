@@ -841,9 +841,16 @@ export class Screens {
     // The big picture turns into the real 3D model once it loads: drag to spin it.
     const pic = this.planePicture(ac, true);
     pic.append(h("div.spin-hint", { "aria-hidden": "true" }, "👆 Drag to spin"));
-    void import("./planeSpin.ts")
-      .then((m) => m.mountPlaneSpinner(pic, asset(`models/${ac.id}.glb`), (e) => console.warn("3D viewer unavailable", e)))
-      .catch((e) => console.warn("3D viewer unavailable", e));
+    // (The iPad can take the 3D view back when graphics memory is short: once more, then the picture stays.)
+    const spin = (again: boolean): void => {
+      void import("./planeSpin.ts")
+        .then((m) => pic.isConnected && m.mountPlaneSpinner(pic, asset(`models/${ac.id}.glb`), (e) => {
+          console.warn("3D viewer unavailable", e);
+          if (again) setTimeout(() => pic.isConnected && spin(false), 1200);
+        }))
+        .catch((e) => console.warn("3D viewer unavailable", e));
+    };
+    spin(true);
     const sheet = h("div.plane-sheet", { onclick: (e: Event) => e.target === sheet && close() }, [
       h("div.plane-sheet-card", {}, [
         pic,

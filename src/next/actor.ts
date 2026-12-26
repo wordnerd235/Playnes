@@ -89,13 +89,13 @@ export class AvatarActor {
       return;
     }
     this.last = p;
-    const turns = spread(p.turns, p.feet, p.hands);
+    const turns = spread(p.turns, p.feet, p.hands, p.twist);
     for (const j of ALL_JOINTS) {
       const node = this.nodes[j], orig = this.originals[j];
       if (!node || !orig) continue;
       const t = turns[j];
       const r = Matrix3.multiply(Matrix3.fromRotationZ(t[1]), Matrix3.fromRotationX(t[0]), new Matrix3());
-      if (t[2]) Matrix3.multiply(r, Matrix3.fromRotationY(t[2]), r); // (a wrist)
+      if (t[2]) Matrix3.multiply(r, Matrix3.fromRotationY(t[2]), r); // (a wrist, an upper arm, the head)
       let m = Matrix4.multiply(orig, Matrix4.fromRotation(r), new Matrix4());
       if (j === "hips" && p.drop) m = Matrix4.multiply(Matrix4.fromTranslation(new Cartesian3(0, -p.drop, 0)), m, new Matrix4());
       // (The neck too: only the head gone, the neck ran up to a point, a face stretched over it.)

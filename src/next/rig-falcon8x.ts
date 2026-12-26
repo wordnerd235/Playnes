@@ -3,8 +3,8 @@ import type { Rig } from "../data/rigs.ts";
 
 export const FALCON8X: Rig = {
   "retractDeg": {
-    "gearL": 87.5,
-    "gearR": 87.5,
+    "gearL": 86.5,
+    "gearR": 86.5,
     "gearN": 110
   },
   "wheelRadius": {

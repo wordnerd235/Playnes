@@ -16,6 +16,7 @@
 //   burner                 afterburner flame  strobe        fin-top light
 //   pilot canopy hudGlass  hidden when the camera is the pilot's eyes (rig.eye; rig.hud = the glass)
 
+import { tailMaker } from "./tail.mjs";
 import { clearances } from "./clearances.mjs";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -226,7 +227,7 @@ const wall = spotAt(OUT, SPOTS, "ink"), sunk = (p) => p.z > TUB0 - 0.02 && p.z <
   }), white, { tex: sideOnly }));
   {
     const a = finAt(R0), b = finAt(R1);
-    const cs = controlSurface(a.le.clone().add(V(0, 0, -RC * a.ch)), b.le.clone().add(V(0, 0, -RC * b.ch)), (1 - RC) * a.ch, (1 - RC) * b.ch, 0.028 * a.ch);
+    const cs = tailMaker(kit)(a.le.clone().add(V(0, 0, -RC * a.ch)), b.le.clone().add(V(0, 0, -RC * b.ch)), (1 - RC) * a.ch, (1 - RC) * b.ch, 0.028 * a.ch);
     nodes.rudder = { parts: [hull(cs.geo, white, { tex: sideOnly })], translation: cs.translation, rotation: cs.rotation };
   }
   const dorsal = curve([
@@ -589,11 +590,11 @@ const wall = spotAt(OUT, SPOTS, "ink"), sunk = (p) => p.z > TUB0 - 0.02 && p.z <
     const P = V(0, 0.925, 3.98), W = V(0, NR, 4.0); // (its top in the skin under the duct: it used to stand up inside the intake)
     const parts = [
       part(cylinderBetween(P, V(0, 0.55, 3.99), 0.05, 12), MAT.metal, C("#c9cdd2")),
-      part(cylinderBetween(V(0, 0.6, 3.99), V(0, 0.36, 4.0), 0.036, 12), MAT.metal, C("#eef0f2")),
+      part(cylinderBetween(V(0, 0.62, 3.99), V(0, 0.5, 4.0), 0.036, 12), MAT.metal, C("#eef0f2")),
       // Fork down one side to the axle, and the axle.
-      part(cylinderBetween(V(0, 0.38, 4.0), V(0.11, 0.36, 4.0), 0.03, 8), MAT.metal, cMetal),
-      part(cylinderBetween(V(0.11, 0.37, 4.0), V(0.11, NR, 4.0), 0.028, 8), MAT.metal, cMetal),
-      part(cylinderBetween(V(0.12, NR, 4.0), V(-0.02, NR, 4.0), 0.022, 8), MAT.metal, cMetal),
+      part(cylinderBetween(V(-0.02, 0.505, 4.0), V(0.118, 0.485, 4.0), 0.03, 8), MAT.metal, cMetal),
+      part(cylinderBetween(V(0.118, 0.5, 4.0), V(0.118, NR, 4.0), 0.028, 8), MAT.metal, cMetal),
+      part(cylinderBetween(V(0.13, NR, 4.0), V(-0.02, NR, 4.0), 0.022, 8), MAT.metal, cMetal),
       // Drag brace.
       part(cylinderBetween(V(0, 0.91, 3.5), V(0, 0.62, 3.96), 0.024, 8), MAT.metal, cMetal),
     ];

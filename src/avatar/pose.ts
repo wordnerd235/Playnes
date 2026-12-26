@@ -21,6 +21,8 @@ export interface Pose {
   feet?: [number, number];
   /** Turns of the wrists, left and right (about X, Z and the forearm), when a hand holds something (Test3). */
   hands?: [V3, V3];
+  /** Each upper arm turned about its own length (left, right), and the head turned to its left (Test3). */
+  twist?: V3;
 }
 
 export type V3 = [number, number, number];
@@ -160,7 +162,8 @@ export function blendPose(a: Pose, b: Pose, t: number): Pose {
   }
   const feet: Pose["feet"] = a.feet || b.feet ? [0, 1].map((i) => (a.feet?.[i] ?? 0) * (1 - k) + (b.feet?.[i] ?? 0) * k) as [number, number] : undefined;
   const none: V3 = [0, 0, 0], hands: Pose["hands"] = a.hands || b.hands ? ([0, 1].map((i) => (a.hands?.[i] ?? none).map((v, c) => v * (1 - k) + (b.hands?.[i] ?? none)[c] * k)) as [V3, V3]) : undefined;
-  return { turns, drop: a.drop + (b.drop - a.drop) * k, feet, hands };
+  const twist: Pose["twist"] = a.twist || b.twist ? ((a.twist ?? none).map((v, c) => v * (1 - k) + (b.twist ?? none)[c] * k) as V3) : undefined;
+  return { turns, drop: a.drop + (b.drop - a.drop) * k, feet, hands, twist };
 }
 
 /** Standing height to the top of the head (scale 1), with the pilot's cap. */

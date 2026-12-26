@@ -78,42 +78,26 @@ export function clearHead(f: RoomFile, head: (a: Aside) => [number, number, numb
 }
 const MOVES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1], [1, 1, 0], [1, -1, 0], [-1, 1, 0], [-1, -1, 0], [1, 0, 1], [-1, 0, 1], [1, 0, -1], [-1, 0, -1]];
 
-/**
- * Something to put a hand on beside a narrow aisle: the top of a seat back, table or armrest, or the
- * side of what is taller. `S`: the shoulder, `side`: which way out (x), `dir`: which way you go (z).
- */
-export function support(f: RoomFile, floor: number, S: V3, side: number, dir: number, arm: number, k: number): { at: V3; e: number } | null {
-  const r = room(f), cap = S[1] - 0.24 * k, least = floor + 0.55;
-  // (Not through a seat's back to the armrest in front of it.)
-  const between = (a: V3, b: V3) => {
-    for (let u = 0.25; u < 0.99; u += 0.06) {
-      const x = a[0] + (b[0] - a[0]) * u, y = a[1] + (b[1] - a[1]) * u, z = a[2] + (b[2] - a[2]) * u;
-      if (Math.hypot(x - b[0], z - b[2]) < 0.075) break;
-      const i = Math.floor((x - r.x) / 0.05), j = Math.floor((z - r.z) / 0.05), n = i * r.nz + j;
-      if (i >= 0 && i < r.nx && j >= 0 && j < r.nz && r.lo[n] && r.y + r.lo[n] / 100 > y + 0.02) return true;
-    }
-    return false;
-  };
-  let best: { at: V3; e: number } | null = null, c = 1e9;
-  for (let on = 0.05; on <= 0.6; on += 0.05) {
-    const z = S[2] + dir * on * k, j = Math.floor((z - r.z) / 0.05);
+/** How much room there is between what stands on either side of an aisle at z, from hand height up (metres). */
+export function gapAt(f: RoomFile, x: number, floor: number, z: number): number {
+  const r = room(f), key = `${Math.round(x * 20)},${Math.round(z * 20)},${Math.round(floor * 20)}`;
+  let all = gaps.get(r);
+  if (!all) gaps.set(r, (all = new Map()));
+  const known = all.get(key);
+  if (known !== undefined) return known;
+  let left = 1, right = 1;
+  for (let d = -2; d <= 2; d++) {
+    const j = Math.floor((z - r.z) / 0.05) + d;
     if (j < 0 || j >= r.nz) continue;
-    for (let out = 0.1; out <= 0.45; out += 0.05) {
-      const i = Math.floor((side * out - r.x) / 0.05), n = i * r.nz + j;
-      if (i < 0 || i >= r.nx) break;
-      const h = r.hi[n] === 255 && !r.lo[n] ? 9 : r.lo[n] ? r.y + r.lo[n] / 100 : 0;
-      if (h < least) continue;
-      // (The first thing met going out; its top a little further in, if you reach over it.)
-      const n2 = Math.min(r.nx - 1, Math.max(0, i + side)) * r.nz + j, top = Math.max(h, r.lo[n2] ? r.y + r.lo[n2] / 100 : 0), over = top <= cap, x0 = r.x + (i + (side > 0 ? 0 : 1)) * 0.05;
-      const at: V3 = over ? [x0 + side * 0.05, top + 0.012, r.z + (j + 0.5) * 0.05] : [x0 - side * 0.004, Math.min(cap, top - 0.06), r.z + (j + 0.5) * 0.05];
-      const d = Math.hypot(at[0] - S[0], at[1] - S[1], at[2] - S[2]);
-      const cost = Math.abs(on - 0.38) + (over ? 0 : 0.12) + Math.abs(at[1] - (S[1] - 0.35 * k)) * 0.5;
-      if (d < arm * 0.95 && d > arm * 0.35 && cost < c && !between(S, at)) { c = cost; best = { at, e: over ? 1.05 : 1.5 }; }
-      break;
+    for (let i = 0; i < r.nx; i++) {
+      const n = i * r.nz + j, out = r.x + (i + 0.5) * 0.05 - x;
+      if (r.hi[n] !== 255 ? r.lo[n] && r.y + r.lo[n] / 100 > floor + 0.68 : true) { if (out > 0) left = Math.min(left, out - 0.025); else right = Math.min(right, -out - 0.025); }
     }
   }
-  return best;
+  all.set(key, left + right);
+  return left + right;
 }
+const gaps = new WeakMap<Room, Map<string, number>>();
 
 /** Points of a sole, from its ankle: forward and to the side (scale 1). */
 const SOLE: number[][] = [];
