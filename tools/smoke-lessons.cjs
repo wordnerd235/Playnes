@@ -1,4 +1,4 @@
-// Dev tool: run Flight School lessons 2-5 headless with fast-forwarded physics and the
+// Dev tool: run Flight School lessons 2-7 headless with fast-forwarded physics and the
 // co-pilot's automatic help (no input), checking each one reaches its debrief.
 // Usage: node tools/smoke-lessons.cjs <base-url> <out-dir>
 const { chromium } = require("playwright");
@@ -15,7 +15,7 @@ const path = require("path");
   await page.waitForSelector(".home-grid", { timeout: 60000 });
   // The interface tour is checked on its own; skip it here.
   await page.evaluate(() => (window.playnes.progress.tourDone = true));
-  for (const lesson of ["l2", "l3", "l4", "l5"]) {
+  for (const lesson of (process.env.LESSONS ?? "l2,l3,l4,l5,l6,l7").split(",")) {
     const t = Date.now();
     try {
       await page.evaluate((l) => window.playnes.startMission({ kind: "lesson", lesson: l, airport: "TRI" }), lesson);

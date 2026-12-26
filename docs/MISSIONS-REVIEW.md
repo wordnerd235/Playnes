@@ -1,5 +1,8 @@
 # Review of the lessons and charters (26 Dec 2026, Test3 build 6e0a4ce)
 
+**All ten bugs and the ideas were done the same day** (owner: "Let's address the issues and improvements"): see "What was done"
+at the end. What follows first is the review as it was written.
+
 A review only: nothing was changed. Asked for by the owner: "review all the tutorial and charter flights for function,
 possible bugs, and improvement suggestions. Test in cartoon and google modes."
 
@@ -36,5 +39,20 @@ Night is easy to see (rings, runway lights). No page errors. Not tested on a rea
 - The co-pilot's words cover the "above ground" figure. Lessons show "TRI to TRI" progress.
 - Nose up/down marks on the stick, though it only steers left and right on guided flights. Hints say "tap" and "tilt" whatever is used to fly.
 
+## What was done (26 Dec 2026)
+Shared by every copy, but the cloud sea is Test3 only.
+1. *Landings* follow the ground really under the wheels (runways that slope, dip or hump), and the flare sinks relative to it (`Guidance.groundVs`).
+2. *Only a touch on the runway with the wheels down is a landing*; anything else bounces into a go-around.
+3. *Hills*: `src/data/hills.ts` (made by `scripts/world/hills.py`, 137 airports, loaded when a flight starts) and `src/game/flightPlan.ts`: the clearer end, a shorter
+   or steeper approach (up to 5.5 degrees; the lights beside the runway follow it), a climb planned round the hills with no turn below 400 ft.
+4. *Sea level* on the streamed maps is worked out for each place (`src/data/geoid.ts`), and the runway is measured again on the way.
+5. *Runway length*: `runwayNeeded`; the board offers only runways that fit, and lends another playne if the airport you're at is too short.
+6. *Lost players*: off to the side, too far along, away too long: around again; the third time the co-pilot lands it. Lost in the climb: on to the cruise. Turning lesson: put back.
+7. *Prompts* count from the end of the spoken line; the approach waits behind the white screen.
+8-10. Lesson 1 by keyboard, no late card; board: near / middle / far, different passengers, only the last tapped card is armed; "Fly again" is the same flight, "Next flight" the board.
+*Ideas*: 77 landmarks across the country with a low fly-by (`startFlyby`), passengers (14 kinds), cruise height by length of trip, a sea of clouds with depth (`cloudSea.ts`), lessons 6 (climbing and
+descending) and 7 (going around; extra, not needed for the wings), clearer screen, phone layout.
+Tests: `tests/guidedFlights.test.ts` flies whole lessons and charters without drawing (players who do nothing, or turn left all the way); `tests/flightPlan.test.ts`.
+
 ## Tools
-The simulator is not in the repo (it stubs the drawing with vitest mocks round `FlightSession`); worth keeping as a test when the fixes are made.
+The simulator is now `tests/guidedFlights.test.ts`, over made-up ground; the big run used the public elevation tiles.
