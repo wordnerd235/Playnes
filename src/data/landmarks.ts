@@ -85,7 +85,7 @@ export const LANDMARKS: Landmark[] = [
   { id: "wright", spoken: "the Wright Brothers Memorial", lat: 36.0143, lon: -75.6679, fact: "The very first airplane flights took off right here, in 1903!", tall: 60 },
   { id: "sumter", spoken: "Fort Sumter", lat: 32.7523, lon: -79.8747, fact: "The first shots of the Civil War were fired here." },
   { id: "pittsburgh", spoken: "the city of Pittsburgh", lat: 40.4417, lon: -80.008, fact: "Three rivers meet here, and it has more than four hundred bridges.", tall: 841 },
-  { id: "newriver", spoken: "the New River Gorge Bridge", lat: 38.069, lon: -81.0828, fact: "It's 876 feet above the river!" },
+  { id: "newriver", spoken: "the New River Gorge Bridge", lat: 38.069, lon: -81.0828, fact: "It's 876 feet above the river!", tall: 876 },
   { id: "pioneerrock", spoken: "Chimney Rock in Nebraska", lat: 41.704, lon: -103.348, fact: "Pioneers on the Oregon Trail used it to find their way." },
   { id: "badlands", spoken: "the Badlands", lat: 43.79, lon: -101.9, fact: "Wind and water carved these hills, and they're full of fossils." },
   { id: "whitesands", spoken: "White Sands", lat: 32.78, lon: -106.326, fact: "It's the biggest field of white gypsum dunes in the world." },
