@@ -144,7 +144,7 @@ const path = require("path");
   await look(() => window.playnes.flight.openMap()); // (RT opens it from the seat; here you're on foot)
   await page.waitForSelector(".bigmap", { state: "visible" });
   await page.waitForTimeout(400);
-  const scale = () => look(() => (window.playnes.bigMap ?? window.playnes.flight.d.bigMap).view.scale);
+  const scale = () => look(() => window.playnes.flight.d.hud.bigmap.view.scale);
   const s0 = await scale();
   await hold(5, true);
   check(await soon(async () => (await scale()) > s0 * 1.4), "right bumper on the map: zooms in");
