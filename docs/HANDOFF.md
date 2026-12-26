@@ -6,6 +6,8 @@ and the model section of `docs/SETUP.md`.
 
 ## Start here (state on 26 Dec 2026)
 
+- **Roadmap** (owner, 26 Dec 2026): Stage 1 core game (models, flying, features, offline maps, performance), Stage 2 gameplay (modes, leveling and unlocking, new ideas),
+  Stage 3 release. The full plan is a private document of the owner's, "Playnes roadmap" (https://claude.ai/artifact/A5gU1uZisPt31yostVtARW); keep its release details out of this public repo.
 - **Live on /test/, /test2/, /test3/**: 236bf54 (26 Dec 2026, evening), all of (4) below. Main game still built from `.stable-ref`.
 - **26 Dec 2026 (4): lessons and charters reviewed, then all ten bugs and the ideas done** (`docs/MISSIONS-REVIEW.md`, "What was done"). Shared by every copy, but the cloud
   sea is Test3 only. New: `src/game/flightPlan.ts` (clear approaches and climbs, runway needed), `src/data/{geoid,hills,landmarks}.ts` (made by `scripts/world/{geoid.mjs,hills.py,landmark-heights.py}`),
