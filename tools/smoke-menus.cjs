@@ -59,7 +59,7 @@ const path = require("path");
   await press(B);
   check(await page.evaluate(() => document.querySelector(".bigmap.picking").hidden && !!document.querySelector(".free-pick")), "B goes back to the list");
   await page.evaluate(() => document.querySelector(".airport-map-btn").click());
-  const moved = await page.evaluate(async () => { const at = () => document.querySelector(".bigmap.picking .bigmap-airport.here")?.style.left; const a = at(); window.__pad.axes[0] = 1; await new Promise((r) => setTimeout(r, 500)); window.__pad.axes[0] = 0; await new Promise((r) => setTimeout(r, 200)); return a !== at(); });
+  const moved = await page.evaluate(async () => { const at = () => document.querySelector(".bigmap.picking .bigmap-airport.here")?.getBoundingClientRect().left; const a = at(); window.__pad.axes[0] = 1; await new Promise((r) => setTimeout(r, 500)); window.__pad.axes[0] = 0; await new Promise((r) => setTimeout(r, 200)); return a !== at(); });
   check(moved, "the left stick moves the map");
   // Tap an airport that isn't the one you're at.
   const code = await page.evaluate(() => { const q = [...document.querySelectorAll(".bigmap.picking .bigmap-airport:not(.here)")].find((b) => { const r = b.getBoundingClientRect(); return r.left > 100 && r.left < 900 && r.top > 150 && r.top < 650; }); q.click(); return q.querySelector(".ap-code").textContent; });
