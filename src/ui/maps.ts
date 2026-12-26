@@ -29,6 +29,8 @@ class TileCache {
   /** Tiles that don't exist (outside the detailed area): drawn from a coarser tile instead. */
   private missing = new Set<string>();
   private static readonly MAX = 160;
+  /** The widest pictures stay: there is always something to draw while the sharper ones load. */
+  private static readonly KEEP_Z = 4;
   get(z: number, x: number, y: number, onload: () => void): HTMLImageElement | null {
     const key = `${z}/${x}/${y}`;
     if (this.missing.has(key)) return null;
@@ -48,14 +50,27 @@ class TileCache {
     }
     this.imgs.set(key, img);
     if (this.imgs.size > TileCache.MAX) {
-      const oldest = this.imgs.keys().next().value as string;
-      const old = this.imgs.get(oldest)!;
-      old.onload = null;
-      old.onerror = null;
-      old.src = "";
-      this.imgs.delete(oldest);
+      for (const [oldest, old] of this.imgs) {
+        if (parseInt(oldest, 10) <= TileCache.KEEP_Z) continue;
+        old.onload = null;
+        old.onerror = null;
+        old.src = "";
+        this.imgs.delete(oldest);
+        break;
+      }
     }
     return img.complete && img.naturalWidth > 0 ? img : null;
+  }
+
+  /** The whole country's widest pictures (a dozen small ones), so the big map has them from the start. */
+  widest(onload: () => void): void {
+    for (let x = 2; x <= 5; x++) for (let y = 5; y <= 6; y++) if (!this.isMissing(4, x, y)) this.get(4, x, y, onload);
+  }
+
+  /** This picture if it's here already (never asks for it). */
+  private ready(z: number, x: number, y: number): HTMLImageElement | null {
+    const img = this.imgs.get(`${z}/${x}/${y}`);
+    return img && img.complete && img.naturalWidth > 0 ? img : null;
   }
 
   isMissing(z: number, x: number, y: number): boolean {
@@ -65,17 +80,38 @@ class TileCache {
   /**
    * Draw tile z/x/y at (dx, dy) with the given size. Where the detailed map doesn't reach (the
    * rest of the country has map pictures only up to zoom 8), the matching part of the nearest
-   * coarser tile is drawn, enlarged.
+   * coarser tile is drawn, enlarged. While a tile loads, what's here already stands in for it: a
+   * wider one enlarged, and any sharper ones on top. (It was left blue until then, so the whole map
+   * flashed at every zoom step and along the edge while moving; owner, 26 Dec 2026.)
    */
   draw(c: CanvasRenderingContext2D, z: number, x: number, y: number, dx: number, dy: number, size: number, onload: () => void): void {
     for (let k = 0; z - k >= 4; k++) {
       const pz = z - k, px_ = x >> k, py_ = y >> k;
       if (this.isMissing(pz, px_, py_)) continue;
       const img = this.get(pz, px_, py_, onload);
-      if (!img) return; // still loading (or just found missing: redrawn when known)
+      if (!img) return this.standIn(c, z, x, y, dx, dy, size, onload);
       const sub = TILE / 2 ** k;
       c.drawImage(img, (x - (px_ << k)) * sub, (y - (py_ << k)) * sub, sub, sub, dx, dy, size, size);
       return;
+    }
+  }
+
+  private standIn(c: CanvasRenderingContext2D, z: number, x: number, y: number, dx: number, dy: number, size: number, onload: () => void): void {
+    let drawn = false;
+    for (let k = 1; z - k >= 4 && !drawn; k++) {
+      const img = this.ready(z - k, x >> k, y >> k);
+      if (!img) continue;
+      const sub = TILE / 2 ** k;
+      c.drawImage(img, (x & (2 ** k - 1)) * sub, (y & (2 ** k - 1)) * sub, sub, sub, dx, dy, size, size);
+      drawn = true;
+    }
+    if (!drawn && z > TileCache.KEEP_Z) {
+      const k = z - TileCache.KEEP_Z;
+      if (!this.isMissing(TileCache.KEEP_Z, x >> k, y >> k)) this.get(TileCache.KEEP_Z, x >> k, y >> k, onload);
+    }
+    for (let i = 0; i < 4; i++) {
+      const img = this.ready(z + 1, 2 * x + (i & 1), 2 * y + (i >> 1));
+      if (img) c.drawImage(img, dx + ((i & 1) * size) / 2, dy + ((i >> 1) * size) / 2, size / 2 + 0.5, size / 2 + 0.5);
     }
   }
 }
@@ -369,9 +405,10 @@ export class BigMap {
     const cx = this.W / 2, cy = this.H / 2;
     let best: HTMLElement | null = null;
     let bd = 48;
-    for (const b of Array.from(this.layer.querySelectorAll<HTMLElement>(".bigmap-airport"))) {
-      const d = Math.hypot(parseFloat(b.style.left) - cx, parseFloat(b.style.top) - cy);
-      if (d < bd) [bd, best] = [d, b];
+    for (const m of this.marks.values()) {
+      if (!m.on || !m.el.classList.contains("bigmap-airport")) continue;
+      const d = Math.hypot(m.at.x - cx, m.at.y - cy);
+      if (d < bd) [bd, best] = [d, m.el];
     }
     best?.click();
   }
@@ -481,6 +518,7 @@ export class BigMap {
     this.fitted = false;
     this.el.hidden = false;
     (this.el.querySelector(".bigmap-cross") as HTMLElement).hidden = !pad.connected;
+    tiles.widest(() => this.redraw());
     this.layout();
     this.updateInfo();
   }
@@ -574,49 +612,75 @@ export class BigMap {
     }
   }
 
+  /** What's on the map, kept from one drawing to the next: only moved. (All made anew each time, they blinked; owner, 26 Dec.) */
+  private marks = new Map<LatLon, { el: HTMLElement; q: { x: number; y: number }; at: { x: number; y: number }; on: boolean }>();
+
+  private mark(p: LatLon, make: () => HTMLElement): HTMLElement | null {
+    let m = this.marks.get(p);
+    const q = m?.q ?? px(p.lat, p.lon, VIEW_Z);
+    const x = (q.x - this.view.cx) * this.view.scale + this.W / 2, y = (q.y - this.view.cy) * this.view.scale + this.H / 2;
+    if (!(x > -40 && y > -40 && x < this.W + 40 && y < this.H + 40)) return null;
+    if (!m) this.marks.set(p, (m = { el: make(), q, at: { x, y }, on: false }));
+    m.at = { x, y };
+    m.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
+    if (!m.on) this.layer.append(m.el);
+    m.on = true;
+    return m.el;
+  }
+
   private placeMarkers(): void {
-    this.layer.innerHTML = "";
-    const onScreen = (q: { x: number; y: number }) => q.x > -40 && q.y > -40 && q.x < this.W + 40 && q.y < this.H + 40;
+    const shown = new Set<LatLon>();
     // Zoomed out over the country: only the big airports (and the home ones), or it's a crowd.
     const zoomedOut = !playableBounds && this.view.scale < 0.45;
     for (const l of LANDMARKS) {
-      const q = this.toScreen(l);
-      if (!onScreen(q)) continue;
-      const m = document.createElement("div");
-      m.className = "bigmap-landmark";
-      m.style.left = `${q.x}px`;
-      m.style.top = `${q.y}px`;
-      m.textContent = "⭐";
-      m.title = l.spoken;
-      this.layer.append(m);
+      const m = this.mark(l, () => {
+        const el = document.createElement("div");
+        el.className = "bigmap-landmark";
+        el.textContent = "⭐";
+        el.title = l.spoken;
+        return el;
+      });
+      if (m) shown.add(l);
     }
     for (const a of AIRPORTS) {
-      const q = this.toScreen(a);
-      if (!onScreen(q)) continue;
       if (zoomedOut && a.size === "medium" && a !== this.picked && a !== this.from && a !== this.state?.target) continue;
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = `bigmap-airport${this.picked === a ? " picked" : ""}${this.from === a ? " here" : ""}`;
-      b.style.left = `${q.x}px`;
-      b.style.top = `${q.y}px`;
-      b.innerHTML = `<span class="ap-dot">✈</span><span class="ap-code">${a.code}</span>`;
-      b.addEventListener("click", () => {
-        this.picked = a;
-        for (const x of Array.from(this.layer.querySelectorAll(".bigmap-airport"))) x.classList.remove("picked");
-        b.classList.add("picked");
-        this.updateInfo();
-        this.drawRoute();
-        this.onSelect(a);
-      });
-      this.layer.append(b);
+      const b = this.mark(a, () => this.airportMark(a));
+      if (!b) continue;
+      shown.add(a);
+      b.classList.toggle("picked", this.picked === a);
+      b.classList.toggle("here", this.from === a);
     }
-    const plane = document.createElement("div");
-    plane.className = "bigmap-plane";
-    plane.innerHTML = `<svg viewBox="0 0 48 48"><path d="M24 4c2 0 3 3 3 6v9l15 9v4l-15-4v9l5 4v3l-8-2-8 2v-3l5-4v-9L6 32v-4l15-9v-9c0-3 1-6 3-6z" fill="#ffc21a" stroke="#10233a" stroke-width="2.5"/></svg>`;
-    this.layer.append(plane);
+    for (const [p, m] of this.marks) {
+      if (!m.on || shown.has(p)) continue;
+      m.el.remove();
+      m.on = false;
+    }
+    if (!this.layer.querySelector(".bigmap-plane")) {
+      const plane = document.createElement("div");
+      plane.className = "bigmap-plane";
+      plane.innerHTML = `<svg viewBox="0 0 48 48"><path d="M24 4c2 0 3 3 3 6v9l15 9v4l-15-4v9l5 4v3l-8-2-8 2v-3l5-4v-9L6 32v-4l15-9v-9c0-3 1-6 3-6z" fill="#ffc21a" stroke="#10233a" stroke-width="2.5"/></svg>`;
+      this.layer.append(plane);
+    }
+  }
+
+  private airportMark(a: Airport): HTMLElement {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "bigmap-airport";
+    b.innerHTML = `<span class="ap-dot">✈</span><span class="ap-code">${a.code}</span>`;
+    b.addEventListener("click", () => {
+      this.picked = a;
+      for (const m of this.marks.values()) m.el.classList.remove("picked");
+      b.classList.add("picked");
+      this.updateInfo();
+      this.drawRoute();
+      this.onSelect(a);
+    });
+    return b;
   }
 
   private routeSvg: SVGSVGElement | null = null;
+  private routeHtml = "";
 
   /** The route on the big map: the flight's planned path, or a preview to the airport just tapped. */
   private drawRoute(): void {
@@ -624,6 +688,7 @@ export class BigMap {
     if (!this.routeSvg || !this.routeSvg.isConnected) {
       this.routeSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       this.routeSvg.classList.add("bigmap-route");
+      this.routeHtml = "";
       this.layer.prepend(this.routeSvg);
     }
     const svg = this.routeSvg;
@@ -636,15 +701,15 @@ export class BigMap {
       route = planRoute(s.pos, s.heading, this.picked, { direct: s.direct, turns: s.turns }).points;
       preview = true;
     } else if (s?.target) route = s.route && s.route.length > 1 ? [s.pos, ...s.route] : [s.pos, s.target];
-    if (!route) {
-      svg.innerHTML = "";
-      return;
-    }
+    const put = (html: string) => {
+      if (html !== this.routeHtml) svg.innerHTML = this.routeHtml = html;
+    };
+    if (!route) return put("");
     const d = route.map((p, i) => {
       const q = this.toScreen(p);
       return `${i ? "L" : "M"}${q.x.toFixed(1)} ${q.y.toFixed(1)}`;
     }).join(" ");
-    svg.innerHTML = `<path d="${d}" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/><path d="${d}" fill="none" stroke="#ff2fa0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"${preview ? ' stroke-dasharray="10 8"' : ""}/>`;
+    put(`<path d="${d}" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/><path d="${d}" fill="none" stroke="#ff2fa0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"${preview ? ' stroke-dasharray="10 8"' : ""}/>`);
   }
 
   private drawPlane(): void {

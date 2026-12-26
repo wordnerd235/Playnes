@@ -18,6 +18,7 @@ for id in ids:
     def mesh(i):
         V, F, n = [], [], 0
         for p in j['meshes'][N[i]['mesh']]['primitives']:
+            if N[i].get('name') == 'gearDoors' and j['materials'][p['material']]['name'] == 'dark': continue # (the open bay the leg comes out of)
             v = acc(p['attributes']['POSITION']).astype(float); f = acc(p['indices']).reshape(-1, 3).astype(int) if 'indices' in p else np.arange(len(v)).reshape(-1, 3); V.append(v); F.append(f + n); n += len(v)
         return np.vstack(V), np.vstack(F)
     at = lambda V, M: (M @ np.c_[V, np.ones(len(V))].T).T[:, :3]

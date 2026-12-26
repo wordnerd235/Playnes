@@ -74,6 +74,18 @@ const WHEELS = {
   falcon8x: {}, g650er: { mainR: 0.476, noseR: 0.267, noseW: 0.18 }, g700: { mainR: 0.476, noseR: 0.267, noseW: 0.18 },
   global8000: { mainR: 0.483, mainW: 0.305, noseR: 0.267, noseW: 0.18 },
 };
+/**
+ * Where the main legs really stand (26 Dec 2026, after the owner's photo of a leg right against the flap). `arm`: a trailing
+ * link, as on nearly all of these: the leg comes down out of the wing's main box, well ahead of the flap, and the wheels
+ * trail behind it on an arm. z: the wheels; cut: where the flap starts, as a part of the wing's chord.
+ *   PC-24: Pilatus's own side view (leg 0.45 m ahead of the wheels, wheelbase 7.1 m). HondaJet: Honda's three-view (wheels
+ *   6.77 m from the nose, wing 0.25 m and engines 0.35 m further back than they were here).
+ */
+const LEGS = {
+  pc24: { arm: 0.46, cut: 0.77 }, pc12: { arm: 0.36 }, phenom100: { arm: 0.32 }, phenom300: { arm: 0.48, z: 0.1, cut: 0.78 }, latitude: { arm: 0.36 },
+  hondajet: { arm: 0.3, z: -0.5, wing: -0.25, engines: -0.35 }, challenger3500: { arm: 0.38 }, praetor600: { arm: 0.38 }, falcon8x: { arm: 0.42 },
+  g650er: { arm: 0.5, z: 0.3, cut: 0.8 }, g700: { arm: 0.5, z: 0.3, cut: 0.8 }, global8000: { arm: 0.52, z: 0.4, cut: 0.8 },
+};
 function pc12Front(S) {
   const d = PC12_DZ, z0 = (list) => list.map(([z, ...r]) => [z + d, ...r]), by = (o, ...keys) => ({ ...o, ...Object.fromEntries(keys.map((k) => [k, o[k] + d])) }), all = (v) => v.map((z) => z + d);
   return {
@@ -110,10 +122,15 @@ export function buildJet(ac, kit, S) {
   // Room to come in behind the pilot: the door 22 cm and the four cabin seats 30 cm further back.
   if (ac.id === "hondajet") S = { ...S, door: { ...S.door, z0: S.door.z0 - 0.22, z1: S.door.z1 - 0.22 }, cabin: { ...S.cabin, rows: S.cabin.rows.map((q) => ({ ...q, z: q.z - 0.3 })), tables: S.cabin.tables.map((z) => z - 0.3), windowSeat: S.cabin.windowSeat - 0.3 } };
   if (ac.id === "pc12") S = pc12Front(S);
+  const LEG = LEGS[ac.id] ?? {};
+  S = { ...S, wing: { ...S.wing, le0: S.wing.le0 + (LEG.wing ?? 0), flapCut: LEG.cut ?? S.wing.flapCut }, engines: S.engines?.map((e) => ({ ...e, zi: e.zi + (LEG.engines ?? 0) })), gear: { ...S.gear, mainZ: LEG.z ?? S.gear.mainZ } };
   S = { ...S, gear: { ...S.gear, ...WHEELS[ac.id] } };
   // The Gulfstreams' cockpit 40 cm further forward: the panel up under the windshield and the pilots beside their
   // side windows, where they really sit. (They were beside the entrance door, and the stairs were squeezed into its rear half.)
-  if (ac.id === "g650er" || ac.id === "g700") S = { ...S, lining: { ...S.lining, z0: S.lining.z0 + 0.4 }, cockpit: { ...S.cockpit, bulkheadZ: S.cockpit.bulkheadZ + 0.4, panelZ: S.cockpit.panelZ + 0.4 } };
+  // (The Global 8000 and the Falcon 8X the same, 26 Dec 2026: their left seat stood in the doorway, its armrest pad and its
+  // foot went through the door's frame and the step well. scripts/pilot/fixtures.py measures it.)
+  const FWD = { g650er: 0.4, g700: 0.4, global8000: 0.45, falcon8x: 0.42 }[ac.id];
+  if (FWD) S = { ...S, lining: { ...S.lining, z0: S.lining.z0 + FWD }, cockpit: { ...S.cockpit, bulkheadZ: S.cockpit.bulkheadZ + FWD, panelZ: S.cockpit.panelZ + FWD } };
   // The Falcon's tailplane measured on Dassault's own top view of the 8X (25 Dec 2026): swept 43 degrees, not 53,
   // tips drooping (its anhedral is what makes a Falcon's tail a Falcon's), tips as far back as the published length says.
   if (ac.id === "falcon8x") S = { ...S, tailplane: { ...S.tailplane, y: 4.75, rootLE: -6.2, root: 3.0, tipX: 4.5, tipLE: -10.1, tip: 1.45, tipDy: -0.7 } };
@@ -291,6 +308,12 @@ export function buildJet(ac, kit, S) {
     // The cut-out hugs the two panes (a wider one only adds skin to cut and patch).
     const polys = [...panes(1), ...panes(-1)], ths = polys.flat().map((p) => p[1]);
     WIN.push({ z0: WS.lower[0][0], z1: WS.z1, t0: Math.min(...ths) - 0.02, t1: Math.max(...ths) + 0.02, r: 0, kind: "windshield", polys });
+    // (A side window ends where the windshield's frame begins: on the Gulfstreams and the PC-12 the two frames
+    // overlapped by 3 cm, with a notch in the post.)
+    for (const w of WIN) if (w.kind === "cockpit") w.z1 = Math.min(w.z1, WS.lower[0][0] - 2 * M);
+    // (And so does the side lining, where it only just reached in behind that frame: it showed there as dark dashes.)
+    const wz = WS.lower[0][0] - M;
+    if (S.lining.z0 > wz && S.lining.z0 - wz < 0.06) S.lining = { ...S.lining, z0: wz };
   }
   // The airstair door (left): cut out like a window; the door itself is its own node (below).
   const D = S.door;
@@ -566,6 +589,16 @@ export function buildJet(ac, kit, S) {
         const d = 0.012, e = Math.min(M, 0.03), band = new THREE.Shape(densRect(w.z0 - M - d, w.z1 + M + 0.1, v0 - M - d, v1 + M + d, 0.08)); // (far forward: you look along the nose)
         band.holes.push(new THREE.Path(densRect(w.z0 - M + e, w.z1 + M - e, v0 - M + e, v1 + M - e, 0.08)));
         add("body", part(onSkin(band, 0.017, inn, 0.17), XMAT.fabric, cCock, INSIDE));
+        // (Where the thicker side lining reaches in under the windshield, the step between the two is closed: a white
+        // bar of the hull showed there, beside the panel; owner, 26 Dec.)
+        const e0 = densRect(w.z0 - M, w.z1 + M, v0 - M, v1 + M, 0.08), sp = [], sq = [], zl = S.lining.z0 + 0.005;
+        for (let i = 0; i < e0.length; i++) {
+          const end = (v) => new THREE.Vector2(Math.min(v.x, S.lining.z0), v.y), q = end(e0[i]), t = end(e0[(i + 1) % e0.length]); if (q.distanceTo(t) < 1e-4 || Math.min(e0[i].x, e0[(i + 1) % e0.length].x) > zl) continue; const up = Math.abs(q.x - t.x) > 1e-4; // (a ledge, or the upright edge of the post)
+          const [a, b, c, k] = [ringPt(q.x, q.y / RV, 0.02), ringPt(t.x, t.y / RV, 0.02), ringPt(q.x, q.y / RV, LIN + 0.001), ringPt(t.x, t.y / RV, LIN + 0.001)];
+          for (const g of [a, b, c, c, b, k, b, a, c, b, c, k]) (up ? sp : sq).push(g.x, g.y, g.z);
+        }
+        // (The ledge dark: it faces up, and shone like a loose pale bar.)
+        for (const [l, col] of [[sp, C("#17191b")], [sq, cCock]]) if (l.length) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(l, 3)); g.computeVertexNormals(); add("body", part(g, XMAT.fabric, col, INSIDE)); }
       }
       for (const poly of w.polys) {
         add("canopy", part(onSkin(new THREE.Shape(polyPts(poly, 0.05)), 0.01, out, 0.17), XMAT.glass, C("#ffffff"), { noAO: true, noOcclude: true }));
@@ -631,6 +664,8 @@ export function buildJet(ac, kit, S) {
     const small = dirs.map((a) => rrAt(zc, vc, h0z, h0v, w.r, a));
     const rect = dirs.map((a) => rrAt(zc, vc, h0z + M, h0v + M, 0, a));
     add("body", part(strip(big, rect, LIN, LIN, inn), XMAT.fabric, zc < cockpitZ ? cOne : cCock, zc < cockpitZ ? { ...INSIDE, ...WALL } : INSIDE));
+    // (A flange behind the seam with the wall lining: the hull's white showed through its hairlines.)
+    { const ws = WIN.find((q) => q.polys), zf = Math.min(Z_LIN0, ws && ws.z0 > zc ? ws.z0 - M : Infinity) - 0.001, [f0, f1] = [-0.012, 0.03].map((d) => dirs.map((a) => rrAt(zc, vc, h0z + M + d, h0v + M + d, 0, a))).map((l) => l.map((q) => new THREE.Vector2(Math.min(q.x, Math.max(zf, w.z1 + M)), q.y))); add("body", part(strip(f0, f1, LIN - 0.007, LIN - 0.007, inn), XMAT.fabric, zc < cockpitZ ? cOne : cCock, zc < cockpitZ ? { ...INSIDE, ...WALL } : INSIDE)); }
     add("body", part(strip(small, big, 0.004, LIN, (m) => V(m.x, m.y - centreY(m.z), 0).normalize().negate()), XMAT.fabric, w.kind === "cabin" ? C("#f4f1ea") : w.kind === "door" ? C("#cfc8ba") : cCock, { ...INSIDE, spot: w.kind === "cabin" ? "gloss" : "fabric" }));
   }
   const crossSection = (z, inset, yMin) => {
@@ -1058,6 +1093,33 @@ export function buildJet(ac, kit, S) {
     add("body", part(new THREE.CircleGeometry(R * 0.57, 28).applyMatrix4(RY(Math.PI)).applyMatrix4(T(EX, EY, ZI - LEN + R * 0.45)), MAT.dark, C("#1d1c1b"), { spot: "black" }));
     add("body", part(lathe([[R * 0.36, 0], [R * 0.3, R * 0.3], [R * 0.17, R * 0.62], [0.001, R * 0.86]], 20, new THREE.Matrix4().makeRotationY(Math.PI).premultiply(T(EX, EY, ZI - LEN + R * 0.5))), MAT.metal, C("#7b736a")));
   };
+  /** The cowling's radius at z. */
+  const cowl = (E, z) => { const q = nacelleProfile(E.r, E.len), u = clamp(z - (E.zi - E.len), 0, E.len); let i = 1; while (i < q.length - 1 && u > q[i][1]) i++; return lerp(q[i - 1][0], q[i][0], clamp((u - q[i - 1][1]) / (q[i][1] - q[i - 1][1]), 0, 1)); };
+  /**
+   * What an engine hangs on: a thick streamlined arm with a round front and a fine back edge, spreading in a hollow curve
+   * into the body (or the wing) at one end and the cowling at the other, following both. (It was a flat square-ended slab
+   * stuck between the two: "a very sloppy attachment", owner, 26 Dec 2026.)
+   */
+  const mount = (E, { half, fillet, lead, trail, ends, out }) => {
+    const NS = 18, NC = 22, pos = [], idx = [], ring = 2 * NC, foil = (t) => 10 * (0.2969 * Math.sqrt(t) - 0.126 * t - 0.3516 * t * t + 0.2843 * t ** 3 - 0.1036 * t ** 4) + 0.012 * t;
+    for (let k = 0; k <= NS; k++) {
+      const u = (1 - Math.cos((k / NS) * Math.PI)) / 2;
+      for (let i = 0; i < ring; i++) {
+        const top = i <= NC, t = (1 - Math.cos(((top ? i : ring - i) / NC) * Math.PI)) / 2, sg = top ? 1 : -1, f = foil(t);
+        // (Its length at the body and at the engine; the spread needs the gap, so once without it first.)
+        const z0 = lerp(lead[0], trail[0], t), z1 = lerp(lead[1], trail[1], t), [a0, b0] = ends(sg * half * f, z0, z1), gap = a0.distanceTo(b0), r = Math.min(fillet, gap * 0.48);
+        const grow = (d) => (d < r ? r - Math.sqrt(Math.max(0, r * r - (r - d) ** 2)) : 0), g = grow(u * gap) + grow((1 - u) * gap);
+        const h = sg * (half * f + g * Math.min(1, f * 1.4)), fw = g * Math.max(0, 1 - t * 5);
+        const [a, b] = ends(h, z0 + fw, z1 + fw), p = a.lerp(b, u); pos.push(p.x, p.y, p.z);
+      }
+    }
+    for (let k = 0; k < NS; k++) for (let i = 0; i < ring; i++) { const a = k * ring + i, b = k * ring + ((i + 1) % ring), c = a + ring, d = b + ring; idx.push(a, b, c, b, d, c); }
+    // Outside out.
+    const P = (i) => V(pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]), m = (NS / 2) * ring + (NC >> 1), n = P(m + 1).sub(P(m)).cross(P(m + ring).sub(P(m)));
+    if (n.dot(out) < 0) for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]];
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    add("body", part(g, MAT.paint, C(LV.pylon ?? ac.livery.body)));
+  };
   for (const E of S.engines ?? []) {
     for (const side of [1, -1]) {
       const EX = side * E.x;
@@ -1068,11 +1130,14 @@ export function buildJet(ac, kit, S) {
         // wing, runs back just clear of the flap (which moves down away from it), and it leans aft
         // up into the nacelle. (Standing on the flap's edge it looked ready to snap; owner, 25 Dec.)
         const hingeZ = leAt(E.x) - FCUT * chordAt(E.x), wingTE = leAt(E.x) - chordAt(E.x), z0 = hingeZ + 0.75;
-        const rc = z0 - wingTE - 0.12, yw = wingY(E.x) + 0.045, zt = E.zi - 0.22;
-        add("body", part(surface({ rootLE: V(EX, yw, z0), tipLE: V(EX, E.y - E.r * 0.75, zt), rootChord: rc, tipChord: E.len * 0.56, thickness: 0.14, camber: 0, up: V(1, 0, 0), stations: [{ t: 0 }, { t: 1 }] }), MAT.paint, C(LV.pylon ?? ac.livery.body)));
+        const rc = z0 - wingTE - 0.12, zt = E.zi - 0.22;
+        const wing = (x, z) => (wingSec(Math.abs(x), z)?.hi ?? wingY(E.x)) + lerp(0.014, -0.03, clamp((z - hingeZ - 0.01) / 0.05, 0, 1)); // (sunk into the wing, just clear of the flap)
+        mount(E, { half: 0.085, fillet: 0.16, lead: [z0, zt], trail: [z0 - rc, zt - E.len * 0.56], ends: (h, z0, z1) => { const a = V(EX + h, wing(EX + h, z0), z0), R = cowl(E, z1) - 0.02; return [a, V(EX + h, E.y - Math.sqrt(Math.max(0, R * R - h * h)), z1)]; }, out: V(1, 0, 0) });
       } else {
-        const yP = E.y - 0.02;
-        add("body", part(surface({ rootLE: V(side * (halfW(E.zi - E.len * 0.47, yP) - 0.08), yP, E.zi - E.len * 0.29), tipLE: V(side * (E.x - E.r * 0.77), yP, E.zi - E.len * 0.32), rootChord: E.len * 0.55, tipChord: E.len * 0.49, thickness: 0.11, camber: 0, stations: [{ t: 0 }, { t: 0.5 }, { t: 1 }] }), MAT.paint, C(LV.pylon ?? ac.livery.body)));
+        // From well up the body's side out to the cowling, most of its length; where the engine stands above the body's
+        // widest part, the mount climbs to it.
+        const zl = E.zi - E.len * 0.2, zt = E.zi - E.len * 0.93, [, top, bot] = FUS((zl + zt) / 2), yc = (top + bot) / 2, yIn = Math.min(E.y - 0.02, yc + (top - yc) * 0.5), yOut = E.y - E.r * 0.06;
+        mount(E, { half: E.r * 0.2, fillet: E.r * 0.42, lead: [zl + E.r * 0.12, zl - E.r * 0.1], trail: [zt + E.r * 0.1, zt], ends: (h, z0, z1) => { const R = cowl(E, z1) - 0.02, ya = yIn + h, yb = yOut + h, dy = yb - E.y; return [V(side * (halfW(z0, ya) - 0.03), ya, z0), V(side * (E.x - Math.sqrt(Math.max(0, R * R - dy * dy))), yb, z1)]; }, out: V(0, 1, 0) });
       }
     }
   }
@@ -1171,7 +1236,11 @@ export function buildJet(ac, kit, S) {
     const inside = roundRect(w.z0 + 0.008, w.z1 - 0.008, v0 + 0.004, v1 - 0.008, w.r - 0.006);
     dp.push(part(onSkin(new THREE.Shape(inside), LIN, inn), XMAT.fabric, C("#ddd6c8"), INSIDE));
     const ringAt = (pts, inset) => pts.map((q) => ringPt(q.x, q.y / RV, inset));
-    dp.push(part(loft([ringAt(outline, 0), ringAt(inside, LIN)], { capStart: false, capEnd: false }), XMAT.fabric, C("#b9b2a5"), INSIDE));
+    // (Its edge follows the door's curve: with one straight side from bottom to top it stood inside the door as a
+    // white post, and the painted shell showed beside it; owner, 26 Dec. Halved like `refine` does, so the pieces meet.)
+    const cut = [outline, inside].map(() => []);
+    outline.forEach((q, i) => { const k = (i + 1) % outline.length, n = 2 ** Math.max(0, Math.ceil(Math.log2(q.distanceTo(outline[k]) / 0.13))); for (let j = 0; j < n; j++) [outline, inside].forEach((l, o) => cut[o].push(l[i].clone().lerp(l[k], j / n))); });
+    dp.push(part(loft([ringAt(cut[0], 0), ringAt(cut[1], LIN)], { capStart: false, capEnd: false }), XMAT.fabric, C("#b9b2a5"), INSIDE));
     // Handles: outside, and a grab handle inside.
     const hy = D.y0 + Math.min(0.57, (D.y1 - D.y0) * 0.4), gy = lerp(D.y0, D.y1, 0.62);
     dp.push(part(new THREE.BoxGeometry(0.02, 0.03, 0.14).applyMatrix4(T(halfW(D.z0 + 0.1, hy) + 0.008, hy, D.z0 + 0.12)), MAT.metal, cMetal));
@@ -1202,7 +1271,7 @@ export function buildJet(ac, kit, S) {
     const n = clamp(Math.round(drop / 0.215) - 1, 3, 9), rise = drop / (n + 1), run = rise * (cs / sn);
     // (Its back is where the shut stairs' front rail would be in the jets below, and the first seat's headrest or the
     // door's trim behind them: measured with scripts/pilot/rails.py.)
-    const SEAT_BACK = { phenom100: 2.505, hondajet: 2.655, pc12: 1.505, global8000: 14.505, challenger3500: 6.845, falcon8x: 9.185 }[ac.id] ?? Infinity, BEHIND = { phenom100: 0.075, challenger3500: 0.065, g700: 0.06, g650er: 0.06, global8000: 0.065 }[ac.id] ?? 0.04;
+    const SEAT_BACK = { phenom100: 2.505, hondajet: 2.655, pc12: 1.505, challenger3500: 6.845 }[ac.id] ?? Infinity, BEHIND = { phenom100: 0.075, challenger3500: 0.065, g700: 0.06, g650er: 0.06, global8000: 0.065 }[ac.id] ?? 0.04;
     const SD = 0.24, ST = 0.03, sz0 = w.z0 + BEHIND, sz1 = Math.min(w.z1 - ({ g650er: 0.09, g700: 0.09, praetor600: 0.07 }[ac.id] ?? 0.04), S.cockpit.panelZ - 1.01, SEAT_BACK), SWD = sz1 - sz0, sm = (sz0 + sz1) / 2;
     // (Folded away behind the shut door, they must clear the left pilot's head and arm: where that seat is beside the
     // door's front edge, the stairs are a little narrower, and toward the tail.)
@@ -1371,6 +1440,7 @@ export function buildJet(ac, kit, S) {
     }
     return score;
   };
+  const wells = [];
   {
     const MR = G.mainR, MW = G.mainW, gx = G.mainX, gz = G.mainZ ?? 0, legR = G.legR ?? 0.05;
     // Twin wheels stand either side of the leg, clear of it; a single one outside the leg, on its axle, with the door's
@@ -1378,15 +1448,17 @@ export function buildJet(ac, kit, S) {
     const off = MW / 2 + legR + 0.022, dual = G.mainDual ? [-off, off] : [0], one = G.mainDual ? 0 : MW / 2 + legR + 0.06, lx = gx - one;
     // The leg's top (the pivot) is inside the wing: ahead of the thin flap if need be (the leg then
     // leans back a little), and well in through the wing's underside.
-    let pz = gz + 0.12;
+    const arm = LEG.arm ?? 0.12;
+    let pz = gz + arm;
     const thick = (z) => { const w = wingHalf(lx, z); return w ? w.hi - w.lo : 0; };
-    while (thick(gz + 0.12) > 0 && thick(pz) < 0.13 && pz < gz + 0.75) pz += 0.02;
+    while (thick(gz + arm) > 0 && thick(pz) < 0.13 && pz < gz + 0.85) pz += 0.02;
+    if (process.env.GEAR_DEBUG) console.log(`LEG ${ac.id}: ${((pz - legR - (leAt(lx) - FCUT * chordAt(lx))) * 100).toFixed(0)} cm of wing between leg and flap, wheels at ${(((leAt(gx) - gz) / chordAt(gx)) * 100).toFixed(0)}% of the chord, wheelbase ${(G.noseZ - gz).toFixed(2)} m`);
     const wr = wingHalf(lx, pz);
-    if (process.env.GEAR_DEBUG === ac.id) console.log(ac.id, "wing at the leg top", wr, "spec pivot", G.pivotY, "forward", +(pz - gz - 0.12).toFixed(2));
+    if (process.env.GEAR_DEBUG === ac.id) console.log(ac.id, "wing at the leg top", wr, "spec pivot", G.pivotY, "forward", +(pz - gz - arm).toFixed(2));
     const pivotY = wr ? Math.min(Math.max(G.pivotY, wr.lo + 0.08), wr.hi - legR * 0.5 - 0.015) : G.pivotY;
     for (const side of [1, -1]) {
       const name = side > 0 ? "gearL" : "gearR";
-      const P = V(side * lx, pivotY, pz), K = V(side * lx, MR - LIFT + 0.13, gz + 0.13), A = V(side * lx, MR - LIFT, gz), Wc = V(side * gx, MR - LIFT, gz);
+      const P = V(side * lx, pivotY, pz), K = V(side * lx, MR - LIFT + (arm > 0.2 ? 0.17 : 0.13), arm > 0.2 ? pz - 0.05 : gz + 0.13), A = V(side * lx, MR - LIFT, gz), Wc = V(side * gx, MR - LIFT, gz);
       const u = Wc.clone().sub(P).normalize();
       // Sample the wheel(s) and the leg, then fold inward at whichever angle hides them best.
       const pts = [];
@@ -1434,6 +1506,17 @@ export function buildJet(ac, kit, S) {
       const wn = side > 0 ? "wheelL" : "wheelR";
       nodes[wn] = adopt(name, { parts: wheelParts(MR, MW, dual), translation: [Wc.x, Wc.y, Wc.z], rotation: [0, 0, 0, 1] });
       rig.wheelRadius[wn] = MR;
+      // The bay it came out of, open while the wheels are down: a slot round the leg, widening to where the wheels lie.
+      {
+        const far = P.clone().addScaledVector(w, P.distanceTo(Wc)), d = V(far.x - P.x, 0, far.z - P.z), len = d.length(), n = 40, m = 6; d.normalize();
+        const half = (a) => { const slot = a < 0 ? Math.sqrt(Math.max(0, 1 - (a / (legR + 0.05)) ** 2)) * (legR + 0.05) : legR + 0.05, e = (a - len) / (MR + 0.05); return Math.max(slot, Math.abs(e) < 1 ? Math.sqrt(1 - e * e) * (MR + 0.05) : 0); };
+        const q = [], put = (a, b) => { const x = P.x + d.x * a + d.z * b, z = P.z + d.z * a - d.x * b, e = wingHalf(Math.abs(x), z); return e && x * side > 0 && z > leAt(Math.abs(x)) - FCUT * chordAt(Math.abs(x)) + 0.03 ? V(x, e.lo - 0.004, z) : null; };
+        const row = (i) => { const a = lerp(-legR - 0.05, len + MR + 0.05, i / n), h = a > len ? Math.sqrt(Math.max(0, 1 - ((a - len) / (MR + 0.05)) ** 2)) * (MR + 0.05) : half(a); return Array.from({ length: m + 1 }, (_, j) => put(a, lerp(-h, h, j / m))); };
+        let was = row(0);
+        for (let i = 1; i <= n; i++) { const now = row(i); for (let j = 0; j < m; j++) { const c = [was[j], was[j + 1], now[j], now[j + 1]]; if (c.every(Boolean)) for (const t of [[0, 1, 2], [1, 3, 2]]) { const T3 = t.map((k) => c[k]); if (T3[1].clone().sub(T3[0]).cross(T3[2].clone().sub(T3[0])).y > 0) T3.reverse(); for (const v of T3) q.push(v.x, v.y, v.z); } } was = now; }
+        const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(q, 3)); g.computeVertexNormals();
+        if (q.length) wells.push(part(g, MAT.dark, C("#1f2225"), { noAO: true }));
+      }
     }
   }
   {
@@ -1471,7 +1554,7 @@ export function buildJet(ac, kit, S) {
     rig.retractDeg.gearN = nDeg;
     nodes.wheelN = adopt("gearN", { parts: wheelParts(NR, NW, G.noseDual ? [-off, off] : [0]), translation: [Wn.x, Wn.y, Wn.z], rotation: [0, 0, 0, 1] });
     rig.wheelRadius.wheelN = NR;
-    const doors = [];
+    const doors = [...wells];
     for (const side of [1, -1]) doors.push(part(new THREE.BoxGeometry(0.015, 0.3, 0.72).applyMatrix4(new THREE.Matrix4().compose(V(side * 0.15, FUS(nz)[2] - 0.1, nz + 0.15), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, side * 0.12)), V(1, 1, 1))), XMAT.skin, cBelly));
     nodes.gearDoors = { parts: doors, moving: true };
   }

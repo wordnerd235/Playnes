@@ -3,8 +3,8 @@ import type { Rig } from "../data/rigs.ts";
 
 export const PRAETOR600: Rig = {
   "retractDeg": {
-    "gearL": 78.9,
-    "gearR": 78.9,
+    "gearL": 87.5,
+    "gearR": 87.5,
     "gearN": 107.5
   },
   "wheelRadius": {

@@ -31,7 +31,12 @@ const path = require("path");
   await page.waitForTimeout(3000);
   const without = await read();
   check(without.disc === 0 && night.ground.every((v, i) => Math.abs(v - without.ground[i]) < 1e-6), `the map is lit the same without it (${without.ground})`);
-  await page.evaluate(() => { const e = window.playnes.world.engine; e.sky.setMoon = e.sky.realMoon; e.timeOfDay = "midday"; });
+  // Free Flight's Night: dark, the Moon nearly full and low enough for the view behind the playne.
+  await page.evaluate(() => { const e = window.playnes.world.engine; e.sky.setMoon = e.sky.realMoon; e.timeOfDay = "night"; });
+  await page.waitForTimeout(3000);
+  const n2 = await read();
+  check(n2.disc > 0.1 && n2.up > 8 && n2.up < 14 && n2.fromSun > 140, `Night: the Moon low in the sky, nearly full (${JSON.stringify(n2)})`);
+  await page.evaluate(() => { const e = window.playnes.world.engine; e.timeOfDay = "midday"; });
   await page.waitForTimeout(3000);
   check((await read()).disc === 0, "none at Day");
   await page.screenshot({ path: path.join(out, "moon.png") });

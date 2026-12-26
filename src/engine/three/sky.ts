@@ -34,9 +34,9 @@ export class Sky {
   private moonAt = -Infinity;
 
   /**
-   * The Moon, where it really is at this moment, seen from `at` (null: none). Only a disc in the sky: nothing on the
+   * The Moon, where it really is at this moment, seen from `at` (null: none). Only the sky and the clouds: nothing on the
    * map or the playne is lit by it (owner, 26 Dec 2026: "make sure it doesn't mess up the map lighting").
-   * `night` 0..1: by day it is a pale disc, at night bright, but too little to glow.
+   * `night` 0..1: by day it is a pale disc, at night bright, with a soft glow, and it lights the clouds a little.
    */
   setMoon(date: Date | null, at: Vector3, night: number): void {
     this.moonLight.value = date ? 0.05 + 0.12 * night : 0;
@@ -163,16 +163,17 @@ function dimmableSunDisc(fx: AerialPerspectiveEffect, max: Uniform<number>): voi
 
 /**
  * The Moon's face: the library draws an even disc with the right phase (it knows where the sun is). This gives it the
- * dark "seas" in their places, the brightness the game asks for (`light`; 0 = no Moon), and half again its real width,
- * or it would be ten pixels across.
+ * dark "seas" in their places, the brightness the game asks for (`light`; 0 = no Moon), a soft glow round it, and a bit
+ * over twice its real width: true to size it was ten pixels across, and easily missed (owner, 26 Dec 2026: "I still
+ * don't see a moon at night").
  */
 function moonFace(fx: AerialPerspectiveEffect, light: Uniform<number>): void {
   const e = fx as unknown as { getFragmentShader(): string; setFragmentShader(s: string): void; uniforms: Map<string, Uniform> };
-  const term = "getLunarRadiance(moonAngularRadius) *", gate = "if (intersection > 0.0) {", head = "vec3 getSkyRadiance(";
+  const term = "getLunarRadiance(moonAngularRadius) *", gate = "if (intersection > 0.0) {", head = "vec3 getSkyRadiance(", tail = "#endif // MOON", over = "vec4 overlay = texture(overlayBuffer, uv);";
   const f = e.getFragmentShader();
-  if (![term, gate, head].every((t) => f.includes(t))) return console.warn("sky: moon patch didn't apply");
+  if (![term, gate, head, tail, over].every((t) => f.includes(t))) return console.warn("sky: moon patch didn't apply");
   e.uniforms.set("playneMoonLight", light);
-  fx.moonAngularRadius = 0.0068;
+  fx.moonAngularRadius = 0.0105;
   // (Seas: how far to the right and up on the face, how wide, how dark; the Moon's north towards the sky's pole.)
   const seas = [[-0.25, 0.55, 0.3, 0.42], [0.27, 0.46, 0.2, 0.42], [0.48, 0.14, 0.23, 0.45], [0.8, 0.29, 0.1, 0.4], [-0.64, 0.2, 0.33, 0.4], [-0.27, -0.34, 0.2, 0.34], [-0.6, -0.4, 0.13, 0.36], [0.73, -0.12, 0.15, 0.36], [0.5, -0.26, 0.1, 0.32]];
   const n = (v: number) => v.toFixed(3);
@@ -185,7 +186,21 @@ ${seas.map(([x, y, r, k]) => `  d = (p - vec2(${n(x)}, ${n(y)})) / ${n(r)}; dark
   return 1.0 - dark;
 }
 `;
-  e.setFragmentShader(f.replace(head, face + head).replace(gate, "if (intersection > 0.0 && playneMoonLight > 0.0) {").replace(term, "vec3(1.0, 0.97, 0.9) * playneMoonLight * playneMoonFace(-normal, moonDirection) *"));
+  const glow = `  if (playneMoonLight > 0.0) {
+    float off = acos(clamp(dot(rayDirection, moonDirection), -1.0, 1.0));
+    radiance += transmittance * vec3(0.78, 0.87, 1.0) * playneMoonLight * (0.5 - 0.5 * dot(sunDirection, moonDirection)) * (0.05 * exp(-off / 0.014) + 0.012 * exp(-off / 0.07));
+  }
+  `;
+  // Clouds at night: they were black on a black sky, and hid the Moon without being seen themselves. Moonlit now, most of
+  // all near it, and it shines through them.
+  const lit = `
+  if (playneMoonLight > 0.05) {
+    float off = acos(clamp(dot(normalize(vRayDirection), moonDirection), -1.0, 1.0));
+    float full = (playneMoonLight - 0.05) * (0.5 - 0.5 * dot(sunDirection, moonDirection));
+    overlay.rgb += overlay.a * full * vec3(0.8, 0.88, 1.0) * (0.005 + 0.012 * exp(-off / 0.3) + 0.05 * exp(-off / 0.05));
+    overlay.a *= 1.0 - 0.5 * exp(-off * off / 0.0006);
+  }`;
+  e.setFragmentShader(f.replace(tail, glow + tail).replace(head, face + head).replace(gate, "if (intersection > 0.0 && playneMoonLight > 0.0) {").replace(over, over + lit).replace(term, "vec3(0.42, 0.41, 0.38) * playneMoonLight * playneMoonFace(-normal, moonDirection) *"));
 }
 
 /** The atmosphere's lookup tables from ./atmosphere/*.bin.gz (unzipped in the browser). */

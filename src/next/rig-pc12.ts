@@ -3,8 +3,8 @@ import type { Rig } from "../data/rigs.ts";
 
 export const PC12: Rig = {
   "retractDeg": {
-    "gearL": 100.7,
-    "gearR": 100.7,
+    "gearL": 103.4,
+    "gearR": 103.4,
     "gearN": 112.5
   },
   "wheelRadius": {

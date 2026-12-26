@@ -182,6 +182,7 @@ def item(P, q, base):
     elif t == "slot":
         P.rect(x, y, q["w"] + .012, q["h"] + .012, (20, 21, 24), 3, ro=150); P.rect(x, y, q["w"] * .55, q["h"], (4, 4, 5), 2, ro=220); m = q["marks"]; n = len(m)
         for i, s in enumerate(m): b = y - up * (-1) ** 0 * 0 + (-q["h"] / 2 + (i + .5) * q["h"] / n) * (1 if P.down else -1); P.text(x - .0125, b, s, .0052, ink, "lm")
+    elif t == "park": item(P, dict(t="sub", x=x, y=y, w=q["w"], h=q["h"]), base); P.disc(x, y - .005, .0075, (14, 15, 17), ro=170); P.text(x, y + .0125, "PARK BRAKE", .0052)
     elif t == "handle": P.disc(x, y, .012, (20, 21, 23))
 
 def bezel(P, x, y, w, h, keys):
@@ -227,7 +228,7 @@ def stack(C, r, I):
         elif t == "engs3":
             item(P, dict(t="sub", x=0, y=y, w=.07, h=.05), base); P.text(0, y - .019, "ENGINES", .005); item(P, dict(t="knob", x=0, y=y + .001, r=.009), base)
         elif t == "trim":
-            item(P, dict(t="sub", x=0, y=y, w=w * .9, h=.062), base); P.text(0, y - .024, "TRIM", .0055)
+            item(P, dict(t="sub", x=0, y=y, w=a.get("w", w * .9), h=.062), base); P.text(0, y - .024, "TRIM", .0055)
             for d, s in ((.06, "RUD"), (-.06, "AIL")): item(P, dict(t="knob", x=d, y=y - .003, r=.009, s=s), base)
             item(P, dict(t="guard", x=0, y=y, w=.02, h=.026, s="STAB"), base)
         elif t == "dim":

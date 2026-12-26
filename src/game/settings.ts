@@ -63,7 +63,7 @@ export interface Settings {
   /** Free Flight: start outside, beside the playne, as your avatar (walk to the door, climb in). */
   walkStart: boolean;
   /** Test2: the sun's time (midday as the main game, sunset, or now by the device clock). */
-  timeOfDay?: "midday" | "sunset" | "now";
+  timeOfDay?: "midday" | "sunset" | "night" | "now";
   /** Game controller stick sensitivity, 1 (gentle) to 10 (sharp); unset = 5. Left = the yoke,
    *  right = looking round. */
   leftStick?: number;
@@ -142,7 +142,7 @@ const SAVED: { [K in Exclude<keyof Settings, "googleKey" | "ionToken">]-?: "yes/
   perfStats: "yes/no",
   placeNames: "yes/no",
   walkStart: "yes/no",
-  timeOfDay: ["midday", "sunset", "now"],
+  timeOfDay: ["midday", "sunset", "night", "now"],
   leftStick: [1, 10],
   rightStick: [1, 10],
   mapDetail: [1, 5],

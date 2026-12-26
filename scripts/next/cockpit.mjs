@@ -175,7 +175,27 @@ export function buildCockpit(kit) {
     if (lv.flap) small(lv.flap, lv.kind === "embraer" ? "#e4e6e8" : lv.kind === "single" ? "#3a3d41" : "#dcdee1", lv.kind === "embraer" ? [0.026, 0.032, 0.01] : [0.026, 0.024, 0.013]);
     if (lv.speed) small(lv.speed, "#2a2d31", [0.022, 0.022, 0.014], 0.04);
     if (lv.blue) small(lv.blue, "#1f5fb0", [0.018, 0.05, 0.016], 0.05);
-    if (lv.brake) { const m = on(lv.brake[0], lv.brake[1], 0.018); body(cylinderBetween(V(0, 0, 0).applyMatrix4(on(lv.brake[0], lv.brake[1])), V(0, 0, 0).applyMatrix4(m), 0.007, 8), "#2a2c30"); body(soft(0.052, 0.018, 0.016, { r: 0.007 }).applyMatrix4(RZ(0.25)).applyMatrix4(m), "#c4231c", "gloss"); }
+    // The parking brake: a small T-handle on its own marked plate, on the free place nearest to where the real one is. (It
+    // used to be a bare red bar, crooked and unmarked, put by eye: in the Global it went through the cursor knob; owner, 26 Dec.)
+    if (lv.brake) {
+      const pw = 0.056, ph = 0.036, busy = [], box = (x, y, w, h) => busy.push([x - w / 2, x + w / 2, y - h / 2, y + h / 2]), W2 = wa * 2;
+      for (const q of [...Q.items, ...Q.screens.map(([, x, y, w, h]) => ({ x, y, w: w + 0.02, h: h + 0.02 }))]) { const r = 3.6 * (q.r ?? 0); if (q.t !== "txt") box(q.x, q.y, Math.max(q.w ?? 0, r), Math.max(q.h ?? 0.03, r)); }
+      for (const q of slots) box(q.x - 0.005, q.y - 0.004, 0.042, q.h + 0.024);
+      for (const x of grips) box(x, lv.s, 0.052, 0.09);
+      if (Q.balls) for (const d of [1, -1]) box(d * 0.112, Q.balls, 0.074, 0.106);
+      for (const a of Q.aft) box(0, a.y, { eng2: W2 * 0.92, trim: a.w ?? W2 * 0.9, engs3: 0.07, radio: (a.w ?? 0) * 0.9, dim: 0.18, ccd: 0.08, ccd2: W2 * 0.9 }[a.t], { eng2: 0.095, trim: 0.062, engs3: 0.05, radio: 0.05, dim: 0.045, ccd: 0.09, ccd2: 0.07 }[a.t]);
+      let best = null;
+      for (let x = -wa + pw / 2 + 0.004; x <= wa - pw / 2 - 0.004; x += 0.002) for (let y = line[2].s + ph / 2; y <= L - 0.022 - ph / 2; y += 0.002) {
+        if (Math.abs(x) + pw / 2 > wa - 0.003 - Math.max(0, y + ph / 2 - (L - 0.06)) * (5 / 6)) continue; // (its corners are cut off)
+        if (busy.some(([a, b, c, d]) => x + pw / 2 > a - 0.002 && x - pw / 2 < b + 0.002 && y + ph / 2 > c - 0.002 && y - ph / 2 < d + 0.002)) continue;
+        const e = Math.hypot(x - lv.brake[0], y - lv.brake[1]); if (!best || e < best[2]) best = [x, y, e];
+      }
+      if (!best) throw new Error(`${id}: no free place for the parking brake`);
+      if (process.env.KIT_BRAKE) console.log(`BRAKE ${id} ${best.map((v) => v.toFixed(3))} of ${L.toFixed(3)}, half ${wa.toFixed(3)}`);
+      const [x, y] = best; slots.push({ t: "park", x, y, w: pw, h: ph });
+      body(cylinderBetween(V(0, 0, 0).applyMatrix4(on(x, y - 0.005)), V(0, 0, 0).applyMatrix4(on(x, y - 0.005, 0.02)), 0.0045, 10), "#a9adb2", "metal", MAT.metal);
+      body(soft(0.034, 0.0115, 0.0125, { r: 0.005 }).applyMatrix4(on(x, y - 0.005, 0.021)), "#a3231c", "gloss");
+    }
     // Trackballs in their housings, or the padded cursor controller.
     if (Q.balls) for (const s of [1, -1]) { body(new THREE.SphereGeometry(1, 16, 10).applyMatrix4(new THREE.Matrix4().makeScale(0.034, 0.05, 0.036)).applyMatrix4(on(s * 0.112, Q.balls, 0.004)), "#43474c", "gloss"); body(new THREE.SphereGeometry(0.012, 12, 8).applyMatrix4(on(s * 0.112, Q.balls - 0.022, 0.03)), "#101113", "gloss"); }
     for (const a of Q.aft) if (a.t === "ccd") { body(soft(0.076, 0.085, 0.036, { r: 0.016, puff: 0.008 }).applyMatrix4(on(0, a.y, 0.016)), "#17181a", "gloss"); }
@@ -281,9 +301,13 @@ export function buildCockpit(kit) {
     while (y > FY + 1.3 && Math.min(halfW(z - 0.14, y + 0.03), halfW(z + 0.14, y + 0.03)) - LIN < Math.abs(x) + 0.1) y -= 0.01;
     if (y < FY + 1.42) continue;
     body(pad(0.15, 0.05, 0.24, T(x, y - 0.005, z - 0.02), 0.018), "#2b2e33", "gloss");
-    // The glass's thin frame, folded up in front of it.
-    const fr = new THREE.CatmullRomCurve3([[-0.09, 0], [-0.1, 0.06], [-0.075, 0.11], [0, 0.12], [0.075, 0.11], [0.1, 0.06], [0.09, 0]].map(([a, b]) => V(x + a, y - 0.02 - b * 0.18, z + 0.1 + b)));
-    body(new THREE.TubeGeometry(fr, 20, 0.0035, 6), "#17181a", "gloss");
+    // Its glass, folded up level in front of it: a solid pane in a frame, on two arms from the box (a bare wire loop
+    // hung there before).
+    const sh = (w, d, r) => { const q = new THREE.Shape(); q.moveTo(-w, 0); q.lineTo(w, 0); q.lineTo(w, d - r); q.quadraticCurveTo(w, d, w - r, d); q.lineTo(-w + r, d); q.quadraticCurveTo(-w, d, -w, d - r); return q; };
+    const flat = (g, y1) => g.applyMatrix4(new THREE.Matrix4().makeRotationX(Math.PI / 2 + 0.12)).applyMatrix4(T(x, y1, z + 0.118));
+    body(flat(new THREE.ExtrudeGeometry(sh(0.092, 0.125, 0.025), { depth: 0.008, bevelEnabled: false }), y - 0.004), "#1b1d20", "satin");
+    body(flat(new THREE.ExtrudeGeometry(sh(0.08, 0.11, 0.02), { depth: 0.003, bevelEnabled: false }), y - 0.0115), "#39505a", "gloss");
+    for (const e of [1, -1]) body(pad(0.014, 0.012, 0.05, T(x + e * 0.07, y - 0.008, z + 0.11), 0.004), "#17181a", "satin");
   }
 
   // ---- what the painter needs to know

@@ -18,6 +18,7 @@ for id in ids:
         M, k, root = np.eye(4), i, i
         while k is not None: M = local(N[k]) @ M; root = k; k = up.get(k)
         for p in j['meshes'][n['mesh']]['primitives']:
+            if n.get('name') == 'gearDoors' and j['materials'][p['material']]['name'] == 'dark': continue # (the open bays: they lie on the wing, not on the doors)
             v = acc(p['attributes']['POSITION']).astype(float); v = (M @ np.c_[v, np.ones(len(v))].T).T[:, :3]; f = acc(p['indices']).reshape(-1, 3).astype(int) if 'indices' in p else np.arange(len(v)).reshape(-1, 3)
             g = groups.setdefault(n.get('name'), [[], [], [], 0]); g[0].append(v); g[1].append(f + g[3]); g[2] += [j['materials'][p['material']].get('name', '') if 'material' in p else ''] * len(f); g[3] += len(v)
     out = []

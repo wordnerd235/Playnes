@@ -3,8 +3,8 @@ import type { Rig } from "../data/rigs.ts";
 
 export const PHENOM300: Rig = {
   "retractDeg": {
-    "gearL": 109.5,
-    "gearR": 109.5,
+    "gearL": 109.2,
+    "gearR": 109.2,
     "gearN": 115
   },
   "wheelRadius": {

@@ -698,6 +698,7 @@ export class Screens {
     const timePick = __ENGINE__ !== "three" ? null : pickRow<TimeOfDay>("Time of day", st.timeOfDay ?? "midday", [
       ["midday", "☀️", "Day", "Sunny midday"],
       ["sunset", "🌅", "Sunset", "Golden light; the runway lights come on"],
+      ["night", "🌙", "Night", "Dark, with a bright Moon and the runway lights on"],
       ["now", "🕐", "Now", "The real time where you fly: can be night"],
     ], (v) => (st.timeOfDay = v));
     // The air (Free Flight only): hot air is thin, so takeoffs get longer and climbs weaker.

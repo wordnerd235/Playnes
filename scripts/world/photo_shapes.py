@@ -93,6 +93,10 @@ def style(row, height, area, city):
             face = ("brick" if r < 0.55 else "office") if city else ("office" if r < 0.7 else "brick")
         elif area > 2500 and height < 16:
             face = "industrial" if sub not in ("commercial", "civic", "education", "religious", "medical") else "office"
+        elif not city and area > 500 and height < 16 and cls is None and not sub and not row.get("num_floors"):
+            # Nothing known about it but its size: outside a big city that's a shed or, by a runway, a hangar. (They were
+            # drawn as three-storey offices: Tri-Cities' hangars, owner, 26 Dec 2026.)
+            face = "industrial"
         elif cls in HOMES and area < 400:
             face = ("brick" if area < 220 and r < 0.75 else "house") if city else ("brick" if r < 0.2 else "house")
         elif sub in ("commercial", "civic", "education", "medical", "religious") or cls in ("retail", "commercial", "office", "school", "church"):

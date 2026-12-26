@@ -45,7 +45,7 @@ export interface ModelOptions {
   ignoreForGround?: boolean;
 }
 
-export type TimeOfDay = "midday" | "sunset" | "now";
+export type TimeOfDay = "midday" | "sunset" | "night" | "now";
 
 export interface EnginePoint {
   position: Cartesian3;

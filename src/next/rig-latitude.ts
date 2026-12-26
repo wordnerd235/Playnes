@@ -3,8 +3,8 @@ import type { Rig } from "../data/rigs.ts";
 
 export const LATITUDE: Rig = {
   "retractDeg": {
-    "gearL": 73.3,
-    "gearR": 73.3,
+    "gearL": 77.1,
+    "gearR": 77.1,
     "gearN": 112.5
   },
   "wheelRadius": {

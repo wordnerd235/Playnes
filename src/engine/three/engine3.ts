@@ -79,16 +79,18 @@ import type {
 } from "../types.ts";
 import { ecefFromLLH, enuAxes, llhFromEcef } from "../geo.ts";
 import { Sky } from "./sky.ts";
-import { PlayneShadow, pickTier, SkyReflections, TierWatch, type Tier } from "./look.ts";
+import { isPhone, PlayneShadow, pickTier, SkyReflections, TierWatch, type Tier } from "./look.ts";
 import { pageZoom, ResolutionGovernor, resolutionFloorFor } from "./resolution.ts";
 import { CloudDeck3, VolumetricClouds } from "./clouds3.ts";
 import { addPlayneLights, playneLightMaterial } from "./playneLights.ts";
-import { getSunDirectionECEF } from "@takram/three-atmosphere";
+import { getMoonDirectionECEF, getSunDirectionECEF } from "@takram/three-atmosphere";
 import { cloudPrefs } from "../../world/cloudPrefs.ts";
 import { gfxOn } from "../../world/safety.ts";
 import { ALL_PARTS, defaultTuning, type Parts, type Tuning } from "./tuning.ts";
 import { SharpenPass } from "./sharpenPass.ts";
 
+/** Points drawn per page point on a phone (Test3). */
+const PHONE_POINTS = 1.6;
 const TEST3 = typeof __TEST3__ !== "undefined" && __TEST3__;
 /** iPads and phones (where the graphics chip, not the processor, sets the frame rate). */
 const TOUCH = typeof navigator !== "undefined" && navigator.maxTouchPoints > 1;
@@ -677,7 +679,7 @@ export class ThreeEngine implements Engine {
     container.append(this.labelLayer);
     this.renderer = new WebGLRenderer({ canvas: this.canvas, antialias: false, stencil: false, depth: !this._tune.leanDepth, // (only full-screen steps draw to the screen itself)
       powerPreference: "high-performance" });
-    this.dprCap = opts.quality === "high" ? Math.min(2, devicePixelRatio || 1) : 1;
+    this.dprCap = opts.quality === "high" ? Math.min(2, devicePixelRatio || 1) : this.sharpPhone ? Math.min(PHONE_POINTS, devicePixelRatio || 1) : 1;
     this.baseDprCap = this.dprCap;
     this.pixelRatio = Math.min(this.dprCap, devicePixelRatio || 1) * this.pageZoom;
     this.outRatio = this.pixelRatio;
@@ -898,6 +900,8 @@ export class ThreeEngine implements Engine {
     return this._tier;
   }
 
+  private nightAt: { t: number; lat: number; lon: number } | null = null;
+
   /** The moment the sun is drawn for (see timeOfDay). */
   private pickTime(lat: number, lon: number): void {
     if (this.timeOfDay === "now") {
@@ -906,6 +910,13 @@ export class ThreeEngine implements Engine {
     }
     if (this.timeOfDay === "midday") {
       this.date.setTime(this.middayT);
+      return;
+    }
+    if (this.timeOfDay === "night") {
+      // The night of the nearest full Moon, picked once per place (as Sunset is: again after 50 km).
+      const n = this.nightAt;
+      if (!n || Math.abs(lat - n.lat) > 0.45 || Math.abs(lon - n.lon) > 0.6) this.nightAt = { t: moonlitNight(lat, lon), lat, lon };
+      this.date.setTime(this.nightAt!.t);
       return;
     }
     // Sunset: today's evening moment with the sun about 3 degrees up here. Worked out again
@@ -927,6 +938,13 @@ export class ThreeEngine implements Engine {
     // Off with the sun 6 degrees up, full at 2 degrees below the horizon.
     return Math.max(0, Math.min(1, (6 - elev) / 8));
   }
+
+  /**
+   * Test3 on a phone: more points than one per page point, and one step of edge smoothing on its low look too. A phone's
+   * screen has nine points in each of those, and the photo map came out in blocks (owner, 26 Dec 2026, at Tri-Cities).
+   * An iPhone then draws about what an iPad does; when it can't keep up, the resolution steps down by itself.
+   */
+  private readonly sharpPhone = TEST3 && isPhone();
 
   private pickStartTier(q: ThreeEngineOptions["quality"]): Tier {
     // ?tier=low|medium|high (test tools and screenshots): that look, no automatic step down.
@@ -981,14 +999,15 @@ export class ThreeEngine implements Engine {
   private wirePasses(): void {
     const t = this._tune, p = this.parts;
     const glow = this._tier !== "low" && p.glow;
-    const edges = this._tier !== "low" && p.edges;
+    const edges = (this._tier !== "low" || this.sharpPhone) && p.edges;
     const merged = t.merged && glow;
     this.hazePass.enabled = p.haze;
     this.capPass.enabled = this.bloomPass.enabled = glow && !merged;
     this.tonePass.enabled = !merged;
     this.finishPass.enabled = merged;
-    this.smaaPass.enabled = edges && t.edges === "smaa";
-    this.fxaaPass.enabled = edges && t.edges === "fxaa";
+    const quick = t.edges === "fxaa" || this._tier === "low";
+    this.smaaPass.enabled = edges && !quick;
+    this.fxaaPass.enabled = edges && quick;
     this.sharpenPass.enabled = this.outRatio > this.pixelRatio + 0.01;
     // Nothing after the close pass reads its depth: no need to copy it out.
     this.nearPass.needsDepthBlit = !t.merged && !t.leanDepth;
@@ -1192,7 +1211,7 @@ export class ThreeEngine implements Engine {
     const full = Math.min(this.dprCap, dpr);
     // Sharper and Sharpest with tuning.sharpen: a fifth fewer pixels each way (Sharper draws what
     // Normal does), shown at the setting's own size. The automatic resolution then only changes the inside.
-    const smaller = this._tune.sharpen && this.dprCap > this.baseDprCap;
+    const smaller = !this.sharpPhone && this._tune.sharpen && this.dprCap > this.baseDprCap;
     const pr = Math.max(0.6, full * (smaller ? 0.8 : 1) * this.resK) * this.pageZoom;
     const out = smaller ? full * this.pageZoom : pr;
     if (Math.abs(pr - this.pixelRatio) < 0.01 && Math.abs(out - this.outRatio) < 0.01) return;
@@ -1209,6 +1228,14 @@ export class ThreeEngine implements Engine {
   setSharpness(level: number): void {
     const dpr = devicePixelRatio || 1;
     const base = this.baseDprCap;
+    if (this.sharpPhone) {
+      const pts = (n: number) => Math.max(1, Math.min(dpr, n));
+      this.dprCap = level <= 1 ? 1 : level === 2 ? pts(1.3) : level === 4 ? pts(PHONE_POINTS + 0.25) : level >= 5 ? pts(PHONE_POINTS + 0.5) : base;
+      this.resGov.setFloor(1 / this.dprCap);
+      this.applyResolution(true);
+      this.applyPixelRatio();
+      return;
+    }
     this.dprCap = level <= 1 ? Math.min(base, 0.85) : level === 4 ? Math.max(base, Math.min(dpr, 1.25)) : level >= 5 ? Math.max(base, Math.min(dpr, 1.5)) : base;
     this.resGov.setFloor(resolutionFloorFor(level));
     this.applyResolution(true);
@@ -1402,8 +1429,8 @@ export class ThreeEngine implements Engine {
     // sunlit white wall, a soft disc with no glare (owner, 20 Dec: "the moon seems bright to
     // look at"; the game draws no moon, and at Sunset the low sun is the bright disc). Only the
     // disc: the sunlight on the map and the playne is unchanged.
-    // (The Moon with the real clock only: Day and Sunset are moments picked for their light.)
-    this.sky.setMoon(this.timeOfDay === "now" ? this.date : null, cam.position, night);
+    // (The Moon at Night and with the real clock: Day and Sunset are moments picked for their light.)
+    this.sky.setMoon(this.timeOfDay === "now" || this.timeOfDay === "night" ? this.date : null, cam.position, night);
     this.sky.setSunDiscMax(Math.max(1e-4, lum * 1.5) * Math.pow(1e6, Math.max(0, 1 - night / 0.3)));
     for (const b of this.billboardSets) b.frame(cam);
     this.updateLabels(cam);
@@ -1866,6 +1893,36 @@ function boundsRadius(o: Object3D): number {
     r = Math.max(r, p.length() + s.radius);
   });
   return r;
+}
+
+/**
+ * Free Flight's Night (owner, 26 Dec 2026: "need to add Night as an option in free flight"): a moment (UTC ms) of the night
+ * nearest to today's full Moon, quite dark, with the Moon 10 degrees up in the east. (The view behind the playne reaches
+ * about 19 degrees above the horizon: at 45, the real one over Seattle was off the top of the screen; owner, 26 Dec.)
+ */
+function moonlitNight(lat: number, lon: number): number {
+  const up = new Vector3(), s = new Vector3(), m = new Vector3(), at = new Vector3(), d = new Date();
+  enuAxes(lat, lon, new Vector3(), new Vector3(), up);
+  at.copy(up).multiplyScalar(6_371_000);
+  const deg = (x: number) => (Math.asin(Math.max(-1, Math.min(1, x))) * 180) / Math.PI;
+  const look = (t: number) => { d.setTime(t); getSunDirectionECEF(d, s); getMoonDirectionECEF(d, m, at); };
+  const H = 3600_000, now = Date.now();
+  let full = now, best = 2;
+  for (let t = now - 15 * 24 * H; t <= now + 15 * 24 * H; t += 6 * H) { look(t); const c = s.dot(m); if (c < best) [best, full] = [c, t]; }
+  // A day or two after full it rises when the sky is already dark. From noon here on each day: the moment it comes
+  // up past 10 degrees, if that's in the dark; else the darkest moment with it up.
+  const noon = full - (((full / H + lon / 15 - 12) % 24) + 24) % 24 * H;
+  let t0 = noon + 12 * H, low = Infinity;
+  for (let day = 0; day < 4; day++) {
+    for (let t = noon + day * 24 * H, was = 90; t < noon + (day + 1) * 24 * H; t += 600_000) {
+      look(t);
+      const sun = deg(s.dot(up)), moon = deg(m.dot(up));
+      if (sun < -14 && moon >= 10 && was < 10) return t;
+      if (moon > 8 && sun < low) [low, t0] = [sun, t];
+      was = moon;
+    }
+  }
+  return t0;
 }
 
 /**

@@ -3,8 +3,8 @@ import type { Rig } from "../data/rigs.ts";
 
 export const G650ER: Rig = {
   "retractDeg": {
-    "gearL": 84.2,
-    "gearR": 84.2,
+    "gearL": 87.4,
+    "gearR": 87.4,
     "gearN": 107.5
   },
   "wheelRadius": {

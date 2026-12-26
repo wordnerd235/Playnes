@@ -185,7 +185,7 @@ vec4 tCloud(vec4 v) { v = tSafe4(v); return vec4(max(v.rgb, vec3(0.0)), clamp(v.
 const SETTLE_GLSL = `  vec2 softUv = (gl_FragCoord.xy - jitterOffset) / (4.0 * vec2(textureSize(colorBuffer, 0)));
   vec4 soft = tCloud(texture(colorBuffer, softUv));
   if (uSince < 16.0) {
-    vec2 oldUv = vUv - getClosestFragment(lowResCoord).gb;
+    vec2 oldUv = vUv - tMoved(lowResCoord);
     bool known = uSince > 0.5 && oldUv.x >= 0.0 && oldUv.x <= 1.0 && oldUv.y >= 0.0 && oldUv.y <= 1.0;
     outputColor = known ? mix(tCloud(texture(colorHistoryBuffer, oldUv)), soft, 1.0 / (uSince + 1.0)) : soft;
     #ifdef SHADOW_LENGTH
@@ -242,6 +242,11 @@ const EDGE_GLSL: [string, string] = [
  * amounts, and every frame's memory is made from the last one's. A turn moves every point by an
  * amount known exactly from the two views (uTurn: this view's point to the last view's, far away), so that is
  * worked out for the point itself, and only the rest (how far the camera moved, small for a cloud) is borrowed.
+ *
+ * In open sky all nine are "infinitely" far (the distance overflows its 16 bits), and nearer-than never picked one: the
+ * library's answer, and at first ours, was no movement at all. So beside every cloud the old picture stood still
+ * on the screen while the view moved, and hung over the clouds as streaks (owner's photo, 26 Dec 2026, looking
+ * up; the cause under all the smears before). There it is the turn alone.
  */
 const MOTION_GLSL = `
 uniform mat4 uTurn;
@@ -250,6 +255,7 @@ vec2 tMoved(ivec2 low) {
   low = clamp(low, ivec2(1), textureSize(depthVelocityBuffer, 0) - 2);
   vec4 best = vec4(1e7, 0.0, 0.0, 0.0); ivec2 at = low;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec4 q = texelFetch(depthVelocityBuffer, low + ivec2(x, y), 0); if (q.r < best.r) { best = q; at = low + ivec2(x, y); } }
+  if (best.r > 9e6) return vUv - tWas(vUv);
   vec2 from = (vec2(at) * 4.0 + 2.0 + jitterOffset) / (4.0 * vec2(textureSize(colorBuffer, 0)));
   return vUv - tWas(vUv) + best.gb - (from - tWas(from));
 }
