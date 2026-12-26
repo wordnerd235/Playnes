@@ -24,8 +24,12 @@ const { chromium } = require("playwright");
       const t = (y) => new Touch({ identifier: 1, target: document.body, clientX: 400, clientY: y });
       document.body.dispatchEvent(new TouchEvent("touchstart", { touches: [t(200)], bubbles: true }));
       document.body.dispatchEvent(new TouchEvent("touchmove", { touches: [t(320)], bubbles: true }));
-      // What Safari does on that swipe.
-      return document.exitFullscreen();
+      // What Safari does on that swipe. (Returns how long it took to be seen: see below.)
+      const at = performance.now();
+      return new Promise((done) => {
+        document.addEventListener("fullscreenchange", () => done(performance.now() - at), { once: true });
+        void document.exitFullscreen();
+      });
     });
   await page.goto(base);
   // The start button only works once the game has loaded: tap until the home screen opens.
@@ -36,7 +40,14 @@ const { chromium } = require("playwright");
   await page.waitForSelector(".home-grid", { timeout: 10000 });
   await page.tap(".fs-btn");
   check(await settle(true), "full screen button enters full screen");
-  await swipeDown();
+  await page.waitForTimeout(1500); // (the page itself hears of it a little later than we do)
+  // The game counts it as a swipe only if full screen ends within 1.5 s. This computer, drawing without a
+  // graphics chip, sometimes takes longer: then do it over.
+  for (let i = 0; i < 4 && (await swipeDown()) > 1400; i++) {
+    await page.tap(".fs-btn");
+    await settle(true);
+    await page.waitForTimeout(1500);
+  }
   check(!(await settle(false)), "a downward swipe dropped full screen (as Safari does)");
   await page.tap(".screen-title");
   check(await settle(true), "the next tap brings full screen back");

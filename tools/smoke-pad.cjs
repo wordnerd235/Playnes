@@ -120,7 +120,7 @@ const path = require("path");
   let gone = 0;
   for (const [x, y] of [[0, -1], [0, 1], [1, 0], [-1, 0]]) {
     await stick(x, y);
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(3000); // (side-on in a narrow aisle is slow: about half a metre a second)
     const at = await where();
     gone = Math.max(gone, Math.hypot(at[0] - from[0], at[2] - from[2]));
   }
