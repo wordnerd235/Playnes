@@ -6,13 +6,15 @@ and the model section of `docs/SETUP.md`.
 
 ## Start here (state on 26 Dec 2026)
 
-- **Live on /test/, /test2/, /test3/**: 6e0a4ce (26 Dec 2026), the third round below. Main game still built from `.stable-ref`.
+- **Live on /test/, /test2/, /test3/**: 236bf54 (26 Dec 2026, evening), all of (4) below. Main game still built from `.stable-ref`.
 - **26 Dec 2026 (4): lessons and charters reviewed, then all ten bugs and the ideas done** (`docs/MISSIONS-REVIEW.md`, "What was done"). Shared by every copy, but the cloud
   sea is Test3 only. New: `src/game/flightPlan.ts` (clear approaches and climbs, runway needed), `src/data/{geoid,hills,landmarks}.ts` (made by `scripts/world/{geoid.mjs,hills.py,landmark-heights.py}`),
   `src/engine/three/cloudSea.ts`, `tests/{guidedFlights,flightPlan}.test.ts`. Simulated over real ground: 1,864 hands-off charters from every airport, all landed on their runway.
   *Google map stuck blank after a jump* (Test2 and Test3, found in a DEN-EGE test flight; `loadOrder.ts` `neededFirst`): pieces still in line for the last airport kept their old urgency, often
   "endless", and nothing new was unpacked: one piece drawn for a whole flight. Now whatever the map still asks for goes first. Also (`tryAgain.ts`) a piece whose request failed was never asked for again;
   now after 1, 3, 8, 20, then every 30 s. `world.debug.mapNow()` shows what the map is doing.
+  Browser checks before release: Test3 all pass. Still failing, and the same on 6e0a4ce run side by side: on /test/ pad, switch, moon, phone, planes (several read three.js-only debug values), steps, third;
+  on Test2 switch, steps, third. On /test/ heli and lessons need more than check.mjs's 8 minutes and pass when given it. (Comparing with an old commit in a git worktree: run `scripts/copy-cesium.mjs` there, or /test/ has no map.)
   Known, small: a Cessna climbing out of Branson (BKG) brushes a rise and flies on; at San Diego, Manchester and San Luis Obispo the approach passes 18-27 m over the ground.
 - **26 Dec 2026 (3): the owner's photos of the misses.** Lesson, in the owner's words "these misses": look from the pilot's own seat and in the game's own
   conditions, not only at the part that was changed. Models are Test3 only; maps.ts, Night and the Moon are shared.
