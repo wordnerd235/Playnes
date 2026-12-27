@@ -93,7 +93,10 @@ function shortest(from: LatLon, h1: number, to: LatLon, h2: number, r1: number, 
   return best;
 }
 
-export function planRoute(pos: LatLon, heading: number, ap: Airport, opts: { direct?: boolean; turns?: Turns } = {}): RoutePlan {
+export function planRoute(from: LatLon, heading: number, ap: Airport, opts: { direct?: boolean; turns?: Turns } = {}): RoutePlan {
+  // Its own copy: the flight passes the playne itself, and a first point that flew along with it was always
+  // the nearest one, so the line never cleared behind the playne nor was planned again off it (27 Dec 2026).
+  const pos: LatLon = { lat: from.lat, lon: from.lon };
   if (opts.direct) {
     // Straight there, a point every kilometre or so (the line in the sky follows the curve of the Earth).
     const to = { lat: ap.lat, lon: ap.lon }, d = distance(pos, to), n = Math.max(1, Math.min(400, Math.ceil(d / 1000))), b = bearing(pos, to);
