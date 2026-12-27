@@ -68,11 +68,14 @@ const { chromium } = require("playwright");
     f.s.alt = window.playnes.world.cartoon.height(f.s.lat, f.s.lon) + 0.05;
     f.s.vs = -2.5; // ~500 fpm down
   });
-  await page.waitForTimeout(4000);
+  // The pilot pulls again a second later. (Hands off for four seconds, the jet flew a metre or two above ground that
+  // rises here, at 235 knots, and hit it: right by the game's rules, and it failed this check now and then.)
+  await page.waitForTimeout(1000);
+  await page.keyboard.down("ArrowDown");
+  await page.waitForTimeout(3000);
   const r = await page.evaluate(() => ({ phase: window.playnes.flight.phase, fieldStop: window.playnes.flight.fieldStop, popup: !!document.querySelector(".pause-overlay.arrival") }));
   check(r.phase !== "crashed", `no crash from the bump (${r.phase})`);
   check(!r.fieldStop && !r.popup, "no 'Safe landing!' pop-up for the bump");
-  await page.keyboard.down("ArrowDown");
   await page.waitForFunction(() => {
     const f = window.playnes.flight;
     return f.phase === "crashed" || (!f.s.onGround && f.s.alt - window.playnes.world.cartoon.height(f.s.lat, f.s.lon) > 40);
