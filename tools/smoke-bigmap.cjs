@@ -11,7 +11,7 @@ const { chromium } = require("playwright");
   const how = await p.evaluate(() => { const seen = new Set(), q = [window.playnes]; while (q.length) { const o = q.shift(); if (!o || typeof o !== "object" || seen.has(o) || seen.size > 4000) continue; seen.add(o); if (typeof o.openPicker === "function" && typeof o.zoom === "function") { window.__map = o; return "found"; } for (const v of Object.values(o)) if (v && typeof v === "object" && !(v instanceof Node)) q.push(v); } return "none"; });
   console.log(how); await p.evaluate(() => window.__map.open({ pos: { lat: 36.475, lon: -82.407 }, heading: 0, target: null })); await p.waitForTimeout(2500);
   const r = await p.evaluate(async () => {
-    const g = window.playnes; const map = window.__map; const cv = map.canvas, t = document.createElement("canvas"); t.width = 90; t.height = 60; const c = t.getContext("2d", { willReadFrequently: true });
+    const map = window.__map; const cv = map.canvas, t = document.createElement("canvas"); t.width = 90; t.height = 60; const c = t.getContext("2d", { willReadFrequently: true });
     let made = 0; const mo = new MutationObserver((l) => { for (const m of l) made += m.addedNodes.length; }); mo.observe(map.layer, { childList: true });
     const frame = () => new Promise((q) => requestAnimationFrame(() => requestAnimationFrame(q)));
     const blue = () => { c.drawImage(cv, 0, 0, 90, 60); const d = c.getImageData(0, 0, 90, 60).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 0x48) < 3 && Math.abs(d[i + 1] - 0x9c) < 3 && Math.abs(d[i + 2] - 0xde) < 3) n++; return n / 54; };

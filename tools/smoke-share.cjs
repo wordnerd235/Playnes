@@ -106,7 +106,7 @@ const path = require("path");
   await A.waitForTimeout(1500);
   await A.evaluate(() => {
     const f = window.playnes.flight, s = f.s;
-    s.onGround = false; s.alt += 700; s.speed = 90; s.gearDown = false; s.throttle = 0.7; s.bank = 0; s.heading = s.heading;
+    s.onGround = false; s.alt += 700; s.speed = 90; s.gearDown = false; s.throttle = 0.7; s.bank = 0;
     f.d.controls.setThrottle(0.7, false);
   });
   check(await until(B, () => { const h = document.querySelector(".hud"); return h && !h.hidden && h.classList.contains("rider"); }, null, 30000), "Ben sees Ava's instruments (no flying controls)");

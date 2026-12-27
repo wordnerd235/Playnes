@@ -11,8 +11,8 @@ type Loose = Record<string | symbol, unknown>;
 // A stand-in for everything drawn or heard: any property, any call.
 const any = (over: Loose = {}): never =>
   new Proxy(function () {} as unknown as Loose, {
-    get: (_t, k) => (k in over ? over[k] : k === "then" ? undefined : k === Symbol.iterator ? function* () {} : k === Symbol.toPrimitive ? () => 0 : k === "length" ? 0 : any()),
-    set: (_t, k, v) => ((over[k] = v), true),
+    get: (_t: unknown, k: string | symbol) => (k in over ? over[k] : k === "then" ? undefined : k === Symbol.iterator ? function* () {} : k === Symbol.toPrimitive ? () => 0 : k === "length" ? 0 : any()),
+    set: (_t: unknown, k: string | symbol, v: unknown) => ((over[k] = v), true),
     apply: () => any(),
     construct: () => any(),
   } as never) as never;
@@ -28,7 +28,7 @@ const { AIRCRAFT, aircraftById, isHelicopter } = await import("../src/data/aircr
 const { AIRPORTS, airportByCode, setPlayableArea } = await import("../src/data/airports.ts");
 const { FlightSession } = await import("../src/game/flight.ts");
 const { geoid } = await import("../src/data/geoid.ts");
-const { indicated, perfFor } = await import("../src/sim/physics.ts");
+const { indicated } = await import("../src/sim/physics.ts");
 const { angleDiff, bearing, destination, distance, FT, KT } = await import("../src/sim/geo.ts");
 const { runwayCoords } = await import("../src/game/runway.ts");
 const { LINES } = await import("../src/data/lines.ts");

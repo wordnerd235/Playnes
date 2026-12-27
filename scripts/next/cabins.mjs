@@ -264,7 +264,7 @@ export function buildCabin(K) {
   /** A cabinet along a side: how tall, how deep. */
   const cabinet = (z0, z1, side, h, dp, o = {}) => {
     const out = outTo(z0, z1, h > 1 ? [0.03, 0.4, 0.8, 1.1, h] : [0.03, h * 0.6, h]) - 0.015, d = Math.min(dp, out - 0.1), x = side * (out - d / 2), L = z1 - z0, zc = (z0 + z1) / 2, f = x - (side * d) / 2;
-    inPut(new THREE.BoxGeometry(L, h, d), WHITE, (q, c, n) => (h > 1 && Math.abs(n.x) > 0.55 ? q.map((p) => inPlace(IN, IN.panel, 0.5 + p.z / 0.9, 0.5 - p.y / h)) : n.z > 0.55 ? q.map((p) => inPlace(IN, IN.panel, 0.5 + (p.y / Math.max(h, 1.0)) * (h > 1 ? 0 : 1) + (h > 1 ? p.x / L : 0), h > 1 ? 0.5 - p.y / h : 0.5 + p.x / L)) : plainIn("veneer")()), at(x, LEDGE + h / 2, zc, 0, F(side)), GLOSS);
+    inPut(new THREE.BoxGeometry(L, h, d), WHITE, (q, c, n) => (h > 1 && Math.abs(n.x) > 0.55 ? q.map((p) => inPlace(IN, IN.bulk, 0.5 + p.z / 0.9, 0.5 - p.y / h)) : n.z > 0.55 ? q.map((p) => inPlace(IN, IN.bulk, 0.5 + (p.y / Math.max(h, 1.0)) * (h > 1 ? 0 : 1) + (h > 1 ? p.x / L : 0), h > 1 ? 0.5 - p.y / h : 0.5 + p.x / L)) : plainIn("veneer")()), at(x, LEDGE + h / 2, zc, 0, F(side)), GLOSS);
     const n = Math.max(1, Math.round(L / 0.5));
     for (let k = 0; k < n; k++) { const zz = z0 + (L * (k + 0.5)) / n; if (k) plain(box(0.004, h - 0.08, 0.005, 0, 0, 0), "piano", at(f - side * 0.001, LEDGE + h / 2, z0 + (L * k) / n)); plain(box(0.012, 0.012, Math.min(0.16, L / n - 0.1), 0, 0, 0), "accent", at(f - side * 0.008, LEDGE + (h > 1 ? 1.0 : h - 0.12), zz)); }
     plain(box(0.01, 0.05, L - 0.02, 0, 0, 0), "piano", at(f + side * 0.01, LEDGE + 0.025, zc)); // the kick plate
@@ -345,7 +345,7 @@ export function buildCabin(K) {
       const g = new THREE.ExtrudeGeometry(sh, { depth: t, bevelEnabled: false, curveSegments: 4 }).applyMatrix4(T(0, 0, -t / 2)); g.deleteAttribute("uv");
       if (side < 0) { for (const a of [g.attributes.position, g.attributes.normal]) for (let i = 0; i < a.count; i += 3) { for (let k = 0; k < 3; k++) a.setX(i + k, -a.getX(i + k)); const v = [a.getX(i), a.getY(i), a.getZ(i)]; a.setXYZ(i, a.getX(i + 1), a.getY(i + 1), a.getZ(i + 1)); a.setXYZ(i + 1, ...v); } }
       const o = plainIn("veneer")();
-      inPut(g, WHITE, (p, c, nn) => (Math.abs(nn.z) > 0.55 ? p.map((v) => inPlace(IN, IN.panel, (Math.abs(v.x) - inn) / 0.75, 1 - (v.y - LEDGE) / 1.85)) : o), T(0, 0, q.z), GLOSS);
+      inPut(g, WHITE, (p, c, nn) => (Math.abs(nn.z) > 0.55 ? p.map((v) => inPlace(IN, IN.bulk, (Math.abs(v.x) - inn) / 0.75, 1 - (v.y - LEDGE) / 1.85)) : o), T(0, 0, q.z), GLOSS);
       for (const s of [-1, 1]) plain(box(0.008, top - yb - 0.09, 0.006, 0, 0, 0), "accent", at(side * (inn + 0.012), (top + yb) / 2 - 0.04, q.z + s * (t / 2 + 0.002)));
       // Its screen looks at the seats before it (or behind, at the front of the cabin).
       if (q.screen === side) { const f = q.z > cabinMid + 1 && !q.fwd ? -1 : 1, y = LEDGE + 1.36, room = outTo(q.z - 0.05, q.z + 0.05, [1.2, 1.5]) - inn, w = Math.min(0.62, room - 0.08); if (w > 0.25) screen(w, at(side * (inn + room / 2), y, q.z + f * (t / 2 + 0.012), 0, f > 0 ? 0 : Math.PI), f > 0 ? "film" : "monitor"); }

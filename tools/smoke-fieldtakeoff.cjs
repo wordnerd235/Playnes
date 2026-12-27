@@ -39,7 +39,6 @@ const { chromium } = require("playwright");
     for (let i = 0; i < 400; i++) {
       const lat = s.lat + 0.03 + (i % 20) * 0.004;
       const lon = s.lon - 0.05 + Math.floor(i / 20) * 0.004;
-      const p = { lat, lon };
       const h = cd.height(lat, lon);
       Object.assign(s, { lat, lon, alt: h });
       // Flat for a good stretch north.

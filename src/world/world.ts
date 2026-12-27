@@ -32,8 +32,7 @@ import {
   type TerrainProvider,
 } from "cesium";
 import { CesiumEngine } from "../engine/cesium/engine.ts";
-import type { LatLon } from "../sim/geo.ts";
-import { onGraphicsRecovered, qualityLevel, type BenchSettings, type World, type WorldKind, type WorldOptions } from "./types.ts";
+import { onGraphicsRecovered, qualityLevel, type World, type WorldKind, type WorldOptions } from "./types.ts";
 export { qualityLevel, setGraphicsRecoveredHandler, type BenchSettings, type World, type WorldKind, type WorldOptions } from "./types.ts";
 import { CartoonData } from "./cartoon.ts";
 import { PhotoPatches, photoBuildings, photoImageryProviders } from "./photo.ts";

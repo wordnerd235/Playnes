@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { loadOrder, type Ordered } from "../src/engine/three/loadOrder.ts";
-import { unifiedPriorityCallback } from "../node_modules/3d-tiles-renderer/src/core/renderer/tiles/TilesRendererBase.js";
+import * as library from "../node_modules/3d-tiles-renderer/src/core/renderer/tiles/TilesRendererBase.js";
 
 const renderer = { loadAncestors: true };
 const piece = (parent: Ordered | null, error: number, wanted: boolean, list = false) => {
@@ -9,7 +9,7 @@ const piece = (parent: Ordered | null, error: number, wanted: boolean, list = fa
   return t;
 };
 /** The order the library takes them in (it sorts, then takes the last). */
-const order = <T>(a: T[]): T[] => [...a].sort(unifiedPriorityCallback as (x: T, y: T) => number).reverse();
+const order = <T>(a: T[]): T[] => [...a].sort((library as unknown as { unifiedPriorityCallback: (x: T, y: T) => number }).unifiedPriorityCallback).reverse();
 
 describe("what loads first", () => {
   const root = piece(null, 5000, true);
@@ -38,5 +38,5 @@ it("pieces nobody asks for any more wait for the ones that are, whatever their u
   const items = [{ n: "old", p: 900, now: false }, { n: "new far", p: 2, now: true }, { n: "older", p: 1, now: false }, { n: "new near", p: 50, now: true }];
   const own = (a: { p: number }, b: { p: number }) => a.p - b.p;
   // (The queue takes from the end.)
-  expect(items.sort(neededFirst(own, (t) => t.now)).map((t) => t.n).reverse()).toEqual(["new near", "new far", "old", "older"]);
+  expect(items.sort(neededFirst<(typeof items)[number]>(own, (t) => t.now)).map((t) => t.n).reverse()).toEqual(["new near", "new far", "old", "older"]);
 });

@@ -8,12 +8,11 @@ import { MOVES } from "../src/avatar/moves.ts";
 import { DEFAULT_LOOK } from "../src/avatar/look.ts";
 import { Walker } from "../src/avatar/walker.ts";
 import { RIGS } from "../src/data/rigs.ts";
-import type { CabinDoor } from "../src/data/rigTypes.ts";
 import type { World } from "../src/world/world.ts";
 
 const still = { fwd: 0, side: 0, run: false, jump: false }, DT = 1 / 60;
 function stage(id: string, open: boolean, scale = 1, guest = false) {
-  const rig = RIGS[id], cabin = guest && rig.guestDoor ? { ...rig.cabin!, door: rig.guestDoor as CabinDoor } : rig.cabin!, out = cabin.door.outside;
+  const rig = RIGS[id], cabin = guest && rig.guestDoor ? { ...rig.cabin!, door: rig.guestDoor } : rig.cabin!, out = cabin.door.outside;
   const s = { want: open ? 1 : 0, t: open ? 1 : 0, secs: cabin.door.kind === "airstair" ? 4.5 : cabin.door.kind === "ramp" ? 3.2 : 0.9 };
   const link = { frame: () => Matrix4.clone(Matrix4.IDENTITY), cabin, seat: rig.seat, door: () => s.t, doorTarget: () => s.want, flying: () => false, guest, taken: () => (guest ? [0] : []) };
   const world = { kind: "basic", engine: { camera: { setView() {} } } } as unknown as World;

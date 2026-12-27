@@ -49,7 +49,6 @@ const range = (a, b, s) => { const r = []; for (let v = a; v <= b + 1e-9; v += s
     }
     return { score: sum / photos.length - dimPen, per: per.map(Number) };
   };
-  const key = (p) => p.path + p.op;
   let patch = [];
   let best = await evaluate(patch);
   for (const p of photos) p.pose = p.trial;

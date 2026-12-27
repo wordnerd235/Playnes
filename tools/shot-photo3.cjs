@@ -17,7 +17,7 @@ const fs = require("fs"), path = require("path");
   for (const s of spots) {
     const [name, rest] = s.split("="), [lat, lon, alt, heading, airport, pitch = "0"] = rest.split(",");
     await p.evaluate(([airport]) => { const g = window.playnes, x = g.progress; g.endFlight(); x.tourDone = x.heliTourDone = true; x.unlockAll = true; x.selectedPlane = "c172"; g.freeSave = null; g.startMission({ kind: "sandbox", airport }); }, [airport]);
-    await p.waitForFunction((a) => window.playnes.flight?.freeReady, airport);
+    await p.waitForFunction(() => window.playnes.flight?.freeReady);
     if (lat) await p.evaluate(([lat, lon, alt, heading, pitch]) => { clearInterval(window.__h); const s = window.playnes.flight.s, set = () => Object.assign(s, { lat, lon, alt, onGround: false, speed: 60, heading, pitch, bank: 0, vs: 0, gearDown: true, flaps: 0 }); set(); window.playnes.flight.view.resetCameraHeading(heading); window.__h = setInterval(set, 5); }, [+lat, +lon, +alt, +heading, +pitch]);
     await p.addStyleTag({ content: ".hud, .hud *, .test-badge { visibility: hidden !important }" });
     await p.waitForTimeout(1000 * (process.env.WAIT || 14)); await p.screenshot({ path: path.join(out, name + ".png") });

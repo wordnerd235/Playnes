@@ -605,7 +605,6 @@ export class QuadTerrain {
     }
     t.ovTexture = null;
     this.all.delete(t);
-    if (t.parent?.children) t.parent.children = t.parent.children; // keep siblings
   }
 
   private build(t: Tile): void {

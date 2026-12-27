@@ -139,7 +139,7 @@ def paint_look(C, IN, I, A, rng):
     tile(C, IN["wood"], np.clip(veneer(256, 512, .5 / 256), 0, 255)); shiny("wood", 72)
     def panelled(k, w_m, vert=True, ro=76): h, w, x, y = grid(IN[k]); put(k, veneer(h, w, w_m / w, not vert), ro); return Box(C, IN[k])
     dark, acc = tuple(arr(wood) * .4), dict(ro=62, me=235)
-    b = panelled("panel", .75)
+    b = panelled("bulk", .75)
     if L["wood"] in ("ebony", "macassar", "wenge"): [b.rect(0, q, 1, q + .006, accent, **acc) for q in (.44, .455)]
     elif L["wood"] in ("burl", "mahogany", "walnut"): b.frame(.05, .03, .95, .58, dark, 2, 6); b.frame(.05, .62, .95, .97, dark, 2, 6); b.frame(.065, .038, .935, .572, tuple(arr(wood) * 1.5), 1, 6)
     else: [b.rect(q, 0, q + .008, 1, dark) for q in (.33, .67)]

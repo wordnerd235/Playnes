@@ -34,7 +34,7 @@ let stamp = 0;
 (navigator as unknown as { getGamepads: () => unknown[] }).getGamepads = () => (gp.on ? [{ connected: true, buttons: gp.buttons, axes: gp.axes, timestamp: ++stamp }] : []);
 
 const { Controls } = await import("../src/input/controls.ts");
-const { pad, PB } = await import("../src/input/pad.ts");
+const { PB } = await import("../src/input/pad.ts");
 const { Hud } = await import("../src/ui/hud.ts");
 const { topLayer } = await import("../src/ui/padNav.ts");
 const { AIRPORTS, airportByCode, setPlayableArea } = await import("../src/data/airports.ts");

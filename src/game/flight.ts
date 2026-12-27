@@ -3,7 +3,7 @@
 // prompts, hoops, camera, scoring and the 3D models.
 
 import { asset } from "../assets.ts";
-import { Cartesian3, Color, Matrix4, Transforms, Cartesian4, Matrix3 } from "cesium";
+import { Cartesian3, Color, Matrix4, Transforms } from "cesium";
 import type { CloudLayer, EngineModel, EnginePoint, FlatShapes, PointSet } from "../engine/types.ts";
 import { AIRCRAFT, CHINOOK_PERF, isHelicopter, type AircraftDef } from "../data/aircraft.ts";
 import { heliVelocity, stepHeli } from "../sim/heli.ts";
@@ -54,7 +54,7 @@ import { FriendsView } from "../net/friends.ts";
 import { loadLook } from "../avatar/look.ts";
 import { playneFootprint, type Footprint } from "../avatar/footprint.ts";
 import { WalkPad } from "../ui/walkPad.ts";
-import { makeRunway, onPavedRunway, onRunwayArea, pickEnd, runwayCoords, runwayHeight, runwayPoint, type RunwayInUse } from "./runway.ts";
+import { makeRunway, onPavedRunway, onRunwayArea, runwayCoords, runwayHeight, runwayPoint, type RunwayInUse } from "./runway.ts";
 import { endPaint } from "./runwayPaint.ts";
 
 /** Instruction lines the co-pilot keeps to itself on a solo charter. */
@@ -353,7 +353,6 @@ export class FlightSession {
   };
   private routeTotal = 1;
   private origin: LatLon;
-  private destinationLL: LatLon;
   private approachStarts = 0;
   private papi: PointSet | null = null;
   private runwayLights = new Map<string, PointSet>();
@@ -530,7 +529,6 @@ export class FlightSession {
     deps.hud.onOpenMap = () => this.openMap();
     deps.hud.onGetOut = () => void this.getOut();
     this.origin = from;
-    this.destinationLL = to;
     this.routeTotal = Math.max(1, distance(from, to));
     this.result = {
       mission,
@@ -3745,7 +3743,7 @@ export class FlightSession {
       } else if (!w.link?.guest) this.climbIn();
     }
     if (!this.walker) return; // climbed in
-    this.friendPlaynes(w, dt);
+    this.friendPlaynes(w);
     if (!this.walker) return; // the friend's playne went away while riding in it
     this.updateRiding(w, dt);
     if (this.climbOutPending && this.view.door > 0.8) {
@@ -4234,7 +4232,7 @@ export class FlightSession {
    * cabin, stopped on the ground) lets you climb in as a passenger. Riding along: if their playne
    * goes (they leave, or change playne), you're back in your own.
    */
-  private friendPlaynes(w: Walker, dt: number): void {
+  private friendPlaynes(w: Walker): void {
     const net = this.d.net;
     if (!this.friends || !net?.inGroup) {
       if (this.guestOf && w.where === "ground") this.backToOwn(w);

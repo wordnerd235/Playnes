@@ -26,7 +26,7 @@ export const IN = {
   // The cabin (each jet its own: cabins.mjs says what, cabin_look.py paints it): seat back, cushion, headrest and
   // the shell behind, carpet, bulkhead panel, a film on the big screen, sofa cloth, linen, side panel, table, stone.
   seatB: { x: 0, y: 1412, w: 320, h: 420 }, seatC: { x: 324, y: 1412, w: 320, h: 320 }, rest: { x: 324, y: 1736, w: 320, h: 96 }, shellB: { x: 648, y: 1412, w: 260, h: 420 },
-  carpet: { x: 912, y: 1412, w: 512, h: 512 }, panel: { x: 1428, y: 1412, w: 300, h: 420 }, film: { x: 1732, y: 1412, w: 316, h: 178 }, sofa: { x: 1732, y: 1594, w: 316, h: 238 },
+  carpet: { x: 912, y: 1412, w: 512, h: 512 }, bulk: { x: 1428, y: 1412, w: 300, h: 420 }, film: { x: 1732, y: 1412, w: 316, h: 178 }, sofa: { x: 1732, y: 1594, w: 316, h: 238 },
   side: { x: 0, y: 1836, w: 640, h: 208 }, linen: { x: 644, y: 1836, w: 130, h: 130 }, pillow: { x: 778, y: 1836, w: 130, h: 130 }, throw: { x: 644, y: 1970, w: 264, h: 74 },
   table: { x: 1428, y: 1836, w: 300, h: 208 }, stone: { x: 1732, y: 1836, w: 316, h: 208 }, art: { x: 912, y: 1928, w: 512, h: 116 },
   wood: { x: 1252, y: 514, w: 512, h: 200 }, lavDoor: { x: 1768, y: 514, w: 276, h: 508 }, marble: { x: 1252, y: 718, w: 160, h: 120 }, galley: { x: 1416, y: 718, w: 340, h: 262 }, rubber: { x: 1252, y: 842, w: 160, h: 138 },

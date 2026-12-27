@@ -305,9 +305,9 @@ export function buildCockpit(kit) {
     // hung there before).
     const sh = (w, d, r) => { const q = new THREE.Shape(); q.moveTo(-w, 0); q.lineTo(w, 0); q.lineTo(w, d - r); q.quadraticCurveTo(w, d, w - r, d); q.lineTo(-w + r, d); q.quadraticCurveTo(-w, d, -w, d - r); return q; };
     const flat = (g, y1) => g.applyMatrix4(new THREE.Matrix4().makeRotationX(Math.PI / 2 + 0.12)).applyMatrix4(T(x, y1, z + 0.118));
-    body(flat(new THREE.ExtrudeGeometry(sh(0.092, 0.125, 0.025), { depth: 0.008, bevelEnabled: false }), y - 0.004), "#1b1d20", "satin");
+    body(flat(new THREE.ExtrudeGeometry(sh(0.092, 0.125, 0.025), { depth: 0.008, bevelEnabled: false }), y - 0.004), "#1b1d20", "dark");
     body(flat(new THREE.ExtrudeGeometry(sh(0.08, 0.11, 0.02), { depth: 0.003, bevelEnabled: false }), y - 0.0115), "#39505a", "gloss");
-    for (const e of [1, -1]) body(pad(0.014, 0.012, 0.05, T(x + e * 0.07, y - 0.008, z + 0.11), 0.004), "#17181a", "satin");
+    for (const e of [1, -1]) body(pad(0.014, 0.012, 0.05, T(x + e * 0.07, y - 0.008, z + 0.11), 0.004), "#17181a", "dark");
   }
 
   // ---- what the painter needs to know

@@ -28,7 +28,7 @@ const path = require("path");
     await hold(true);
     await hold(false);
   };
-  const DOWN = 13, UP = 12, A = 0, B = 1, X = 2;
+  const DOWN = 13, UP = 12, B = 1, X = 2;
   await page.goto(base);
   await page.click(".big-go", { force: true });
   await page.waitForSelector(".home-grid");

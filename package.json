@@ -14,7 +14,9 @@
     "test": "vitest run",
     "check": "node tools/check.mjs",
     "models": "node scripts/build-models.mjs",
-    "voice:lines": "node scripts/voice/collect-lines.mjs"
+    "voice:lines": "node scripts/voice/collect-lines.mjs",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.tests.json",
+    "lint": "oxlint src tests tools scripts && npm run typecheck"
   },
   "dependencies": {
     "@takram/three-atmosphere": "0.19.1",
@@ -25,9 +27,11 @@
     "three": "0.186.1"
   },
   "devDependencies": {
+    "@types/node": "26.6.12",
     "@types/three": "0.186.0",
     "happy-dom": "21.0.4",
     "meshoptimizer": "1.3.0",
+    "oxlint": "1.99.0",
     "three-mesh-bvh": "^0.9.18",
     "typescript": "5.9.3",
     "vite": "8.3.8",

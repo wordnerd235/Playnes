@@ -76,7 +76,7 @@ describe("Free Flight route", () => {
     }
     return r;
   };
-  const fixed = AIRCRAFT.filter((a) => a.kind !== "heli");
+  const fixed = AIRCRAFT.filter((a) => a.kind !== "helicopter");
 
   it("never bends tighter than the playne turns: every playne, slow and fast, from every side", () => {
     expect(fixed.length).toBeGreaterThan(10);

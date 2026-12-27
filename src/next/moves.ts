@@ -6,7 +6,7 @@
 
 import type { CabinRig, CabinSeat } from "../data/rigTypes.ts";
 import type { Figure, Moves, Script, SeatMove, WalkMoment } from "../avatar/moves.ts";
-import { blendPose, headTop, reach, standPose, type Pose, type Turn, type V3 } from "../avatar/pose.ts";
+import { blendPose, headTop, reach, type Pose, type Turn, type V3 } from "../avatar/pose.ts";
 import { seatFit, seatPose } from "../avatar/cabin.ts";
 import { clearFoot, clearHead, gapAt, NOWHERE, type Aside } from "./room.ts";
 import { gait, stepLength } from "./gait.ts";
@@ -675,7 +675,6 @@ function sit(m: SeatMove): Script {
   // Under a low roof you are bent over the whole time.
   const tall = headTop(m.hat) * k + 0.03, low = clamp(tall - (head - from[1]), 0, 0.75), sink = Math.min(low * 0.45, 0.28), bent = leanTo((low - sink) / k);
   const start = stand(0, from, m.yaw, k, bent, sink), out: Key[] = [start];
-  const flat = (p: V3, x: number, z: number): V3 => [x, p[1], z];
   const roof = Math.min(head, (s.headroom ?? 99) + 0.0) - 0.02, aisleY = from[1] + ANKLE * k, y = floor + ANKLE * k;
   const over = (h: V3) => mix(head, Math.min(head, s.headroom ?? 99), clamp(Math.hypot(h[0] - from[0], h[2] - from[2]) / 0.35, 0, 1)) - 0.02;
   const sd = Math.sign((hip[0] - from[0]) * leftOf(s.facing)[0] + (hip[2] - from[2]) * leftOf(s.facing)[2]) || 1; // 1: the seat is to your left

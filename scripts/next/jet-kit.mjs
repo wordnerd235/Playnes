@@ -687,7 +687,7 @@ export function buildJet(ac, kit, S) {
     let dh = Math.min(1.85, HEADY - 0.1 - LEDGE);
     while (dh > 1.0 && Math.min(halfW(zL, LEDGE + dh), halfW(zL + 0.03, LEDGE + dh)) - LIN < dw / 2 + 0.06) dh -= 0.02;
     // (Its wall: wood in the long cabins, black marble in the HondaJet's brochure theme, pale in the others.)
-    const back = S.cabin.look.tableStone ? "stone" : S.cabin.walls?.length || S.cabin.sofas ? "panel" : null, g = flatAt(crossSection(zL, LIN - 0.01, AISLE - 0.01), zL);
+    const back = S.cabin.look.tableStone ? "stone" : S.cabin.walls?.length || S.cabin.sofas ? "bulk" : null, g = flatAt(crossSection(zL, LIN - 0.01, AISLE - 0.01), zL);
     if (back) add("body", laid(g, cOne, (q) => q.map((p) => inPlace(IN, IN[back], 0.5 + p.x / 2.9, 0.98 - (0.96 * (p.y - AISLE)) / (TOP - AISLE))), { mat: XMAT.wood }));
     else add("body", part(g, XMAT.wood, cSide, { ...INSIDE, spot: "fabric" }));
     { const d = laid(new THREE.BoxGeometry(dw, dh, 0.02), cOne, faceOn("lavDoor", "z", dw, dh, "wood"), { mat: XMAT.wood }); d.geo.applyMatrix4(T(0, LEDGE + dh / 2, zL + 0.012)); add("body", d); }
@@ -1740,7 +1740,7 @@ export function buildJet(ac, kit, S) {
     const slab = new THREE.ExtrudeGeometry(board, { depth: 0.06, bevelEnabled: false }).applyMatrix4(T(0, 0, CK.bulkheadZ - 0.03));
     if (side < 0) { slab.applyMatrix4(new THREE.Matrix4().makeScale(-1, 1, 1)); const P = slab.attributes.position, N = slab.attributes.normal; for (let t = 0; t < P.count; t += 3) for (const at_ of [P, N]) { const q = [at_.getX(t), at_.getY(t), at_.getZ(t)]; at_.setXYZ(t, at_.getX(t + 1), at_.getY(t + 1), at_.getZ(t + 1)); at_.setXYZ(t + 1, ...q); } }
     slab.deleteAttribute("uv");
-    inPut(slab, cOne, (q, c, n) => (Math.abs(n.z) > 0.55 ? q.map((p) => inPlace(IN, IN.panel, (Math.abs(p.x) - inner) / 0.75, 1 - (p.y - LEDGE) / 1.85)) : plainIn("veneer")()), null, { mat: XMAT.wood });
+    inPut(slab, cOne, (q, c, n) => (Math.abs(n.z) > 0.55 ? q.map((p) => inPlace(IN, IN.bulk, (Math.abs(p.x) - inner) / 0.75, 1 - (p.y - LEDGE) / 1.85)) : plainIn("veneer")()), null, { mat: XMAT.wood });
     for (let k = 0; k < 12; k++) { const y0 = foot + ((head - foot) * k) / 12, y1 = foot + ((head - foot) * (k + 1)) / 12, x0 = edge(y0), x1 = edge(y1), g = box(0.008, Math.hypot(y1 - y0, x1 - x0) + 0.002, 0.064, 0, 0, 0).applyMatrix4(new THREE.Matrix4().makeRotationZ(-side * Math.atan2(x1 - x0, y1 - y0))); add("body", part(g.applyMatrix4(T(side * ((x0 + x1) / 2 - 0.004), (y0 + y1) / 2, CK.bulkheadZ)), MAT.metal, cOne, { ...INSIDE, spot: "accent" })); }
   }
 

@@ -26,6 +26,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Likely mistakes and type errors, in the game, its tests and its tools (.oxlintrc.json).
+      - run: npm run lint
       - run: npm test
       # The newest code is published as the TEST copy at .../Playnes/test/ (own saved progress,
       # no offline cache). The game at .../Playnes/ is the STABLE version: the commit named in

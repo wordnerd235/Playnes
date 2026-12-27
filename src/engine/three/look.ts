@@ -31,7 +31,6 @@ import { SkyMaterial, type PrecomputedTextures } from "@takram/three-atmosphere"
 import { ecefFromLLH, enuAxes, llhFromEcef } from "../geo.ts";
 
 export type Tier = "low" | "medium" | "high";
-const TIERS: Tier[] = ["low", "medium", "high"];
 const TIER_KEY = "playnes.t2.tierCap";
 
 /** A phone (small touch screen), as opposed to a tablet. */

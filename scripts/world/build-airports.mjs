@@ -71,7 +71,7 @@ function runwayEnd(ident, lat, lon, elev) {
 function shortName(name) {
   return name
     .replace(/\b(International|Intl|Regional|Municipal|Metropolitan|Metro|County|Memorial|National|Jetport|Field|Airport|Air Terminal|Airpark)\b/g, "")
-    .replace(/\s*[-–\/]\s*$/, "")
+    .replace(/\s*[-–/]\s*$/, "")
     .replace(/\s{2,}/g, " ")
     .trim();
 }

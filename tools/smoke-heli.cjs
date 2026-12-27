@@ -137,7 +137,7 @@ const path = require("path");
   // Pull back from a hover: flies backward.
   await set({ lever: 0.5, pitch: 1 });
   await page.waitForFunction(() => window.playnes.flight.s.speed / 0.5144 > 12 && window.playnes.flight.s.pitch > 0, null, { timeout: 180000 }).catch(() => {});
-  const backing = await page.evaluate(() => { const f = window.playnes.flight; const h = f.s.heading * Math.PI / 180; return { pitch: f.s.pitch, kt: f.s.speed / 0.5144 }; });
+  const backing = await page.evaluate(() => { const f = window.playnes.flight; return { pitch: f.s.pitch, kt: f.s.speed / 0.5144 }; });
   check(backing.kt > 8 && backing.pitch > 0, `stick back from a hover: flying backward, nose up (${backing.kt.toFixed(0)} kt, pitch ${backing.pitch.toFixed(1)})`);
   await set({ lever: 0.5 });
   await page.waitForTimeout(5000);

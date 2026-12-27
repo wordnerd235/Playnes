@@ -7,7 +7,7 @@ import { AIRPORTS, CORE_AIRPORTS, airportByCode, isPlayable, sameArea, type Airp
 import { LINES, PASSENGERS, tpl, type Line, type Passenger } from "../data/lines.ts";
 import type { FlightResult, FreeSnapshot, LessonId, Mission } from "../game/flight.ts";
 import { deliverSave, makeSave, readSave } from "../game/saveFile.ts";
-import { buy, canBuy, charterKey, charterPlaneAt, charterRewards, REWARDS, landedBefore, owns, waitingForOthers, type Progress, type Reward } from "../game/progress.ts";
+import { buy, canBuy, charterPlaneAt, charterRewards, REWARDS, landedBefore, owns, waitingForOthers, type Progress, type Reward } from "../game/progress.ts";
 import type { Settings } from "../game/settings.ts";
 import { deviceClass } from "../world/device.ts";
 import { inPlayne } from "../game/otherPlayne.ts";

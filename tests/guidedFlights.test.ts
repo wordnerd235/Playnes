@@ -9,8 +9,8 @@ type Loose = Record<string | symbol, unknown>;
 // A stand-in for everything drawn or heard: any property, any call.
 const any = (over: Loose = {}): never =>
   new Proxy(function () {} as unknown as Loose, {
-    get: (_t, k) => (k in over ? over[k] : k === "then" ? undefined : k === Symbol.iterator ? function* () {} : k === Symbol.toPrimitive ? () => 0 : k === "length" ? 0 : any()),
-    set: (_t, k, v) => ((over[k] = v), true),
+    get: (_t: unknown, k: string | symbol) => (k in over ? over[k] : k === "then" ? undefined : k === Symbol.iterator ? function* () {} : k === Symbol.toPrimitive ? () => 0 : k === "length" ? 0 : any()),
+    set: (_t: unknown, k: string | symbol, v: unknown) => ((over[k] = v), true),
     apply: () => any(),
     construct: () => any(),
   } as never) as never;
