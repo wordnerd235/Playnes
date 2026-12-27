@@ -4,7 +4,7 @@ Written at the end of the first stage of the "make the graphics excellent" work.
 first, then `docs/AUDIT.md` (what is and isn't realistic in the game, with a suggested order)
 and the model section of `docs/SETUP.md`.
 
-## Start here (state on 26 Dec 2026)
+## Start here (state on 27 Dec 2026)
 
 - **Roadmap** (owner, 26 Dec 2026): Stage 1 core game (models, flying, features, offline maps, performance), Stage 2 gameplay (modes, leveling and unlocking, new ideas),
   Stage 3 release. The full plan is a private document of the owner's, "Playnes roadmap" (https://claude.ai/artifact/A5gU1uZisPt31yostVtARW); keep its release details out of this public repo.
@@ -13,6 +13,12 @@ and the model section of `docs/SETUP.md`.
   fees** (R2 holds 7.6 GB of the free 10). The owner wants it built later on their laptop, output on a portable drive. The builders (`scripts/world/photo_*.py`) take an output folder, can be stopped
   and go on, and `tools/serve-maps.mjs` + `?photomaps=` shows the result on that computer without uploading. First step there: one airport, to measure download, time and space. It is a Windows laptop: steps for the owner and for Claude there are in `docs/LAPTOP-MAP.md`.
 - **Live on /test/, /test2/, /test3/**: 236bf54 (26 Dec 2026, evening), all of (4) below. Main game still built from `.stable-ref`.
+- **27 Dec 2026: automatic tests for the biggest untested parts** (owner: yes). `npx vitest run` now runs 45% of the code's lines (was 28.5%). New, all driving the real code: `freeFlight` (whole
+  Free Flights), `screens`, `cockpitPanel` (keys, touch, controller, gauges, maps, menus), `audio`, `friendsSession` (several copies joined through a pretend relay). Page tests use happy-dom, which has no layout:
+  give places by hand. What is left untested there is mostly drawing (engine3, world3, terrain, clouds), which `tools/check.mjs` covers in a browser. To measure: `npm i --no-save @vitest/coverage-v8@4.1.12`, then `--coverage`.
+  Real bugs found and fixed, shared by every copy, **on the branch but NOT LIVE yet** (the owner is testing 236bf54; ask first): Free Flight's pink line never went away behind the playne nor was drawn again after
+  leaving it (`planRoute` kept the playne's own live position as its first point); "+" typed with Shift, Shift let go first, left the power sliding to full (`controls.ts`); the grown-ups' sum could show one wrong answer twice.
+  Not done, to decide: vite 8.3.5 has a security notice for its development server (`npm run dev` opens it to the network); the live site is not affected. Update vite before using `npm run dev` on the laptop.
 - **26 Dec 2026 (4): lessons and charters reviewed, then all ten bugs and the ideas done** (`docs/MISSIONS-REVIEW.md`, "What was done"). Shared by every copy, but the cloud
   sea is Test3 only. New: `src/game/flightPlan.ts` (clear approaches and climbs, runway needed), `src/data/{geoid,hills,landmarks}.ts` (made by `scripts/world/{geoid.mjs,hills.py,landmark-heights.py}`),
   `src/engine/three/cloudSea.ts`, `tests/{guidedFlights,flightPlan}.test.ts`. Simulated over real ground: 1,864 hands-off charters from every airport, all landed on their runway.
@@ -1287,7 +1293,6 @@ and the model section of `docs/SETUP.md`.
   - [ ] Photo map for all 48 states, with terrain and offline downloads by region (later, on your laptop); then retire the cartoon map as a place to fly.
   - [ ] Pilots inside the playnes, what is left: short touches, mostly the tallest pilot in the tightest
         cabins (usually 5 to 10 cm, at worst 19 cm for a moment).
-  - [ ] Automatic tests for the biggest untested files.
   - [ ] Housekeeping: split src/game/flight.ts, a linter, shared test-script helpers, trim the site.
   - [ ] Reword the game for a general audience (after your go-ahead).
   - [ ] Credits and licences page, privacy policy and terms.
