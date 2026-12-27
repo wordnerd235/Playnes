@@ -3,11 +3,12 @@
 // the map was. Here each picture is packed for the graphics chip in the background (etcWorker.ts) before
 // the piece is shown: an eighth of the memory, less to send to the chip and less for it to read.
 
-import { ClampToEdgeWrapping, CompressedTexture, LinearFilter, LinearMipmapLinearFilter, MirroredRepeatWrapping, NearestFilter, RepeatWrapping, RGB_ETC2_Format, RGBA_ETC2_EAC_Format, SRGBColorSpace, UnsignedByteType, type Wrapping, type Mapping, type Material, type Mesh, type MeshBasicMaterial, type Object3D, type Texture, type WebGLRenderer } from "three";
+import { ClampToEdgeWrapping, CompressedTexture, LinearFilter, LinearMipmapLinearFilter, MirroredRepeatWrapping, NearestFilter, RepeatWrapping, RGB_ETC2_Format, RGB_S3TC_DXT1_Format, RGBA_ETC2_EAC_Format, RGBA_S3TC_DXT5_Format, SRGBColorSpace, UnsignedByteType, type Wrapping, type Mapping, type Material, type Mesh, type MeshBasicMaterial, type Object3D, type Texture, type WebGLRenderer } from "three";
+import type { PackKind } from "./etc.ts";
 
 type Level = { data: Uint8Array; width: number; height: number };
 /** A packed picture: itself and its smaller copies. */
-export type Packed = Level[] & { seeThrough?: boolean };
+export type Packed = Level[] & { seeThrough?: boolean; kind?: PackKind };
 /** The parts of three's glTF loader used here (its own types leave them out). */
 export interface PictureParser {
   json: { textures: { source?: number; sampler?: number; name?: string; extensions?: { EXT_texture_webp?: { source: number } } }[]; images: { uri?: string; bufferView?: number; mimeType?: string; name?: string }[]; samplers?: { magFilter?: number; wrapS?: number; wrapT?: number }[] };
@@ -22,11 +23,12 @@ interface Job {
   image: ImageBitmap | Blob;
   solid: boolean;
   size?: number;
+  kind: PackKind;
 }
 const NOTHING = new Uint8Array(0);
 const WRAP: Record<number, Wrapping> = { 33071: ClampToEdgeWrapping, 33648: MirroredRepeatWrapping, 10497: RepeatWrapping };
 function compressed(levels: Packed): CompressedTexture {
-  const p = new CompressedTexture(levels as unknown as ConstructorParameters<typeof CompressedTexture>[0], levels[0].width, levels[0].height, levels.seeThrough ? RGBA_ETC2_EAC_Format : RGB_ETC2_Format, UnsignedByteType);
+  const p = new CompressedTexture(levels as unknown as ConstructorParameters<typeof CompressedTexture>[0], levels[0].width, levels[0].height, levels.kind === "s3tc" ? (levels.seeThrough ? RGBA_S3TC_DXT5_Format : RGB_S3TC_DXT1_Format) : levels.seeThrough ? RGBA_ETC2_EAC_Format : RGB_ETC2_Format, UnsignedByteType);
   p.needsUpdate = true;
   return p;
 }
@@ -52,14 +54,26 @@ export class PicturePacker {
   ms = 0;
 
   static works(renderer: WebGLRenderer): boolean {
-    return typeof Worker !== "undefined" && typeof OffscreenCanvas !== "undefined" && typeof ImageBitmap !== "undefined" && renderer.extensions.has("WEBGL_compressed_texture_etc");
+    return typeof Worker !== "undefined" && typeof OffscreenCanvas !== "undefined" && typeof ImageBitmap !== "undefined" && PicturePacker.kindFor(renderer) !== null;
   }
 
-  constructor(count: number) {
+  /** The packed form this graphics chip reads (null: none of ours). */
+  static kindFor(renderer: WebGLRenderer): PackKind | null {
+    const has = (n: string) => renderer.extensions.has(n);
+    return has("WEBGL_compressed_texture_etc") ? "etc2" : has("WEBGL_compressed_texture_s3tc") && has("WEBGL_compressed_texture_s3tc_srgb") ? "s3tc" : null;
+  }
+
+  readonly kind: PackKind;
+
+  constructor(count: number, renderer: WebGLRenderer) {
+    this.kind = PicturePacker.kindFor(renderer) ?? "etc2";
     for (let i = 0; i < count; i++) {
       const w = new Worker(new URL("./etcWorker.ts", import.meta.url), { type: "module" });
       w.onmessage = (e: MessageEvent<{ id: number; levels?: Packed; seeThrough?: boolean }>) => {
-        if (e.data.levels) e.data.levels.seeThrough = e.data.seeThrough;
+        if (e.data.levels) {
+          e.data.levels.seeThrough = e.data.seeThrough;
+          e.data.levels.kind = this.kind;
+        }
         this.answer(e.data.id, e.data.levels ?? null);
       };
       w.onerror = () => this.giveUp();
@@ -101,7 +115,7 @@ export class PicturePacker {
       if (!this.waiting.size) this.lastAnswer = performance.now();
       this.waiting.set(id, ok);
       this.keepWatch();
-      const job = { id, image, solid, size };
+      const job = { id, image, solid, size, kind: this.kind };
       (first ? this.line : this.roofs).push(job);
       this.handOut();
     });

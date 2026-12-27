@@ -10,6 +10,7 @@ import { TilesRenderer } from "3d-tiles-renderer";
 import { llhFromEcef } from "../geo.ts";
 import { detailDistance, detailWeight, lookAheadM, offMiddle, SHARE_FOCUS, ViewSpeed } from "./detailShare.ts";
 import { loadOrder, neededFirst, type Ordered } from "./loadOrder.ts";
+import { fetchAtOnce, Leftovers, unpackAtOnce } from "./loadPace.ts";
 import { keepListSmall, LeanBounds } from "./mapList.ts";
 import { MapPace } from "./mapPace.ts";
 import { PicturePacker, type PictureParser } from "./packPictures.ts";
@@ -273,7 +274,7 @@ export class GoogleTiles {
       // (Packed pictures spend most of their time in the background: more at once, or the queue waits.)
       const jobs = this.reloading ? 8 : (waiting > 24 ? 2 : 1) * (this.packer?.working ? 2 : 1);
       if (t.parseQueue.maxJobs !== jobs) t.parseQueue.maxJobs = jobs;
-    }
+    } else this.paceLoading();
     if (this.focused) this.followView(camera);
     // Detail in CSS pixels, like Cesium's, so changing the drawing resolution keeps the detail.
     const view = this.pace.on ? this.pace.view : camera, k = this.pace.on ? this.pace.look(camera) : 1;
@@ -290,6 +291,21 @@ export class GoogleTiles {
     }
   }
 
+  private leftovers = new Leftovers<MapTile>();
+  private leftAt = 0;
+  /** On a computer: see loadPace.ts. */
+  private paceLoading(): void {
+    const t = this.tiles as unknown as { stats: { parsing: number }; loadingTiles: Set<MapTile>; usedSet: Set<MapTile>; parseQueue: { maxJobs: number; has(t: MapTile): boolean }; downloadQueue: { maxJobsPerOrigin: number }; lruCache: { remove(t: MapTile): boolean } };
+    const waiting = t.stats.parsing, now = performance.now();
+    t.parseQueue.maxJobs = unpackAtOnce(waiting);
+    t.downloadQueue.maxJobsPerOrigin = fetchAtOnce(waiting);
+    if (now - this.leftAt < 500) return;
+    this.leftAt = now;
+    // (Not the lists of pieces: they are small, and hold what comes next.)
+    const inLine = [...t.loadingTiles].filter((p) => p.internal.hasRenderableContent && t.parseQueue.has(p));
+    for (const p of this.leftovers.find(now, inLine, (p) => t.usedSet.has(p))) t.lruCache.remove(p);
+  }
+
   private view: PerspectiveCamera | null = null;
   /** `steady`: the map's work spread over the frames (mapPace.ts). */
   setSteady(on: boolean): void {
@@ -300,7 +316,8 @@ export class GoogleTiles {
   /** `packed`: map pictures at an eighth of the memory, where the device can (packPictures.ts). */
   packPictures(renderer: WebGLRenderer): void {
     if (this.packer || !PicturePacker.works(renderer)) return;
-    this.packer = new PicturePacker(2);
+    // (A computer unpacks more pieces at once, and has more helpers to spare.)
+    this.packer = new PicturePacker(this.mobile ? 2 : Math.min(5, Math.max(2, (navigator.hardwareConcurrency || 4) - 3)), renderer);
     this.tiles.registerPlugin(this.packer);
   }
   packText(): string {

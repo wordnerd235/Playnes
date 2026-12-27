@@ -119,7 +119,9 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
   let fitT = 0;
   // (device.ts counts for the Cesium engine, whose pieces cost far more. The owner's iPad, 23 Dec, at
   // Sharper: 1.5 times cost 3 ms a frame before `steady`; with it, 1.6 times still ran at 60 fps.)
-  const most = b.maxTiles * engine.tune.pieces;
+  // (A computer had no limit at all. Low over Kingsport the owner's laptop asked for more than 1,000 pieces, 27 Dec: its
+  // chip drew them at 45 fps, and loading them kept it busy all the time.)
+  const most = (touch ? b.maxTiles : { low: 150, medium: 220, high: 300 }[q]) * engine.tune.pieces;
   let maxPieces = most;
   let benchPieces = 1;
   // The owner's map detail setting: sharper loads finer map pieces (and keeps more in memory).
@@ -159,7 +161,9 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
   };
   const applyGov = (sc: number, now = false) => {
     govK = sc;
-    applyDetail();
+    // (On a computer gently: a step swapped a hundred pieces in one frame.)
+    if (touch || now) applyDetail();
+    else smoothly();
     engine.setResolutionScale(sc > 1.6 ? 1.6 / sc : 1, now);
   };
 

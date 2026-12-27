@@ -19,6 +19,14 @@ describe("what loads first", () => {
     const near = piece(under, 1900, true), fine = piece(beside, 200, true);
     expect(order([fine, corner, near])).toEqual([near, corner, fine]);
   });
+  it("loads the part outside the view that the piece under you waits for", () => {
+    // (Its list is outside the view, so nothing in it is "too coarse"; the piece above can't be swapped without it.)
+    const outside = piece(piece(under, 28, false, true), 28, false), fine = piece(beside, 200, true);
+    expect(outside.forView).toBe(true);
+    expect(order([fine, outside])).toEqual([outside, fine]);
+    // Not what hangs under a piece that is fine enough as it is.
+    expect(piece(piece(piece(root, 5, false), 4, false, true), 4, false).forView).toBe(false);
+  });
   it("keeps the pieces for measuring runways until last, however fine they're asked for", () => {
     const probeOnly = piece(root, 90000, false);
     const forProbe = piece(probeOnly, 80000, false), forView = piece(beside, 12, false);

@@ -7,7 +7,8 @@ import { BufferAttribute, BufferGeometry, LoaderUtils, Matrix4, Mesh, MeshBasicM
 import type { PicturePacker, PictureParser, Packed } from "./packPictures.ts";
 
 const SIZE = 512, LEVELS = 10;
-const SRGB8_ETC2 = 0x9275;
+/** The packed form as the graphics chip's language calls it. */
+const FORMAT = { etc2: 0x9275, s3tc: 0x8c4c };
 /** Layers kept for the wall pictures, which repeat (a roof's photo must not). */
 const WALLS = 8;
 /** "No picture": only the corner's own colour. */
@@ -156,7 +157,7 @@ export class RoofPictures {
     if (!this.store.sourceTexture) {
       const t = (this.store.sourceTexture = gl.createTexture());
       state.bindTexture(gl.TEXTURE_2D_ARRAY, t as never);
-      gl.texStorage3D(gl.TEXTURE_2D_ARRAY, LEVELS, SRGB8_ETC2, SIZE, SIZE, this.layers);
+      gl.texStorage3D(gl.TEXTURE_2D_ARRAY, LEVELS, FORMAT[this.packer.kind], SIZE, SIZE, this.layers);
       gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       const ext = gl.getExtension("EXT_texture_filter_anisotropic");
@@ -164,7 +165,7 @@ export class RoofPictures {
     }
     state.bindTexture(gl.TEXTURE_2D_ARRAY, this.store.sourceTexture as never);
     for (const q of this.queue.splice(0, PER_FRAME * frames)) {
-      q.levels.forEach((l, i) => i < LEVELS && gl.compressedTexSubImage3D(gl.TEXTURE_2D_ARRAY, i, 0, 0, q.layer, l.width, l.height, 1, SRGB8_ETC2, l.data));
+      q.levels.forEach((l, i) => i < LEVELS && gl.compressedTexSubImage3D(gl.TEXTURE_2D_ARRAY, i, 0, 0, q.layer, l.width, l.height, 1, FORMAT[this.packer.kind], l.data));
       q.done(true);
     }
     state.unbindTexture();

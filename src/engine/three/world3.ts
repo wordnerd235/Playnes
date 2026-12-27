@@ -142,7 +142,7 @@ export async function createWorld(container: HTMLElement, kind: WorldKind, opts:
     if (PHOTO_GAIN !== 1) terrain.water.uPlain.value = 1;
     if (PHOTO_GAIN !== 1) {
       if (engine.tier !== "low") terrain.water.uGrain.value = 0.55;
-      if (PicturePacker.works(engine.renderer)) packer = terrain.packer = new PicturePacker(Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 4) - 4)));
+      if (PicturePacker.works(engine.renderer)) packer = terrain.packer = new PicturePacker(Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 4) - 4)), engine.renderer);
     }
     credits = document.createElement("div");
     credits.className = "t2-credits";

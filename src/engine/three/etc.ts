@@ -4,6 +4,8 @@
 // sloping across it. The format's two other ways are left out, so it is quick enough to run on every map
 // picture as it arrives.
 
+import { encodeS3tc } from "./s3tc.ts";
+
 const TABLES = [[2, 8], [5, 17], [9, 29], [13, 42], [18, 60], [24, 80], [33, 106], [47, 183]];
 /** The step nearest to a pixel's brightness difference: index bits (high, low) for -large, -small, small, large. */
 const lum = new Float32Array(16);
@@ -210,9 +212,12 @@ export function halve(px: Uint8Array | Uint8ClampedArray, w: number, h: number):
   return { px: out, w: W, h: H };
 }
 
+/** Which packed form the graphics chip reads: iPads, phones and newer Macs, or Windows computers (s3tc.ts). */
+export type PackKind = "etc2" | "s3tc";
+
 /** The picture and all its smaller copies, packed (`seeThrough`: with how see-through each pixel is, twice the size). */
-export function encodeWithCopies(px: Uint8Array | Uint8ClampedArray, w: number, h: number, seeThrough = false): { data: Uint8Array; width: number; height: number }[] {
-  const pack = seeThrough ? encodeEtcAlpha : encodeEtc;
+export function encodeWithCopies(px: Uint8Array | Uint8ClampedArray, w: number, h: number, seeThrough = false, kind: PackKind = "etc2"): { data: Uint8Array; width: number; height: number }[] {
+  const pack = kind === "s3tc" ? (p: Uint8Array | Uint8ClampedArray, a: number, b: number) => encodeS3tc(p, a, b, seeThrough) : seeThrough ? encodeEtcAlpha : encodeEtc;
   const out = [{ data: pack(px, w, h), width: w, height: h }];
   let at = { px: px as Uint8Array, w, h };
   while (at.w > 1 || at.h > 1) {

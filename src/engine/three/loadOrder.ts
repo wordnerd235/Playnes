@@ -25,8 +25,10 @@ export interface Ordered {
 export function loadOrder(tile: Ordered, error: number, wanted: boolean): void {
   const up = tile.parent, holdsUp = up?.gate ?? Infinity;
   tile.forView = !up || (up.forView !== false && up.wanted === true);
-  tile.wanted = wanted;
-  // (A list of pieces shows nothing itself: its parts hold up the piece above it.)
+  // (A list of pieces shows nothing itself: its parts hold up the piece above it. So also when the list is for
+  // ground outside the view: the piece above isn't swapped until every part is there. Those parts were put last, and the
+  // ground right under the playne stayed a blur for 40 s with all the rest of it ready; owner's laptop, 27 Dec 2026.)
+  tile.wanted = wanted || (!tile.internal.hasRenderableContent && tile.forView);
   tile.gate = tile.internal.hasRenderableContent ? error : holdsUp;
   tile.priority = tile.forView ? 1 + holdsUp : Math.min(0.9, holdsUp * 1e-6);
 }
