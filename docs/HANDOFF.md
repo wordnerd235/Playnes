@@ -12,7 +12,7 @@ and the model section of `docs/SETUP.md`.
   maps draw them in every mode, and the photo map's ground outside its areas and all offline play use it today). **The national photo map is NOT to be started yet, and nothing that adds storage
   fees** (R2 holds 7.6 GB of the free 10). The owner wants it built later on their laptop, output on a portable drive. The builders (`scripts/world/photo_*.py`) take an output folder, can be stopped
   and go on, and `tools/serve-maps.mjs` + `?photomaps=` shows the result on that computer without uploading. First step there: one airport, to measure download, time and space. It is a Windows laptop: steps for the owner and for Claude there are in `docs/LAPTOP-MAP.md`.
-- **Live on /test/, /test2/, /test3/**: ab11035 (27 Dec 2026), all of (4) below and the 27 Dec fixes. Main game still built from `.stable-ref`.
+- **Live on /test/, /test2/, /test3/**: 4f085c7 (27 Dec 2026), all of (4) below, the 27 Dec fixes and the jets' instrument panels. Main game still built from `.stable-ref`.
 - **27 Dec 2026: automatic tests for the biggest untested parts** (owner: yes). `npx vitest run` now runs 45% of the code's lines (was 28.5%). New, all driving the real code: `freeFlight` (whole
   Free Flights), `screens`, `cockpitPanel` (keys, touch, controller, gauges, maps, menus), `audio`, `friendsSession` (several copies joined through a pretend relay). Page tests use happy-dom, which has no layout:
   give places by hand. What is left untested there is mostly drawing (engine3, world3, terrain, clouds), which `tools/check.mjs` covers in a browser. To measure: `npm i --no-save @vitest/coverage-v8@4.1.12`, then `--coverage`.
@@ -24,7 +24,7 @@ and the model section of `docs/SETUP.md`.
   one part at a time (Free Flight, the Chinook, friends, walking), nothing else changing. Shared helpers for the browser scripts: only when a script is touched anyway. Trimming the site: not needed (575 of 1,000 MB).
 - **27 Dec 2026: the 12 jets' instrument panels** (found by the linter; Test3 only, wrong in the live copy from 26 Dec up to ab11035): `atlas.mjs` had two places called `panel`, the cabin's wood silently replaced the cockpit's, so
   every panel around the screens was plain cabin wood without its switches and labels. The cabin's is now `bulk`. The same rebuild gives the G650ER, G700, Falcon 8X and Global 8000 their solid HUD glass: a wrong
-  paint name ("satin" is not on the inside sheet) had stopped their last build unnoticed. **After `build.sh`, look for "NOT BUILT" in its output.** Shapes otherwise the same, triangle by triangle; rig files unchanged.
+  paint name ("satin" is not on the inside sheet) had stopped their last build unnoticed. **After `build.sh`, look for "NOT BUILT" in its output.** (To check a live jet file, compare it with `checks/test3/site/models`: the release compresses them, so they never equal `public-next/models`.) Shapes otherwise the same, triangle by triangle; rig files unchanged.
 - **26 Dec 2026 (4): lessons and charters reviewed, then all ten bugs and the ideas done** (`docs/MISSIONS-REVIEW.md`, "What was done"). Shared by every copy, but the cloud
   sea is Test3 only. New: `src/game/flightPlan.ts` (clear approaches and climbs, runway needed), `src/data/{geoid,hills,landmarks}.ts` (made by `scripts/world/{geoid.mjs,hills.py,landmark-heights.py}`),
   `src/engine/three/cloudSea.ts`, `tests/{guidedFlights,flightPlan}.test.ts`. Simulated over real ground: 1,864 hands-off charters from every airport, all landed on their runway.
