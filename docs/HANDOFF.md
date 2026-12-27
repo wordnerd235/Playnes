@@ -12,13 +12,17 @@ and the model section of `docs/SETUP.md`.
   maps draw them in every mode, and the photo map's ground outside its areas and all offline play use it today). **The national photo map is NOT to be started yet, and nothing that adds storage
   fees** (R2 holds 7.6 GB of the free 10). The owner wants it built later on their laptop, output on a portable drive. The builders (`scripts/world/photo_*.py`) take an output folder, can be stopped
   and go on, and `tools/serve-maps.mjs` + `?photomaps=` shows the result on that computer without uploading. First step there: one airport, to measure download, time and space. It is a Windows laptop: steps for the owner and for Claude there are in `docs/LAPTOP-MAP.md`.
-- **Live on /test/, /test2/, /test3/**: 236bf54 (26 Dec 2026, evening), all of (4) below. Main game still built from `.stable-ref`.
+- **Live on /test/, /test2/, /test3/**: ab11035 (27 Dec 2026), all of (4) below and the 27 Dec fixes. Main game still built from `.stable-ref`.
 - **27 Dec 2026: automatic tests for the biggest untested parts** (owner: yes). `npx vitest run` now runs 45% of the code's lines (was 28.5%). New, all driving the real code: `freeFlight` (whole
   Free Flights), `screens`, `cockpitPanel` (keys, touch, controller, gauges, maps, menus), `audio`, `friendsSession` (several copies joined through a pretend relay). Page tests use happy-dom, which has no layout:
   give places by hand. What is left untested there is mostly drawing (engine3, world3, terrain, clouds), which `tools/check.mjs` covers in a browser. To measure: `npm i --no-save @vitest/coverage-v8@4.1.12`, then `--coverage`.
-  Real bugs found and fixed, shared by every copy, **on the branch but NOT LIVE yet** (the owner is testing 236bf54; ask first): Free Flight's pink line never went away behind the playne nor was drawn again after
+  Real bugs found and fixed, shared by every copy, live on the three test copies since ab11035 (not in the main game): Free Flight's pink line never went away behind the playne nor was drawn again after
   leaving it (`planRoute` kept the playne's own live position as its first point); "+" typed with Shift, Shift let go first, left the power sliding to full (`controls.ts`); the grown-ups' sum could show one wrong answer twice.
-  Not done, to decide: vite 8.3.5 has a security notice for its development server (`npm run dev` opens it to the network); the live site is not affected. Update vite before using `npm run dev` on the laptop.
+  Vite is 8.3.8 since 27 Dec 2026 (8.3.0-8.3.6 had a security notice for the development server; the built game came out the same).
+  *Housekeeping, looked at 27 Dec 2026 (proposal to the owner, not started)*: (1) a linter: worth it now and safe. A trial of oxlint with its default "correctness" and "suspicious" rules gave about 300 remarks,
+  nearly all style; useful are about 13 leftovers (unused imports and fields in flight.ts, world.ts, moves.ts, places.ts, placeNames.ts) and `tests/` has never been type-checked (54 errors). (2) Splitting `flight.ts`
+  (4,494 lines; in 48 of the last 276 commits): worth it, between Stage 1 and Stage 2, one part at a time (Free Flight, the Chinook, friends, walking), with nothing else changing; two thirds of it is now run by tests.
+  (3) Shared helpers for the 71 browser scripts: only when a script is touched anyway. (4) Trimming the site: not needed, 575 MB of the 1,000 allowed; it goes with the move off GitHub Pages.
 - **26 Dec 2026 (4): lessons and charters reviewed, then all ten bugs and the ideas done** (`docs/MISSIONS-REVIEW.md`, "What was done"). Shared by every copy, but the cloud
   sea is Test3 only. New: `src/game/flightPlan.ts` (clear approaches and climbs, runway needed), `src/data/{geoid,hills,landmarks}.ts` (made by `scripts/world/{geoid.mjs,hills.py,landmark-heights.py}`),
   `src/engine/three/cloudSea.ts`, `tests/{guidedFlights,flightPlan}.test.ts`. Simulated over real ground: 1,864 hands-off charters from every airport, all landed on their runway.
@@ -1251,7 +1255,8 @@ and the model section of `docs/SETUP.md`.
   - [ ] You: climb into and out of the Cessna in third person (new way in, foot on the step): natural?
   - [ ] You: the PC-12's sound and its propeller from the cockpit; the Chinook's ramp, open, shut and moving.
   - [ ] You: look around, and up and down, under the clouds: are the smear and the streaks gone?
-  - [ ] You: the pink path: does it show every time you pick an airport on the small map?
+  - [ ] You: the pink path: does it show every time you pick an airport on the small map, go away behind you, and
+        get drawn again when you fly off it? (The last two fixed 27 Dec.)
   - [ ] You: the new flight physics: a big jet's takeoff and landing (longer), Denver or Aspen, the F-16's afterburner and hard
         turns, gliding the Cessna at 68 knots. Realistic, and still fun?
   - [ ] You: the new flying options: "Weight in the controls" and "Chinook: rotor air" (Grown-up settings), and Cold / Hot air
