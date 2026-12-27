@@ -22,6 +22,11 @@ and the model section of `docs/SETUP.md`.
   *Housekeeping* (owner: yes, 27 Dec 2026): **done**: `npm run lint` = oxlint (`.oxlintrc.json`: likely mistakes only, no style rules) + types of `src` and, new, of `tests/` (`tsconfig.tests.json`); the deploy
   runs it before the tests. Model scripts are linted without the unused-names rule: their unused colours hold places on the paint sheets, don't remove them. **Left**: split `flight.ts` (4,490 lines) at the END of Stage 1,
   one part at a time (Free Flight, the Chinook, friends, walking), nothing else changing. Shared helpers for the browser scripts: only when a script is touched anyway. Trimming the site: not needed (575 of 1,000 MB).
+- **27 Dec 2026: Google's map on Windows computers** (owner, Test3 in Edge on a laptop: stutters while pieces load, the ground right under the playne late). Test2 and Test3. Causes and fixes: (1) pictures were only
+  packed on chips with ETC2 (iPads); Windows chips read S3TC: `s3tc.ts`, chosen by `PicturePacker.kindFor`, also for the photo map's roofs. (2) A computer unpacked three pieces at a time whatever the line, while fetching
+  16: `loadPace.ts` unpacks more, fetches less when behind, and drops pieces no longer asked for. (3) No limit on pieces: now 300 x `tune.pieces` at high (in `googleWorld3.ts`, NOT `device.ts`, which the Cesium copies use).
+  (4) Every device: a piece is only swapped when all its parts are there, and the parts of a list outside the view were put last (`loadOrder.ts` `wanted`), so the piece under the playne stayed a blur for 40 s.
+  Same 60 s flight, pretend laptop: 134 pieces drawn instead of 22, 94 waiting instead of 1,934; pretend iPad: sharp under the playne in 8 s instead of 46, same frame rate, a sixth less memory. Not yet flown on a real laptop.
 - **27 Dec 2026: the 12 jets' instrument panels** (found by the linter; Test3 only, wrong in the live copy from 26 Dec up to ab11035): `atlas.mjs` had two places called `panel`, the cabin's wood silently replaced the cockpit's, so
   every panel around the screens was plain cabin wood without its switches and labels. The cabin's is now `bulk`. The same rebuild gives the G650ER, G700, Falcon 8X and Global 8000 their solid HUD glass: a wrong
   paint name ("satin" is not on the inside sheet) had stopped their last build unnoticed. **After `build.sh`, look for "NOT BUILT" in its output.** (To check a live jet file, compare it with `checks/test3/site/models`: the release compresses them, so they never equal `public-next/models`.) Shapes otherwise the same, triangle by triangle; rig files unchanged.
@@ -1272,6 +1277,8 @@ and the model section of `docs/SETUP.md`.
         seeing each other climb, sit, walk and jump.
   - [ ] You: your pilot's head and feet in the Phenoms, HondaJet and PC-12 (try the tallest pilot):
         walking, the steps, and getting into the pilot's seat.
+  - [ ] You: Test3 on the laptop (Edge), low over Kingsport on Google's map: fewer stutters while it loads, and sharp ground right under the playne?
+  - [ ] You: the same on the iPad: Google's map loads at least as fast as before, and flies as smoothly?
   *Test2 on the iPad (Google mode unless said):*
   - [ ] You: Home Screen app (Test2 or Test3): is the top strip sharp now? If not, does the full screen button on
         the home screen (top right) get rid of it?
