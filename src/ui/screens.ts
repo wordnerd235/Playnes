@@ -1025,7 +1025,7 @@ export class Screens {
     const a = 3 + Math.floor(Math.random() * 6);
     const b = 4 + Math.floor(Math.random() * 5);
     const answer = a * b;
-    const options = shuffle([answer, answer + a, answer - b, answer + 7]);
+    const options = shuffle([answer, answer + a, answer - b, answer + a + b]);
     this.show(
       h("div.gate", {}, [
         h("h1", {}, "For grown-ups"),

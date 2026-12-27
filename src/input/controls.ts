@@ -58,6 +58,9 @@ export class Controls {
   /** Slide buttons on screen (helicopter). */
   touchSlide = 0;
   private keys = new Set<string>();
+  /** What each physical key pressed: let go of Shift first and "+" comes up as "=", which left the "+" held and the
+   *  power sliding to full (27 Dec 2026). */
+  private keyWas = new Map<string, string>();
   private tiltRoll = 0;
   private tiltPitch = 0;
   private tiltCal: { roll: number; pitch: number } | null = null;
@@ -165,7 +168,17 @@ export class Controls {
   private onKey(e: KeyboardEvent, down: boolean): void {
     const target = e.target as HTMLElement | null;
     if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")) return;
-    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    let k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (e.code) {
+      if (down) {
+        const was = this.keyWas.get(e.code);
+        if (was && was !== k) this.keys.delete(was);
+        this.keyWas.set(e.code, k);
+      } else {
+        k = this.keyWas.get(e.code) ?? k;
+        this.keyWas.delete(e.code);
+      }
+    }
     if (down) {
       if (!this.keys.has(k)) {
         if (k === "g") this.emit("gear");
