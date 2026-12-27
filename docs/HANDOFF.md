@@ -19,10 +19,12 @@ and the model section of `docs/SETUP.md`.
   Real bugs found and fixed, shared by every copy, live on the three test copies since ab11035 (not in the main game): Free Flight's pink line never went away behind the playne nor was drawn again after
   leaving it (`planRoute` kept the playne's own live position as its first point); "+" typed with Shift, Shift let go first, left the power sliding to full (`controls.ts`); the grown-ups' sum could show one wrong answer twice.
   Vite is 8.3.8 since 27 Dec 2026 (8.3.0-8.3.6 had a security notice for the development server; the built game came out the same).
-  *Housekeeping, looked at 27 Dec 2026 (proposal to the owner, not started)*: (1) a linter: worth it now and safe. A trial of oxlint with its default "correctness" and "suspicious" rules gave about 300 remarks,
-  nearly all style; useful are about 13 leftovers (unused imports and fields in flight.ts, world.ts, moves.ts, places.ts, placeNames.ts) and `tests/` has never been type-checked (54 errors). (2) Splitting `flight.ts`
-  (4,494 lines; in 48 of the last 276 commits): worth it, between Stage 1 and Stage 2, one part at a time (Free Flight, the Chinook, friends, walking), with nothing else changing; two thirds of it is now run by tests.
-  (3) Shared helpers for the 71 browser scripts: only when a script is touched anyway. (4) Trimming the site: not needed, 575 MB of the 1,000 allowed; it goes with the move off GitHub Pages.
+  *Housekeeping* (owner: yes, 27 Dec 2026): **done**: `npm run lint` = oxlint (`.oxlintrc.json`: likely mistakes only, no style rules) + types of `src` and, new, of `tests/` (`tsconfig.tests.json`); the deploy
+  runs it before the tests. Model scripts are linted without the unused-names rule: their unused colours hold places on the paint sheets, don't remove them. **Left**: split `flight.ts` (4,490 lines) at the END of Stage 1,
+  one part at a time (Free Flight, the Chinook, friends, walking), nothing else changing. Shared helpers for the browser scripts: only when a script is touched anyway. Trimming the site: not needed (575 of 1,000 MB).
+- **27 Dec 2026: the 12 jets' instrument panels** (found by the linter; Test3 only, wrong in the live copy from 26 Dec up to ab11035): `atlas.mjs` had two places called `panel`, the cabin's wood silently replaced the cockpit's, so
+  every panel around the screens was plain cabin wood without its switches and labels. The cabin's is now `bulk`. The same rebuild gives the G650ER, G700, Falcon 8X and Global 8000 their solid HUD glass: a wrong
+  paint name ("satin" is not on the inside sheet) had stopped their last build unnoticed. **After `build.sh`, look for "NOT BUILT" in its output.** Shapes otherwise the same, triangle by triangle; rig files unchanged.
 - **26 Dec 2026 (4): lessons and charters reviewed, then all ten bugs and the ideas done** (`docs/MISSIONS-REVIEW.md`, "What was done"). Shared by every copy, but the cloud
   sea is Test3 only. New: `src/game/flightPlan.ts` (clear approaches and climbs, runway needed), `src/data/{geoid,hills,landmarks}.ts` (made by `scripts/world/{geoid.mjs,hills.py,landmark-heights.py}`),
   `src/engine/three/cloudSea.ts`, `tests/{guidedFlights,flightPlan}.test.ts`. Simulated over real ground: 1,864 hands-off charters from every airport, all landed on their runway.
@@ -1298,7 +1300,7 @@ and the model section of `docs/SETUP.md`.
   - [ ] Photo map for all 48 states, with terrain and offline downloads by region (later, on your laptop); then retire the cartoon map as a place to fly.
   - [ ] Pilots inside the playnes, what is left: short touches, mostly the tallest pilot in the tightest
         cabins (usually 5 to 10 cm, at worst 19 cm for a moment).
-  - [ ] Housekeeping: split src/game/flight.ts, a linter, shared test-script helpers, trim the site.
+  - [ ] Housekeeping: split src/game/flight.ts (at the end of Stage 1).
   - [ ] Reword the game for a general audience (after your go-ahead).
   - [ ] Credits and licences page, privacy policy and terms.
   - [ ] Before a public release: a filter, report and block for players' names, and a move off GitHub Pages.
