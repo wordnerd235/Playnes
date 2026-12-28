@@ -23,7 +23,9 @@ const [url, out = "."] = process.argv.slice(2);
     const f = path.join(out, `planes-${name}.png`); await p.screenshot({ path: f });
     return p.evaluate(async (d) => { const i = new Image(); i.src = "data:image/png;base64," + d; await i.decode(); const c = document.createElement("canvas"); c.width = 640; c.height = 400; const x = c.getContext("2d"); x.drawImage(i, 0, 0); const q = x.getImageData(220, 150, 200, 120).data; let s = 0, dark = 0; for (let k = 0; k < q.length; k += 4) { const v = (q[k] + q[k + 1] + q[k + 2]) / 3; s += v; if (v < 12) dark++; } return { mean: s / (q.length / 4), dark: dark / (q.length / 4) }; }, fs.readFileSync(f).toString("base64"));
   };
-  await fly("c172"); // (things made once, on the first flight)
+  // Things made once, on the first flights: one round before counting. (Test3's map finishes loading in the first flight, not
+  // behind the menus: counted from there, that looked like a pile. Five rounds, 28 Dec 2026: level from the second on.)
+  for (const id of ["c172", "phenom100", "latitude", "f16"]) await fly(id);
   const first = await fly("c172"), before = await look("1-first");
   const seen = [];
   for (const id of ["phenom100", "latitude", "f16"]) seen.push(await fly(id));
