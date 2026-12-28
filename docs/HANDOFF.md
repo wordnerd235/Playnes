@@ -1313,6 +1313,8 @@ and the model section of `docs/SETUP.md`.
         walking, the steps, and getting into the pilot's seat.
   - [ ] You: Test3 on the laptop (Edge), low over Kingsport on Google's map again: do the pieces midway ahead blend in quietly now? (Far mountains: steady, owner 28 Dec.) And near Jonesborough: is the sky clear of those brown bits?
   - [ ] You: the same on the iPad: Google's map loads at least as fast as before, and flies as smoothly?
+  - [ ] You: Test3, any device (next version): the yellow edges on a jet's fold-out steps: solid now as you walk around and up, no flashing?
+  - [ ] You: Test3, the Bombardier around TRI on Sharper (next version): smoother? If it still stutters, a photo of the performance numbers while it does, and which device and map.
   - [ ] You: Test3, any device: does the playne hold still in flight now (no flicker), and small surfaces while you walk up and in? If very thin edges (wing edges, window frames) still shimmer, is it enough to bother you?
   - [ ] You: Test3's menus: the new picture (a jet at sunset) instead of a map. Do you like it, and does everything come up at once?
   - [ ] You: Test3 on the iPhone, Google's map near Johnson City: far mountains steady, and no bits of ground in the sky? Then map detail one step below Sharpest: does the stutter ease?
