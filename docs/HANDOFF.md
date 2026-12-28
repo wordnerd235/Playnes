@@ -12,7 +12,7 @@ and the model section of `docs/SETUP.md`.
   maps draw them in every mode, and the photo map's ground outside its areas and all offline play use it today). **The national photo map is NOT to be started yet, and nothing that adds storage
   fees** (R2 holds 7.6 GB of the free 10). The owner wants it built later on their laptop, output on a portable drive. The builders (`scripts/world/photo_*.py`) take an output folder, can be stopped
   and go on, and `tools/serve-maps.mjs` + `?photomaps=` shows the result on that computer without uploading. First step there: one airport, to measure download, time and space. It is a Windows laptop: steps for the owner and for Claude there are in `docs/LAPTOP-MAP.md`.
-- **Live on /test/, /test2/, /test3/**: facc6b9 (28 Dec 2026), all of (4) below, the 27 Dec fixes, the jets' instrument panels, Google's map on Windows computers, saving for offline play and quieter swaps of the map's pieces. Main game still built from `.stable-ref`.
+- **Live on /test/, /test2/, /test3/**: caa73d7 (28 Dec 2026), all of (4) below, the 27 Dec fixes, the jets' instrument panels, Google's map on Windows computers, saving for offline play quieter swaps of the map's pieces, and steady far hills (haze B). Main game still built from `.stable-ref`.
 - **27 Dec 2026: automatic tests for the biggest untested parts** (owner: yes). `npx vitest run` now runs 45% of the code's lines (was 28.5%). New, all driving the real code: `freeFlight` (whole
   Free Flights), `screens`, `cockpitPanel` (keys, touch, controller, gauges, maps, menus), `audio`, `friendsSession` (several copies joined through a pretend relay). Page tests use happy-dom, which has no layout:
   give places by hand. What is left untested there is mostly drawing (engine3, world3, terrain, clouds), which `tools/check.mjs` covers in a browser. To measure: `npm i --no-save @vitest/coverage-v8@4.1.12`, then `--coverage`.
@@ -23,7 +23,7 @@ and the model section of `docs/SETUP.md`.
   runs it before the tests. Model scripts are linted without the unused-names rule: their unused colours hold places on the paint sheets, don't remove them. **Left**: split `flight.ts` (4,490 lines) at the END of Stage 1,
   one part at a time (Free Flight, the Chinook, friends, walking), nothing else changing. Shared helpers for the browser scripts: only when a script is touched anyway. Trimming the site: not needed (575 of 1,000 MB).
 - **28 Dec 2026: far hills flickering, scraps of ground in the sky, phone pauses** (owner on the phone, facc6b9: "Still some stuttering, and the far mountains still had a flicker. Also, near JC, there was a strange bit of
-  terrain built into the sky."). Test2 and Test3; NOT live until the owner says yes. (1) Flicker: the haze kept the camera's near distance from the start while the real one follows the height above the ground, so far hills got paler and
+  terrain built into the sky."). Test2 and Test3; live since caa73d7. (1) Flicker: the haze kept the camera's near distance from the start while the real one follows the height above the ground, so far hills got paler and
   darker with every bump below (`measureHaze` in `engine3.ts`). The same bug had wiped out most haze higher up, so its strength is now a choice, `HAZE_DISTANCE`: **owner, 28 Dec: B (0.12) for now, may be adjusted later**. A 0.06, B 0.12, C 0.2, D 0.35 (D was too hazy for them);
   pictures of all four are on the owner's private page https://claude.ai/artifact/PQZTGRUMzYeggdLhjykuUd (update "chosen" there if it changes). (2) Scraps: Google's own coarse pieces hold loose bits hanging above the ground (275 m wide over Buffalo Mountain); `looseBits.ts` takes out small ones clearly above the ground, only on land over 200 m up, never long flat ones
   (bridges); small ones close to steep slopes stay. (3) The map-detail setting never reached the map's memory and piece limits on computers (a name hidden by a parameter in `setMapDetail`); iPads and phones keep what they really had.
@@ -1298,6 +1298,7 @@ and the model section of `docs/SETUP.md`.
         walking, the steps, and getting into the pilot's seat.
   - [ ] You: Test3 on the laptop (Edge), low over Kingsport on Google's map again: do the pieces midway ahead blend in quietly now, and are the far mountains steady? (27 Dec: "Much better", but these two were left.)
   - [ ] You: the same on the iPad: Google's map loads at least as fast as before, and flies as smoothly?
+  - [ ] You: Test3 on the iPhone, Google's map near Johnson City: far mountains steady, no bits of ground in the sky, and is the haze right? Then map detail one step below Sharpest: does the stutter ease?
   - [ ] You: Test3 on the iPad, on Wi-Fi: Grown-up settings > "Save for offline play" (about 90 MB). When it says "All set!", close the game, turn on airplane mode with
         Wi-Fi off, open it again: does it start, fly over the cartoon map, and talk?
   *Test2 on the iPad (Google mode unless said):*
