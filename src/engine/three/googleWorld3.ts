@@ -136,13 +136,16 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
     if (!glides || benchSse !== null || !engine.tune.steady || t > g.tiles.errorTarget * 1.6) g.tiles.errorTarget = t;
   };
   /** The map detail setting, 1-5. */
-  let level = 3;
+  let detailLevel = 3;
   /** How many pieces to draw and how much to keep: by the setting, less after a graphics reset (glCare.ts). */
   const holdMap = () => {
     const share = mapShare(readGlLost(), Date.now());
-    maxPieces = most * [0.7, 0.85, 1, 1.2, 1.5][level - 1] * share;
+    // (Until 28 Dec the setting never got here, a mix-up of two names. Computers now get what was meant; iPads
+    // and phones keep what they have really been flying with, which is known to fit their graphics memory.)
+    const l = touch ? 2 : detailLevel - 1;
+    maxPieces = most * [0.7, 0.85, 1, 1.2, 1.5][l] * share;
     g.share = share;
-    g.setCacheMB(b.tilesCacheMB * (touch ? [1, 1, 1, 1.15, 1.3] : [1, 1, 1, 1.4, 1.8])[level - 1] * share);
+    g.setCacheMB(b.tilesCacheMB * [1, 1, 1, 1.4, 1.8][l] * share);
   };
   let goal = b.tilesSse;
   let glideT = 0;
@@ -376,10 +379,9 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
     setMapDetail(level: number) {
       const l = Math.max(1, Math.min(5, Math.round(level)));
       fit.reset();
-      level = l;
+      detailLevel = l;
       userK = [1.5, 1.2, 1, 0.75, 0.55][l - 1];
-      // (Sharper and Sharpest keep extra map memory for coming back to places: on iPads and
-      // phones a little, since that memory is where the graphics chip ran out, 20 Dec.)
+      // (Sharper and Sharpest keep extra map memory for coming back to places, on computers.)
       holdMap();
       engine.setSharpness(l);
       // Sharper and Sharpest: the frame-rate governor may only ease off a little, so the slow

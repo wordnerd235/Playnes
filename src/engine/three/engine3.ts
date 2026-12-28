@@ -92,6 +92,8 @@ import { SharpenPass } from "./sharpenPass.ts";
 
 /** Points drawn per page point on a phone (Test3). */
 const PHONE_POINTS = 1.6;
+/** The share of the real distance the haze counts (1: real air, paler than anyone has seen the game; about what low flight showed). */
+const HAZE_DISTANCE = 0.35;
 const TEST3 = typeof __TEST3__ !== "undefined" && __TEST3__;
 /** iPads and phones (where the graphics chip, not the processor, sets the frame rate). */
 const TOUCH = typeof navigator !== "undefined" && navigator.maxTouchPoints > 1;
@@ -796,12 +798,12 @@ export class ThreeEngine implements Engine {
         _v.set(p.x, p.y, p.z).applyMatrix4(self.cam.matrixWorldInverse);
         if (_v.z >= 0) return undefined;
         _v.applyMatrix4(self.cam.projectionMatrix);
-        const w = self.container.clientWidth || innerWidth;
-        const h = self.container.clientHeight || innerHeight;
+        const { w, h } = self.box;
         return { x: ((_v.x + 1) / 2) * w, y: ((1 - _v.y) / 2) * h };
       },
     };
     addEventListener("resize", this.pageResized);
+    this.boxWatch.observe(container);
     // The graphics chip's memory can be taken away from the page (iPad Safari does it when memory
     // runs short): counted for the performance numbers, and the clouds start afresh after it.
     this.canvas.addEventListener("webglcontextlost", () => {
@@ -1118,25 +1120,42 @@ export class ThreeEngine implements Engine {
   private askResize = (): void => {
     this.resizeWanted = true;
   };
+  /**
+   * The map's size on the page and the page's zoom, remembered. Asking the page several times a frame made the browser
+   * lay the whole page out again each time, right after the instruments had changed: a tenth of all the work on a
+   * slow phone (28 Dec 2026). Read again when something changes, and once a second in case nothing said so.
+   */
+  private box = { w: 0, h: 0, zoom: 1, at: -1e9 };
+  private measure(): void {
+    const b = this.box;
+    b.w = this.container.clientWidth || innerWidth;
+    b.h = this.container.clientHeight || innerHeight;
+    b.zoom = pageZoom(innerWidth, innerHeight, screen.width, screen.height);
+    b.at = performance.now();
+  }
+  private boxWatch = new ResizeObserver(() => this.measure());
+
   private pageResized = (): void => {
+    this.measure();
     this.applyPixelRatio(); // (the page zoom may have changed)
     this.askResize();
   };
 
   /** The page's zoom in the browser, as a share of real screen points: see resolution.ts. */
   get pageZoom(): number {
-    return pageZoom(innerWidth, innerHeight, screen.width, screen.height);
+    if (this.box.at < 0) this.measure();
+    return this.box.zoom;
   }
   /** The map's size on screen in real points: how much detail the map needs. */
   get realSize(): { w: number; h: number } {
     const k = this.pageZoom;
-    return { w: (this.container.clientWidth || innerWidth) * k, h: (this.container.clientHeight || innerHeight) * k };
+    return { w: this.box.w * k, h: this.box.h * k };
   }
 
   private sized = { w: -1, h: -1, pr: -1, out: -1 };
   private resize = (): void => {
-    const w = this.container.clientWidth || innerWidth;
-    const h = this.container.clientHeight || innerHeight;
+    this.measure();
+    const { w, h } = this.box;
     // Nothing changed (the page's resize event also fires for Safari's bars and the like):
     // keep the picture buffers, because resizing them wipes the 3D clouds' memory of earlier
     // frames and they visibly build up again (a pulse).
@@ -1267,6 +1286,7 @@ export class ThreeEngine implements Engine {
     if (this.resWanted !== this.resK && now - this.resAt >= 4000) this.applyResolution();
     const dtMs = now - this.last;
     this.last = now;
+    if (now - this.box.at > 1000) this.measure();
     for (const cb of this.pre) cb();
     this.render();
     for (const cb of this.post) cb();
@@ -1274,6 +1294,19 @@ export class ThreeEngine implements Engine {
     if (this.autoRes && this.resGov.frame(now, dtMs)) this.applyResolution();
     if (!this.tierForced && !this.testing) this.tierWatch.frame(dtMs);
   };
+
+  /**
+   * The haze works out how far away each spot is from its depth and where the camera's range starts and ends. The
+   * library took those once, at the start (1 m to 400 km), while `render` moves them all the time with the height
+   * above the ground: at 3 m the hills were hazed as if at a third of their distance, at 2 m half, and over rough
+   * ground every far mountain got paler and darker in step with the bumps below (owner, 28 Dec 2026, laptop and
+   * phone: "the far mountains still had a flicker"); high up there was hardly any haze at all.
+   */
+  private measureHaze(): void {
+    const u = (this.hazePass.fullscreenMaterial as unknown as { uniforms: Record<"cameraNear" | "cameraFar", { value: number }> }).uniforms;
+    u.cameraNear.value = this.cam.near * HAZE_DISTANCE;
+    u.cameraFar.value = this.cam.far;
+  }
 
   private render(): void {
     const cam = this.cam;
@@ -1288,6 +1321,7 @@ export class ThreeEngine implements Engine {
     cam.near = Math.min(NEAR_PASS_M * 0.5, Math.max(0.5, agl * 0.02));
     cam.far = Math.max(60_000, Math.sqrt(2 * 6_371_000 * (agl + 500)) * 1.6);
     cam.updateProjectionMatrix();
+    this.measureHaze();
     // The close pass is drawn around the camera, not around the Earth's centre: everything in
     // it (the playne, its shadow catcher, the sun light) sits under nearScene, which is moved by
     // minus the camera's position. The graphics chip works in single precision, about half a
@@ -1342,7 +1376,7 @@ export class ThreeEngine implements Engine {
     this.screenGlow.setScalar((1.35 - 0.75 * Math.min(1, night)) / this.exposure);
 
     // Models: close pass or world pass, and the minimum on-screen size.
-    const screenH = this.container.clientHeight || innerHeight;
+    const screenH = this.box.h;
     const pxPerRad = screenH / (2 * Math.tan(vfov / 2));
     let gap = agl; // the closest anything in the close pass can be (its shadow on the ground too)
     for (const p of this.placed) {
@@ -1442,8 +1476,7 @@ export class ThreeEngine implements Engine {
   }
 
   private updateLabels(cam: PerspectiveCamera): void {
-    const w = this.container.clientWidth || innerWidth;
-    const h = this.container.clientHeight || innerHeight;
+    const { w, h } = this.box;
     // Where each label goes (no page writes yet).
     const shown: HtmlLabel[] = [];
     for (const set of this.labelSets) {
@@ -1847,6 +1880,7 @@ export class ThreeEngine implements Engine {
     this.destroyed = true;
     cancelAnimationFrame(this.raf);
     removeEventListener("resize", this.pageResized);
+    this.boxWatch.disconnect();
     this.volumetric?.dispose();
     this.composer.dispose();
     this.renderer.dispose();

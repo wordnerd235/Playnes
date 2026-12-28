@@ -2,15 +2,15 @@
 // gently. Run it on BOTH whenever the map's loading changes, against the build before: until 27 Dec 2026 only the iPad was
 // ever measured, and the owner's laptop paid for it. Nothing is drawn (this machine has no graphics chip), so it says
 // nothing about frame rate; frame times like the owner's laptop's (49 fps) are fed to the game's own controls.
-//   node tools/mapflight.cjs <address of a Test3 build> <laptop|ipad> [seconds]
+//   node tools/mapflight.cjs <address of a Test3 build> <laptop|ipad|phone> [seconds]
 // Each run opens Google's map once (1,000 a month are free). The TOTAL line counts what happens after the first 20 s:
 // swaps; fin/coa: to finer / to coarser; back: undone within 15 s (backFar: over 5 km away); pop: sudden, not faded
 // (sudden ones back to coarser are the flicker on far hills); b: by distance (to 1.5, 5, 15 km, further).
 const { chromium } = require("playwright");
 (async () => {
-  const [base, name = "laptop", secs = "56"] = process.argv.slice(2), ipad = name === "ipad", etc = ipad ? 1 : 0, turn = 0, detail = 3, query = "";
+  const [base, name = "laptop", secs = "56"] = process.argv.slice(2), phone = name === "phone", ipad = name === "ipad" || phone, etc = ipad ? 1 : 0, turn = 0, detail = phone ? 5 : 3, query = "";
   const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
-  const c = await b.newContext({ viewport: ipad ? { width: 1194, height: 834 } : { width: 1520, height: 800 }, hasTouch: ipad, reducedMotion: "reduce", extraHTTPHeaders: { referer: "https://wordnerd235.github.io/Playnes/" } });
+  const c = await b.newContext({ ...(phone ? { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1", screen: { width: 402, height: 874 }, deviceScaleFactor: 3 } : {}), viewport: phone ? { width: 874, height: 402 } : ipad ? { width: 1194, height: 834 } : { width: 1520, height: 800 }, hasTouch: ipad, reducedMotion: "reduce", extraHTTPHeaders: { referer: "https://wordnerd235.github.io/Playnes/" } });
   await c.route(/tile\.googleapis\.com/, (r) => { const u = new URL(r.request().url()); u.searchParams.delete("key"); r.continue({ url: u.toString() }); });
   await c.addInitScript(({ etc, detail }) => {
     localStorage.setItem("playnes-test3.seeded", "1"); localStorage.setItem("playnes-test3.settings.v1", JSON.stringify({ world: "google", googleKey: "from-network", mapDetail: detail, perfStats: false, clouds: false }));

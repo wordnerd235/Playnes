@@ -14,6 +14,7 @@ import { fetchAtOnce, Leftovers, unpackAtOnce } from "./loadPace.ts";
 import { keepListSmall, LeanBounds } from "./mapList.ts";
 import { MapPace } from "./mapPace.ts";
 import { PicturePacker, type PictureParser } from "./packPictures.ts";
+import { dropLooseBits, LOOSE_MIN_ERR } from "./looseBits.ts";
 import { fadeBothWays, STAY_FINER, SWAP_MS, SWAP_MS_COMPUTER } from "./softSwap.ts";
 import { GLTFExtensionsPlugin, GoogleCloudAuthPlugin, TilesFadePlugin, UnloadTilesPlugin } from "3d-tiles-renderer/plugins";
 
@@ -89,7 +90,14 @@ export class GoogleTiles {
     // memory alone it kept 2,500 packed ones, and the browser goes through them all at each clean-up
     // (mapList.ts). Coming back somewhere, they come from the browser's own store.
     if (mobile) tiles.lruCache.minSize = 1200;
-    tiles.addEventListener("load-model", (e: { scene: Object3D }) => {
+    tiles.addEventListener("load-model", (e: { scene: Object3D; tile: { geometricError: number } }) => {
+      // Scraps hanging in the air in far-away pieces (looseBits.ts), before they are drawn or used as ground.
+      if (e.tile.geometricError >= LOOSE_MIN_ERR) {
+        e.scene.updateMatrixWorld(true);
+        e.scene.traverse((o) => {
+          if ((o as Mesh).isMesh) dropLooseBits((o as Mesh).geometry, o.matrixWorld, e.tile.geometricError);
+        });
+      }
       e.scene.traverse((o) => {
         const m = (o as Mesh).material as Material | undefined;
         if (!m) return;

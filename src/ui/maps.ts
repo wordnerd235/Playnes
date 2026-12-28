@@ -167,10 +167,18 @@ export class Minimap {
     this.draw();
   }
 
+  private size = 170;
+  private sizeAt = -1e9;
   private draw(): void {
     const s = this.state;
     if (!s) return;
-    const size = this.el.clientWidth || 170;
+    // (Measured once a second at most: measuring at every drawing makes the browser lay out the page.)
+    const now = performance.now();
+    if (now - this.sizeAt > 1000) {
+      this.sizeAt = now;
+      this.size = this.el.clientWidth || 170;
+    }
+    const size = this.size;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     if (this.canvas.width !== size * dpr) {
       this.canvas.width = size * dpr;
