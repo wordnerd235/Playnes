@@ -22,6 +22,11 @@ and the model section of `docs/SETUP.md`.
   *Housekeeping* (owner: yes, 27 Dec 2026): **done**: `npm run lint` = oxlint (`.oxlintrc.json`: likely mistakes only, no style rules) + types of `src` and, new, of `tests/` (`tsconfig.tests.json`); the deploy
   runs it before the tests. Model scripts are linted without the unused-names rule: their unused colours hold places on the paint sheets, don't remove them. **Left**: split `flight.ts` (4,490 lines) at the END of Stage 1,
   one part at a time (Free Flight, the Chinook, friends, walking), nothing else changing. Shared helpers for the browser scripts: only when a script is touched anyway. Trimming the site: not needed (575 of 1,000 MB).
+- **28 Dec 2026: "Save for offline play" on the test copies** (owner: yes). It could not work on any of them: their service worker kept nothing on purpose (always the newest version); on Test2 and Test3 it never even started
+  (their code runs after the page's "load"; `main.ts` now registers at once then); and those two have no recordings of their own (they use ../test/audio, `src/audio/voiceList.ts`). Now `src/game/offline.ts` puts the files in a
+  store of the copy's own (`__SAVED__`), and `scripts/sw-test-copy.js` (written as sw.js by `vite.config.ts`) uses it ONLY when the network doesn't answer; with internet everything is still fresh and nothing is kept. The list now
+  has all code files, the sky, clouds, place names and Test3's pilot. The button checks what was really kept before "All set!"; about 90 MB. Saved again after a new version: press it again (the old saved version keeps working offline
+  until then). The main game keeps files as before (`public/sw.js`); that worker now only clears its own old stores. Check: `tools/smoke-offline.cjs` (saves, cuts the internet, opens again, flies), passes on all four copies.
 - **27 Dec 2026: Google's map on Windows computers** (owner, Test3 in Edge on a laptop: stutters while pieces load, the ground right under the playne late). Test2 and Test3. Causes and fixes: (1) pictures were only
   packed on chips with ETC2 (iPads); Windows chips read S3TC: `s3tc.ts`, chosen by `PicturePacker.kindFor`, also for the photo map's roofs. (2) A computer unpacked three pieces at a time whatever the line, while fetching
   16: `loadPace.ts` unpacks more, fetches less when behind, and drops pieces no longer asked for. (3) No limit on pieces: now 300 x `tune.pieces` at high (in `googleWorld3.ts`, NOT `device.ts`, which the Cesium copies use).
@@ -1280,6 +1285,8 @@ and the model section of `docs/SETUP.md`.
         walking, the steps, and getting into the pilot's seat.
   - [ ] You: Test3 on the laptop (Edge), low over Kingsport on Google's map: fewer stutters while it loads, and sharp ground right under the playne?
   - [ ] You: the same on the iPad: Google's map loads at least as fast as before, and flies as smoothly?
+  - [ ] You: Test3 on the iPad, on Wi-Fi: Grown-up settings > "Save for offline play" (about 90 MB). When it says "All set!", close the game, turn on airplane mode with
+        Wi-Fi off, open it again: does it start, fly over the cartoon map, and talk?
   *Test2 on the iPad (Google mode unless said):*
   - [ ] You: Home Screen app (Test2 or Test3): is the top strip sharp now? If not, does the full screen button on
         the home screen (top right) get rid of it?
