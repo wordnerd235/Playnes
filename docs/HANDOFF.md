@@ -4,7 +4,7 @@ Written at the end of the first stage of the "make the graphics excellent" work.
 first, then `docs/AUDIT.md` (what is and isn't realistic in the game, with a suggested order)
 and the model section of `docs/SETUP.md`.
 
-## Start here (state on 27 Dec 2026)
+## Start here (state on 28 Dec 2026)
 
 - **Roadmap** (owner, 26 Dec 2026): Stage 1 core game (models, flying, features, offline maps, performance), Stage 2 gameplay (modes, leveling and unlocking, new ideas),
   Stage 3 release. The full plan is a private document of the owner's, "Playnes roadmap" (https://claude.ai/artifact/A5gU1uZisPt31yostVtARW); keep its release details out of this public repo.
@@ -22,6 +22,13 @@ and the model section of `docs/SETUP.md`.
   *Housekeeping* (owner: yes, 27 Dec 2026): **done**: `npm run lint` = oxlint (`.oxlintrc.json`: likely mistakes only, no style rules) + types of `src` and, new, of `tests/` (`tsconfig.tests.json`); the deploy
   runs it before the tests. Model scripts are linted without the unused-names rule: their unused colours hold places on the paint sheets, don't remove them. **Left**: split `flight.ts` (4,490 lines) at the END of Stage 1,
   one part at a time (Free Flight, the Chinook, friends, walking), nothing else changing. Shared helpers for the browser scripts: only when a script is touched anyway. Trimming the site: not needed (575 of 1,000 MB).
+- **28 Dec 2026: far hills flickering, scraps of ground in the sky, phone pauses** (owner on the phone, facc6b9: "Still some stuttering, and the far mountains still had a flicker. Also, near JC, there was a strange bit of
+  terrain built into the sky."). Test2 and Test3; NOT live until the owner says yes. (1) Flicker: the haze kept the camera's near distance from the start while the real one follows the height above the ground, so far hills got paler and
+  darker with every bump below (`measureHaze` in `engine3.ts`). The same bug had wiped out most haze higher up, so its strength is now a choice, `HAZE_DISTANCE`: the owner found 0.35 too hazy; 0.12 until they pick (0.06/0.12/0.2/0.35 sent
+  as A/B/C/D). (2) Scraps: Google's own coarse pieces hold loose bits hanging above the ground (275 m wide over Buffalo Mountain); `looseBits.ts` takes out small ones clearly above the ground, only on land over 200 m up, never long flat ones
+  (bridges); small ones close to steep slopes stay. (3) The map-detail setting never reached the map's memory and piece limits on computers (a name hidden by a parameter in `setMapDetail`); iPads and phones keep what they really had.
+  (4) Page size remembered instead of measured several times a frame (small gain only). The phone's remaining pauses are outside the game's own code (it reports 3-5 ms a frame) and can't be measured here: not claimed fixed.
+  `tools/mapflight.cjs` now also takes `phone`.
 - **28 Dec 2026: quieter swaps of Google's map pieces** (owner, same laptop, 49 fps: "Much better, still lots of distracting loading of tiles about midway into the distance, and the far away mountains kind of had a flicker
   occasionally"). Test2 and Test3. Found by counting swaps (`tools/mapflight.cjs`, new: **run it as laptop AND ipad whenever the map's loading changes**). (1) The library fades a piece in only when a coarser one was there; every swap
   BACK to a coarser piece was sudden, on top of the finer ones fading out: `softSwap.ts` `fadeBothWays`, every device. (2) Swaps undone seconds later while weaving: a piece shown finer stays so until its error is 1.7 times

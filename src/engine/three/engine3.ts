@@ -92,8 +92,11 @@ import { SharpenPass } from "./sharpenPass.ts";
 
 /** Points drawn per page point on a phone (Test3). */
 const PHONE_POINTS = 1.6;
-/** The share of the real distance the haze counts (1: real air, paler than anyone has seen the game; about what low flight showed). */
-const HAZE_DISTANCE = 0.35;
+/**
+ * The share of the real distance the haze counts. 1 is real air, and 0.35 about what low flight used to show; the owner
+ * found 0.35 too hazy from higher up (28 Dec 2026: "the before images look much more vibrant"), so it's lighter.
+ */
+const HAZE_DISTANCE = 0.12;
 const TEST3 = typeof __TEST3__ !== "undefined" && __TEST3__;
 /** iPads and phones (where the graphics chip, not the processor, sets the frame rate). */
 const TOUCH = typeof navigator !== "undefined" && navigator.maxTouchPoints > 1;
