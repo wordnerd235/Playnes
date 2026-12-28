@@ -14,6 +14,7 @@ import { fetchAtOnce, Leftovers, unpackAtOnce } from "./loadPace.ts";
 import { keepListSmall, LeanBounds } from "./mapList.ts";
 import { MapPace } from "./mapPace.ts";
 import { PicturePacker, type PictureParser } from "./packPictures.ts";
+import { fadeBothWays, STAY_FINER, SWAP_MS, SWAP_MS_COMPUTER } from "./softSwap.ts";
 import { GLTFExtensionsPlugin, GoogleCloudAuthPlugin, TilesFadePlugin, UnloadTilesPlugin } from "3d-tiles-renderer/plugins";
 
 /**
@@ -71,7 +72,9 @@ export class GoogleTiles {
     tiles.registerPlugin(new GoogleCloudAuthPlugin({ apiToken: key, autoRefreshToken: true, useRecommendedSettings: true }));
     const draco = new DRACOLoader().setDecoderPath("./draco/");
     tiles.registerPlugin(new GLTFExtensionsPlugin({ dracoLoader: draco, plugins: [(parser: PictureParser) => ({ name: "PLAYNES_PICTURES", loadTexture: (i: number) => (this.pace.on && this.packer?.working ? this.packer.load(parser, i) : null) })] } as never));
-    tiles.registerPlugin(new TilesFadePlugin({ fadeDuration: 300 }));
+    // (By itself the library swaps all at once, without fading, when more than 50 pieces are on their way out.)
+    const computer = navigator.maxTouchPoints <= 1;
+    tiles.registerPlugin(fadeBothWays(new TilesFadePlugin({ fadeDuration: computer ? SWAP_MS_COMPUTER : SWAP_MS, maximumFadeOutTiles: computer ? 250 : 50 })));
     this.unload = new UnloadTilesPlugin({ delay: 2000, bytesTarget: this.gpuKeepBytes(cacheMB) });
     tiles.registerPlugin(this.unload);
     this.pace = new MapPace(tiles, (this.unload as unknown as { lruCache: ConstructorParameters<typeof MapPace>[1] }).lruCache);
@@ -203,13 +206,14 @@ export class GoogleTiles {
   private viewError(tile: MapTile, target: ViewError): void {
     const { cameras, cameraInfo } = this.tiles as unknown as { cameras: PerspectiveCamera[]; cameraInfo: { position: Vector3; sseDenominator: number; frustum: never }[] };
     const bv = tile.engineData.boundingVolume;
-    let inView = false, error = 0, near = Infinity, anyError = 0, anyNear = Infinity, wanted = false;
+    let inView = false, error = 0, near = Infinity, anyError = 0, anyNear = Infinity, wanted = false, finer = false;
     for (let i = 0; i < cameras.length; i++) {
       const info = cameraInfo[i], mine = cameras[i] === this.view, seen = bv.intersectsFrustum(info.frustum);
       let d = bv.distanceToPoint(info.position);
       if (mine && seen && this.isAhead) d = detailDistance(d, bv.distanceToPoint(this.ahead), this.speed);
       let e = d === 0 ? Infinity : tile.geometricError / (d * info.sseDenominator);
-      if (mine && e !== Infinity) e *= this.weight(bv, info.position, d);
+      if (mine && e !== Infinity) e *= this.weight(bv, info.position, d) * (tile.finer ? STAY_FINER : 1);
+      if (mine) finer = e > this.tiles.errorTarget;
       if (seen) {
         inView = true;
         error = Math.max(error, e);
@@ -219,6 +223,7 @@ export class GoogleTiles {
       anyError = Math.max(anyError, e);
       anyNear = Math.min(anyNear, d);
     }
+    tile.finer = finer;
     target.inView = inView;
     target.error = inView ? error : anyError;
     target.distanceFromCamera = inView ? near : anyNear;
@@ -392,6 +397,8 @@ const _v = new Vector3();
 
 /** What the map library knows of a piece (its own types leave these out). */
 interface MapTile extends Ordered {
+  /** The player's view asked for finer pieces here the last time it looked. */
+  finer?: boolean;
   geometricError: number;
   traversal: { isLeaf: boolean; inFrustum: boolean };
   internal: { hasRenderableContent: boolean };

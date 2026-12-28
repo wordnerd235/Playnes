@@ -109,7 +109,10 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
   // 282 pieces 29 ms), but every change of detail swaps pieces on screen: "automatic" had 33
   // hitches against fixed detail's 5. With the old 24 ms mark, 40 fps already counted as
   // struggling, so it eased and swapped all the time for nothing.
-  const governor = new DetailGovernor({ max: 2.6, min: touch ? 1 : 0.85, window: 1.5, slowMs: touch ? 40 : 24 });
+  // (Computers the same since 28 Dec: the owner's laptop runs at 49 fps with 360 pieces and with 440. With the old marks the
+  // detail went up and down by a fifth all through the flight, on top of the limit below: "loading of tiles
+  // about midway into the distance". The drawing resolution looks after the frame rate down to 30 fps.)
+  const governor = new DetailGovernor({ max: 2.6, min: 1, window: 1.5, slowMs: touch ? 40 : 34 });
   let govK = 1;
   let speedK = 1;
   let benchSse: number | null = null;
