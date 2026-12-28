@@ -94,9 +94,9 @@ import { SharpenPass } from "./sharpenPass.ts";
 const PHONE_POINTS = 1.6;
 /**
  * The share of the real distance the haze counts: how hazy far hills look, and nothing else. 1 is real air. The owner
- * compared 0.06 (A), 0.12 (B), 0.2 (C) and 0.35 (D, too hazy) and chose B for now, 28 Dec 2026; see docs/HANDOFF.md.
+ * compared 0.06 (A), 0.12 (B), 0.2 (C) and 0.35 (D, too hazy) and chose C after flying with B, 28 Dec 2026; see docs/HANDOFF.md.
  */
-const HAZE_DISTANCE = 0.12;
+const HAZE_DISTANCE = 0.2;
 const TEST3 = typeof __TEST3__ !== "undefined" && __TEST3__;
 /** iPads and phones (where the graphics chip, not the processor, sets the frame rate). */
 const TOUCH = typeof navigator !== "undefined" && navigator.maxTouchPoints > 1;

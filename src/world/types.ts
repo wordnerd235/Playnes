@@ -32,6 +32,8 @@ export interface WorldDebug {
   camera(): { lat: number; lon: number; height: number; heading: number; pitch: number };
   /** What the streamed map is doing right now (Test2 and Test3; for tests). */
   mapNow?(): object;
+  /** What takes scraps of ground out of the sky (Google's map; for tests). */
+  scraps?(): object;
   /** Is this world drawing and on screen? */
   shown(): boolean;
   /** Has the visible map finished loading? */

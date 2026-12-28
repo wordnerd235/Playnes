@@ -15,6 +15,7 @@ import { keepListSmall, LeanBounds } from "./mapList.ts";
 import { MapPace } from "./mapPace.ts";
 import { PicturePacker, type PictureParser } from "./packPictures.ts";
 import { dropLooseBits, LOOSE_MIN_ERR } from "./looseBits.ts";
+import { ScrapCleaner } from "./scraps.ts";
 import { fadeBothWays, STAY_FINER, SWAP_MS, SWAP_MS_COMPUTER } from "./softSwap.ts";
 import { GLTFExtensionsPlugin, GoogleCloudAuthPlugin, TilesFadePlugin, UnloadTilesPlugin } from "3d-tiles-renderer/plugins";
 
@@ -57,6 +58,8 @@ export class GoogleTiles {
     return Math.min(mb * 0.6, navigator.maxTouchPoints > 1 ? 64 * this.share : Infinity) * 1e6;
   }
 
+  /** Takes scraps of ground out of the sky (scraps.ts). */
+  readonly scraps: ScrapCleaner;
   /** Less than 1 after a graphics reset on this device (glCare.ts). */
   share = 1;
 
@@ -109,6 +112,7 @@ export class GoogleTiles {
         }
       });
     });
+    this.scraps = new ScrapCleaner(tiles as never, () => new Worker(new URL("./scrapWorker.ts", import.meta.url), { type: "module" }));
     tiles.addEventListener("dispose-model", (e: { scene: Object3D }) => {
       e.scene.traverse((o) => {
         const m = (o as Mesh).material as MeshBasicMaterial | undefined;
@@ -298,6 +302,7 @@ export class GoogleTiles {
     t.setCamera(view);
     t.setResolution(view, cssW * k, cssH * k);
     t.update();
+    this.scraps.look(performance.now());
     if (this.pace.on) {
       this.pace.done();
       this.pace.send(renderer);
@@ -393,6 +398,7 @@ export class GoogleTiles {
   dispose(): void {
     this.tiles.dispose();
     this.packer?.dispose();
+    this.scraps.destroy();
     this.pace.dispose();
     this.credits.remove();
   }
