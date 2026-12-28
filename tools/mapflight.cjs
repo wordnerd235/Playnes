@@ -27,19 +27,19 @@ const { chromium } = require("playwright");
     if (w.engine.composer) w.engine.composer.render = () => {};
     let last = performance.now(), hd = 330; const t0 = last;
     window.__iv = setInterval(() => { const n = performance.now(), dt = (n - last) / 1000; last = n; if (turn && (n - t0) % 24000 > 14000 && (n - t0) % 24000 < 20000) hd = (hd + turn * dt) % 360; const q = (n - t0) / 1000; s.alt = 783 + 12 * Math.sin(q / 5); s.vs = 0; s.bank = 6 * Math.cos(q / 3.5); s.heading = hd + 7 * Math.sin(q / 3.5) + 0.6 * Math.sin(q * 1.7); s.speed = 174; s.pitch = 1; }, 8);
-    window.__L = []; let f = performance.now(); let drop = 0, n0 = 0;
+    window.__L = []; let f = performance.now();
     const ex = w.engine.renderer.getContext().getSupportedExtensions().filter((n) => /compressed/.test(n)); window.__ex = ex;
     const tick = () => { const n = performance.now(); window.__L.push([n - t0, n - f]); f = n; requestAnimationFrame(tick); }; requestAnimationFrame(tick);
     window.__sw = { add: 0, bands: [0,0,0,0], big: 0, back: 0, backFar: 0, most: 0, pop: 0, edge: 0, px: 0 };
-    let prev = new Set(), gone = new Map(), frames = [];
+    let prev = new Set(), gone = new Map();
     const fade = window.__t.plugins.find((x) => x.name === 'FADE_TILES_PLUGIN');
     window.__t.addEventListener('update-after', () => { const S = window.__sw, now = performance.now(), cur = new Set(window.__t.visibleTiles); let n = 0; const cam = w.engine.cam.position.clone().applyMatrix4(window.__t.group.matrixWorld.clone().invert());
       const seen = (x) => { for (let q = x.parent, i = 0; q && i < 4; q = q.parent, i++) if (prev.has(q)) return 'finer'; const st = [...(x.children || [])]; for (let i = 0; st.length && i < 60; i++) { const c = st.shift(); if (prev.has(c)) return 'coarser'; st.push(...(c.children || [])); } return 'edge'; };
       for (const x of cur) if (!prev.has(x)) { const k = seen(x); if (k === 'edge') { S.edge++; continue; } const d = x.engineData.boundingVolume.distanceToPoint(cam); n++; S.add++; S[k] = (S[k] || 0) + 1; S.bands[d < 1500 ? 0 : d < 5000 ? 1 : d < 15000 ? 2 : 3]++; const px = (k === 'finer' ? x.parent.geometricError : x.geometricError) / Math.max(d, 1) * 900; S.px += px; if (gone.has(x) && now - gone.get(x) < 15000) { S.back++; if (d > 5000) S.backFar++; } if (!fade?._fadeManager.isFading(x)) S.pop++; }
       for (const x of prev) if (!cur.has(x)) gone.set(x, now); if (gone.size > 5000) gone.clear(); S.most = Math.max(S.most, n); prev = cur; });
     // how fine is the ground right under and 500 m ahead: the drawn piece's error in metres
-    const V = w.engine.cam.position.constructor;
-    window.__near = () => { const cam = w.engine.cam.position, up = cam.clone().normalize(); let best = [Infinity, Infinity]; const inv = window.__t.group.matrixWorld.clone().invert(); const foot = cam.clone().addScaledVector(up, -230).applyMatrix4(inv); let e = 0, k = 0; const near = [];
+    
+    window.__near = () => { const cam = w.engine.cam.position, up = cam.clone().normalize(); const inv = window.__t.group.matrixWorld.clone().invert(); const foot = cam.clone().addScaledVector(up, -230).applyMatrix4(inv); const near = [];
       for (const t of window.__t.visibleTiles) { const d = t.engineData.boundingVolume.distanceToPoint(foot); if (d < 400) near.push(t.geometricError); } near.sort((a, b) => a - b); return [near.length, near[Math.floor(near.length / 2)] ?? -1, near.at(-1) ?? -1]; };
   }, [+(turn || 0), true]);
   console.log('flying after', Math.round(process.uptime()), 's'); const tot = {}; const out = { push(o) { if (o.t > 20) for (const k of ['swaps','fin','coa','back','backFar','pop','edge']) tot[k] = (tot[k] || 0) + (o[k] || 0); if (o.t > 20) { tot.n = (tot.n || 0) + 1; tot.drawn = (tot.drawn || 0) + o.drawn; tot.det = (tot.det || 0) + o.det; tot.most = Math.max(tot.most || 0, o.most); tot.px = (tot.px || 0) + o.px; const b = o.bands.split('/').map(Number); tot.b = (tot.b || [0,0,0,0]).map((v, i) => v + b[i]); } console.log(Object.entries(o).map(([k, v]) => k + ' ' + v).join('  ')); } };
