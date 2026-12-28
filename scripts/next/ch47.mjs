@@ -505,7 +505,7 @@ export function buildCh47(ac, kit) {
   for (const side of [1, -1]) {
     const tilt = Math.atan2(0.1, RP_TOP - 3.3);
     add("body", part(new THREE.BoxGeometry(0.01, 0.4, 0.75).applyMatrix4(RZ(side * tilt)).applyMatrix4(T(side * 0.755, 4.62, -3.75)), MAT.dark, cBlack));
-    for (let k = 0; k < 6; k++) add("body", part(new THREE.BoxGeometry(0.03, 0.022, 0.75).applyMatrix4(RZ(side * tilt)).applyMatrix4(T(side * 0.763, 4.45 + k * 0.068, -3.75)), MAT.paint, cPaint));
+    for (let k = 0; k < 6; k++) add("body", part(new THREE.BoxGeometry(0.036, 0.022, 0.766).applyMatrix4(RZ(side * tilt)).applyMatrix4(T(side * 0.763, 4.45 + k * 0.068, -3.75)), MAT.paint, cPaint));
     for (const z of [3.1, 1.6, 0.3, -1.0, -2.0]) {
       const y = 2.98, x = halfW(z, y);
       add("body", part(new THREE.BoxGeometry(0.035, 0.035, 0.2).applyMatrix4(T(side * (x + 0.02), y, z)), MAT.dark, cBlack));
@@ -732,7 +732,7 @@ export function buildCh47(ac, kit) {
     // The ramp, the door over it and the body round them are closed boxes, not bare sheets: the
     // edges between the skin and the floor or lining, seen as soon as the ramp comes down.
     const LINT = CEIL + 0.15, hwF = FLOOR_HW - 0.04, zr = ZROWS.filter((z) => z <= -4.9 && z >= RAMP_END), cols = (t0, t1) => [t0, ...COLS.filter((t) => t > t0 + 1e-4 && t < t1 - 1e-4), t1];
-    const tipRow = (t) => ringPt(-7.3, bend(-7.3, t < -Math.PI / 2 ? t + Math.PI * 2 : t)), edge = cPaint.clone().multiplyScalar(0.7), rim = (node, rows) => { for (const flip of [false, true]) { const g = strip(rows); if (flip) { const k = g.index.array; for (let i = 0; i < k.length; i += 3) [k[i + 1], k[i + 2]] = [k[i + 2], k[i + 1]]; } g.computeVertexNormals(); add(node, part(g, XMAT.skin, edge, { spot: "paint" })); } };
+    const tipRow = (t) => ringPt(-7.3, bend(-7.3, t < -Math.PI / 2 ? t + Math.PI * 2 : t)), edge = cPaint.clone().multiplyScalar(0.7), rim = (node, rows) => { for (const flip of [false, true]) { const g = strip(rows); if (flip) { const k = g.index.array; for (let i = 0; i < k.length; i += 3) [k[i + 1], k[i + 2]] = [k[i + 2], k[i + 1]]; } g.computeVertexNormals(); const q = g.attributes.position, m = g.attributes.normal; for (let i = 0; i < q.count; i++) q.setXYZ(i, q.getX(i) + m.getX(i) * 0.0008, q.getY(i) + m.getY(i) * 0.0008, q.getZ(i) + m.getZ(i) * 0.0008); /* (its two sides 1.6 mm apart: in one place they flash) */ add(node, part(g, XMAT.skin, edge, { spot: "paint" })); } };
     const outer = (z, t) => { const p = ringPt(z, bend(z, t)); p.y = Math.min(p.y, LINT); return p; };
     const lining = (z, t) => { const p = ringPt(z, bend(z, t), CB_LIN); p.y = clamp(p.y, floorY(z) - 0.02, CEIL); return p; };
     for (const side of [1, -1]) {

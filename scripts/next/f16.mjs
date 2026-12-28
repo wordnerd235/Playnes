@@ -572,7 +572,7 @@ const wall = spotAt(OUT, SPOTS, "ink"), sunk = (p) => p.z > TUB0 - 0.02 && p.z <
     const inner = W.clone().add(V(side * -0.16, 0, 0));
     const parts = [
       part(cylinderBetween(P, inner, 0.055, 12), MAT.metal, C("#c9cdd2")),
-      part(cylinderBetween(P.clone().lerp(inner, 0.45), inner, 0.04, 12), MAT.metal, C("#eef0f2")),
+      part(cylinderBetween(P.clone().lerp(inner, 0.45), inner.clone().addScaledVector(u, 0.006), 0.04, 12), MAT.metal, C("#eef0f2")), // (6 mm out of the leg: never level with its end)
       part(cylinderBetween(inner, W, 0.035, 10), MAT.metal, cMetal),
       // Drag brace and a torque link.
       part(cylinderBetween(V(side * 0.5, 1.02, 0.75), P.clone().lerp(inner, 0.5), 0.028, 8), MAT.metal, cMetal),

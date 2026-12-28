@@ -264,10 +264,11 @@ export function buildCabin(K) {
   /** A cabinet along a side: how tall, how deep. */
   const cabinet = (z0, z1, side, h, dp, o = {}) => {
     const out = outTo(z0, z1, h > 1 ? [0.03, 0.4, 0.8, 1.1, h] : [0.03, h * 0.6, h]) - 0.015, d = Math.min(dp, out - 0.1), x = side * (out - d / 2), L = z1 - z0, zc = (z0 + z1) / 2, f = x - (side * d) / 2;
-    inPut(new THREE.BoxGeometry(L, h, d), WHITE, (q, c, n) => (h > 1 && Math.abs(n.x) > 0.55 ? q.map((p) => inPlace(IN, IN.bulk, 0.5 + p.z / 0.9, 0.5 - p.y / h)) : n.z > 0.55 ? q.map((p) => inPlace(IN, IN.bulk, 0.5 + (p.y / Math.max(h, 1.0)) * (h > 1 ? 0 : 1) + (h > 1 ? p.x / L : 0), h > 1 ? 0.5 - p.y / h : 0.5 + p.x / L)) : plainIn("veneer")()), at(x, LEDGE + h / 2, zc, 0, F(side)), GLOSS);
+    // (Its foot goes 6 mm into the floor: level with it, the two flashed.)
+    inPut(new THREE.BoxGeometry(L, h + 0.006, d), WHITE, (q, c, n) => (h > 1 && Math.abs(n.x) > 0.55 ? q.map((p) => inPlace(IN, IN.bulk, 0.5 + p.z / 0.9, 0.5 - p.y / h)) : n.z > 0.55 ? q.map((p) => inPlace(IN, IN.bulk, 0.5 + (p.y / Math.max(h, 1.0)) * (h > 1 ? 0 : 1) + (h > 1 ? p.x / L : 0), h > 1 ? 0.5 - p.y / h : 0.5 + p.x / L)) : plainIn("veneer")()), at(x, LEDGE + h / 2 - 0.003, zc, 0, F(side)), GLOSS);
     const n = Math.max(1, Math.round(L / 0.5));
     for (let k = 0; k < n; k++) { const zz = z0 + (L * (k + 0.5)) / n; if (k) plain(box(0.004, h - 0.08, 0.005, 0, 0, 0), "piano", at(f - side * 0.001, LEDGE + h / 2, z0 + (L * k) / n)); plain(box(0.012, 0.012, Math.min(0.16, L / n - 0.1), 0, 0, 0), "accent", at(f - side * 0.008, LEDGE + (h > 1 ? 1.0 : h - 0.12), zz)); }
-    plain(box(0.01, 0.05, L - 0.02, 0, 0, 0), "piano", at(f + side * 0.01, LEDGE + 0.025, zc)); // the kick plate
+    plain(box(0.01, 0.055, L - 0.02, 0, 0, 0), "piano", at(f + side * 0.01, LEDGE + 0.0225, zc)); // the kick plate
     if (h < 1) { inPut(soft(L + 0.02, 0.026, d + 0.02, { r: 0.011, face: "y", n: [1, 1] }), WHITE, faceOn(o.top ?? "stone", "y", L, d, o.top === "table" ? "veneer" : "gloss"), at(x - side * 0.004, LEDGE + h + 0.012, zc, 0, F(side)), GLOSS); lamp(box(0.004, 0.005, L - 0.06, 0, 0, 0), at(f - side * 0.006, LEDGE + h - 0.006, zc), "#ffe6bd"); }
     zone(side, z0, z1, out - d - 0.02);
     return { x, y: LEDGE + h + 0.025, zc, out, d, L };
@@ -384,7 +385,7 @@ export function buildCabin(K) {
       const pt = parts.find(([q, r]) => (a + b) / 2 > q && (a + b) / 2 < r); if (!pt) continue;
       a = Math.max(a, pt[0]); b = Math.min(b, pt[1]); if (b - a < 0.4) continue;
       const ys = [0.03, 0.14, 0.26, 0.38, 0.51];
-      run(a, b, (zz) => ys.map((y) => [side * (wallAt(zz, y) - 0.012), LEDGE + y]), (q) => q.map((v) => inPlace(IN, IN.side, (v.z - a) / (b - a), 1 - (v.y - LEDGE - 0.03) / 0.48)), { step: 0.12 });
+      run(a, b, (zz) => ys.map((y) => [side * (wallAt(zz, y) - 0.018), LEDGE + y]), (q) => q.map((v) => inPlace(IN, IN.side, (v.z - a) / (b - a), 1 - (v.y - LEDGE - 0.03) / 0.48)), { step: 0.12 });
       // (Phenom 100: the storage bin stands out from it, lid level with the ledge.)
       if (LK.side === "bin" && b - a > 1.1) { const zm = (a + b) / 2, w = 0.115, x = side * (wallAt(zm) - 0.075); inPut(soft(w, 0.36, 0.44, { r: 0.03, n: [2, 4] }), WHITE, plainIn("cloth"), at(x, LEDGE + 0.51, zm), SKIN); plain(box(0.05, 0.005, 0.05, 0, 0, 0), "accent", at(x - side * 0.03, LEDGE + 0.692, zm)); }
     }
@@ -394,7 +395,7 @@ export function buildCabin(K) {
   function faceOnTurned(place, w, l, side) { const o = plainIn("piano")(); return (q, c, n) => (n.y > 0.55 ? q.map((p) => inPlace(IN, IN[place], 0.5 + p.z / l, 0.5 - (side * p.x) / w)) : o); }
 
   // ------------------------------------------------------------ slim lights between the windows (HondaJet)
-  if (LK.slits) for (const side of [1, -1]) { const zs = S.windows[side > 0 ? "left" : "right"], yc = S.windows.yc; for (let k = 0; k + 1 < zs.length; k++) { const z = (zs[k] + zs[k + 1]) / 2; if (side > 0 && z > D.z0 - 0.12) continue; const col = (w, gap) => (zz) => [-0.13, -0.05, 0.05, 0.13].map((d) => [side * (halfW(zz, yc + d) - LIN - gap), yc + d]); run(z - 0.032, z + 0.032, col(0, 0.003), "accent", { step: 0.07 }); run(z - 0.024, z + 0.024, col(0, 0.006), null, { lit: true, tint: "#ffffff", step: 0.05 }); } }
+  if (LK.slits) for (const side of [1, -1]) { const zs = S.windows[side > 0 ? "left" : "right"], yc = S.windows.yc; for (let k = 0; k + 1 < zs.length; k++) { const z = (zs[k] + zs[k + 1]) / 2; if (side > 0 && z > D.z0 - 0.12) continue; const col = (w, gap) => (zz) => [-0.13, -0.05, 0.05, 0.13].map((d) => [side * (halfW(zz, yc + d) - LIN - gap), yc + d]); run(z - 0.032, z + 0.032, col(0, 0.007), "accent", { step: 0.07 }); run(z - 0.024, z + 0.024, col(0, 0.01), null, { lit: true, tint: "#ffffff", step: 0.05 }); } }
 
   // ------------------------------------------------------------ ceiling
   {
@@ -424,7 +425,7 @@ export function buildCabin(K) {
     }
     for (const [s, p, q] of stretches) {
       run(p, q, sectR(s), LK.ceiling === "wings" ? "piano" : "rail", LK.ceiling === "wings" ? GLOSS : {});
-      if (LK.ceiling !== "wings") run(p, q, (z) => [[s * (a + 0.1), under(z, a + 0.1) - 0.0015], [s * (a + 0.175), under(z, a + 0.175) - 0.0015]], LK.ceiling === "tech" ? "piano" : "veneer", GLOSS);
+      if (LK.ceiling !== "wings") run(p, q, (z) => [[s * (a + 0.1), under(z, a + 0.1) - 0.0035], [s * (a + 0.175), under(z, a + 0.175) - 0.0035]], LK.ceiling === "tech" ? "piano" : "veneer", GLOSS);
       lamp2(p, q, (z) => [[s * (a - 0.004), roofY(z, a - 0.004) - 0.003], [s * (a - 0.024), roofY(z, a - 0.024) - 0.003]]);
       if (!low) lamp2(p, q, (z) => [[s * (b + 0.02), roofY(z, b + 0.02) - 0.004], [s * (b + 0.036), roofY(z, b + 0.036) - 0.004]]);
     }
@@ -439,7 +440,7 @@ export function buildCabin(K) {
       // Embraer's upper panels: black glass down the middle, light along its edges.
       const w = LK.ceiling === "tech" ? 0.3 : 0, yc = (z) => roofY(z, 0.12) - 0.012;
       if (w) for (const row of CB.rows) { const p = row.z - 0.42, q = row.z + 0.42, zc = row.z; if (q > z1) continue; const y = Math.min(yc(p), yc(q)); inPut(soft(w, 0.02, q - p, { r: 0.008, face: "y", n: [1, 1] }).applyMatrix4(new THREE.Matrix4().makeRotationZ(Math.PI)), WHITE, (t, c, n) => (n.y < -0.55 ? t.map((v) => inPlace(IN, IN.tech, 0.5 + v.x / w, 0.5 - v.z / (q - p))) : plainIn("piano")()), T(0, y, zc), GLOSS); for (const s of [-1, 1]) lamp(box(0.008, 0.006, q - p - 0.04, 0, 0, 0), T(s * (w / 2 + 0.006), y + 0.002, zc), LK.glow); }
-      else lamp2(z0, z1, (z) => [[-0.05, roofY(z, 0.05) - 0.006], [0.05, roofY(z, 0.05) - 0.006]], "#ffffff");
+      else lamp2(z0, z1, (z) => [[-0.05, roofY(z, 0.05) - 0.01], [0.05, roofY(z, 0.05) - 0.01]], "#ffffff");
     }
   }
 
@@ -472,7 +473,7 @@ export function buildCabin(K) {
     inPut(new THREE.BoxGeometry(IL, 0.765, 0.02), WHITE, art(0.075, 0.84, 0.42, 1), at(-(front + 0.01), LEDGE + 0.4575, gz, 0, Math.PI / 2), GLOSS);
     slab(outline(ends, 0.84, 0.87, () => front - 0.02), in0, in1, (q, c, n) => (n.y > 0.55 ? q.map((v) => inPlace(IN, IN.stone, (v.z - 0) / IL, (v.x + wl) / 0.7)) : q.map(() => inPlace(IN, IN.stone, 0.5, 0.5))));
     // A stone back wall with light over it.
-    run(in0, in1, (z) => [0.865, 0.98, 1.1, y0 + 0.01].map((y) => [-(wallAt(z, y) - 0.008), LEDGE + y]), (q) => q.map((v) => inPlace(IN, IN.stone, (v.z - gz) / IL + 0.5, 0.5 - (v.y - LEDGE - 1.045) / 0.4)), GLOSS);
+    run(in0, in1, (z) => [0.865, 0.98, 1.1, y0 + 0.01].map((y) => [-(wallAt(z, y) - 0.016), LEDGE + y]), (q) => q.map((v) => inPlace(IN, IN.stone, (v.z - gz) / IL + 0.5, 0.5 - (v.y - LEDGE - 1.045) / 0.4)), GLOSS);
     if (upper1) {
       slab(outline(ends, y0, high, () => upFront + 0.02), in0, in1, veneer);
       inPut(new THREE.BoxGeometry(IL, high - y0, 0.02), WHITE, art(y0, high, 0, 0.42), at(-(upFront + 0.01), LEDGE + (y0 + high) / 2, gz, 0, Math.PI / 2), GLOSS);

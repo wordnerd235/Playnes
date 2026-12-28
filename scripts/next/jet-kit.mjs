@@ -725,7 +725,8 @@ export function buildJet(ac, kit, S) {
     // its width at the top of the wing root; every point of the wing inside the hull and above
     // the floor is pushed down under it.
     const zMid = WG.le0 - WG.rootChord / 2;
-    const xIn = halfW(zMid, AISLE) - 0.06, xOut = halfW(zMid, wingY(0) + (WG.thickness ?? 0.12) * WG.rootChord) + 0.03;
+    // (From the narrower to the wider: on the Global 8000 they came the other way round, and the wing's skin folded back over itself.)
+    const [xIn, xOut] = [halfW(zMid, AISLE) - 0.06, halfW(zMid, wingY(0) + (WG.thickness ?? 0.12) * WG.rootChord) + 0.03].sort((a, b) => a - b);
     const inner = xIn > 0.1 && xOut < FLAP[0] - 0.1 ? Array.from({ length: 9 }, (_, i) => [xIn + ((xOut - xIn) * i) / 8, 1]) : [];
     const wingGeo = surface({ rootLE: LE(0), tipLE: LE(XT), rootChord: chordAt(0), tipChord: chordAt(XT), thickness: WG.thickness ?? 0.12, camber: 0.02, up,
       stations: st(0, XT, [[0, 1], ...inner, [FLAP[0], 1], [FLAP[0], FCUT], [FLAP[1], FCUT], [FLAP[1], 1], [AIL[0], 1], [AIL[0], ACUT], [AIL[1], ACUT], [AIL[1], 1], [XT, 1]].flatMap(([x, c], i, a) => {
@@ -1307,8 +1308,10 @@ export function buildJet(ac, kit, S) {
     const SWL = SWD - 0.08;
     const plates = (u0, u1, wide = SWD) => [-1, 1].map((sd) => part(beam(u0, u1, 0.08, 0.022, sd * (wide / 2 - 0.011)), MAT.metal, C("#b9bec4")));
     const treadAt = (u, wide) => { // (level in the world: turned back by the slope in stair space)
+      // (The yellow edge takes the place of the tread's front 2 cm. It used to lie in the same spot as the tread's own front and
+      // ends, and flashed like a strobe: owner, 28 Dec 2026. scripts/pilot/samespot.py looks for that now.)
       const m = shift(u, 0, 0).multiply(turnZ(SLOPE)), at = (x, y, z) => m.clone().multiply(shift(x, y, z));
-      return [part(new THREE.BoxGeometry(SD, ST, wide).applyMatrix4(at(0.02, -ST / 2, 0)), MAT.metal, C("#4b5056")), part(new THREE.BoxGeometry(0.022, ST + 0.006, wide).applyMatrix4(at(0.129, -ST / 2, 0)), MAT.metal, C("#d9b640"))];
+      return [part(new THREE.BoxGeometry(SD - 0.021, ST, wide).applyMatrix4(at(0.0095, -ST / 2, 0)), MAT.metal, C("#4b5056")), part(new THREE.BoxGeometry(0.022, ST + 0.006, wide).applyMatrix4(at(0.129, -ST / 2, 0)), MAT.metal, C("#d9b640"))];
     };
     const I = new THREE.Matrix4();
     // Handrails: posts that turn on their feet and carry the rails down with them, always parallel to the stairs, until
@@ -1492,7 +1495,7 @@ export function buildJet(ac, kit, S) {
       rig.retractDeg[name] = +((Math.acos(u.dot(w)) * 180) / Math.PI).toFixed(1);
       const parts = [
         part(cylinderBetween(P, K, legR, 12), MAT.metal, C("#c9cdd2")),
-        part(cylinderBetween(P.clone().lerp(K, 0.55), K, legR * 0.72, 12), MAT.metal, C("#eef0f2")),
+        part(cylinderBetween(P.clone().lerp(K, 0.55), K.clone().add(K.clone().sub(P).setLength(0.006)), legR * 0.72, 12), MAT.metal, C("#eef0f2")), // (6 mm out of the leg: never level with its end)
         part(cylinderBetween(K, A, legR * 0.68, 10), MAT.metal, cMetal),
         // (The shock strut behind the leg, down to the trailing arm.)
         part(cylinderBetween(P.clone().lerp(K, 0.4).add(V(0, 0, -legR * 0.8)), K.clone().lerp(A, 0.62), legR * 0.5, 8), MAT.metal, C("#eef0f2")),

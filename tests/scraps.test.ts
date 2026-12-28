@@ -33,7 +33,7 @@ const flatList = (t: Tri[]) => ({ xyz: Float32Array.from(t.flat()), index: Uint3
 /** A pretend map at a height above the sea, with the worker's work done at once. */
 function map(pieces: { err: number; tris: Tri[] }[], height = 500) {
   const visibleTiles = new Set<{ geometricError: number }>(), on: Record<string, (e: unknown) => void> = {}, meshes: Mesh[] = [];
-  const worker = { postMessage(m: { id: number; xyz: Float32Array; index: Uint32Array; scale: number }) { this.onmessage!({ data: { id: m.id, parts: looseParts(Array.from(m.xyz, (v) => v * m.scale), m.index) } }); }, terminate() {}, onmessage: null as ((e: unknown) => void) | null };
+  const worker = { postMessage(m: { id: number; xyz: Float32Array; index: Uint32Array; up: number[]; scale: number }) { this.onmessage!({ data: { id: m.id, parts: looseParts(Array.from(m.xyz, (v) => v * m.scale), m.index, m.up) } }); }, terminate() {}, onmessage: null as ((e: unknown) => void) | null };
   const c = new ScrapCleaner({ visibleTiles, addEventListener: (n: string, f: never) => void (on[n] = f), forEachLoadedModel() {} } as never, () => worker as never);
   // (On the equator at 0 degrees: x is up, y is east, z is north.)
   const put = new Matrix4().set(0, 0, 1, 6_378_137 + height, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1);
