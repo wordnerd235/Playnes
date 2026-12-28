@@ -93,8 +93,8 @@ import { SharpenPass } from "./sharpenPass.ts";
 /** Points drawn per page point on a phone (Test3). */
 const PHONE_POINTS = 1.6;
 /**
- * The share of the real distance the haze counts. 1 is real air, and 0.35 about what low flight used to show; the owner
- * found 0.35 too hazy from higher up (28 Dec 2026: "the before images look much more vibrant"), so it's lighter.
+ * The share of the real distance the haze counts: how hazy far hills look, and nothing else. 1 is real air. The owner
+ * compared 0.06 (A), 0.12 (B), 0.2 (C) and 0.35 (D, too hazy) and chose B for now, 28 Dec 2026; see docs/HANDOFF.md.
  */
 const HAZE_DISTANCE = 0.12;
 const TEST3 = typeof __TEST3__ !== "undefined" && __TEST3__;
