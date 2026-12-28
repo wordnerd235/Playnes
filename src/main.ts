@@ -1157,7 +1157,7 @@ const game = new Game();
 (window as unknown as { playnes: Game }).playnes = game;
 
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
-  window.addEventListener("load", () => {
+  const keepFiles = () => {
     const hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker
       .register("./sw.js", { updateViaCache: "none" })
@@ -1171,5 +1171,8 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) {
       reloaded = true;
       location.reload();
     });
-  });
+  };
+  // (Test2 and Test3 start this file after the page's own "load": waiting for it then, nothing was ever kept.)
+  if (document.readyState === "complete") keepFiles();
+  else window.addEventListener("load", keepFiles);
 }

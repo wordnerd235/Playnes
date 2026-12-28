@@ -99,11 +99,15 @@ function testServiceWorker(): Plugin {
       if (!testCopy) return;
       writeFileSync(
         join(outDir, "sw.js"),
-        `// Playnes TEST copy: no offline cache; always the newest files from the network.\nself.addEventListener("install", () => self.skipWaiting());\nself.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));\n`,
+        // (Always the newest files from the network; "Save for offline play" is only used without one.)
+        readFileSync("scripts/sw-test-copy.js", "utf8").replace("__SAVED__", SAVED),
       );
     },
   };
 }
+
+/** Where a test copy keeps what "Save for offline play" fetched. */
+const SAVED = `playnes-test${process.env.PLAYNES_TEST}-saved`;
 
 const ASSET_V = { ...assetVersions(), ...assetVersions("public/sprites", "sprites"), ...(test3 ? assetVersions(`${NEXT_FILES}/models`, "models", SQUEEZE) : {}) };
 
@@ -139,6 +143,7 @@ export default defineConfig({
   plugins: [engineEntry(), testServiceWorker(), fingerprintedCopies()],
   define: {
     __TEST__: JSON.stringify(testCopy),
+    __SAVED__: JSON.stringify(testCopy ? SAVED : ""),
     __TEST2__: JSON.stringify(test2),
     __TEST3__: JSON.stringify(test3),
     __ENGINE__: JSON.stringify(engine),

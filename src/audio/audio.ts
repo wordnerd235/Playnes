@@ -2,6 +2,7 @@
 // and a synthesized engine that follows the throttle. Web Audio needs a tap to start on iPad,
 // so `unlock()` is called from the "Tap to fly" button.
 
+import { findVoiceList } from "./voiceList.ts";
 import { lineKey, speakable, type Line } from "../data/lines.ts";
 import { deviceClass } from "../world/device.ts";
 
@@ -39,18 +40,10 @@ export class Audio {
   private endCurrent: (() => void) | null = null;
 
   async init(): Promise<void> {
-    for (const base of ["./audio/voice/", "../test/audio/voice/"]) {
-      try {
-        // Always the newest list: a kept older one lacks the lines reworded since, and those
-        // fell back to the device's voice.
-        const res = await fetch(`${base}manifest.json`, { cache: "no-store" });
-        if (!res.ok) continue;
-        this.manifest = await res.json();
-        this.voiceBase = base;
-        return;
-      } catch {
-        /* try the next place */
-      }
+    const list = await findVoiceList();
+    if (list) {
+      this.manifest = list.files;
+      this.voiceBase = list.base;
     }
     /* no recordings: device speech will be used */
   }

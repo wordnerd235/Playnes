@@ -1116,7 +1116,7 @@ export class Screens {
       }
       msg.textContent = "Save loaded.";
     });
-    const offlineMsg = h("p.field-msg", { role: "status" }, "Downloads about 25 MB so the cartoon world works in the car or on a playne. Install to the Home Screen first.");
+    const offlineMsg = h("p.field-msg", { role: "status" }, "Downloads about 90 MB so the cartoon world works in the car or on a playne. Install to the Home Screen first.");
 
     /** Everything as picked on this page, put into `s`. Says whether the map has to load again. */
     const pick = (s: Settings): boolean => {
@@ -1235,8 +1235,8 @@ export class Screens {
                   const btn = e.currentTarget as HTMLButtonElement;
                   btn.disabled = true;
                   offlineMsg.textContent = "Downloading the map, playnes and voices...";
-                  const r = await saveForOffline((d, t) => (offlineMsg.textContent = `Saving for offline: ${d} of ${t}...`));
-                  offlineMsg.textContent = r.failed ? `Saved ${r.ok} files; ${r.failed} failed. Try again on Wi-Fi.` : `All set! The cartoon world now works with no internet (${r.ok} files).`;
+                  const r = await saveForOffline((d, t) => (offlineMsg.textContent = `Saving for offline: ${d} of ${t}...`)).catch((e: unknown) => (console.warn("save for offline:", e), null));
+                  offlineMsg.textContent = !r ? "Couldn't save the game here. Close it, open it again on Wi-Fi, and try once more." : r.failed ? `Saved ${r.ok} files; ${r.failed} failed. Try again on Wi-Fi.` : `All set! The cartoon world now works with no internet (${r.ok} files).`;
                   btn.disabled = false;
                 },
               }, "Save for offline play"),
