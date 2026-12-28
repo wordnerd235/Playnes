@@ -12,7 +12,7 @@ and the model section of `docs/SETUP.md`.
   maps draw them in every mode, and the photo map's ground outside its areas and all offline play use it today). **The national photo map is NOT to be started yet, and nothing that adds storage
   fees** (R2 holds 7.6 GB of the free 10). The owner wants it built later on their laptop, output on a portable drive. The builders (`scripts/world/photo_*.py`) take an output folder, can be stopped
   and go on, and `tools/serve-maps.mjs` + `?photomaps=` shows the result on that computer without uploading. First step there: one airport, to measure download, time and space. It is a Windows laptop: steps for the owner and for Claude there are in `docs/LAPTOP-MAP.md`.
-- **Live on /test/, /test2/, /test3/**: 19cf66c (28 Dec 2026), all of (4) below, the 27 Dec fixes, the jets' instrument panels, Google's map on Windows computers and saving for offline play. Main game still built from `.stable-ref`.
+- **Live on /test/, /test2/, /test3/**: facc6b9 (28 Dec 2026), all of (4) below, the 27 Dec fixes, the jets' instrument panels, Google's map on Windows computers, saving for offline play and quieter swaps of the map's pieces. Main game still built from `.stable-ref`.
 - **27 Dec 2026: automatic tests for the biggest untested parts** (owner: yes). `npx vitest run` now runs 45% of the code's lines (was 28.5%). New, all driving the real code: `freeFlight` (whole
   Free Flights), `screens`, `cockpitPanel` (keys, touch, controller, gauges, maps, menus), `audio`, `friendsSession` (several copies joined through a pretend relay). Page tests use happy-dom, which has no layout:
   give places by hand. What is left untested there is mostly drawing (engine3, world3, terrain, clouds), which `tools/check.mjs` covers in a browser. To measure: `npm i --no-save @vitest/coverage-v8@4.1.12`, then `--coverage`.
@@ -1289,7 +1289,7 @@ and the model section of `docs/SETUP.md`.
         seeing each other climb, sit, walk and jump.
   - [ ] You: your pilot's head and feet in the Phenoms, HondaJet and PC-12 (try the tallest pilot):
         walking, the steps, and getting into the pilot's seat.
-  - [ ] You: Test3 on the laptop (Edge), low over Kingsport on Google's map: fewer stutters while it loads, and sharp ground right under the playne?
+  - [ ] You: Test3 on the laptop (Edge), low over Kingsport on Google's map again: do the pieces midway ahead blend in quietly now, and are the far mountains steady? (27 Dec: "Much better", but these two were left.)
   - [ ] You: the same on the iPad: Google's map loads at least as fast as before, and flies as smoothly?
   - [ ] You: Test3 on the iPad, on Wi-Fi: Grown-up settings > "Save for offline play" (about 90 MB). When it says "All set!", close the game, turn on airplane mode with
         Wi-Fi off, open it again: does it start, fly over the cartoon map, and talk?
