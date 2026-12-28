@@ -19,6 +19,7 @@ import {
   PMREMGenerator,
   Quaternion,
   Scene,
+  ShaderChunk,
   ShadowMaterial,
   Vector3,
   WebGLCubeRenderTarget,
@@ -166,6 +167,34 @@ const Z = new Vector3(0, 0, 1);
  * smaller map and leaves out the playne's shadow on itself, so phones only pay for one small
  * depth drawing of the playne and the catcher.
  */
+/**
+ * Shadow edges that stay still. three.js softens them with five readings turned by a random angle per spot of the
+ * SCREEN, so the grain stood still on the screen while the playne moved under it: small shadowed surfaces shimmered while
+ * flying or walking and settled as soon as nothing moved (owner, 28 Dec 2026). Here the four readings of a 3 by 3 tent
+ * (Ignacio Castano's way, "Shadow Mapping Summary"): soft, tied to the shadow itself, and one reading fewer.
+ */
+export function steadyShadowEdges(chunk: string): string {
+  const from = chunk.indexOf("float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;"), to = chunk.indexOf(") * 0.2;", from);
+  if (from < 0 || to < 0) {
+    console.warn("shadows: the steady edges didn't apply");
+    return chunk;
+  }
+  return `${chunk.slice(0, from)}vec2 texel = 1.0 / shadowMapSize;
+				vec2 spot = shadowCoord.xy * shadowMapSize;
+				vec2 corner = floor( spot + 0.5 );
+				vec2 f = spot + 0.5 - corner;
+				corner = ( corner - 0.5 ) * texel;
+				vec2 w0 = 3.0 - 2.0 * f, w1 = 1.0 + 2.0 * f;
+				vec2 o0 = ( ( 2.0 - f ) / w0 - 1.0 ) * texel, o1 = ( f / w1 + 1.0 ) * texel;
+				shadow = (
+					w0.x * w0.y * texture( shadowMap, vec3( corner + o0, shadowCoord.z ) ) +
+					w1.x * w0.y * texture( shadowMap, vec3( corner + vec2( o1.x, o0.y ), shadowCoord.z ) ) +
+					w0.x * w1.y * texture( shadowMap, vec3( corner + vec2( o0.x, o1.y ), shadowCoord.z ) ) +
+					w1.x * w1.y * texture( shadowMap, vec3( corner + o1, shadowCoord.z ) )
+				) / 16.0;${chunk.slice(to + ") * 0.2;".length)}`;
+}
+ShaderChunk.shadowmap_pars_fragment = steadyShadowEdges(ShaderChunk.shadowmap_pars_fragment);
+
 export class PlayneShadow {
   private catcher: Mesh;
   private catcherMat = new ShadowMaterial({ opacity: 0.55, depthWrite: false });
@@ -208,7 +237,6 @@ export class PlayneShadow {
     }
     this.sun.castShadow = true;
     s.bias = -0.0004;
-    s.normalBias = 0.03;
     r.shadowMap.needsUpdate = true;
   }
 
@@ -219,6 +247,9 @@ export class PlayneShadow {
   update(focus: Vector3 | null, radius: number, sunDir: Vector3): void {
     this.catcher.visible = false;
     if (!focus || this.mode === "off") return;
+    // (The playne's shadow on itself, at any height: this used to stop with the one on the ground, and higher up the
+    // shadow's box stayed around the camera, with the playne partly in it, coming and going.)
+    this.aim(focus, radius, sunDir, 0);
     const g = llhFromEcef(focus, _llh);
     // Height above the ground from the steadied ground height below (once there is one), not a
     // fresh reading each frame: with the sun low, every half metre a lumpy reading hopped moved
@@ -266,26 +297,26 @@ export class PlayneShadow {
     mesh.matrix.compose(_p, _q, _v1.set(size, size, 1));
     mesh.matrixWorldNeedsUpdate = true;
     mesh.visible = true;
-    {
-      this.catcherMat.opacity = 0.55 * fade;
-      // The shadow camera: looking down the sun's rays at the playne, just big enough for it,
-      // and deep enough to reach the ground under it.
-      const s = this.sun.shadow;
-      const cam = s.camera;
-      const half = radius * 1.15;
-      const dist = radius * 3 + 20;
-      this.sun.target.position.copy(focus);
-      this.sun.target.updateMatrixWorld();
-      this.sun.position.copy(focus).addScaledVector(sunDir, dist);
-      this.sun.updateMatrixWorld();
-      cam.left = -half;
-      cam.right = half;
-      cam.top = half;
-      cam.bottom = -half;
-      cam.near = 1;
-      cam.far = dist + along + radius * 2;
-      cam.updateProjectionMatrix();
-    }
+    this.catcherMat.opacity = 0.55 * fade;
+    this.aim(focus, radius, sunDir, along);
+  }
+
+  /** The shadow camera: looking down the sun's rays at the playne, just big enough for it, and deep enough to reach the ground `along` metres behind it. */
+  private aim(focus: Vector3, radius: number, sunDir: Vector3, along: number): void {
+    const cam = this.sun.shadow.camera, half = radius * 1.15, dist = radius * 3 + 20;
+    this.sun.target.position.copy(focus);
+    this.sun.target.updateMatrixWorld();
+    this.sun.position.copy(focus).addScaledVector(sunDir, dist);
+    this.sun.updateMatrixWorld();
+    cam.left = -half;
+    cam.right = half;
+    cam.top = half;
+    cam.bottom = -half;
+    cam.near = 1;
+    cam.far = dist + along + radius * 2;
+    cam.updateProjectionMatrix();
+    // (Two of the shadow picture's own spots off the skin: with a fixed 3 cm the big jets had faint stripes where the sun only grazes them.)
+    this.sun.shadow.normalBias = Math.max(0.02, ((half * 2) / this.sun.shadow.mapSize.x) * 2);
   }
 
   dispose(): void {

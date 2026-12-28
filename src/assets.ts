@@ -13,3 +13,6 @@ export function asset(path: string): string {
   if (import.meta.env.DEV) return `./${key}?v=${v}`;
   return `./${key.replace(/(\.[a-z0-9]+)$/i, `.${v}$1`)}`;
 }
+
+/** Test3: the picture behind the menus. */
+export const MENU_PICTURE = "menu/evening.webp";

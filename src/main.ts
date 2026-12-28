@@ -28,6 +28,7 @@ import { NetSession } from "./net/session.ts";
 import { chat } from "./ui/chat.ts";
 import { GroupPanel } from "./ui/group.ts";
 import { loadLook } from "./avatar/look.ts";
+import { asset, MENU_PICTURE } from "./assets.ts";
 import { pad } from "./input/pad.ts";
 import { helpChoice, openPadGuide } from "./ui/padGuide.ts";
 import { initCleanView } from "./ui/cleanView.ts";
@@ -154,7 +155,10 @@ class Game implements ScreenHost {
     });
     void this.audio.init();
     setGraphicsRecoveredHandler((msg) => this.hud.toast(msg, "info"));
+    this.showMenuPicture(true);
     this.screens.title(() => void this.begin());
+    // (The map gets ready behind the title already: less waiting, or none, after "Tap to fly!".)
+    if (__TEST3__) (this.worldReady = this.loadWorld()).catch(() => {});
     document.addEventListener("visibilitychange", () => {
       if (document.hidden && this.flight && !this.flight.paused) this.togglePause();
       // iPadOS lets go of the screen wake lock when the game is hidden: ask again on return.
@@ -197,9 +201,30 @@ class Game implements ScreenHost {
     if (this.settings.tilt) await Controls.requestMotionPermission();
     void requestPersistence();
     this.screens.loading("Getting the airport ready...");
-    await this.loadWorld();
+    await (this.worldReady?.catch(() => this.loadWorld()) ?? this.loadWorld());
     this.say(LINES.welcome);
     this.screens.home();
+  }
+
+  /** The map loading since the title screen (Test3). */
+  private worldReady: Promise<void> | null = null;
+  private pictureEl: HTMLElement | null = null;
+
+  /**
+   * Test3: one picture behind every menu, and no map (owner, 28 Dec 2026: "Need a static image OR a pre-recorded video
+   * loop for the menu screens. Don't like loading the map each time like it's doing."). It is taken in the game itself by
+   * tools/menu-picture.cjs, over the public photo map.
+   */
+  private showMenuPicture(on: boolean): void {
+    if (!__TEST3__) return;
+    if (!this.pictureEl) {
+      this.pictureEl = document.createElement("div");
+      this.pictureEl.className = "menu-picture";
+      this.pictureEl.style.backgroundImage = `url(${asset(MENU_PICTURE)})`;
+      worldEl.append(this.pictureEl);
+      document.documentElement.classList.add("picture-menus");
+    }
+    this.pictureEl.style.display = on ? "" : "none";
   }
 
   /** The light cartoon world shown behind the menus when the flying map is a heavy one
@@ -215,6 +240,12 @@ class Game implements ScreenHost {
 
   /** Show (and draw) the flying world, or the menu world. */
   private showFlyingWorld(flying: boolean): void {
+    if (__TEST3__) {
+      this.showMenuPicture(!flying);
+      if (this.flyEl) this.flyEl.style.display = flying ? "" : "none";
+      if (this.world) this.world.engine.rendering = flying;
+      return;
+    }
     if (!this.world || !this.homeEl || !this.flyEl) return;
     this.flyEl.style.display = flying ? "" : "none";
     this.homeEl.style.display = flying ? "none" : "";
@@ -285,7 +316,7 @@ class Game implements ScreenHost {
     this.homeWorld?.destroy();
     this.homeWorld = null;
     // Two layers in the world container: the flying world, and the menus' cartoon world.
-    worldEl.replaceChildren();
+    worldEl.replaceChildren(...(this.pictureEl ? [this.pictureEl] : []));
     const layer = () => {
       const d = document.createElement("div");
       d.className = "world-layer";
@@ -314,7 +345,8 @@ class Game implements ScreenHost {
       this.world = await createWorld(this.flyEl, "basic", { quality: this.settings.quality });
       kind = "basic";
     }
-    if (this.world.kind !== "cartoon" && this.world.kind !== "basic" && this.settings.homeCartoon !== false) {
+    if (__TEST3__) this.showFlyingWorld(false);
+    else if (this.world.kind !== "cartoon" && this.world.kind !== "basic" && this.settings.homeCartoon !== false) {
       this.homeEl = layer();
       this.homeStillAt = "";
       await this.makeHomeWorld();
@@ -456,6 +488,7 @@ class Game implements ScreenHost {
       }
       return;
     }
+    if (__TEST3__) return; // (a picture)
     // Menu background: slowly circle the current airport.
     const mw = this.menuWorld;
     if (!mw) return;

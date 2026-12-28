@@ -109,7 +109,7 @@ function testServiceWorker(): Plugin {
 /** Where a test copy keeps what "Save for offline play" fetched. */
 const SAVED = `playnes-test${process.env.PLAYNES_TEST}-saved`;
 
-const ASSET_V = { ...assetVersions(), ...assetVersions("public/sprites", "sprites"), ...(test3 ? assetVersions(`${NEXT_FILES}/models`, "models", SQUEEZE) : {}) };
+const ASSET_V = { ...assetVersions(), ...assetVersions("public/sprites", "sprites"), ...(test3 ? { ...assetVersions(`${NEXT_FILES}/models`, "models", SQUEEZE), ...assetVersions(`${NEXT_FILES}/menu`, "menu") } : {}) };
 
 /** Write a copy of every fingerprinted file under its fingerprinted name. */
 function fingerprintedCopies(): Plugin {

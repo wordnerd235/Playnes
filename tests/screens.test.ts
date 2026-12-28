@@ -405,9 +405,11 @@ describe("grown-up settings", () => {
     for (const e of document.querySelectorAll<HTMLInputElement>(".parent input[type=range]")) e.value = e.id === "set-volume" ? "0.4" : e.id === "set-detail" ? "5" : "8";
     for (const e of document.querySelectorAll<HTMLSelectElement>(".parent select")) e.value = [...e.options].find((o) => o.value !== e.value)!.value;
     const shown = document.querySelectorAll(".parent input[type=checkbox], .parent input[type=range], .parent select").length;
+    // (Test3 has a picture behind its menus: the two switches for the map there are gone.)
+    expect([document.querySelector("#set-home-cartoon"), document.querySelector("#set-menu-still")].filter(Boolean).length).toBe(__TEST3__ ? 0 : 2);
     [...document.querySelectorAll<HTMLButtonElement>(".parent-actions button")][0].click();
     const now = t.host.settings as unknown as Record<string, unknown>;
-    const changed = Object.keys({ ...was, ...now }).filter((k) => JSON.stringify(now[k]) !== JSON.stringify(was[k]));
+    const changed = Object.keys({ ...was, ...now }).filter((k) => !(__TEST3__ && (k === "homeCartoon" || k === "menuStill")) && JSON.stringify(now[k]) !== JSON.stringify(was[k]));
     // Every control on the page changed something (one of them is "unlock all", kept with the progress).
     expect(changed.length, changed.join(" ")).toBe(shown - 1);
     expect(t.p.unlockAll).toBe(true);

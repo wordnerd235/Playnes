@@ -48,3 +48,13 @@
   font: 600 14px/1 "Product Sans", system-ui, sans-serif;
   margin-right: 6px;
 }
+/* Test3: the picture behind the menus (main.ts, showMenuPicture). Its lower part, with the playne, stays in view on wide, low screens. */
+#world .menu-picture {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: #6d6f94 72% 82% / cover no-repeat;
+}
+.picture-menus .screens { background: linear-gradient(180deg, rgba(20, 40, 84, 0.34) 0%, rgba(20, 40, 84, 0.04) 45%, rgba(20, 30, 60, 0.3) 100%); }
+/* (The map gets ready under the picture: its credits lines too.) */
+.picture-menus #world .world-layer { isolation: isolate; }

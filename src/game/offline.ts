@@ -3,7 +3,7 @@
 // goes through it; on the test copies this puts the files by itself, and scripts/sw-test-copy.js uses them only
 // when there is no internet.
 
-import { asset } from "../assets.ts";
+import { asset, MENU_PICTURE } from "../assets.ts";
 import { findVoiceList } from "../audio/voiceList.ts";
 import { AIRCRAFT } from "../data/aircraft.ts";
 import { ALL_AIRPORTS } from "../data/airports.ts";
@@ -102,7 +102,7 @@ export async function saveForOffline(onProgress: (done: number, total: number) =
     "./world/places.json",
     ...(await allCode()),
     ...(__ENGINE__ === "three" ? THREE_FILES : []),
-    ...(__TEST3__ ? [asset("models/pilot-kit.glb")] : []),
+    ...(__TEST3__ ? [asset("models/pilot-kit.glb"), asset(MENU_PICTURE)] : []),
     asset("models/thumbs/meet-c172.webp"),
     ...AIRCRAFT.map((a) => asset(`models/thumbs/${a.id}.webp`)),
     ...tileUrls(meta),

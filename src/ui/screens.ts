@@ -1108,7 +1108,7 @@ export class Screens {
       if (got.settings) {
         const was = { world: s.world, quality: s.quality, homeCartoon: s.homeCartoon };
         Object.assign(s, got.settings);
-        const reload = was.world !== s.world || was.quality !== s.quality || (was.homeCartoon !== false) !== (s.homeCartoon !== false);
+        const reload = was.world !== s.world || was.quality !== s.quality || (!__TEST3__ && (was.homeCartoon !== false) !== (s.homeCartoon !== false));
         this.host.saveSettings(reload);
         // This page again, showing them (a new map goes back to the home screen by itself).
         if (!reload) this.parentCorner(onClose, "Save loaded, with its settings.");
@@ -1219,8 +1219,8 @@ export class Screens {
             __ENGINE__ === "three"
               ? field("Map detail", h("div.range-row", {}, [mapDetail, detailName]), "Test2 only. Sharper draws more of the screen's pixels and loads finer map pieces; it still eases off by itself if frames get slow. If the page reloads by itself, turn it down.")
               : null,
-            h("label.check", {}, [homeCartoon, "Cartoon map behind the menus (smoother on iPads; the chosen map still shows when flying)"]),
-            h("label.check", {}, [menuStill, "Still picture behind the menus (off: the map slowly circles the airport)"]),
+            __TEST3__ ? null : h("label.check", {}, [homeCartoon, "Cartoon map behind the menus (smoother on iPads; the chosen map still shows when flying)"]),
+            __TEST3__ ? null : h("label.check", {}, [menuStill, "Still picture behind the menus (off: the map slowly circles the airport)"]),
             h("label.check", {}, [perf, "Show performance numbers while flying (to help track down slowdowns: take a screenshot when it gets slow)"]),
             this.host.worldKind === "google"
               ? h("div.code-row", {}, [
@@ -1319,7 +1319,7 @@ export class Screens {
             resetBtn,
           ]),
           h("div.parent-actions", {}, [h("button.btn.primary", { type: "button", onclick: save }, "Save")]),
-          h("p.field-help", {}, `Playnes is a private family game. Map data © Google or Cesium as credited on screen; offline map from AWS Terrain Tiles and Natural Earth; airport buildings © OpenStreetMap contributors via Overture Maps; town and city names from GeoNames (CC BY 4.0).${PHOTO_LISTS.length > 1 ? " Real photos: aerial photos USDA NAIP; buildings © OpenStreetMap contributors and others via Overture Maps (ODbL); beyond the photos © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021)." : ""} Version ${__BUILD__}.`),
+          h("p.field-help", {}, `Playnes is a private family game. Map data © Google or Cesium as credited on screen; offline map from AWS Terrain Tiles and Natural Earth; ${__TEST3__ ? "menu picture taken in the game over USDA NAIP aerial photos; " : ""}airport buildings © OpenStreetMap contributors via Overture Maps; town and city names from GeoNames (CC BY 4.0).${PHOTO_LISTS.length > 1 ? " Real photos: aerial photos USDA NAIP; buildings © OpenStreetMap contributors and others via Overture Maps (ODbL); beyond the photos © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021)." : ""} Version ${__BUILD__}.`),
         ]),
       ]),
     );

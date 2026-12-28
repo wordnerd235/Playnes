@@ -29,6 +29,14 @@ and the model section of `docs/SETUP.md`.
   (bridges); small ones close to steep slopes stay. (3) The map-detail setting never reached the map's memory and piece limits on computers (a name hidden by a parameter in `setMapDetail`); iPads and phones keep what they really had.
   (4) Page size remembered instead of measured several times a frame (small gain only). The phone's remaining pauses are outside the game's own code (it reports 3-5 ms a frame) and can't be measured here: not claimed fixed.
   `tools/mapflight.cjs` now also takes `phone`.
+- **28 Dec 2026 (later): menus, more scraps, crawling shadows.** (1) *Menus, Test3 only* (owner: "Need a static image OR a pre-recorded video loop for the menu screens. Don't like loading the map each time like it's doing."): one picture
+  behind every menu (`public-next/menu/evening.webp`, taken in the game over the public photo map by `tools/menu-picture.cjs`; never over Google's map, whose pictures may not be kept), no second 3D world at all (`showMenuPicture` in `main.ts`), and the
+  flying map gets ready behind the title: "Tap to fly!" to the menu 0.07 s here (was 6.9 s). The two settings about the map behind the menus are gone from Test3's page.
+  (2) *Scraps the first rule missed* (owner's laptop picture near Jonesborough; view 36.283, -82.318, 800 m, heading 275): cones that are map pieces of their own, so `scraps.ts` compares suspects with every piece drawn around them (a worker, `scrapWorker.ts`,
+  finds loose parts; at most 0.7 ms a frame on the game's thread). Only land over 200 m; towers (Atlanta), the New River Gorge bridge unchanged. One slab on Buffalo Mountain's ridge (36.2714, -82.3417) is joined to the mountain in Google's data and stays.
+  (3) *Flicker of the playne in flight and of small surfaces while walking* (owner: "I suspect it's related to the shadows": right). three.js softens shadow edges with a grain fixed to the SCREEN; `steadyShadowEdges` in `look.ts` puts readings tied to the shadow in its place (one reading fewer;
+  `tests/shadowEdges.test.ts` fails if a three.js update undoes it). Trap: the packed three.js has no comments in its shaders. And above 120 m the shadow's box stopped following the playne; now at any height (checked against traced rays), with a margin by playne size.
+  Left: thin edges still step along a little on screens with few pixels (no multisampling), not the shadows. Checks: `$S/n45/shim.cjs`, `walk.cjs` turned the camera one pixel at a time.
 - **28 Dec 2026: quieter swaps of Google's map pieces** (owner, same laptop, 49 fps: "Much better, still lots of distracting loading of tiles about midway into the distance, and the far away mountains kind of had a flicker
   occasionally"). Test2 and Test3. Found by counting swaps (`tools/mapflight.cjs`, new: **run it as laptop AND ipad whenever the map's loading changes**). (1) The library fades a piece in only when a coarser one was there; every swap
   BACK to a coarser piece was sudden, on top of the finer ones fading out: `softSwap.ts` `fadeBothWays`, every device. (2) Swaps undone seconds later while weaving: a piece shown finer stays so until its error is 1.7 times
@@ -1296,9 +1304,11 @@ and the model section of `docs/SETUP.md`.
         seeing each other climb, sit, walk and jump.
   - [ ] You: your pilot's head and feet in the Phenoms, HondaJet and PC-12 (try the tallest pilot):
         walking, the steps, and getting into the pilot's seat.
-  - [ ] You: Test3 on the laptop (Edge), low over Kingsport on Google's map again: do the pieces midway ahead blend in quietly now, and are the far mountains steady? (27 Dec: "Much better", but these two were left.)
+  - [ ] You: Test3 on the laptop (Edge), low over Kingsport on Google's map again: do the pieces midway ahead blend in quietly now? (Far mountains: steady, owner 28 Dec.) And near Jonesborough: is the sky clear of those brown bits?
   - [ ] You: the same on the iPad: Google's map loads at least as fast as before, and flies as smoothly?
-  - [ ] You: Test3 on the iPhone, Google's map near Johnson City: far mountains steady, no bits of ground in the sky, and is the haze right? Then map detail one step below Sharpest: does the stutter ease?
+  - [ ] You: Test3, any device: does the playne hold still in flight now (no flicker), and small surfaces while you walk up and in?
+  - [ ] You: Test3's menus: the new picture (a jet at sunset) instead of a map. Do you like it, and does everything come up at once?
+  - [ ] You: Test3 on the iPhone, Google's map near Johnson City: far mountains steady, and no bits of ground in the sky? Then map detail one step below Sharpest: does the stutter ease?
   - [ ] You: Test3 on the iPad, on Wi-Fi: Grown-up settings > "Save for offline play" (about 90 MB). When it says "All set!", close the game, turn on airplane mode with
         Wi-Fi off, open it again: does it start, fly over the cartoon map, and talk?
   *Test2 on the iPad (Google mode unless said):*
