@@ -12,7 +12,7 @@ and the model section of `docs/SETUP.md`.
   maps draw them in every mode, and the photo map's ground outside its areas and all offline play use it today). **The national photo map is NOT to be started yet, and nothing that adds storage
   fees** (R2 holds 7.6 GB of the free 10). The owner wants it built later on their laptop, output on a portable drive. The builders (`scripts/world/photo_*.py`) take an output folder, can be stopped
   and go on, and `tools/serve-maps.mjs` + `?photomaps=` shows the result on that computer without uploading. First step there: one airport, to measure download, time and space. It is a Windows laptop: steps for the owner and for Claude there are in `docs/LAPTOP-MAP.md`.
-- **Live on /test/, /test2/, /test3/**: cb2aef5 (28 Dec 2026: menu picture, haze C, second scraps rule, steady shadows), all of (4) below, the 27 Dec fixes, the jets' instrument panels, Google's map on Windows computers, saving for offline play quieter swaps of the map's pieces, and steady far hills. Main game still built from `.stable-ref`.
+- **Live on /test/, /test2/, /test3/**: f43d602 (28 Dec 2026 evening: solid step edges, lighter scraps search), with cb2aef5 (menu picture, haze C, second scraps rule, steady shadows), all of (4) below, the 27 Dec fixes, the jets' instrument panels, Google's map on Windows computers, saving for offline play quieter swaps of the map's pieces, and steady far hills. Main game still built from `.stable-ref`.
 - **27 Dec 2026: automatic tests for the biggest untested parts** (owner: yes). `npx vitest run` now runs 45% of the code's lines (was 28.5%). New, all driving the real code: `freeFlight` (whole
   Free Flights), `screens`, `cockpitPanel` (keys, touch, controller, gauges, maps, menus), `audio`, `friendsSession` (several copies joined through a pretend relay). Page tests use happy-dom, which has no layout:
   give places by hand. What is left untested there is mostly drawing (engine3, world3, terrain, clouds), which `tools/check.mjs` covers in a browser. To measure: `npm i --no-save @vitest/coverage-v8@4.1.12`, then `--coverage`.
@@ -1313,8 +1313,8 @@ and the model section of `docs/SETUP.md`.
         walking, the steps, and getting into the pilot's seat.
   - [ ] You: Test3 on the laptop (Edge), low over Kingsport on Google's map again: do the pieces midway ahead blend in quietly now? (Far mountains: steady, owner 28 Dec.) And near Jonesborough: is the sky clear of those brown bits?
   - [ ] You: the same on the iPad: Google's map loads at least as fast as before, and flies as smoothly?
-  - [ ] You: Test3, any device (next version): the yellow edges on a jet's fold-out steps: solid now as you walk around and up, no flashing?
-  - [ ] You: Test3, the Bombardier around TRI on Sharper (next version): smoother? If it still stutters, a photo of the performance numbers while it does, and which device and map.
+  - [ ] You: Test3, any device (version f43d602 or later): the yellow edges on a jet's fold-out steps: solid now as you walk around and up, no flashing?
+  - [ ] You: Test3, the Bombardier around TRI on Sharper (version f43d602 or later): smoother? If it still stutters, a photo of the performance numbers while it does, and which device and map.
   - [ ] You: Test3, any device: does the playne hold still in flight now (no flicker), and small surfaces while you walk up and in? If very thin edges (wing edges, window frames) still shimmer, is it enough to bother you?
   - [ ] You: Test3's menus: the new picture (a jet at sunset) instead of a map. Do you like it, and does everything come up at once?
   - [ ] You: Test3 on the iPhone, Google's map near Johnson City: far mountains steady, and no bits of ground in the sky? Then map detail one step below Sharpest: does the stutter ease?
