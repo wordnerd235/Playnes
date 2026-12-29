@@ -130,9 +130,11 @@ export function mountPlaneSpinner(host: HTMLElement, model: string | THREE.Objec
       disposeTree(current);
     }
     current = m;
-    // Parked on show: no afterburner flame.
-    const burner = m.getObjectByName("burner");
-    if (burner) burner.visible = false;
+    // Parked on show: no afterburner flames, no parachute.
+    for (const name of ["burner", "burnerL", "burnerR", "chute"]) {
+      const part = m.getObjectByName(name);
+      if (part) part.visible = false;
+    }
     m.position.set(0, 0, 0);
     m.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(m);

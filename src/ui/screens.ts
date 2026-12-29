@@ -568,7 +568,7 @@ export class Screens {
     });
     // (Another playne than the picked one: say why, before "where should we fly".)
     const picked = aircraftById(p.selectedPlane);
-    const why = plane.id === picked.id ? null : picked.tiltrotor ? LINES.ospreyFreeOnly : isHelicopter(picked) ? LINES.heliFreeOnly : !carriesPassengers(picked) ? LINES.fighterFreeOnly : LINES.shortRunway;
+    const why = plane.id === picked.id ? null : picked.tiltrotor ? LINES.ospreyFreeOnly : picked.blackbird ? LINES.blackbirdFreeOnly : isHelicopter(picked) ? LINES.heliFreeOnly : !carriesPassengers(picked) ? LINES.fighterFreeOnly : LINES.shortRunway;
     if (why) this.host.say(why, true);
     this.host.say(LINES.pickFlight, !why);
     this.show(
@@ -740,12 +740,17 @@ export class Screens {
       ["normal", "🌤️", "Normal", "59 °F at sea level, the standard day"],
       ["hot", "🔥", "Hot", "95 °F: thin air, longer takeoffs and weaker climbs, most of all at high airports"],
     ], (v) => (st.airTemp = v));
+    // The Blackbird takes a quarter of an hour to reach Mach 3: it can start up there.
+    const highPick = !aircraftById(p.selectedPlane).blackbird ? null : pickRow<"runway" | "high">("Start", st.highStart ? "high" : "runway", [
+      ["runway", "🛫", "On the runway", "Take off and climb: about 15 minutes to Mach 3"],
+      ["high", "🚀", "At Mach 3", "Already cruising, 80,000 feet above the airport"],
+    ], (v) => (st.highStart = v === "high"));
     this.show(
       h("div.free-pick", {}, [
         this.topBar("Free Flight", () => this.home()),
         this.rejoinBox(),
         resume,
-        h("div.free-options", {}, [walkToggle, groupBtn, timePick, airPick]),
+        h("div.free-options", {}, [walkToggle, groupBtn, highPick, timePick, airPick]),
         h("p.hint", {}, AIRPORTS.length > 30 ? `Pick an airport to take off from (${AIRPORTS.length} across the country):` : "Pick an airport to take off from:"),
         h("div.airport-find", {}, [mapBtn, finder]),
         grid,

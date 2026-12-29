@@ -552,6 +552,54 @@
   "speak": "The Osprey can't float. Let's find some flat ground."
  },
  {
+  "id": "d03ea4a8",
+  "who": "copilot",
+  "text": "The Blackbird flies only in Free Flight, so we'll take a playne for this charter.",
+  "speak": "The Blackbird flies only in Free Flight, so we'll take a plane for this charter."
+ },
+ {
+  "id": "a91d0076",
+  "who": "copilot",
+  "text": "Level off here and keep both afterburners lit. That's how we push through the sound barrier.",
+  "speak": "Level off here and keep both afterburners lit. That's how we push through the sound barrier."
+ },
+ {
+  "id": "8ad27147",
+  "who": "copilot",
+  "text": "We're supersonic. Now climb gently: the higher it goes, the faster it flies.",
+  "speak": "We're supersonic. Now climb gently: the higher it goes, the faster it flies."
+ },
+ {
+  "id": "8b0ec5b1",
+  "who": "copilot",
+  "text": "Mach three! That's more than thirty miles every minute.",
+  "speak": "Mach three! That's more than thirty miles every minute."
+ },
+ {
+  "id": "45bd787a",
+  "who": "copilot",
+  "text": "Eighty thousand feet. The sky is almost black up here, and you can see the curve of the Earth.",
+  "speak": "Eighty thousand feet. The sky is almost black up here, and you can see the curve of the Earth."
+ },
+ {
+  "id": "d7a94497",
+  "who": "copilot",
+  "text": "Slowing down from up here takes a while, so start down about two hundred miles before you land.",
+  "speak": "Slowing down from up here takes a while, so start down about two hundred miles before you land."
+ },
+ {
+  "id": "0b7c13dd",
+  "who": "copilot",
+  "text": "We're at eighty thousand feet and three times the speed of sound. Turn gently: up here, a turn takes a hundred miles.",
+  "speak": "We're at eighty thousand feet and three times the speed of sound. Turn gently: up here, a turn takes a hundred miles."
+ },
+ {
+  "id": "ddd2a000",
+  "who": "copilot",
+  "text": "Parachute out! That's how the Blackbird stops.",
+  "speak": "Parachute out! That's how the Blackbird stops."
+ },
+ {
   "id": "d0450d92",
   "who": "copilot",
   "text": "Splash! The Chinook can float on water, like a boat. Lift the lever to fly again!",
@@ -46546,5 +46594,17 @@
   "who": "copilot",
   "text": "The Osprey lifts off like a helicopter, then tilts its two giant rotors forward and flies on as an airplane, twice as fast as most helicopters.",
   "speak": "The Osprey lifts off like a helicopter, then tilts its two giant rotors forward and flies on as an airplane, twice as fast as most helicopters."
+ },
+ {
+  "id": "b9dcd61f",
+  "who": "copilot",
+  "text": "This is the Blackbird!",
+  "speak": "This is the Blackbird!"
+ },
+ {
+  "id": "a643c857",
+  "who": "copilot",
+  "text": "The Blackbird is the fastest jet ever flown: more than three times the speed of sound, so high up that the sky turns black.",
+  "speak": "The Blackbird is the fastest jet ever flown: more than three times the speed of sound, so high up that the sky turns black."
  }
 ]

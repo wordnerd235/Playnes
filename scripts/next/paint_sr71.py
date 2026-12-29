@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mil_paint import *
 from cabin_paint import Box, W_, Y_, G_, C_, R_
 src, dst = sys.argv[1:3]; I = json.load(open(src[:-4] + ".json")); OUT, IN = I["OUT"], I["IN"]; rng = np.random.default_rng(71); S0, HY = I["S0"], I["HY"]
-SKIN, WARM, COOL, EDGE = "#202328", "#26272a", "#1d2127", "#15161a"; JOIN, LITE = (13, 14, 16), (58, 62, 68); RED, WHITE = "#8e2b2b", (176, 180, 184)
+SKIN, WARM, COOL, EDGE = "#1e2632", "#222a36", "#1a222e", "#13171f"; JOIN, LITE = (13, 14, 16), (58, 62, 68); RED, WHITE = "#8e2b2b", (176, 180, 184)
 TOP = lambda s: np.interp(s, [0, .5, 1, 2, 3, 3.45, 4, 5, 6, 7.2, 18, 22, 26, 28.8, 30.2, 31.2, 31.8], [2.372, 2.5, 2.62, 2.82, 2.97, 3.035, 3.12, 3.27, 3.385, 3.45, 3.45, 3.42, 3.38, 3.27, 3.08, 2.9, 2.79])
 BOT = lambda s: np.interp(s, [0, .5, 1, 2, 3.5, 9, 15.5, 24, 27, 29, 30.5, 31.8], [2.362, 2.23, 2.15, 2.05, 1.97, 1.92, 1.87, 1.8, 1.84, 2.09, 2.42, 2.76])
 CHINE = lambda s: np.interp(s, [0, .5, 1, 2, 3, 4, 5, 6, 7, 8, 14.6, 15.1, 15.6, 16.1, 17.6, 18.4], [.012, .35, .56, .9, 1.2, 1.43, 1.62, 1.76, 1.88, 1.95, 1.95, 1.97, 2.1, 2.375, 3.25, 3.72])
@@ -17,7 +17,7 @@ ITE = lambda x: np.interp(x, [0, 1, 2.85, 3.47], [30.45, 30.4, 29.95, 28.85])
 def skin(rng, shape, k):
     """Blue-black paint gone grey here and there with heat; streaks run back with the wind."""
     h, w = shape; f = zoom(gaussian_filter(rng.standard_normal((h // 8 + 2, w // 8 + 2)), (k * .012, k * .05)), 8, order=1)[:h, :w]; f /= f.std(); g = zoom(gaussian_filter(rng.standard_normal((h // 6 + 2, w // 6 + 2)), k * .05), 6, order=1)[:h, :w]; g /= g.std()
-    a = lay(SKIN, (WARM, np.clip(.5 + .35 * g, 0, 1) * .8), (COOL, np.clip(.4 - .4 * g, 0, 1) * .7)); return a * (1 + .022 * f + .012 * g)[..., None], np.clip(156 + 3 * f + 2 * g, 140, 172)
+    a = lay(SKIN, (WARM, np.clip(.5 + .35 * g, 0, 1) * .8), (COOL, np.clip(.4 - .4 * g, 0, 1) * .7)); return a * (1 + .022 * f + .012 * g)[..., None], np.clip(206 + 3 * f + 2 * g, 190, 222)
 class Skin(View):
     """The same, with the distance back from the nose `s` in place of z."""
     def q(v, s, a): return v.p(S0 - s, a)
@@ -207,5 +207,6 @@ def inside():
 
 def materials(g):
     return gltf(g, outside(), inside(), src, {"cabinGlass": dict(doubleSided=True, alphaMode="BLEND", pbrMetallicRoughness=dict(baseColorFactor=[.3, .36, .42, .24], metallicFactor=.7, roughnessFactor=.04)),
-        "burner": dict(doubleSided=True, alphaMode="BLEND", pbrMetallicRoughness=dict(baseColorFactor=[.75, .6, 1, .38], metallicFactor=0, roughnessFactor=1), emissiveFactor=[.75, .55, 1])})
+        "burner": dict(doubleSided=True, alphaMode="BLEND", pbrMetallicRoughness=dict(baseColorFactor=[.3, .16, .5, .15], metallicFactor=0, roughnessFactor=1), emissiveFactor=[.5, .32, .85]),
+        "burnerCore": dict(doubleSided=True, alphaMode="BLEND", pbrMetallicRoughness=dict(baseColorFactor=[.6, .3, .1, .34], metallicFactor=0, roughnessFactor=1), emissiveFactor=[1, .5, .16])})
 if __name__ == "__main__": n, tris, draws = pack(src, dst, materials); print(f"sr71: {n // 1024} KB, {tris} triangles, {draws} draws")

@@ -40,6 +40,7 @@ new GLTFLoader().load(`../${new URLSearchParams(location.search).get("dir") === 
   const m = g.scene;
   const burner = m.getObjectByName("burner");
   if (burner) burner.visible = false;
+  for (const x of ["burnerL", "burnerR", "chute", "ladder"]) { const o = m.getObjectByName(x); if (o) m.getObjectByName(x).parent.remove(o); } // (parked)
   scene.add(m);
   const box = new THREE.Box3().setFromObject(m);
   const size = box.getSize(new THREE.Vector3());

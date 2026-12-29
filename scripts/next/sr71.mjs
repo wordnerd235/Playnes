@@ -47,12 +47,13 @@ export function buildSR71(ac, kit) {
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, ease = (t) => { const q = clamp(t, 0, 1); return q * q * (3 - 2 * q); };
   const P = (x, h, s) => V(x, h - HY, S0 - s), UP = () => V(0, 1, 0), DOWN = () => V(0, -1, 0);
   const X0 = MATERIALS.length;
-  const XMAT = { glass: X0, fabric: X0 + 1, display: X0 + 2, skin: X0 + 3, matte: X0 + 3, outside: X0 + 4, inside: X0 + 5, burner: X0 + 6 };
+  const XMAT = { glass: X0, fabric: X0 + 1, display: X0 + 2, skin: X0 + 3, matte: X0 + 3, outside: X0 + 4, inside: X0 + 5, burner: X0 + 6, core: X0 + 7 };
   const two = (name, metallicFactor, roughnessFactor) => ({ name, pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], metallicFactor, roughnessFactor }, doubleSided: true });
   const extraMaterials = [
     { name: "cabinGlass", pbrMetallicRoughness: { baseColorFactor: [0.3, 0.36, 0.42, 0.3], metallicFactor: 0.8, roughnessFactor: 0.05 }, alphaMode: "BLEND", doubleSided: true },
     two("fabric", 0, 0.85), { ...two("display", 0, 1), extensions: { KHR_materials_unlit: {} } }, two("skin", 0.2, 0.5), two("playne", 1, 1), two("cabin", 1, 1),
     { name: "burner", pbrMetallicRoughness: { baseColorFactor: [0.75, 0.6, 1, 0.38], metallicFactor: 0, roughnessFactor: 1 }, emissiveFactor: [0.75, 0.55, 1], alphaMode: "BLEND", doubleSided: true },
+    { name: "burnerCore", pbrMetallicRoughness: { baseColorFactor: [0.6, 0.3, 0.1, 0.34], metallicFactor: 0, roughnessFactor: 1 }, emissiveFactor: [1, 0.5, 0.16], alphaMode: "BLEND", doubleSided: true },
   ];
   const nodes = {}, white = C("#ffffff"), rig = { retractDeg: {}, wheelRadius: {} };
   const cPaint = C(ac.livery.body), cMetal = C("#8b9196"), cRod = C("#e3e6e9");
@@ -211,7 +212,7 @@ export function buildSR71(ac, kit) {
       for (let i = 0; i < 8; i++) { const a = (i / 8) * 2 * Math.PI, q = (r) => V(xe * sd + Math.sin(a) * r, Y(he) + Math.cos(a) * r, Z(26.85)); add("body", part(cylinderBetween(q(0.12), q(0.58), 0.011, 6), MAT.metal, C("#6a5a4c"))); }
       // The afterburner's flame: a long blue-violet jet with its row of bright shock diamonds.
       const f = [part(lathe([[0.5, 0.2], [0.53, -0.5], [0.46, -2], [0.3, -4.4], [0.02, -7]], 20), XMAT.burner, C("#8f6cff"), { noAO: true, noOcclude: true }), part(lathe([[0.36, 0.2], [0.34, -0.8], [0.2, -2.6], [0.02, -4.6]], 16), XMAT.burner, C("#c9b6ff"), { noAO: true, noOcclude: true })];
-      for (let k = 0; k < 6; k++) { const z = -0.7 - k * 0.86, r = 0.26 * 0.86 ** k; f.push(part(lathe([[0.002, z + 0.36 * 0.92 ** k], [r, z], [0.002, z - 0.3 * 0.92 ** k]], 14), XMAT.burner, C("#fff0d8"), { noAO: true, noOcclude: true })); }
+      for (let k = 0; k < 6; k++) { const z = -0.7 - k * 0.86, r = 0.26 * 0.86 ** k; f.push(part(lathe([[0.002, z + 0.36 * 0.92 ** k], [r, z], [0.002, z - 0.3 * 0.92 ** k]], 14), XMAT.core, C("#fff0d8"), { noAO: true, noOcclude: true })); }
       const m = cen(28.6); nodes["burner" + (sd > 0 ? "L" : "R")] = { parts: f, translation: [m.x * sd, m.y, m.z], rotation: [0, 0, 0, 1], moving: true };
     }
   }
@@ -450,7 +451,7 @@ export function buildSR71(ac, kit) {
   // (The spikes and the attitude ball are laid on their pictures in their own space.)
   for (const n of ["spikeL", "spikeR"]) for (const pt of nodes[n].parts) { layOn(pt, pt.spikeTex); pt.laid = true; }
   for (const pt of nodes.attBall.parts) { layOn(pt, pt.ballTex); pt.laid = true; }
-  finish(kit, nodes, { OUT, IN, X: XMAT, keep: [XMAT.glass, XMAT.burner, MAT.navRed, MAT.navGreen, MAT.white], insideOf: (pt) => !!pt.cockpit });
+  finish(kit, nodes, { OUT, IN, X: XMAT, keep: [XMAT.glass, XMAT.burner, XMAT.core, MAT.navRed, MAT.navGreen, MAT.white], insideOf: (pt) => !!pt.cockpit });
   if (process.env.OUT_DIR) writeFileSync(join(process.env.OUT_DIR, "sr71.json"), JSON.stringify({ id: "sr71", OUT, IN, SPOTS, IN_SPOTS, livery: ac.livery, S0, HY, MID, GAUGES, panel: { k: PK, top: PTOP, h: PH, w: PW } }));
   return { nodes, extraMaterials, rig };
 }

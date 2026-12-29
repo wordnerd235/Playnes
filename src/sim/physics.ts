@@ -5,6 +5,7 @@
 // Position is kept as lat/lon (degrees) + ellipsoid height (meters).
 
 import type { AircraftDef } from "../data/aircraft.ts";
+import { BLACKBIRD_ACCEL, BLACKBIRD_BURNER, BLACKBIRD_DRAG_K, BLACKBIRD_INDUCED_K, BLACKBIRD_LAPSE, BLACKBIRD_LIFTOFF_KT, CHUTE_DROP_KT, blackbirdBank, chuteDecel, machDrag, machLiftDrag, ramThrust, spillDrag } from "./blackbird.ts";
 import { DEG, KT, approach, clamp, metersPerDegree, wrap360 } from "./geo.ts";
 
 export const G = 9.80665;
@@ -50,6 +51,8 @@ export interface FlightState {
   /** "Weight in the controls": how fast it is rolling and pitching right now, degrees a second. */
   rollV?: number;
   pitchV?: number;
+  /** The Blackbird's parachute: 0 = packed, up to 1 = full (it blooms over a second); -1 = used and let go. */
+  chute?: number;
 }
 
 export interface Commands {
@@ -72,6 +75,8 @@ export interface Commands {
   rudder?: number;
   /** F-16 after touchdown: hold the nose high so the air slows it ("aerobraking"). */
   aerobrake?: boolean;
+  /** The Blackbird's parachute, after touchdown. */
+  chute?: boolean;
 }
 
 export type FlightEvent =
@@ -82,7 +87,8 @@ export type FlightEvent =
   | { type: "stall" }
   | { type: "stall-recovered" }
   | { type: "stick-pusher" }
-  | { type: "bounce"; sinkFpm: number };
+  | { type: "bounce"; sinkFpm: number }
+  | { type: "chute"; out: boolean };
 
 export interface StepEnv {
   /** Ellipsoid height of the ground under the aircraft, meters. */
@@ -155,6 +161,8 @@ export interface Perf {
   speedbrakes: boolean;
   /** Fighter: forward stick sets a dive angle (full forward = nearly straight down). */
   diveByAngle: boolean;
+  /** The Blackbird: its own thrust, drag and limits (blackbird.ts). */
+  blackbird: boolean;
   /** Fly-by-wire with envelope protection: it won't stall even with "real stalls" on. */
   protectedEnvelope: boolean;
   /** A stick pusher shoves the nose down just before the stall (the PC-12). */
@@ -234,6 +242,10 @@ function speedShape(kind: AircraftDef["kind"], tas: number, h: number, cruiseTas
 export const BURNER_LEVER = 0.9;
 /** Thrust without the afterburner, as a share of the most (17,000 of 29,000 lb). */
 const DRY_THRUST = 0.59;
+/** Where the afterburners light on this playne's lever (1.1 = it has none). */
+export function burnerLever(p: Pick<Perf, "kind" | "blackbird">): number {
+  return p.blackbird ? BLACKBIRD_BURNER : p.kind === "fighter" ? BURNER_LEVER : 1.1;
+}
 /** Share of the engine's full thrust at a lever setting. */
 export function leverThrust(kind: AircraftDef["kind"], lever: number): number {
   if (kind !== "fighter") return lever;
@@ -253,11 +265,30 @@ export function perfFor(ac: AircraftDef): Perf {
   // (The book's numbers are for a standard day, whatever today's air is.)
   const today = warmer;
   warmer = 0;
+  if (ac.blackbird) {
+    warmer = today;
+    return blackbirdPerf(ac);
+  }
   try {
     return calibrate(ac);
   } finally {
     warmer = today;
   }
+}
+
+/** The Blackbird: straight from its real figures (blackbird.ts), nothing to work out from a climb and a cruise. */
+function blackbirdPerf(ac: AircraftDef): Perf {
+  const vstall = ac.vstall * KT;
+  return {
+    vr: ac.vr * KT, vapp: ac.vapp * KT, vclimb: ac.vclimb * KT, vstall, bookStall: false, vstalls: [vstall, vstall, vstall, vstall],
+    vmo: ac.vmo * KT, mmo: ac.mmo, cruiseTas: ac.cruiseKt * KT, speedLimit: ac.vmo * KT * 0.95,
+    accel: BLACKBIRD_ACCEL, lapse: BLACKBIRD_LAPSE, dragK: BLACKBIRD_DRAG_K, inducedK: BLACKBIRD_INDUCED_K, glideRatio: 10, windmillK: 0,
+    rollLag: 0.45, pitchLag: 0.6, takeoffPush: 0.88, brakeG: 0.2, spoilerG: 0, fixedGear: false, rollRate: ac.rollRate,
+    speedbrakes: false, diveByAngle: false, blackbird: true, kind: ac.kind, protectedEnvelope: true, stickPusher: false,
+    span: ac.shape.span, propSwing: 0, reversers: false, reverserShare: 0,
+    climbMax: ac.climbFpm * FT_PER_MIN, ceiling: ac.ceilingFt * 0.3048, descentMax: 15000 * FT_PER_MIN,
+    gammaRate: 5, maxPathSin: 0.5, gLimit: 2.5, gNeg: 0.5,
+  };
 }
 
 function calibrate(ac: AircraftDef): Perf {
@@ -334,6 +365,7 @@ function calibrate(ac: AircraftDef): Perf {
     rollRate: ac.rollRate,
     speedbrakes: ac.kind === "jet" || ac.kind === "fighter",
     diveByAngle: ac.kind === "fighter",
+    blackbird: false,
     kind: ac.kind,
     protectedEnvelope: !!ac.flyByWire,
     stickPusher: ac.id === "pc12",
@@ -358,6 +390,7 @@ function calibrate(ac: AircraftDef): Perf {
 
 /** Engine thrust (as acceleration) at a speed, height and lever setting. */
 export function thrustAccel(p: Perf, throttle: number, tas: number, h: number): number {
+  if (p.blackbird) return p.accel * throttle * densityRatio(h) ** p.lapse * ramThrust(tas / speedOfSound(h));
   return p.accel * leverThrust(p.kind, throttle) * densityRatio(h) ** p.lapse * speedShape(p.kind, tas, h, p.cruiseTas);
 }
 
@@ -379,7 +412,7 @@ export function stallMargin(s: FlightState, p: Perf): number {
 
 /** How far past Vmo/Mmo (0 = at or under, 1 = well over). */
 function overspeed(p: Perf, ias: number, mach: number): number {
-  return clamp(Math.max((ias - p.vmo) / (0.04 * p.vmo), p.mmo < 1 ? (mach - p.mmo) / 0.015 : -1), 0, 1);
+  return clamp(Math.max((ias - p.vmo) / (0.04 * p.vmo), p.mmo < 1 ? (mach - p.mmo) / 0.015 : p.blackbird ? (mach - p.mmo) / 0.05 : -1), 0, 1);
 }
 
 /** Deceleration from fully extended speedbrakes, m/s². */
@@ -398,6 +431,11 @@ const HARD_TURN = 0.04;
 function dragAccel(s: FlightState, p: Perf, n = 1): number {
   const sigma = densityRatio(s.alt);
   const eas2 = Math.max(sigma * s.speed * s.speed, (p.vstall * 0.8) ** 2);
+  if (p.blackbird) {
+    const mach = s.speed / speedOfSound(s.alt);
+    const parasite = sigma * s.speed * s.speed * p.dragK * dragFactor(s, p) * machDrag(mach), making = s.onGround ? 0 : (p.inducedK * machLiftDrag(mach) * n * n) / eas2;
+    return (parasite + making) * (1 + spillDrag(mach, s.throttle));
+  }
   const lift = p.kind === "fighter" ? n * n * (1 + HARD_TURN * Math.max(0, n - 2) ** 2) : n * n;
   // (At idle the air turns the propeller; from a fifth of the power it pulls again.)
   const windmill = s.onGround ? 0 : p.windmillK * clamp(1 - s.throttle / 0.2, 0, 1);
@@ -463,6 +501,8 @@ const NOSE_SETTLE = 0.9;
 
 /** Angle between the nose and the flight path: more at low speed, less with flaps. */
 function angleOfAttack(ias: number, flaps: number, p: Perf): number {
+  // (A delta with no flaps flies nose high: 10 degrees coming in to land, 5 cruising at Mach 3.)
+  if (p.blackbird) return clamp((10 * p.vapp) / Math.max(ias, 1), 0, 14);
   return clamp(5 * (p.vapp / Math.max(ias, 1)) ** 2 - flaps * 0.8, -1, 14);
 }
 
@@ -503,8 +543,17 @@ export function step(s: FlightState, cmd: Commands, p: Perf, env: StepEnv, dt: n
     const rolling = (env.surface === "grass" ? 0.05 : 0.015) * G + cmd.brake * (p.brakeG + p.spoilerG * spoilers) * G;
     const reverser = cmd.reverse && p.reversers && s.speed > 12 ? REVERSER_DECEL * p.reverserShare : 0;
     // F-16 aerobraking: nose held high after touchdown, the whole underside braking on the air.
-    const aero = env.realism && cmd.aerobrake && p.kind === "fighter" && s.speed > 25 ? 0.13 * G * clamp(s.pitch / 13, 0, 1) * clamp(s.speed / p.vapp, 0, 1.2) ** 2 : 0;
-    const a = thrust - drag - aero - (s.speed > 0.1 ? rolling + reverser : 0);
+    const aero = !p.blackbird && env.realism && cmd.aerobrake && p.kind === "fighter" && s.speed > 25 ? 0.13 * G * clamp(s.pitch / 13, 0, 1) * clamp(s.speed / p.vapp, 0, 1.2) ** 2 : 0;
+    // The Blackbird's parachute: out once it has landed, let go again before it stops.
+    if (cmd.chute && (s.chute ?? 0) >= 0 && ias > CHUTE_DROP_KT * KT) {
+      if (!s.chute) events.push({ type: "chute", out: true });
+      s.chute = Math.min(1, (s.chute ?? 0) + dt / 1.2);
+    } else if ((s.chute ?? 0) > 0) {
+      s.chute = -1;
+      events.push({ type: "chute", out: false });
+    }
+    const chute = (s.chute ?? 0) > 0 ? s.chute! ** 2 * chuteDecel(ias) : 0;
+    const a = thrust - drag - aero - chute - (s.speed > 0.1 ? rolling + reverser : 0);
     s.speed = Math.max(0, s.speed + a * dt);
     s.bank = approach(s.bank, 0, 20 * dt);
     s.gamma = 0;
@@ -527,20 +576,21 @@ export function step(s: FlightState, cmd: Commands, p: Perf, env: StepEnv, dt: n
     }
 
     // Rotation: pulling back once near rotation speed raises the nose; enough nose-up + speed = liftoff.
-    const aerobraking = env.realism && cmd.aerobrake && p.kind === "fighter" && s.speed > 25;
+    const aerobraking = !p.blackbird && env.realism && cmd.aerobrake && p.kind === "fighter" && s.speed > 25;
     if (aerobraking) {
       s.pitch = approach(s.pitch, 13, 4 * dt);
     } else if (cmd.rotate && ias >= p.vr * 0.95) {
-      s.pitch = approach(s.pitch, 9, 3.5 * dt);
+      s.pitch = approach(s.pitch, p.blackbird ? 10 : 9, (p.blackbird ? 2.5 : 3.5) * dt);
     } else {
       s.pitch = approach(s.pitch, 0, 3 * dt);
     }
-    if (s.pitch >= 6 && ias >= p.vr && !aerobraking) {
+    if (s.pitch >= 6 && ias >= (p.blackbird ? BLACKBIRD_LIFTOFF_KT * KT : p.vr) && !aerobraking) {
       // Off the ground a little at a time, with the nose just where it was: the climb and the flying attitude
       // follow from there (it used to jump to a 2 degree climb and a new attitude in one frame).
       s.onGround = false;
       s.gamma = 0.4;
       s.aloft = 0;
+      s.chute = 0;
       s.rollV = s.pitchV = 0;
       s.noseOff = s.pitch - (s.gamma + angleOfAttack(ias, s.flapsNow, p));
       events.push({ type: "liftoff" });
@@ -548,9 +598,9 @@ export function step(s: FlightState, cmd: Commands, p: Perf, env: StepEnv, dt: n
   } else {
     // Roll toward the commanded bank at the aircraft's roll rate.
     // No steeper than the g limit allows in a level turn (g = 1 / cos(bank)).
-    const bankMax = Math.min(85, Math.acos(1 / p.gLimit) / DEG);
+    const bankMax = p.blackbird ? blackbirdBank(mach) : Math.min(85, Math.acos(1 / p.gLimit) / DEG);
     // (The real F-16 rolls at 240 degrees a second; Easy keeps it at 180.)
-    const rollRate = env.realism && p.kind === "fighter" ? Math.max(p.rollRate, 240) : p.rollRate;
+    const rollRate = env.realism && p.kind === "fighter" && !p.blackbird ? Math.max(p.rollRate, 240) : p.rollRate;
     const wantBank = clamp(cmd.targetBank, -bankMax, bankMax);
     if (env.heavy) {
       s.rollV = weighty(s.rollV ?? 0, wantBank - s.bank, rollRate, rollRate, p.rollLag, dt);

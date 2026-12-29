@@ -33,6 +33,8 @@ export interface HudData {
   speedKt: number;
   /** Speed over the ground (airspeed plus the wind), knots. */
   groundKt: number;
+  /** The Blackbird: how many times the speed of sound (shown beside the ground speed). */
+  mach?: number;
   /** Free Flight wind, e.g. "wind 15 kt from W" (null = calm). */
   windText?: string | null;
   altFt: number;
@@ -828,7 +830,7 @@ export class Hud {
   update(d: HudData): void {
     // Only changed values are written (see dom.ts): this runs every frame.
     setText(this.speed, String(Math.round(d.speedKt)));
-    setText(this.groundSpeed, `ground ${Math.round(d.groundKt)}`);
+    setText(this.groundSpeed, d.mach !== undefined && d.mach >= 0.8 ? `Mach ${d.mach.toFixed(2)}` : `ground ${Math.round(d.groundKt)}`);
     const wt = d.windText ?? "";
     setText(this.windLine, wt);
     if (this.windLine.hidden !== !wt) this.windLine.hidden = !wt;

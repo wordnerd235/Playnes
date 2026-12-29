@@ -72,7 +72,7 @@ const SOLO_QUIET = new Set<Line>([
  *  landings and fun facts are still spoken). */
 const FREE_QUIET = new Set<Line>([
   ...SOLO_QUIET, LINES.freeIntro, LINES.pullToTakeoff, LINES.mapAutopilot, LINES.landingHelp, LINES.routeCleared,
-  LINES.heliLiftoff,
+  LINES.heliLiftoff, LINES.blackbirdLevel, LINES.blackbirdClimb, LINES.blackbirdDown,
 ]);
 
 /** Runway surfaces sit this far above the runway's slope (so wheels sit on the paint). */
@@ -205,6 +205,8 @@ export interface FlightDeps {
   firstLanding?: (code: string) => boolean;
   /** Free Flight: start outside, standing beside the playne (walk to the door to climb in). */
   walkStart?: boolean;
+  /** The Blackbird: start cruising at 80,000 feet instead of on the runway. */
+  highStart?: boolean;
   /** Flying with friends (Free Flight): the group, if you're in one. */
   net?: NetSession | null;
   /** Flying with friends: start this many places further along the runway (so playnes don't overlap). */
@@ -583,7 +585,7 @@ export class FlightSession {
     void this.view.loadPilot(loadLook()); // your own avatar in the pilot's seat (in the background)
     if (this.destroyed) return;
 
-    this.d.audio.startEngine(this.ac.tiltrotor ? "tiltrotor" : this.ac.kind);
+    this.d.audio.startEngine(this.engineKind);
     this.d.hud.show(fromAp.code, toAp.code);
     // Lessons stay at one airport: no trip bar; and no radio button where there's no call to make.
     this.d.hud.setRouteShown(m.kind === "charter");
@@ -1448,7 +1450,7 @@ export class FlightSession {
     void this.view.loadPilot(loadLook()); // your own avatar in the pilot's seat (in the background)
     if (this.destroyed) return;
     for (const r of this.allRunways) if (r !== startRwy) this.addRunwayVisuals(r);
-    this.d.audio.startEngine(this.ac.tiltrotor ? "tiltrotor" : this.ac.kind);
+    this.d.audio.startEngine(this.engineKind);
     this.d.hud.show("FREE", "—");
     this.d.hud.setRouteShown(this.navTarget !== null);
     this.d.hud.setSandbox(true);
@@ -1462,8 +1464,34 @@ export class FlightSession {
     }
     this.wind = pickWind(this.d.wind ?? "off");
     if (resume) this.applySnapshot(resume);
+    else if (this.d.highStart && this.ac.blackbird) this.startHigh();
     else if (this.d.walkStart) this.walkStartPending = true;
     else void this.say(LINES.freeIntro);
+  }
+
+  /** The Blackbird, already cruising above the airport: 80,000 feet and Mach 3 (from the ground it takes a quarter of an hour). */
+  private startHigh(): void {
+    const alt = 80_000 * FT - this.dep.mslOffset;
+    this.applySnapshot({
+      v: 1, aircraft: this.ac.id, airport: this.dep.airport.code, worldKind: this.d.world.kind, refHeight: this.dep.hEnd,
+      lat: this.s.lat, lon: this.s.lon, alt, heading: this.s.heading, pitch: 5, bank: 0, gamma: 0, speed: 3 * speedOfSound(alt), vs: 0,
+      throttle: 0.85, flaps: 0, gearDown: false, onGround: false, navTarget: null, landedAt: null, from: null, savedAt: 0,
+    });
+    this.lastMach = 3;
+    this.said.add("bbClimb").add("bbMach3").add("bbLevel");
+    void this.say(LINES.blackbirdHigh);
+  }
+
+  /** The Blackbird: how to get it up to Mach 3, and to come back in time. */
+  private blackbirdHints(mach: number): void {
+    const s = this.s;
+    if (s.onGround || this.timed) return;
+    const ft = s.alt / FT;
+    if (ft > 26_000 && mach > 0.8 && mach < 1) this.sayOnce("bbLevel", LINES.blackbirdLevel);
+    if (mach > 1.25 && ft < 60_000) this.sayOnce("bbClimb", LINES.blackbirdClimb);
+    if (mach > 3) this.sayOnce("bbMach3", LINES.blackbirdMach3);
+    if (ft > 79_000 && mach > 2.5 && this.time > 25) this.sayOnce("bbTop", LINES.blackbirdTop);
+    if (mach > 1.8 && this.d.controls.state.throttle < 0.3) this.sayOnce("bbDown", LINES.blackbirdDown);
   }
 
   /** Where the Free Flight is right now (null when not in a resumable state). */
@@ -1577,7 +1605,7 @@ export class FlightSession {
     }
     if (!this.arrivedRunway) return;
     this.lineUp(this.arrivedRunway);
-    this.d.audio.startEngine(this.ac.tiltrotor ? "tiltrotor" : this.ac.kind);
+    this.d.audio.startEngine(this.engineKind);
     this.paused = false;
   }
 
@@ -1668,6 +1696,10 @@ export class FlightSession {
     return isHelicopter(this.ac);
   }
 
+  private get engineKind(): Parameters<Audio["startEngine"]>[0] {
+    return this.ac.tiltrotor ? "tiltrotor" : this.ac.blackbird ? "blackbird" : this.ac.kind;
+  }
+
   /** The Osprey: a helicopter whose rotors tilt forward (tiltrotor.ts). */
   private get tilt(): boolean {
     return !!this.ac.tiltrotor;
@@ -1696,6 +1728,7 @@ export class FlightSession {
       // Just the boom and the vapour cone: no co-pilot line (the owner's call).
     }
     this.lastMach = mach;
+    if (this.ac.blackbird) this.blackbirdHints(mach);
     const c = this.d.controls.state;
     const p = this.p;
     const read = this.groundAt(s);
@@ -1807,11 +1840,11 @@ export class FlightSession {
     if (this.d.realism) {
       cmd.rudder = c.slide;
       // F-16: after touchdown, stick back at idle holds the nose up to brake on the air.
-      cmd.aerobrake = this.ac.kind === "fighter" && s.onGround && c.pitch > 0.3 && c.throttle < 0.3 && this.time - this.liftoffAt > 8;
+      cmd.aerobrake = this.ac.kind === "fighter" && !this.ac.blackbird && s.onGround && c.pitch > 0.3 && c.throttle < 0.3 && this.time - this.liftoffAt > 8;
     }
     // Turning back from the edge: a firm banked turn (the gentle helper is far too slow at speed).
     if (edgeErr !== null) {
-      const maxBank = this.ac.kind === "fighter" ? 75 : 60;
+      const maxBank = this.ac.kind === "fighter" && !this.ac.blackbird ? 75 : 60;
       cmd.targetBank = clamp(edgeErr * 1.5, -maxBank, maxBank);
     }
     this.slowingDown(cmd, landingZone, c.throttle);
@@ -1864,7 +1897,7 @@ export class FlightSession {
           continue;
         }
         this.onFreeTouchdown(e.sinkFpm, overRunway, near);
-        if (this.d.realism && this.ac.kind === "fighter" && this.time - this.liftoffAt > 8) this.sayOnce("aerobrakeTip", LINES.aerobrake);
+        if (this.d.realism && this.ac.kind === "fighter" && !this.ac.blackbird && this.time - this.liftoffAt > 8) this.sayOnce("aerobrakeTip", LINES.aerobrake);
       }
     }
     if (!wasGround && !s.onGround) this.airborneTime += dt;
@@ -2015,10 +2048,12 @@ export class FlightSession {
     const s = this.s;
     // The offline maps' own area, or (3D map) a generous box around the lower 48 states.
     const B = areaAt(s.lat, s.lon) ?? { south: 21.5, north: 52.5, west: -128, east: -64 };
+    // (The Blackbird at Mach 3 needs 90 km to turn: it starts back sooner, as far as the map's size allows.)
+    const early = this.ac.blackbird ? Math.min((s.speed * s.speed) / 9.81 / 111_000, (B.north - B.south) / 4, (B.east - B.west) / 4) : 0;
     const inside = (m: number) => s.lat > B.south + m && s.lat < B.north - m && s.lon > B.west + m && s.lon < B.east - m;
     const home = bearing(s, { lat: (B.north + B.south) / 2, lon: (B.east + B.west) / 2 });
     const err = angleDiff(home, s.heading);
-    if (!this.edgeActive && !s.onGround && !inside(0.06) && Math.abs(err) > 90) {
+    if (!this.edgeActive && !s.onGround && !inside(0.06 + early) && Math.abs(err) > 90) {
       this.edgeActive = true;
       if (this.time - this.edgeSaidAt > 30) {
         this.edgeSaidAt = this.time;
@@ -2156,9 +2191,11 @@ export class FlightSession {
         cmd.spoilers = 1;
         cmd.reverse = s.speed > 40 * KT;
         if (this.arrival || this.fieldStop) cmd.throttle = 0;
+        // The Blackbird's big parachute, from 80 knots up (or already out).
+        if (this.ac.blackbird) cmd.chute = s.speed > 80 * KT || (s.chute ?? 0) > 0;
         if (!this.said.has("autobrake") && s.speed > 50 * KT) {
           this.said.add("autobrake");
-          void this.say(p.reversers ? LINES.reversers : LINES.brakesOn);
+          void this.say(this.ac.blackbird ? LINES.blackbirdChute : p.reversers ? LINES.reversers : LINES.brakesOn);
         }
       }
       if (s.speed < 5 * KT) this.said.delete("autobrake");
@@ -2322,7 +2359,7 @@ export class FlightSession {
       this.onCrashed(this.nearestAirport());
       return;
     }
-    this.d.audio.startEngine(this.ac.tiltrotor ? "tiltrotor" : this.ac.kind);
+    this.d.audio.startEngine(this.engineKind);
     this.startFreeAt(this.nearestAirport());
   }
 
@@ -2372,7 +2409,7 @@ export class FlightSession {
     this.crashAsked = false;
     this.setPhase("free");
     this.hudPrompt(null);
-    this.d.audio.startEngine(this.ac.tiltrotor ? "tiltrotor" : this.ac.kind);
+    this.d.audio.startEngine(this.engineKind);
     this.paused = false;
   }
 
@@ -2384,7 +2421,7 @@ export class FlightSession {
 
   /** Free Flight, after an emergency landing: start again on the nearest airport's runway. */
   flyFromNearest(): void {
-    this.d.audio.startEngine(this.ac.tiltrotor ? "tiltrotor" : this.ac.kind);
+    this.d.audio.startEngine(this.engineKind);
     this.startFreeAt(this.nearestAirport());
     this.paused = false;
   }
@@ -2495,7 +2532,7 @@ export class FlightSession {
         break;
       case "camera":
         // Chase → cockpit → passenger window → chase.
-        this.view.mode = this.view.mode === "chase" ? "cockpit" : this.view.mode === "cockpit" && this.ac.seats > 1 ? "window" : "chase";
+        this.view.mode = this.view.mode === "chase" ? "cockpit" : this.view.mode === "cockpit" && this.ac.seats > 1 && !this.ac.blackbird ? "window" : "chase";
         this.view.resetLook();
         break;
       case "help":
@@ -2570,7 +2607,7 @@ export class FlightSession {
 
   private autoFlapStep(): void {
     const s = this.s;
-    s.flaps = s.gearDown && indicated(s.speed, s.alt) < 240 * KT ? 3 : 0;
+    s.flaps = !this.ac.blackbird && s.gearDown && indicated(s.speed, s.alt) < 240 * KT ? 3 : 0;
   }
 
   /** Flaps out while going much too fast: bring them up a notch (flap load relief). */
@@ -3479,6 +3516,7 @@ export class FlightSession {
       speedKt: indicated(s.speed, s.alt) / KT,
       groundKt: groundVelocity(s.heading, s.speed * Math.cos(s.gamma * DEG), s.onGround ? null : this.wind).speed / KT,
       windText: this.mission.kind === "sandbox" ? this.windText() : null,
+      mach: this.ac.blackbird && !s.onGround ? s.speed / speedOfSound(s.alt) : undefined,
       altFt: inCruise ? this.cruiseFt + this.cruise.altOffset / FT : altFt,
       aglFt: showAgl ? Math.max(0, aglFt) : null,
       // The map under the playne is still coarse: the figure is a guess (shown as "about").
@@ -3736,7 +3774,7 @@ export class FlightSession {
     // Back in your seat while a friend flies: their flight carries on, with the passenger view.
     if (this.copilot) this.d.hud.setRider(true);
     this.d.audio.sfx("thunk");
-    this.d.audio.startEngine(this.ac.tiltrotor ? "tiltrotor" : this.ac.kind);
+    this.d.audio.startEngine(this.engineKind);
     this.updateCamera(0);
   }
 

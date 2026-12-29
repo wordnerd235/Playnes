@@ -438,12 +438,12 @@ export class Audio {
     if (b && this.ctx) glide(b.gain, quiet ? 0 : 1, this.ctx.currentTime, quiet ? 0.4 : 0.15);
   }
 
-  startEngine(kind: "piston" | "turboprop" | "jet" | "fighter" | "helicopter" | "tiltrotor"): void {
+  startEngine(kind: "piston" | "turboprop" | "jet" | "fighter" | "helicopter" | "tiltrotor" | "blackbird"): void {
     if (!this.ctx || !this.master) return;
     this.stopEngine();
     const b = this.bus()!;
     glide(b.gain, 1, this.ctx.currentTime, 0.05);
-    this.engine = new EngineSound(this.ctx, b, kind === "fighter" ? "jet" : kind === "helicopter" || kind === "tiltrotor" ? "heli" : kind);
+    this.engine = new EngineSound(this.ctx, b, kind === "fighter" ? "jet" : kind === "blackbird" ? "ramjet" : kind === "helicopter" || kind === "tiltrotor" ? "heli" : kind);
   }
 
   /** `up`: the Osprey's rotors, 1 = straight up (helicopter), 0 = forward (big propellers). */
@@ -457,13 +457,13 @@ export class Audio {
   }
 
   /** A friend's engine, heard from a distance: update(throttle, level 0..1), then stop(). */
-  remoteEngine(kind: "piston" | "turboprop" | "jet" | "fighter" | "helicopter" | "tiltrotor"): RemoteEngine | null {
+  remoteEngine(kind: "piston" | "turboprop" | "jet" | "fighter" | "helicopter" | "tiltrotor" | "blackbird"): RemoteEngine | null {
     const ctx = this.ctx;
     if (!ctx || !this.master) return null;
     const level = ctx.createGain();
     level.gain.value = 0;
     level.connect(this.bus() ?? this.master);
-    const e = new EngineSound(ctx, level, kind === "fighter" ? "jet" : kind === "helicopter" || kind === "tiltrotor" ? "heli" : kind);
+    const e = new EngineSound(ctx, level, kind === "fighter" ? "jet" : kind === "blackbird" ? "ramjet" : kind === "helicopter" || kind === "tiltrotor" ? "heli" : kind);
     return {
       update: (throttle, lvl) => {
         e.update(throttle, 0);
@@ -508,7 +508,7 @@ class EngineSound {
   private whine: OscillatorNode | null = null;
   private whineGain: GainNode | null = null;
 
-  constructor(private ctx: AudioContext, dest: AudioNode, private kind: "piston" | "turboprop" | "jet" | "heli") {
+  constructor(private ctx: AudioContext, dest: AudioNode, private kind: "piston" | "turboprop" | "jet" | "ramjet" | "heli") {
     this.out = ctx.createGain();
     this.out.gain.value = 0;
     this.out.gain.linearRampToValueAtTime(0.5, ctx.currentTime + 1.5);
@@ -633,6 +633,13 @@ class EngineSound {
       glide(this.toneGain.gain, 0.05 + throttle * 0.07, t, k);
       glide(this.noiseFilter.frequency, 300 + throttle * 500, t, k);
       glide(this.noiseGain.gain, 0.12 + throttle * 0.15, t, k);
+    } else if (this.kind === "ramjet") {
+      // The Blackbird: two huge engines, a low whistle and a deep roar; with the afterburners lit it rumbles.
+      const lit = Math.max(0, Math.min(1, (throttle - 0.7) / 0.06));
+      glide(this.toneOsc.frequency, 1300 + throttle * 1500, t, k * 3);
+      glide(this.toneGain.gain, 0.012 + throttle * 0.012, t, k);
+      glide(this.noiseFilter.frequency, 320 + throttle * 1100 + lit * 500, t, k * 2);
+      glide(this.noiseGain.gain, 0.12 + throttle * 0.26 + lit * 0.2, t, k * 2);
     } else {
       glide(this.toneOsc.frequency, 2200 + throttle * 2600, t, k * 3);
       glide(this.toneGain.gain, 0.012 + throttle * 0.02, t, k);

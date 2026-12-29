@@ -186,7 +186,7 @@ export class FriendsView {
 
   /** Their engine, heard from where you are: louder close by, gone a few kilometres away. */
   private updateEngine(sh: Shown, s: NetState, dist: number): void {
-    const kind = AIRCRAFT.find((a) => a.id === s.ac)?.kind ?? "";
+    const ac = AIRCRAFT.find((a) => a.id === s.ac), kind = ac?.blackbird ? "blackbird" : ac?.kind ?? "";
     const on = !s.away && dist < 4000 && !!this.audio;
     if (sh.engine && (!on || sh.engineKind !== kind)) {
       sh.engine.stop();

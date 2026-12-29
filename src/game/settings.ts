@@ -62,6 +62,8 @@ export interface Settings {
   placeNames: boolean;
   /** Free Flight: start outside, beside the playne, as your avatar (walk to the door, climb in). */
   walkStart: boolean;
+  /** Free Flight in the Blackbird: start at 80,000 feet and Mach 3. */
+  highStart: boolean;
   /** Test2: the sun's time (midday as the main game, sunset, or now by the device clock). */
   timeOfDay?: "midday" | "sunset" | "night" | "now";
   /** Game controller stick sensitivity, 1 (gentle) to 10 (sharp); unset = 5. Left = the yoke,
@@ -103,6 +105,7 @@ export const DEFAULT_SETTINGS: Settings = {
   perfStats: false,
   placeNames: false,
   walkStart: false,
+  highStart: false,
 };
 
 /** The speed test always flies the same way, whatever was last picked, so that its results can be compared: this
@@ -142,6 +145,7 @@ const SAVED: { [K in Exclude<keyof Settings, "googleKey" | "ionToken">]-?: "yes/
   perfStats: "yes/no",
   placeNames: "yes/no",
   walkStart: "yes/no",
+  highStart: "yes/no",
   timeOfDay: ["midday", "sunset", "night", "now"],
   leftStick: [1, 10],
   rightStick: [1, 10],

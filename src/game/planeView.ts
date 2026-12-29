@@ -1,6 +1,7 @@
 // The player's plane on screen: model, moving control surfaces, blinking lights, ground
 // shadow, and the camera (chase / cockpit, with drag-to-look offsets).
 
+import { BLACKBIRD_BURNER, spikeSlide } from "../sim/blackbird.ts";
 import { nacelleOf } from "../sim/tiltrotor.ts";
 import { asset } from "../assets.ts";
 import { Cartesian3, Cartesian4, Cartographic, Color, Matrix3, Matrix4, Transforms } from "cesium";
@@ -76,7 +77,7 @@ export class PlaneView {
     const engine = this.world.engine;
     this.model = await engine.loadModel(asset(`models/${this.ac.id}.glb`), { minimumPixelSize: 48, maximumScale: 20000, ignoreForGround: true });
     this.model.onReady(() => {
-      for (const n of ["gear", "prop", "flapL", "flapR", "ailL", "ailR", "elevL", "elevR", "rudder", "beacon", "strobe", "rotorF", "rotorR", "nacelleL", "nacelleR", "proprotorL", "proprotorR", "bladeL0", "bladeL1", "bladeL2", "bladeR0", "bladeR1", "bladeR2", "rudderL", "rudderR", "gearL", "gearR", "gearN", "wheelL", "wheelR", "wheelN", "gearDoors", "brakeLU", "brakeLD", "brakeRU", "brakeRD", "spoilerL", "spoilerR", "slatL", "slatR", "burner", "pilot", "canopy", "needleIas", "needleAlt", "attBall", "attBall2", "attBall3", "attBall4", "propDisc", "door", "doorGlass", ...(RIGS[this.ac.id]?.cabin?.door.parts.map((p) => p.node) ?? []), ...(RIGS[this.ac.id]?.guestDoor?.parts.map((p) => p.node) ?? [])]) {
+      for (const n of ["gear", "prop", "flapL", "flapR", "ailL", "ailR", "elevL", "elevR", "rudder", "beacon", "strobe", "rotorF", "rotorR", "nacelleL", "nacelleR", "proprotorL", "proprotorR", "bladeL0", "bladeL1", "bladeL2", "bladeR0", "bladeR1", "bladeR2", "rudderL", "rudderR", "gearL", "gearR", "gearN", "wheelL", "wheelR", "wheelN", "gearDoors", "brakeLU", "brakeLD", "brakeRU", "brakeRD", "spoilerL", "spoilerR", "slatL", "slatR", "burner", "burnerL", "burnerR", "spikeL", "spikeR", "chute", "pilot", "canopy", "needleIas", "needleAlt", "attBall", "attBall2", "attBall3", "attBall4", "propDisc", "door", "doorGlass", ...(RIGS[this.ac.id]?.cabin?.door.parts.map((p) => p.node) ?? []), ...(RIGS[this.ac.id]?.guestDoor?.parts.map((p) => p.node) ?? [])]) {
         const node = this.model!.getNode(n) ?? null;
         this.nodes[n] = node;
         if (node) this.originals[n] = Matrix4.clone(node.originalMatrix);
@@ -338,6 +339,14 @@ export class PlaneView {
     const twist = this.ac.kind === "fighter" ? this.ail * 0.35 : 0;
     this.hinge("elevL", this.elev - twist);
     this.hinge("elevR", this.elev + twist);
+    if (this.ac.blackbird) {
+      // A delta: all four flaps behind the wing move together to climb and dive, and opposite ways to roll.
+      for (const side of ["L", "R"]) {
+        const roll = (side === "L" ? -1 : 1) * this.ail * 0.6, both = clamp(this.elev * 0.8 + roll, -20, 20);
+        this.hinge(`elev${side}`, both);
+        this.hinge(`ail${side}`, both);
+      }
+    }
     this.hinge("rudder", this.rud);
     this.hinge("rudderL", this.rud);
     this.hinge("rudderR", this.rud);
@@ -490,6 +499,7 @@ export class PlaneView {
       this.hinge(`spoiler${side}`, this.brakeT * 45); // jets: spoiler panels rise from the wing
       this.hinge(`brake${side}D`, -this.brakeT * 50);
     }
+    if (this.ac.blackbird) this.updateBlackbird(s, dt);
     // Afterburner: lights in the last tenth of the lever, flickering a little.
     if (n.burner && this.originals.burner) {
       const on = s.throttle > BURNER_LEVER;
@@ -497,6 +507,40 @@ export class PlaneView {
       if (on) {
         const k = 0.85 + 0.15 * Math.sin(this.time * 47) * Math.sin(this.time * 31) + (s.throttle - BURNER_LEVER) * 1.5;
         n.burner.matrix = Matrix4.multiply(this.originals.burner, Matrix4.fromScale(new Cartesian3(1, 1, k)), new Matrix4());
+      }
+    }
+  }
+
+  private lit = [0, 0];
+  /** The Blackbird: the spikes slide back into the inlets as it speeds up, the burners light one after the other, the parachute. */
+  private updateBlackbird(s: FlightState, dt: number): void {
+    const n = this.nodes, spike = RIGS[this.ac.id]?.spike, mach = s.speed / speedOfSound(s.alt);
+    if (spike) {
+      const d = spike.travel * spikeSlide(mach), at = Matrix4.fromTranslation(new Cartesian3(spike.axis[0] * d, spike.axis[1] * d, spike.axis[2] * d));
+      const other = Matrix4.fromTranslation(new Cartesian3(-spike.axis[0] * d, spike.axis[1] * d, spike.axis[2] * d));
+      if (n.spikeL && this.originals.spikeL) n.spikeL.matrix = Matrix4.multiply(at, this.originals.spikeL, new Matrix4());
+      if (n.spikeR && this.originals.spikeR) n.spikeR.matrix = Matrix4.multiply(other, this.originals.spikeR, new Matrix4());
+    }
+    const on = s.throttle > BLACKBIRD_BURNER;
+    for (const [i, name] of (["burnerL", "burnerR"] as const).entries()) {
+      // (The real ones never lit together: one engine's, then the other's.)
+      this.lit[i] = !on ? 0 : dt === 0 ? 1 : clamp(this.lit[i] + (i === 0 || this.lit[0] > 0.95 ? dt / 0.7 : 0), 0, 1);
+      const node = n[name], orig = this.originals[name];
+      if (!node || !orig) continue;
+      node.show = this.lit[i] > 0.05;
+      if (!node.show) continue;
+      // (In the thin air high up the flame spreads and fades longer.)
+      const k = this.lit[i] * (0.62 + ((s.throttle - BLACKBIRD_BURNER) / (1 - BLACKBIRD_BURNER)) * 0.38) * (0.96 + 0.04 * Math.sin(this.time * 47 + i * 2) * Math.sin(this.time * 31));
+      node.matrix = Matrix4.multiply(orig, Matrix4.fromScale(new Cartesian3(1, 1, k)), new Matrix4());
+    }
+    const c = s.chute ?? 0;
+    if (n.chute) {
+      n.chute.show = c > 0;
+      if (c > 0 && this.originals.chute) {
+        // Pulled out long and thin, then it blooms, and sways a little behind.
+        const w = 0.12 + 0.88 * c ** 2 * (1 + 0.03 * Math.sin(this.time * 9)), l = Math.min(1, 0.3 + c);
+        const sway = Matrix4.fromRotation(Matrix3.fromRotationY(0.03 * Math.sin(this.time * 2.3)));
+        n.chute.matrix = Matrix4.multiply(Matrix4.multiply(this.originals.chute, sway, new Matrix4()), Matrix4.fromScale(new Cartesian3(w, w, l)), new Matrix4());
       }
     }
   }

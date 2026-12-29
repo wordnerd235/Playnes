@@ -7,7 +7,8 @@
 //                    back/forward = pitch rate (let go and it keeps that climb or descent,
 //                    as if trimmed). A steep bank without back pressure lets the nose drop.
 
-import { excessAccel, indicated, stallMargin, stallSpeed, type Commands, type FlightState, type Perf } from "./physics.ts";
+import { blackbirdBank } from "./blackbird.ts";
+import { excessAccel, indicated, speedOfSound, stallMargin, stallSpeed, type Commands, type FlightState, type Perf } from "./physics.ts";
 import { angleDiff, clamp, lerp } from "./geo.ts";
 
 export interface StickInput {
@@ -125,6 +126,7 @@ export function tightestBank(s: FlightState, p: Perf, usual: number, pull = 0): 
   // (physics.ts holds the nose down below 1.2 x the turning stall speed, which grows with the root of g.)
   const n = Math.min(p.gLimit, (indicated(s.speed, s.alt) / (stallSpeed(p, s.flaps) * 1.23)) ** 2);
   const holds = Math.max(25, n > 1 ? Math.acos(1 / n) / DEG : 0);
+  if (p.blackbird) return Math.min(blackbirdBank(s.speed / speedOfSound(s.alt)), Math.max(usual, holds));
   const most = p.kind === "jet" || p.kind === "fighter" ? Math.max(usual, holds) : usual;
   return lerp(most, Math.min(most, holds), clamp(pull / 0.3, 0, 1));
 }
