@@ -636,6 +636,28 @@ label.check input { flex: none; }
 .spin-hint { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 1; pointer-events: none; padding: 5px 12px; border-radius: 999px; background: rgba(16, 35, 58, .55); color: #fff; font-size: 14px; font-weight: 800; opacity: 0; transition: opacity .4s ease; white-space: nowrap; }
 .plane-swatch.spinning .spin-hint { opacity: 1; animation: spin-hint-out .6s ease 4s forwards; }
 @keyframes spin-hint-out { to { opacity: 0; } }
+.plane-sheet-info { display: contents; }
+.plane-swatch.big { flex: none; }
+/* A phone (landscape): the card fills the screen, the 3D playne most of it, the facts beside it. (Owner, 29 Dec 2026: the 3D
+   views were "extremely small and unusable" there: the facts took all the height and the picture had none left.) */
+@media (max-height: 560px) and (orientation: landscape) {
+  .plane-sheet:has(.plane-swatch.big) { padding: 6px calc(6px + var(--safe-r)) calc(6px + var(--safe-b)) calc(6px + var(--safe-l)); }
+  .plane-sheet-card:has(.plane-swatch.big) { width: 100%; height: 100%; max-height: none; overflow: hidden; padding: 8px 14px 8px 8px; border-radius: 22px; display: grid; grid-template: "pic info" minmax(0, 1fr) "pic act" auto / minmax(0, 1.75fr) minmax(0, 1fr); gap: 4px 14px; }
+  .plane-sheet-card > .plane-swatch.big { grid-area: pic; height: 100%; aspect-ratio: auto; margin: 0; border-radius: 16px; }
+  .plane-sheet-card > .plane-sheet-info { grid-area: info; display: flex; flex-direction: column; gap: 3px; min-height: 0; overflow: auto; padding-top: 4px; touch-action: pan-y; }
+  .plane-sheet-card > .plane-sheet-actions { grid-area: act; margin: 0; gap: 8px; flex-wrap: nowrap; }
+  .plane-sheet-card > .plane-sheet-actions .btn { padding: 10px 14px; font-size: 16px; min-height: 48px; }
+  .plane-sheet-info .plane-sheet-title { font-size: 23px; }
+  .plane-sheet-info .plane-wow { font-size: 14px; }
+  .plane-sheet-info .plane-note { font-size: 13px; }
+  .plane-sheet-info .plane-stats.big .stat { grid-template-columns: 76px 1fr auto; font-size: 13px; }
+  .plane-sheet-info .plane-stats.big .stat-bar { height: 8px; }
+  /* (The arrows in the picture's lower corners: half way up, they covered the nose and the tail.) */
+  .plane-sheet:has(.plane-swatch.big) .sheet-page { width: 50px; height: 50px; font-size: 36px; top: auto; bottom: calc(22px + var(--safe-b)); transform: none; background: rgba(255, 255, 255, .85); }
+  .plane-sheet:has(.plane-swatch.big) .sheet-page:active { transform: scale(.94); }
+  .plane-sheet:has(.plane-swatch.big) .sheet-page.prev { left: calc(24px + var(--safe-l)); }
+  .plane-sheet:has(.plane-swatch.big) .sheet-page.next { right: auto; left: calc(6px + var(--safe-l) + (100% - 12px - var(--safe-l) - var(--safe-r) - 36px) * .636 - 58px); }
+}
 
 /* Meet your playne: rendered Cessna with tap spots */
 /* Fits the screen both ways, so the part labels below it are always in view (no scrolling). */

@@ -83,9 +83,9 @@ async function free(plane: string, code: string, o: Options = {}) {
     on: (fn: typeof press) => ((press = fn), () => (press = () => {})),
   };
   const hud = any({
-    brakeHeld: false, whiteout: () => Promise.resolve(), minimapShown: true, bigMapOpen: false,
+    brakeHeld: false, whiteout: () => Promise.resolve(), minimapShown: true, get bigMapOpen() { return map !== null; },
     toast: (t: string) => toasts.push(t), flash: (id: string) => flashed.push(id), update: (d: HudData) => (shown = d), setRouteShown: (v: boolean) => (routeShown = v),
-    openBigMap: (_s: unknown, pick: (a: Airport | null) => void, close: () => void) => (map = { pick, close }),
+    openBigMap: (_s: unknown, pick: (a: Airport | null) => void, close: () => void) => (map = { pick, close: () => { map = null; close(); } }),
   });
   const world = any({
     kind: "google", engine: any({ loadModel: async () => any() }), drawnGround: null, groundHeight: groundAt, groundFix: (p: never) => ({ h: groundAt(p), err: 0, final: true }), groundReady: () => true,

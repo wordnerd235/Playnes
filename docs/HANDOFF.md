@@ -13,6 +13,12 @@ and the model section of `docs/SETUP.md`.
   fees** (R2 holds 7.6 GB of the free 10). The owner wants it built later on their laptop, output on a portable drive. The builders (`scripts/world/photo_*.py`) take an output folder, can be stopped
   and go on, and `tools/serve-maps.mjs` + `?photomaps=` shows the result on that computer without uploading. First step there: one airport, to measure download, time and space. It is a Windows laptop: steps for the owner and for Claude there are in `docs/LAPTOP-MAP.md`.
 - **Live on /test/, /test2/, /test3/**: 82f3833 (29 Dec 2026: Osprey and Blackbird in Test3), with 04c0b5a (scraps helper, sharpness by the chip's own time), with 92de288 (60 fps rule for computers, step well), f43d602 (solid step edges, lighter scraps search), cb2aef5 (menu picture, haze C, second scraps rule, steady shadows), all of (4) below, the 27 Dec fixes, the jets' instrument panels, Google's map on Windows computers, saving for offline play quieter swaps of the map's pieces, and steady far hills. Main game still built from `.stable-ref`.
+- **29 Dec 2026, the owner's iPhone findings, fixed**: Blackbird: fins no longer run down into the exhausts, legs, braces and doors clear of each other all the way up (`rig.retractShift` slides the
+  main legs in, `rig.braces` are posed each frame in `planeView.ts`); Osprey: the nub (stowed refuelling probe) gone, the hold can be entered up the ramp from any side (`footprint.ts` kept people 2 m short of
+  the ramp; the Chinook's ramp corner no longer catches either); the engine is heard from outside (`audio.setEngineLevel`); the yoke always comes back after the map (`hud.releaseYoke`, `maps.ts` `onTap`,
+  the map's autopilot can't outlive the map) and steers the turn at the edge of the map. The owner's exact yoke fault was never reproduced: two likely causes were fixed. Hangar on a phone: the 3D
+  playne beside the facts, full height (`styles.css` max-height 560px). New checks: `scripts/pilot/gearthrough.py`, `tools/smoke-boarding.cjs`, `smoke-mapyoke.cjs`, `smoke-phonehangar.cjs`.
+  Known and left: the PC-12's main wheels show 3-4 cm above the wing for a moment as they fold.
 - **29 Dec 2026: two new playnes, Test3 only: the Osprey (`v22`) and the Blackbird (`sr71`)** (owner: "make the osprey and blackbird... realistic and right from the beginning"). Built from published
   drawings and handbooks (NASA, the V-22 guidebook, a pilot training guide), not from pictures in the repo. `NEW_AIRCRAFT` in `src/data/aircraft.ts` puts them in the game only when `__TEST3__`.
   - *Osprey*: `scripts/next/v22.mjs` + `paint_v22.py`, flying in `src/sim/tiltrotor.ts` (`FlightState.nacelle` 90 up to 0 forward; the flap lever is its ROTORS lever), checks `tests/tiltrotor.test.ts`, `tools/smoke-osprey.cjs`.
@@ -1299,6 +1305,10 @@ and the model section of `docs/SETUP.md`.
   drifted after a chat summary, 22 Dec 2026). Details for each are in
   the dated entries above.
   *Test3 on the iPad (new models):*
+  - [ ] You, on the iPhone: use the map while flying (also the Blackbird), then steer: does the yoke always work? If it ever goes dead again: which playne, and what did you
+        tap last?
+  - [ ] You, on the iPhone: the hangar's 3D views (big enough now?), the Blackbird from behind and its landing gear, the Osprey's nose, walking up its ramp, and the
+        engine sound when you start outside.
   - [ ] You: the new Osprey: straight up, tilt the rotors forward (ROTORS lever), fly, tilt back, hover and land. Fun, and easy to understand? Walk in over
         the ramp and look round the cabin and cockpit too: anything wrong?
   - [ ] You: the new Blackbird: a takeoff from a runway, then Free Flight with "Start: At Mach 3". Do the dark sky, the flames and the sound feel right, does Google's

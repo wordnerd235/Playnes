@@ -41,7 +41,8 @@ new GLTFLoader().load(`../${new URLSearchParams(location.search).get("dir") === 
   const burner = m.getObjectByName("burner");
   if (burner) burner.visible = false;
   for (const x of ["burnerL", "burnerR", "chute", "ladder"]) { const o = m.getObjectByName(x); if (o) m.getObjectByName(x).parent.remove(o); } // (parked)
-  scene.add(m);
+  for (const x of ["nacelleL", "nacelleR"]) { const o = m.getObjectByName(x); if (o) o.rotateX(-Math.PI / 2); } // (the Osprey parks with its rotors up)
+  scene.add(m); m.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(m);
   const size = box.getSize(new THREE.Vector3());
   const centre = box.getCenter(new THREE.Vector3());
@@ -55,6 +56,14 @@ new GLTFLoader().load(`../${new URLSearchParams(location.search).get("dir") === 
   const dist = (radius / Math.sin(fov / 2)) * (view === "side" ? 0.56 : 0.66) / fit;
   cam.position.copy(centre).addScaledVector(dir, dist);
   cam.lookAt(centre.x, centre.y - size.y * 0.05, centre.z);
+  // Something tall or wide (the Osprey's rotors) ran out of the picture: centre its outline and back off until all of it fits.
+  cam.updateMatrixWorld(true);
+  const outline = () => { const b = [9, -9, 9, -9], v = new THREE.Vector3(); m.updateMatrixWorld(true); m.traverse((o) => { if (!o.isMesh || !o.visible) return; const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i += 3) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).project(cam); b[0] = Math.min(b[0], v.x); b[1] = Math.max(b[1], v.x); b[2] = Math.min(b[2], v.y); b[3] = Math.max(b[3], v.y); } }); return b; };
+  if (view !== "side" && outline().some((q) => Math.abs(q) > 0.93)) for (let i = 0; i < 6; i++) {
+    const [x0, x1, y0, y1] = outline(), d = cam.position.distanceTo(centre), t = Math.tan(fov / 2) * d, right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
+    cam.position.addScaledVector(right, ((x0 + x1) / 2) * t * cam.aspect).addScaledVector(up, ((y0 + y1) / 2) * t);
+    cam.position.addScaledVector(dir, d * (Math.max((x1 - x0) / 2 / 0.72, (y1 - y0) / 2 / 0.72) - 1)); cam.updateMatrixWorld(true);
+  }
   renderer.render(scene, cam);
   // Where each named 3D point lands in the picture (percent of width / height).
   window.__points = points.map((pt) => {

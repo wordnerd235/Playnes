@@ -22,7 +22,8 @@ def outside():
     z, y = side.grid(); up = soft(y - 2.42 - wavy(z), .28); low = soft(.92 + wavy(z + 2) - y, .3); dust = np.clip((.95 - y) / .6, 0, 1) * .16
     side.put(lay(col(SIDE), (col(UP), up), (col(LOW), low * .8), ((128, 118, 98), dust)) * (worn(rng, z.shape, .035) * streaks(z.shape, .04))[..., None]); side.rough(np.full(z.shape, 146) + 18 * worn(rng, z.shape, .3) - 18)
     z, x = top.grid(); top.put(lay(col(UP), (col(SIDE), np.maximum(np.clip((x - 1.05) / .25, 0, 1), np.clip((z - Z(3.3)) / .5, 0, 1)))) * worn(rng, z.shape, .045)[..., None])
-    z, x = bot.grid(); bot.put(lay(col(LOW), ((122, 114, 98), np.full(z.shape, .14)), (col(UP), np.clip((Z(14.8) - z) / .4, 0, 1))) * (worn(rng, z.shape, .05) * streaks(z.shape, .06, 1))[..., None])
+    z, x = bot.grid(); hw, _, mid, bb = H(S0 - z); e_ = np.clip(np.abs(x) / np.maximum(hw, .05), 0, 1); y = bb + (mid - bb) * (1 - np.sqrt(1 - e_ ** 2)) # (how high the skin is there: the same greys at the same height as on the sides, or a ragged edge shows along the chin)
+    bot.put(lay(col(SIDE), (col(LOW), soft(.92 + wavy(z + 2) - y, .3) * (.8 + .2 * np.clip((1 - e_) * 3, 0, 1))), ((122, 114, 98), np.clip((.95 - y) / .6, 0, 1) * .15), (col(UP), np.clip((Z(14.8) - z) / .4, 0, 1))) * (worn(rng, z.shape, .05) * streaks(z.shape, .06, 1))[..., None])
     x, y = front.grid(); front.put(lay(col(SIDE), (col(UP), soft(y - 2.42, .28)), (col(LOW), soft(.92 - y, .3) * .8)) * worn(rng, y.shape, .035)[..., None])
     # --- skin: joints with fasteners, long joints
     for s in (2.72, 3.38, 4.45, 5.75, 6.9, 8.05, 9.4, 10.76, 11.9, 13.0, 14.1, 14.85, 15.9):

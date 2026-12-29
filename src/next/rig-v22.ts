@@ -5,7 +5,7 @@ export const V22: Rig = {
   "retractDeg": {
     "gearL": 85.2,
     "gearR": 85.2,
-    "gearN": 94.6
+    "gearN": 76
   },
   "wheelRadius": {
     "wheelL": 0.35,

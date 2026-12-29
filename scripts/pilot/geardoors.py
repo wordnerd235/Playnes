@@ -15,6 +15,7 @@ for id in ids:
     j, acc = load(f'{folder}/{id}.glb'); N = j['nodes']; by = {n.get('name'): i for i, n in enumerate(N)}
     if 'gearDoors' not in by: print(id, 'no gear doors'); continue
     deg = json.loads(re.search(r'"retractDeg": (\{.*?\})', re.sub(r'\s+', ' ', open(f'{here}/../../src/next/rig-{id}.ts').read())).group(1))
+    m_ = re.search(r'"retractShift": (\{.*?\})', re.sub(r'\s+', ' ', open(f'{here}/../../src/next/rig-{id}.ts').read())); shift = json.loads(m_.group(1)) if m_ else {}
     def mesh(i):
         V, F, n = [], [], 0
         for p in j['meshes'][N[i]['mesh']]['primitives']:
@@ -27,7 +28,7 @@ for id in ids:
         if leg not in by: continue
         hits = []
         for t in np.linspace(0, 1, 9):
-            a = np.radians(deg.get(leg, 90) * t * t * (3 - 2 * t)); c, s = np.cos(a), np.sin(a); M = local(N[by[leg]]) @ np.array([[1, 0, 0, 0], [0, c, -s, 0], [0, s, c, 0], [0, 0, 0, 1]])
+            a = np.radians(deg.get(leg, 90) * t * t * (3 - 2 * t)); c, s = np.cos(a), np.sin(a); M = local(N[by[leg]]) @ np.array([[1, 0, 0, 0], [0, c, -s, 0], [0, s, c, 0], [0, 0, 0, 1]]); M[:3, 3] += np.array(shift.get(leg, [0, 0, 0])) * t * t * (3 - 2 * t)
             for i in [by[leg]] + N[by[leg]].get('children', []):
                 if 'mesh' not in N[i]: continue
                 V, F = mesh(i); V = at(V, M if i == by[leg] else M @ local(N[i])); RL = RayMeshIntersector(trimesh.Trimesh(V, F, process=False))

@@ -10,6 +10,7 @@
 //   spikeL/R          slide aft with speed (rig.spike)
 //   elevL/R ailL/R    inboard and outboard elevons; rudderL/R
 //   gearL/R/N, wheels, gearDoors; burnerL/R; chute; beacon; canopy, ladder; attBall
+import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { inPlace, layOn } from "./atlas.mjs";
 import { SPOTS, IN_SPOTS, finish, spotAt, wheel } from "./mil.mjs";
@@ -167,14 +168,17 @@ export function buildSR71(ac, kit) {
     const ss = [17.62, 17.8, 18.05, 18.4, 18.8, 19.3, 20, 20.7, 21.4, 22.1, 22.7, 23.1, 23.6, 24.2, 24.8, 25.4, 26, 26.5, 27, 27.4, 27.7, 27.9, HINGE_OUT];
     for (const up of [true, false]) pair("body", skin((s) => wingRow(s, up), ss, up ? UP : DOWN, { pad: [0, 0] }), wingTex);
     const u = wingRow(HINGE_OUT, true), d = wingRow(HINGE_OUT, false);
-    pair("body", orient(strip([u, d]), () => V(0, 0, -1)), () => O_DARK);
+    // (Bent round the engine: straight across, it cut a dark slit into the nozzle.)
+    const [xc, hc, rx, ry] = NAC(HINGE_OUT), m = u.map((p, i) => { const y = (p.y + d[i].y) / 2; return V(Math.max((p.x + d[i].x) / 2, xc + (rx - 0.012) * Math.sqrt(Math.max(0, 1 - ((y - Y(hc)) / ry) ** 2))), y, p.z); });
+    pair("body", orient(strip([u, m, d]), () => V(0, 0, -1)), () => O_DARK);
   }
 
   // ---------------------------------------------------------------- the elevons
   /** A flap with a round nose about its hinge: x from a to b, thickness `t(x)` at the hinge, its back edge at `te(x)`. */
-  const elevon = (name, xs, sH, hH, t, te, tex) => {
+  const sharp = (g) => toCreasedNormals(g, 0.6), elevon = (name, xs, sH, hH, t, te, tex) => {
     const rm = Math.max(...xs.map(t)), sC = sH + rm + 0.012, rows = xs.map((x) => { const r = Math.max(0.006, t(x) * 0.96), e = Math.max(sC + 0.01, te(x)), pts = []; for (let k = 0; k <= 8; k++) { const a = Math.PI / 2 + (k / 8) * Math.PI; pts.push([sC + Math.cos(a) * r, Math.sin(a) * r]); } for (const f of [0.3, 0.65, 1]) pts.push([lerp(sC, e, f), -Math.max(0.003, r * (1 - f))]); for (const f of [1, 0.65, 0.3]) pts.push([lerp(sC, e, f), Math.max(0.003, r * (1 - f))]); return pts.map(([s, y]) => P(x, hH(x) + y, s)); });
-    const g = solid(rows, [true, true]), a = P(xs[0], hH(xs[0]), sC), b = P(xs.at(-1), hH(xs.at(-1)), sC);
+    // (Top and bottom each keep their own shading up to the sharp back edge; shared, it showed as pale saw teeth.)
+    const g = sharp(solid(rows, [true, true])), a = P(xs[0], hH(xs[0]), sC), b = P(xs.at(-1), hH(xs.at(-1)), sC);
     for (const sd of [1, -1]) { const q = sd > 0 ? g.clone() : mirror(g), f = (p) => V(p.x * sd, p.y, p.z); nodes[name + (sd > 0 ? "L" : "R")] = asNode([hull(q, tex)], f(a), f(sd > 0 ? b : a).sub(f(sd > 0 ? a : b)), V(0, 1, 0), { moving: true }); }
   };
   elevon("elev", [1.012, 1.3, 1.6, 1.9, 2.2, 2.5, 2.8, 2.9, 3.1, 3.28], HINGE_IN, () => EDGE_H(HINGE_IN)[0], (x) => thickIn(x, HINGE_IN), (x) => TE_IN(x) - 0.02, (q, c, n) => q.map((p) => at(n.y < 0 ? OUT.bot : OUT.topR, p)));
@@ -184,7 +188,9 @@ export function buildSR71(ac, kit) {
   const FC = 0.283, finX = (h) => 4.1 - (h - 3.7) * FC, SPLIT_H = 4.02; // (they lean in 15 degrees)
   const LE_F = (h) => 24.1 + (h - 3.7) * 0.978, TE_F = (h) => (h > 4 ? 29.3 - (h - 4) * 0.225 : 28.9 + ((h - 3.7) / 0.3) * 0.4);
   const finRow = (h, le = LE_F(h), te = TE_F(h)) => { const n = V(Math.cos(Math.atan(FC)), Math.sin(Math.atan(FC)), 0), c = te - le, us = [0, 0.03, 0.09, 0.18, 0.3, 0.45, 0.6, 0.75, 0.9, 1], th = (u) => 0.021 * c * Math.sqrt(Math.max(0, 4 * u * (1 - u))) * (0.45 + 0.55 * Math.sqrt(4 * u * (1 - u))) + 0.002; return [...us.map((u) => [u, 1]), ...[...us].reverse().map((u) => [u, -1])].map(([u, sd]) => P(finX(h), h, le + u * c).add(n.clone().multiplyScalar(sd * th(u)))); };
-  pair("body", solid([3.45, 3.7, 3.85, SPLIT_H - 0.006].map((h) => finRow(h, Math.max(LE_F(h), 24.0), h < 3.7 ? 28.6 : TE_F(h))), [false, true]), finTex);
+  // (The stub stands on the engine's skin and stops there. Owner, 29 Dec 2026: "From the rear, I can see parts poking through the exhaust": it went on down into the nozzle.)
+  const onNac = (p) => { const [xc, hc, rx, ry] = NAC(S0 - p.z); return p.clone().setY(Y(hc + ry * Math.sqrt(Math.max(0, 1 - ((p.x - xc) / rx) ** 2)) - 0.006)); };
+  pair("body", solid([finRow(3.7).map(onNac), ...[3.85, SPLIT_H - 0.006].map((h) => finRow(h))], [false, true]), finTex);
   for (const sd of [1, -1]) {
     const g = solid([SPLIT_H + 0.006, 4.4, 5, 5.5, 5.93, 5.985, 6.0].map((h, i) => finRow(h, LE_F(h) + (i > 4 ? (h - 5.93) * 0.6 : 0), TE_F(h))), [true, true]), q = sd > 0 ? g : mirror(g), piv = P(finX(SPLIT_H), SPLIT_H, 27.35);
     nodes["rudder" + (sd > 0 ? "L" : "R")] = asNode([hull(q, finTex)], V(piv.x * sd, piv.y, piv.z), V(-FC * sd, 1, 0).normalize(), V(0, 0, 1), { moving: true });
@@ -208,8 +214,8 @@ export function buildSR71(ac, kit) {
     for (const [g, tex] of parts) for (const sd of [1, -1]) { const pt = part(sd > 0 ? g : mirror(g), MAT.metal, white); const f = (p) => V(p.x * sd, p.y, p.z); pt.tex = (q, c, n) => tex(q.map(f), f(c), f(n)); add("body", pt); }
     const [xe, he] = NAC(27);
     for (const sd of [1, -1]) {
-      for (const r of [0.2, 0.36, 0.5]) add("body", part(new THREE.TorusGeometry(r, 0.014, 6, 36).applyMatrix4(T(xe * sd, Y(he), Z(26.85))), MAT.metal, C("#6a5a4c")));
-      for (let i = 0; i < 8; i++) { const a = (i / 8) * 2 * Math.PI, q = (r) => V(xe * sd + Math.sin(a) * r, Y(he) + Math.cos(a) * r, Z(26.85)); add("body", part(cylinderBetween(q(0.12), q(0.58), 0.011, 6), MAT.metal, C("#6a5a4c"))); }
+      for (const r of [0.17, 0.32, 0.46]) add("body", part(new THREE.TorusGeometry(r, 0.014, 6, 36).applyMatrix4(T(xe * sd, Y(he), Z(26.85))), MAT.metal, C("#6a5a4c")));
+      for (let i = 0; i < 8; i++) { const a = (i / 8) * 2 * Math.PI, q = (r) => V(xe * sd + Math.sin(a) * r, Y(he) + Math.cos(a) * r, Z(26.85)); add("body", part(cylinderBetween(q(0.1), q(0.52), 0.011, 6), MAT.metal, C("#6a5a4c"))); }
       // The afterburner's flame: a long blue-violet jet with its row of bright shock diamonds.
       const f = [part(lathe([[0.5, 0.2], [0.53, -0.5], [0.46, -2], [0.3, -4.4], [0.02, -7]], 20), XMAT.burner, C("#8f6cff"), { noAO: true, noOcclude: true }), part(lathe([[0.36, 0.2], [0.34, -0.8], [0.2, -2.6], [0.02, -4.6]], 16), XMAT.burner, C("#c9b6ff"), { noAO: true, noOcclude: true })];
       for (let k = 0; k < 6; k++) { const z = -0.7 - k * 0.86, r = 0.26 * 0.86 ** k; f.push(part(lathe([[0.002, z + 0.36 * 0.92 ** k], [r, z], [0.002, z - 0.3 * 0.92 ** k]], 14), XMAT.core, C("#fff0d8"), { noAO: true, noOcclude: true })); }
@@ -237,23 +243,36 @@ export function buildSR71(ac, kit) {
   const links = (M, dz, a = 0.6, b = 0.95) => [[a, (a + b) / 2], [b, (a + b) / 2]].map(([p, q]) => part(cylinderBetween(M(p).add(V(0, 0, dz * 0.35)), M(q).add(V(0, 0, dz)), 0.02, 8), MAT.metal, cMetal));
   const MR = 0.35, TX = 2.54;
   for (const sd of [1, -1]) leg(sd > 0 ? "gearL" : "gearR", sd > 0 ? "wheelL" : "wheelR", V(sd * TX, Y(2.33), 0), V(sd * TX, MR, 0), V(-sd, 0.1, 0), MR, 0.18, [-0.268, 0, 0.268], (M) => [
-    // The brace to the middle of the playne, the scissor link, and the door that hangs down the outside of the leg and curves out at the bottom.
-    part(cylinderBetween(V(sd * 1.62, bodyY(1.62, 20.9, false) + 0.06, 0), M(0.42), 0.042, 14), MAT.metal, C("#a9afb4")), part(cylinderBetween(V(sd * 1.5, bodyY(1.5, 20.9, false) + 0.07, 0), M(0.24), 0.06, 14), MAT.metal, cMetal), ...links(M, -0.16, 0.58, 0.72),
-    ...(() => { const g = faceted(solid([0.42, -0.42].map((z) => { const line = [[0.2, 1.815], [0.23, 1.6], [0.28, 1.35], [0.34, 1.1], [0.41, 0.9], [0.52, 0.72]]; return [...line, ...[...line].reverse().map(([x, y]) => [x - 0.03, y + 0.006])].map(([x, y]) => V(sd * (TX + x), y, z)); }), [false, false])); const ends = [0.42, -0.42].map((z) => { const line = [[0.2, 1.815], [0.23, 1.6], [0.28, 1.35], [0.34, 1.1], [0.41, 0.9], [0.52, 0.72]]; return orient(strip(line.map(([x, y]) => [V(sd * (TX + x), y, z), V(sd * (TX + x - 0.03), y + 0.006, z)])), () => V(0, 0, z)); }); return [g, ...ends].map((e) => part(e, XMAT.skin, cPaint, { spot: "paint" })); })(),
+    // The scissor link, and the door that hangs down the outside of the leg and curves out at the bottom.
+    ...links(M, -0.16, 0.58, 0.72),
+    ...(() => { const g = faceted(solid([0.42, -0.42].map((z) => { const line = [[0.2, 1.815], [0.23, 1.6], [0.28, 1.35], [0.34, 1.1], [0.4, 0.92], [0.46, 0.81]]; return [...line, ...[...line].reverse().map(([x, y]) => [x - 0.03, y + 0.006])].map(([x, y]) => V(sd * (TX + x), y, z)); }), [false, false])); const ends = [0.42, -0.42].map((z) => { const line = [[0.2, 1.815], [0.23, 1.6], [0.28, 1.35], [0.34, 1.1], [0.4, 0.92], [0.46, 0.81]]; return orient(strip(line.map(([x, y]) => [V(sd * (TX + x), y, z), V(sd * (TX + x - 0.03), y + 0.006, z)])), () => V(0, 0, z)); }); return [g, ...ends].map((e) => part(e, XMAT.skin, cPaint, { spot: "paint" })); })(),
     part(cylinderBetween(M(0.3), V(sd * (TX + 0.235), 1.5, 0), 0.016, 8), MAT.metal, cMetal), part(cylinderBetween(M(0.52), V(sd * (TX + 0.325), 1.1, 0), 0.016, 8), MAT.metal, cMetal),
   ]);
   const NS_ = 9.4, NB = bodyY(0, NS_, false);
-  leg("gearN", "wheelN", P(0, 2.12, NS_ + 0.05), V(0, 0.29, Z(NS_)), V(0, 0.12, 1), 0.29, 0.155, [-0.138, 0.138], (M) => [part(cylinderBetween(V(0, NB + 0.05, Z(NS_ + 0.72)), M(0.5), 0.032, 12), MAT.metal, C("#a9afb4")), ...links(M, 0.14),
+  leg("gearN", "wheelN", P(0, 2.12, NS_ + 0.05), V(0, 0.29, Z(NS_)), V(0, 0.12, 1), 0.29, 0.155, [-0.138, 0.138], (M) => [...links(M, 0.14),
     // Its own small door, on the back of the leg, and the landing lights in front.
     part(faceted(solid([[-0.17, 0.17], [-0.17, 0.17]].map((x, k) => [V(x[0], NB - 0.03, Z(NS_ + 0.2 + k * 0.018)), V(x[1], NB - 0.03, Z(NS_ + 0.2 + k * 0.018)), V(x[1] * 0.8, 0.78, Z(NS_ + 0.2 + k * 0.018)), V(x[0] * 0.8, 0.78, Z(NS_ + 0.2 + k * 0.018))]))), XMAT.skin, cPaint, { spot: "paint" }), part(cylinderBetween(M(0.4), V(0, M(0.4).y, Z(NS_ + 0.21)), 0.014, 8), MAT.metal, cMetal),
     ...[-1, 1].flatMap((k) => [part(new THREE.CylinderGeometry(0.07, 0.05, 0.07, 20).applyMatrix4(new THREE.Matrix4().makeRotationX(Math.PI / 2)).applyMatrix4(T(k * 0.13, 0.98, Z(NS_) + 0.075)), MAT.metal, cMetal), part(new THREE.CylinderGeometry(0.06, 0.06, 0.01, 20).applyMatrix4(new THREE.Matrix4().makeRotationX(Math.PI / 2)).applyMatrix4(T(k * 0.13, 0.98, Z(NS_) + 0.113)), MAT.white, C("#fff6e0"), { noAO: true, lamp: true })]), part(cylinderBetween(V(-0.13, 0.98, Z(NS_) + 0.05), V(0.13, 0.98, Z(NS_) + 0.05), 0.016, 8), MAT.metal, cMetal)]);
+  // The braces: a cylinder on the playne and a rod on the leg, sliding into each other as the leg folds (planeView.ts turns them).
+  // Fixed to the leg, the main ones came out through the top of the wing on the way up, and the nose one went through its own door.
+  rig.braces = [];
+  const brace = (k, top, foot, r) => {
+    const L = top.distanceTo(foot), len = L * 0.56, d = foot.clone().sub(top).normalize(), x = Math.abs(d.x) > 0.9 ? V(0, 0, 1) : V(1, 0, 0), legNode = "gear" + k, f = foot.clone().applyMatrix4(worldOf(nodes[legNode]).invert());
+    nodes["brace" + k] = asNode([part(cylinderBetween(top, top.clone().addScaledVector(d, len), r, 14), MAT.metal, C("#a9afb4")), part(cylinderBetween(top.clone().addScaledVector(d, len - 0.05), top.clone().addScaledVector(d, len + 0.012), r * 1.18, 14), MAT.metal, cMetal)], top, x, d, { moving: true });
+    nodes["braceRod" + k] = asNode([part(cylinderBetween(foot, foot.clone().addScaledVector(d, -L * 0.5), r * 0.62, 12), MAT.metal, cRod), part(new THREE.SphereGeometry(r * 0.95, 12, 8).applyMatrix4(T(foot.x, foot.y, foot.z)), MAT.metal, cMetal)], foot, x, d, { moving: true });
+    rig.braces.push({ leg: legNode, node: "brace" + k, rod: "braceRod" + k, foot: f.toArray().map((v) => +v.toFixed(4)) });
+  };
+  for (const sd of [1, -1]) brace(sd > 0 ? "L" : "R", V(sd * 1.66, bodyY(1.66, 20.9, false) + 0.1, 0), V(sd * TX, Y(2.33) - 0.42 * (Y(2.33) - MR), 0), 0.046);
+  rig.retractShift = { gearL: [-0.42, 0, 0], gearR: [0.42, 0, 0] };
+  brace("N", V(0, NB + 0.08, Z(NS_ - 0.74)), V(0, 1.12, Z(NS_ + 0.02)), 0.032);
   {
     // The open bays (dark, a hair below the skin) and the doors that hang from the middle.
     const parts = [], bay = (ss, xs, sd) => { const g = orient(strip(ss.map((s) => xs.map((x) => V(sd * x, bodyY(x, s, false) - 0.008, Z(s))))), DOWN), b = new THREE.Box3().setFromBufferAttribute(g.attributes.position), z = b.getSize(V(0, 0, 0)); const pt = part(g, MAT.dark, white, { noAO: true }); pt.tex = (q) => q.map((p) => inPlace(OUT, OUT.bay, (b.max.z - p.z) / z.z, Math.abs(p.x - b.min.x) / z.x)); parts.push(pt); };
     const plate = (pts, n) => { const g = faceted(solid([0, 0.02].map((d) => pts.map((p) => p.clone().addScaledVector(n, d))))); const b = new THREE.Box3().setFromBufferAttribute(g.attributes.position), z = b.getSize(V(0, 0, 0)), pt = part(g, XMAT.skin, white); pt.tex = (q, c, m) => (Math.abs(m.dot(n)) > 0.7 ? q.map((p) => inPlace(OUT, OUT.door, (b.max.z - p.z) / z.z, (b.max.y - p.y) / z.y)) : O_DARK); parts.push(pt); };
     for (const sd of [1, -1]) {
-      bay(range(20.46, 21.34, 0.22), [0.5, 0.7, 0.9, 1.1, 1.3, 1.6, 1.9, 2.2, 2.5, 2.72], sd);
-      const y0 = (s) => bodyY(0.46, s, false) + 0.004; plate([V(sd * 0.46, y0(20.46), Z(20.46)), V(sd * 0.46, y0(21.34), Z(21.34)), V(sd * 0.38, 0.72, Z(21.34)), V(sd * 0.38, 0.72, Z(20.46))], V(sd, 0, 0));
+      bay(range(20.46, 21.34, 0.22), [0.19, 0.3, 0.5, 0.7, 0.9, 1.1, 1.3, 1.6, 1.9, 2.2, 2.5, 2.72], sd);
+      // (Hinged near the middle: the wheels swing in outside them.)
+      const y0 = (s) => bodyY(0.17, s, false) + 0.004; plate([V(sd * 0.17, y0(20.46), Z(20.46)), V(sd * 0.17, y0(21.34), Z(21.34)), V(sd * 0.13, 1.02, Z(21.34)), V(sd * 0.13, 1.02, Z(20.46))], V(sd, 0, 0));
       const y1 = (s) => bodyY(0.265, s, false) + 0.004; plate([V(sd * 0.265, y1(8.05), Z(8.05)), V(sd * 0.265, y1(9.2), Z(9.2)), V(sd * 0.31, 1.13, Z(9.2)), V(sd * 0.31, 1.13, Z(8.05))], V(sd, 0, 0));
     }
     bay(range(8.05, 9.62, 0.22), [0.0001, 0.13, 0.255], 1); bay(range(8.05, 9.62, 0.22), [0.0001, 0.13, 0.255], -1);

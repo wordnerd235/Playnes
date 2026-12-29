@@ -8,6 +8,10 @@ export interface Rig {
   wheelRadius: Record<string, number>;
   /** The Blackbird's inlet spikes: which way they slide back (in the model's frame) and how far, metres. */
   spike?: { axis: number[]; travel: number };
+  /** How far a leg's hinge slides while it folds, metres in the model's frame (the wheels then lie deep in the body). */
+  retractShift?: Record<string, number[]>;
+  /** Landing gear braces that slide into themselves as the leg folds: the end on the leg, in the leg's own frame. */
+  braces?: { leg: string; node: string; rod: string; foot: number[] }[];
   /** The pilot's eye in the model (x left, y up, z forward; metres), if it has a 3D cockpit. */
   eye?: number[];
   /** The HUD glass: its centre and half its height, in the same coordinates. */

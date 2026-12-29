@@ -848,7 +848,7 @@ export class Screens {
         note = "You're flying this one.";
         actions.push(btn("primary", "OK", close));
       } else {
-        note = carriesPassengers(ac) ? "This playne is in your hangar." : isHelicopter(ac) ? `Helicopters take off and land anywhere, so the ${ac.spoken} flies in Free Flight.` : "Fighter jets have one seat, so they fly in Free Flight only.";
+        note = carriesPassengers(ac) ? "This playne is in your hangar." : isHelicopter(ac) ? `Helicopters take off and land anywhere, so the ${ac.spoken} flies in Free Flight.` : ac.blackbird ? `The ${ac.spoken} has two seats, both for the crew and none for passengers, so it flies in Free Flight only.` : "Fighter jets have one seat, so they fly in Free Flight only.";
         actions.push(btn("secondary", "Close", close));
         actions.push(btn("primary", [h("span", { html: ICONS.plane }), "Fly this playne"], () => this.choosePlane(ac, close)));
       }
@@ -893,6 +893,7 @@ export class Screens {
     const sheet = h("div.plane-sheet", { onclick: (e: Event) => e.target === sheet && close() }, [
       h("div.plane-sheet-card", {}, [
         pic,
+        h("div.plane-sheet-info", {}, [
         h("div.plane-maker", {}, ac.maker),
         h("h2.plane-sheet-title", {}, ac.model),
         h("div.plane-facts", {}, (() => {
@@ -903,6 +904,7 @@ export class Screens {
         this.planeStats(ac, true),
         h("p.plane-wow", {}, ac.wow),
         note ? h("p.plane-note", {}, note) : null,
+        ]),
         h("div.plane-sheet-actions", {}, actions),
       ]),
     ]);

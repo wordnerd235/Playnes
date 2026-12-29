@@ -77,7 +77,7 @@ export class PlaneView {
     const engine = this.world.engine;
     this.model = await engine.loadModel(asset(`models/${this.ac.id}.glb`), { minimumPixelSize: 48, maximumScale: 20000, ignoreForGround: true });
     this.model.onReady(() => {
-      for (const n of ["gear", "prop", "flapL", "flapR", "ailL", "ailR", "elevL", "elevR", "rudder", "beacon", "strobe", "rotorF", "rotorR", "nacelleL", "nacelleR", "proprotorL", "proprotorR", "bladeL0", "bladeL1", "bladeL2", "bladeR0", "bladeR1", "bladeR2", "rudderL", "rudderR", "gearL", "gearR", "gearN", "wheelL", "wheelR", "wheelN", "gearDoors", "brakeLU", "brakeLD", "brakeRU", "brakeRD", "spoilerL", "spoilerR", "slatL", "slatR", "burner", "burnerL", "burnerR", "spikeL", "spikeR", "chute", "pilot", "canopy", "needleIas", "needleAlt", "attBall", "attBall2", "attBall3", "attBall4", "propDisc", "door", "doorGlass", ...(RIGS[this.ac.id]?.cabin?.door.parts.map((p) => p.node) ?? []), ...(RIGS[this.ac.id]?.guestDoor?.parts.map((p) => p.node) ?? [])]) {
+      for (const n of ["braceL", "braceR", "braceN", "braceRodL", "braceRodR", "braceRodN", "gear", "prop", "flapL", "flapR", "ailL", "ailR", "elevL", "elevR", "rudder", "beacon", "strobe", "rotorF", "rotorR", "nacelleL", "nacelleR", "proprotorL", "proprotorR", "bladeL0", "bladeL1", "bladeL2", "bladeR0", "bladeR1", "bladeR2", "rudderL", "rudderR", "gearL", "gearR", "gearN", "wheelL", "wheelR", "wheelN", "gearDoors", "brakeLU", "brakeLD", "brakeRU", "brakeRD", "spoilerL", "spoilerR", "slatL", "slatR", "burner", "burnerL", "burnerR", "spikeL", "spikeR", "chute", "pilot", "canopy", "needleIas", "needleAlt", "attBall", "attBall2", "attBall3", "attBall4", "propDisc", "door", "doorGlass", ...(RIGS[this.ac.id]?.cabin?.door.parts.map((p) => p.node) ?? []), ...(RIGS[this.ac.id]?.guestDoor?.parts.map((p) => p.node) ?? [])]) {
         const node = this.model!.getNode(n) ?? null;
         this.nodes[n] = node;
         if (node) this.originals[n] = Matrix4.clone(node.originalMatrix);
@@ -475,10 +475,25 @@ export class PlaneView {
       if (!node || !orig) continue;
       node.show = out;
       let m = Matrix4.multiply(orig, Matrix4.fromRotation(Matrix3.fromRotationX(ease * (rig.retractDeg[leg] ?? 90) * DEG)), new Matrix4());
+      const shift = rig.retractShift?.[leg];
+      if (shift) Matrix4.multiply(Matrix4.fromTranslation(new Cartesian3(shift[0] * ease, shift[1] * ease, shift[2] * ease)), m, m);
       if (leg === "gearN" && steer) m = Matrix4.multiply(m, Matrix4.fromRotation(Matrix3.fromRotationY(-steer * DEG)), m);
       node.matrix = m;
     }
     if (n.gearDoors) n.gearDoors.show = out;
+    // The braces: a cylinder on the playne and a rod on the leg, always pointing at each other as the leg folds.
+    for (const b of rig.braces ?? []) {
+      const cyl = n[b.node], rod = n[b.rod], leg = n[b.leg], c0 = this.originals[b.node];
+      if (!cyl || !rod || !leg || !c0) continue;
+      cyl.show = rod.show = out;
+      if (!out) continue;
+      const top = Matrix4.getTranslation(c0, new Cartesian3()), foot = Matrix4.multiplyByPoint(leg.matrix, new Cartesian3(...b.foot), new Cartesian3());
+      const y = Cartesian3.normalize(Cartesian3.subtract(foot, top, new Cartesian3()), new Cartesian3());
+      const z = Cartesian3.normalize(Cartesian3.cross(Math.abs(y.x) > 0.9 ? Cartesian3.UNIT_Z : Cartesian3.UNIT_X, y, new Cartesian3()), new Cartesian3()), x = Cartesian3.cross(y, z, new Cartesian3());
+      const turned = new Matrix3(x.x, y.x, z.x, x.y, y.y, z.y, x.z, y.z, z.z);
+      cyl.matrix = Matrix4.fromRotationTranslation(turned, top);
+      rod.matrix = Matrix4.fromRotationTranslation(turned, foot);
+    }
     // Wheels turn with the ground speed, and spin down after liftoff.
     if (s.onGround) this.wheelSpeed = s.speed;
     else this.wheelSpeed *= Math.exp(-dt * 0.8);

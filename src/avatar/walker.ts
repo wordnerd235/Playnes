@@ -783,7 +783,14 @@ export class Walker {
    * the middle you walked through the lowest steps, then jumped up onto them halfway.)
    */
   private toTheFoot(p: { x: number; z: number }, q: { x: number; z: number }, dt: number): { x: number; z: number } {
-    const st = this.link?.cabin?.stairs;
+    const st = this.link?.cabin?.stairs, rp = this.link?.cabin?.ramp;
+    if (rp && !st) {
+      // A ramp: coming up to its foot a little to one side, curve in; beside it, no walking into its edge.
+      const half = (rp.x[1] - rp.x[0]) / 2, c = (rp.x[0] + rp.x[1]) / 2, off = q.x - c, over = Math.abs(off) - (half - 0.04);
+      if (over <= 0 || over > 0.75 || q.z < rp.foot[0] - 1.3 || q.z > rp.top[0] || q.z <= p.z) return q;
+      const x = q.x - Math.sign(off) * Math.min(over, (q.z - p.z) * 1.1 + 0.4 * dt);
+      return { x, z: Math.abs(x - c) > half - 0.02 ? Math.min(q.z, Math.max(p.z, rp.foot[0] - 0.3)) : q.z };
+    }
     if (!st) return q;
     const mid = (st.z[0] + st.z[1]) / 2, foot = this.stairsEnd() - 0.01, body = 0.2 * this.scale;
     const lo = (st.rail?.z[0] ?? mid - 0.35) - body, hi = (st.rail?.z[1] ?? mid + 0.35) + body;
@@ -856,7 +863,15 @@ export class Walker {
     this.lvel.x += (wx - this.lvel.x) * k;
     this.lvel.z += (wz - this.lvel.z) * k;
     let [x, , z] = this.local;
-    const nx = x + this.lvel.x * dt, nz = z + this.lvel.z * dt;
+    let nx = x + this.lvel.x * dt;
+    const nz = z + this.lvel.z * dt;
+    // Up a ramp into the hold: the way in is narrower than the ramp, so its sides lead you in (you don't catch on the
+    // corner; before the step is tried, or at a low frame rate each one sideways past the corner is refused).
+    const rp = this.link!.cabin!.ramp, hold = this.link!.cabin!.floors?.[0];
+    if (rp && hold && wz > 0 && z <= rp.top[0] && nz > rp.top[0] - 1.3) {
+      const t = clamp((nz - rp.top[0] + 1.3) / 1.2, 0, 1), lo = rp.x[0] + (hold[0] + 0.02 - rp.x[0]) * t, hi = rp.x[1] + (hold[1] - 0.02 - rp.x[1]) * t, to = clamp(nx, lo, hi);
+      nx += clamp(to - nx, -1.6 * dt - Math.abs(this.lvel.x) * dt, 1.6 * dt + Math.abs(this.lvel.x) * dt);
+    }
     // Walls: only where there's floor. Slide along them.
     const ok = (px: number, pz: number) => {
       const f = this.floorAt(px, pz);

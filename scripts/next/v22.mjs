@@ -376,8 +376,8 @@ export function buildV22(ac, kit) {
     rig.wheelRadius[wn] = R;
   };
   const links = (M_, dz) => [[0.5, 0.74], [0.95, 0.74]].map(([a, b]) => part(cylinderBetween(M_(a).add(V(0, 0, dz * 0.4)), M_(b).add(V(0, 0, dz)), 0.017, 8), MAT.metal, cMetal));
-  for (const side of [1, -1]) leg(side > 0 ? "gearL" : "gearR", side > 0 ? "wheelL" : "wheelR", V(side * 2.0, 1.2, -0.02), V(side * 2.035, 0.35, 0), V(side * -0.4, -0.12, -0.9), 0.35, 0.22, 0.38, (M_) => [part(cylinderBetween(V(side * 1.98, 1.12, -0.62), M_(0.5), 0.034, 10), MAT.metal, cMetal), ...links(M_, 0.12)]);
-  leg("gearN", "wheelN", V(0, 0.86, Z(1.42)), V(0, 0.28, Z(1.42)), V(0, 0.08, -1), 0.28, 0.17, 0.34, (M_) => [part(cylinderBetween(V(0, 0.72, Z(1.98)), M_(0.45), 0.028, 10), MAT.metal, cMetal), ...links(M_, 0.1)]);
+  for (const side of [1, -1]) leg(side > 0 ? "gearL" : "gearR", side > 0 ? "wheelL" : "wheelR", V(side * 2.0, 1.2, -0.02), V(side * 2.035, 0.35, 0), V(side * -0.4, -0.12, -0.9), 0.35, 0.22, 0.38, (M_) => links(M_, 0.12));
+  leg("gearN", "wheelN", V(0, 0.86, Z(1.42)), V(0, 0.28, Z(1.42)), V(0, -0.25, -1), 0.28, 0.17, 0.34, (M_) => links(M_, 0.1));
   {
     const parts = [], dp = spotAt(OUT, SPOTS, "paint"), plate = (w, h, d, m) => part(boxM(w, h, d, m), XMAT.matte, white, { tex: (q, c, n) => { const inv = m.clone().invert(), ax = V(1, 0, 0).transformDirection(m); return Math.abs(n.dot(ax)) > 0.6 ? q.map((p) => { const l = p.clone().applyMatrix4(inv); return inPlace(OUT, OUT.door, 0.5 - l.z / d, 0.5 - l.y / h); }) : [dp, dp, dp]; } });
     // The nose wheels' pair of long doors, hanging either side (the belly rises ahead of them), and the bay between.
@@ -402,9 +402,7 @@ export function buildV22(ac, kit) {
 
   // ---------------------------------------------------------------- the small things outside
   {
-    // The refuelling probe, drawn in: only its round tip shows, low on the right of the nose.
-    { const p = V(-0.52, 0.98, 0), z = (() => { for (let q = Z_NOSE; q > 5; q -= 0.01) if (halfW(q, p.y) >= Math.abs(p.x)) return q; return Z_NOSE; })();
-      add("body", part(lathe([[0.001, 0.13], [0.045, 0.12], [0.06, 0.09], [0.062, 0.03]], 24, T(p.x, p.y, z)), MAT.metal, C("#5a5f63"), { smooth: true })); add("body", part(lathe([[0.062, 0.035], [0.1, 0.03], [0.115, 0.0], [0.12, -0.12]], 24, T(p.x, p.y, z)), MAT.paint, cPaint, { smooth: true })); }
+    // (No refuelling probe: drawn in, only its tip showed, and it looked like a stray knob on one side of the nose. Owner, 29 Dec 2026.)
     // The infra-red camera's turret under the chin.
     add("body", part(new THREE.CylinderGeometry(0.21, 0.24, 0.16, 28).applyMatrix4(T(0, 0.79, Z(0.77))), MAT.paint, cPaint));
     add("body", part(new THREE.SphereGeometry(0.225, 28, 18).applyMatrix4(T(0, 0.67, Z(0.77))), MAT.dark, C("#3a3e42"), { spot: "satin" }));

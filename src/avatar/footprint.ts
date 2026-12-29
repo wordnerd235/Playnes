@@ -81,9 +81,13 @@ export async function playneFootprint(ac: AircraftDef): Promise<Footprint> {
   const ext = (await bodyExtent(ac.id)) ?? { zMin: -L * 0.55, zMax: L * 0.45, wing: null };
   const eye = RIGS[ac.id]?.eye;
   // The tail cone narrows: keep the solid tube a little short of the very tip.
-  const zMin = ext.zMin + Math.min(1.2, L * 0.08);
+  let zMin = ext.zMin + Math.min(1.2, L * 0.08);
   const zMax = ext.zMax - Math.min(0.4, L * 0.03);
   const radius = D / 2 + 0.05;
+  // A ramp that comes down well ahead of the tail (the Osprey's): the tail is overhead there, and the solid tube ends by the
+  // ramp's foot. (It went on to the tail, so nobody could walk up to the ramp. Owner, 29 Dec 2026.)
+  const ramp = RIGS[ac.id]?.cabin?.ramp;
+  if (ramp && zMin < ramp.foot[0] - 0.25) zMin = Math.min(ramp.foot[0] - 0.6 + radius, zMax);
   if (ac.kind === "helicopter") return { zMin, zMax, radius, door: { x: 0, z: ext.zMin - 0.9 } };
   const doorZ = eye ? eye[2] - (ac.kind === "piston" ? 0.1 : 0.6) : zMax - L * 0.2;
   const wing = ac.shape.wing === "high" && ext.wing ? { ...ext.wing, half: ac.shape.span / 2 } : undefined;

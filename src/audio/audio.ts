@@ -443,7 +443,12 @@ export class Audio {
     this.stopEngine();
     const b = this.bus()!;
     glide(b.gain, 1, this.ctx.currentTime, 0.05);
-    this.engine = new EngineSound(this.ctx, b, kind === "fighter" ? "jet" : kind === "blackbird" ? "ramjet" : kind === "helicopter" || kind === "tiltrotor" ? "heli" : kind);
+    // (Through its own level: heard from outside, it fades with distance.)
+    const level = this.ctx.createGain();
+    level.connect(b);
+    this.engineLevel = level;
+    this.levelWas = 1;
+    this.engine = new EngineSound(this.ctx, level, kind === "fighter" ? "jet" : kind === "blackbird" ? "ramjet" : kind === "helicopter" || kind === "tiltrotor" ? "heli" : kind);
   }
 
   /** `up`: the Osprey's rotors, 1 = straight up (helicopter), 0 = forward (big propellers). */
@@ -454,6 +459,26 @@ export class Audio {
   stopEngine(): void {
     this.engine?.stop();
     this.engine = null;
+    const level = this.engineLevel;
+    this.engineLevel = null;
+    if (level) setTimeout(() => level.disconnect(), 2000);
+  }
+
+  get engineRunning(): boolean {
+    return !!this.engine;
+  }
+
+  private engineLevel: GainNode | null = null;
+  private levelAt = -1;
+  private levelWas = 1;
+  /** How loud your own engine is where you are: 1 in the seat, less as you walk away from the playne. */
+  setEngineLevel(v: number): void {
+    if (!this.engineLevel || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    if (Math.abs(v - this.levelWas) < 0.01 || (v !== 1 && t - this.levelAt < 0.1)) return;
+    this.levelAt = t;
+    this.levelWas = v;
+    glide(this.engineLevel.gain, v, t, 0.2);
   }
 
   /** A friend's engine, heard from a distance: update(throttle, level 0..1), then stop(). */

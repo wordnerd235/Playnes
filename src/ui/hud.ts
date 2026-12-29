@@ -506,8 +506,22 @@ export class Hud {
     b.classList.add("flash");
   }
 
+  private releaseYoke: () => void = () => {};
+
   private setupYoke(): void {
     let active: number | null = null;
+    // Let go for the finger: when the map covers the yoke, the HUD goes, or the game is left. A phone doesn't always say
+    // that a finger has gone, and the yoke then waited for it for ever. (Owner, 29 Dec 2026, iPhone: "using the map while
+    // flying deactivated my yoke entirely".)
+    this.releaseYoke = () => {
+      if (active === null) return;
+      active = null;
+      this.yokeDragged = false;
+      ox = oy = 0;
+      this.knob.style.transform = "translate(-50%, -50%)";
+      this.controls.setTouchYoke(0, 0, false);
+    };
+    document.addEventListener("visibilitychange", () => document.hidden && this.releaseYoke());
     // Where the finger first landed (relative to the pad's centre): the stick is measured from
     // there, so touching a little off-centre doesn't jerk the playne, and a full turn needs only
     // a short slide (a finger pushed to the screen's edge starts Safari's swipe-back, which
@@ -549,7 +563,8 @@ export class Hud {
     };
     this.yoke.addEventListener("pointerdown", (e) => {
       e.preventDefault();
-      if (active !== null) return;
+      // (A "primary" touch means no other finger is down: whatever held the yoke before is gone.)
+      if (active !== null && !e.isPrimary) return;
       active = e.pointerId;
       this.yoke.setPointerCapture(e.pointerId);
       // The centre follows the finger, but only part way: a touch near the rim still starts
@@ -775,6 +790,7 @@ export class Hud {
   }
 
   openBigMap(s: MapState, onPick: (a: Airport | null) => void, onClose: () => void): void {
+    this.releaseYoke();
     this.bigmap.onPick = onPick;
     this.bigmap.onClose = () => {
       this.bigmap.hide();
@@ -785,7 +801,8 @@ export class Hud {
 
   hide(): void {
     this.root.hidden = true;
-    this.bigmap.hide();
+    this.releaseYoke();
+    this.closeBigMap();
     this.caption.hidden = true;
   }
 

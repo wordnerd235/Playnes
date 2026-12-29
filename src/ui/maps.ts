@@ -322,6 +322,20 @@ export class Minimap {
 }
 
 /** Full-screen map of the playable area. Tap an airport to fly there. */
+/**
+ * A button that works with another finger resting on the screen: with two fingers down a phone sends no "click"
+ * (a thumb left on the yoke, and "Back to flying" did nothing). Mouse, pen and keyboard still click.
+ */
+function onTap(el: HTMLElement, run: () => void): void {
+  el.addEventListener("click", run);
+  el.addEventListener("touchend", (e) => {
+    const t = e.changedTouches[0], r = el.getBoundingClientRect();
+    if (!t || t.clientX < r.left - 12 || t.clientX > r.right + 12 || t.clientY < r.top - 12 || t.clientY > r.bottom + 12) return;
+    e.preventDefault(); // (no click as well)
+    el.click();
+  }, { passive: false });
+}
+
 export class BigMap {
   readonly el: HTMLElement;
   private canvas: HTMLCanvasElement;
@@ -355,13 +369,13 @@ export class BigMap {
     this.layer = this.el.querySelector(".bigmap-layer")!;
     this.info = this.el.querySelector(".bigmap-info-text")!;
     this.goBtn = this.el.querySelector(".bigmap-go")!;
-    this.el.querySelector(".bigmap-close")!.addEventListener("click", () => this.onClose());
-    this.goBtn.addEventListener("click", () => {
+    onTap(this.el.querySelector(".bigmap-close")! as HTMLElement, () => this.onClose());
+    onTap(this.goBtn as HTMLElement, () => {
       if (this.picked) this.onPick(this.picked);
       this.onClose();
     });
     this.clearBtn = this.el.querySelector(".bigmap-clear")!;
-    this.clearBtn.addEventListener("click", () => {
+    onTap(this.clearBtn as HTMLElement, () => {
       this.picked = null;
       if (this.state) this.state = { ...this.state, target: null };
       this.onPick(null);
@@ -371,9 +385,9 @@ export class BigMap {
     });
     parent.append(this.el);
     window.addEventListener("resize", () => !this.el.hidden && this.layout());
-    this.el.querySelector(".bigmap-zin")!.addEventListener("click", () => this.zoomBy(2));
-    this.el.querySelector(".bigmap-zout")!.addEventListener("click", () => this.zoomBy(0.5));
-    this.el.querySelector(".bigmap-me")!.addEventListener("click", () => {
+    onTap(this.el.querySelector(".bigmap-zin")! as HTMLElement, () => this.zoomBy(2));
+    onTap(this.el.querySelector(".bigmap-zout")! as HTMLElement, () => this.zoomBy(0.5));
+    onTap(this.el.querySelector(".bigmap-me")! as HTMLElement, () => {
       if (!this.state) return;
       const q = px(this.state.pos.lat, this.state.pos.lon, VIEW_Z);
       this.view.cx = q.x;

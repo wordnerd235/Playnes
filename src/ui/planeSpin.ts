@@ -135,22 +135,24 @@ export function mountPlaneSpinner(host: HTMLElement, model: string | THREE.Objec
       const part = m.getObjectByName(name);
       if (part) part.visible = false;
     }
+    // The Osprey parks with its rotors up (forward, their blades reach below the ground).
+    for (const name of ["nacelleL", "nacelleR"]) m.getObjectByName(name)?.rotateX(-Math.PI / 2);
     m.position.set(0, 0, 0);
     m.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(m);
-    const centre = box.getCenter(new THREE.Vector3());
-    m.position.sub(centre);
-    turnNode.add(m);
-    // A sample of the model's own corners, used to fit the camera to its true outline.
-    m.updateMatrixWorld(true);
+    // A sample of the corners you can see, used to centre it and fit the camera to its true outline. (With the hidden
+    // flames counted as well, the Blackbird sat off to one side, half its size.)
     const all: THREE.Vector3[] = [];
-    m.traverse((o) => {
+    m.traverseVisible((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
       const pos = mesh.geometry.getAttribute("position");
       const step = Math.max(1, Math.floor(pos.count / 600));
       for (let i = 0; i < pos.count; i += step) all.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld));
     });
+    const centre = new THREE.Box3().setFromPoints(all).getCenter(new THREE.Vector3());
+    for (const q of all) q.sub(centre);
+    m.position.sub(centre);
+    turnNode.add(m);
     points = all;
     stage.on = true;
     if (!canvas.isConnected) {

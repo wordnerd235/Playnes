@@ -20,6 +20,50 @@ export const SR71: Rig = {
     ],
     "travel": 0.66
   },
+  "braces": [
+    {
+      "leg": "gearL",
+      "node": "braceL",
+      "rod": "braceRodL",
+      "foot": [
+        0,
+        -0.6804,
+        0
+      ]
+    },
+    {
+      "leg": "gearR",
+      "node": "braceR",
+      "rod": "braceRodR",
+      "foot": [
+        0,
+        -0.6804,
+        0
+      ]
+    },
+    {
+      "leg": "gearN",
+      "node": "braceN",
+      "rod": "braceRodN",
+      "foot": [
+        0,
+        -0.6406,
+        -0.0082
+      ]
+    }
+  ],
+  "retractShift": {
+    "gearL": [
+      -0.42,
+      0,
+      0
+    ],
+    "gearR": [
+      0.42,
+      0,
+      0
+    ]
+  },
   "seat": {
     "hip": [
       0,

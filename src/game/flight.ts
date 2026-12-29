@@ -1661,6 +1661,15 @@ export class FlightSession {
     }
   }
 
+  /** How loud the playne's own engine is where you walk (0..1). */
+  private engineHeard(): number {
+    const w = this.walker;
+    if (!w) return 1;
+    if (w.inside && !this.guestOf) return this.s.onGround ? 0.6 : 1;
+    const away = Math.max(0, distance({ lat: w.lat, lon: w.lon }, this.s) - this.ac.shape.length * 0.3);
+    return 0.85 / (1 + (away / 14) ** 1.3);
+  }
+
   /** On foot (out of the seat, or out of the playne). */
   get walking(): boolean {
     return !!this.walker;
@@ -1674,7 +1683,7 @@ export class FlightSession {
       this.setNavTarget(a);
       if (!a) void this.say(LINES.routeCleared, true);
     }, () => {
-      this.autopilot = null;
+      if (!this.walkAutopilot) this.autopilot = null;
     });
   }
 
@@ -1711,6 +1720,8 @@ export class FlightSession {
       this.holdGround();
       return;
     }
+    // The map's autopilot never outlives the map: the yoke is yours the moment it closes, however it closed.
+    if (this.autopilot && !this.walkAutopilot && !this.d.hud.bigMapOpen) this.autopilot = null;
     this.refreshNearbyRunways();
     this.checkStartGround();
     this.followRoute(dt);
@@ -2060,13 +2071,26 @@ export class FlightSession {
         void this.say(LINES.edge, true);
       }
     }
-    if (!this.edgeActive) return null;
+    if (!this.edgeActive) {
+      this.edgeSide = 0;
+      return null;
+    }
     if (s.onGround || Math.abs(err) < 45) {
       this.edgeActive = false;
       return null;
     }
+    // Say so all the while (at Mach 3 the turn takes minutes), and turn the way the pilot turns the yoke.
+    if (this.time - this.edgeShownAt > 9) {
+      this.edgeShownAt = this.time;
+      this.d.hud.toast("Edge of the map: turning back", "info");
+    }
+    const roll = this.d.controls.state.roll;
+    if (Math.abs(roll) > 0.2 && !this.autopilot) this.edgeSide = Math.sign(roll);
+    if (this.edgeSide && Math.sign(err) !== this.edgeSide && Math.abs(err) > 60) return this.edgeSide * (360 - Math.abs(err));
     return err;
   }
+  private edgeShownAt = -1e9;
+  private edgeSide = 0;
 
   private airportWithin(m: number): Airport | null {
     const a = this.nearestAirport();
@@ -2698,8 +2722,11 @@ export class FlightSession {
           this.updateCamera(dt);
           return;
         }
-        this.d.audio.updateEngine(this.s.throttle, this.s.speed, this.tilt ? nacelleOf(this.s) / 90 : undefined);
       }
+      // The engine idles on while you're out, quieter the further off you stand. (Owner, 29 Dec 2026: "Starting outside
+      // the playne cuts off the engine noise for some reason until climbing in.")
+      this.d.audio.updateEngine(this.s.throttle, this.s.speed, this.tilt ? nacelleOf(this.s) / 90 : undefined);
+      this.d.audio.setEngineLevel(this.engineHeard());
       this.updateModel(dt);
       this.updateWalking(dt);
       if (this.watching) this.watchCamera();
@@ -3685,7 +3712,6 @@ export class FlightSession {
           } else walker.standUp();
         }
         this.startWalking(walker);
-        this.d.audio.stopEngine();
         return;
       }
       // Standing at the door, facing away from the playne and a little forward.
@@ -3711,7 +3737,6 @@ export class FlightSession {
         return;
       }
       this.startWalking(walker);
-      this.d.audio.stopEngine();
       this.d.audio.sfx("thunk");
     } finally {
       this.walkStarting = false;
@@ -3779,7 +3804,8 @@ export class FlightSession {
     // Back in your seat while a friend flies: their flight carries on, with the passenger view.
     if (this.copilot) this.d.hud.setRider(true);
     this.d.audio.sfx("thunk");
-    this.d.audio.startEngine(this.engineKind);
+    if (this.d.audio.engineRunning) this.d.audio.setEngineLevel(1);
+    else this.d.audio.startEngine(this.engineKind);
     this.updateCamera(0);
   }
 
