@@ -1366,7 +1366,9 @@ export function buildJet(ac, kit, S) {
   for (const w of WIN) {
     if (w.kind !== "cabin" || w.t0 < Math.PI / 2) continue;
     if (WIN.some((q) => q.kind === "cabin" && q.t0 < Math.PI / 2 && Math.abs(q.z0 - w.z0) < 0.02)) continue;
-    const at = (g) => roundRect(w.z0 - g, w.z1 + g, w.t0 * RV - g, w.t1 * RV + g, w.r + g);
+    // (Points all along the straight sides too: with only their ends on the curved skin, the rim sank into it halfway, and flickered.)
+    const cuts = (P) => P.map((q, i) => Math.max(1, Math.ceil(q.distanceTo(P[(i + 1) % P.length]) / 0.025))), N0 = cuts(roundRect(w.z0, w.z1, w.t0 * RV, w.t1 * RV, w.r));
+    const at = (g) => roundRect(w.z0 - g, w.z1 + g, w.t0 * RV - g, w.t1 * RV + g, w.r + g).flatMap((q, i, P) => Array.from({ length: N0[i] }, (_, k) => q.clone().lerp(P[(i + 1) % P.length], k / N0[i])));
     for (const [g0, g1, lift, mat, col] of [[0.006, 0.034, -0.002, MAT.metal, "#d3d6da"], [-0.002, 0.008, -0.003, MAT.dark, "#242629"]]) {
       const ring = (g) => at(g).map((q) => ringPt(q.x, q.y / RV, lift));
       add("body", part(loft([ring(g1), ring(g0)], { capStart: false, capEnd: false }), mat, C(col), { noAO: true, noOcclude: true }));
@@ -1616,16 +1618,21 @@ export function buildJet(ac, kit, S) {
   const WZ0 = D.z0 - 0.014, WZ1 = D.z1 + 0.014, WELLX = WELLN ? HX - WELLN * WD : Math.min(halfW(D.z0, AISLE - 0.02), halfW(D.z1, AISLE - 0.02)) - LIN;
   /** A floor (or any flat top) with the carpet's or rubber's pattern. */
   const flat = (w, d, x, y, z, colour, tex, step = 0.24) => { const g = new THREE.PlaneGeometry(w, d, Math.ceil(w / step), Math.ceil(d / step)).applyMatrix4(new THREE.Matrix4().makeRotationX(-Math.PI / 2)).applyMatrix4(T(x, y, z)); add("body", laid(g, colour, tex)); };
+  // (Beside the well, floors and boards end INSIDE its wood panels: flush with them, their edges flashed; past them, they stuck out. Owner, 29 Dec, the Global 8000.)
+  const INSET = WELLN ? 0.007 : 0;
   /** A floor area with the doorway's step well (from x = edge outward) left out of it. */
   const floor = (w, d, x, y, z, colour, tex, step, edge = WELLX) => {
-    const x0 = x - w / 2, x1 = x + w / 2, z0 = z - d / 2, z1 = z + d / 2, a = Math.max(z0, WZ0), b = Math.min(z1, WZ1);
+    const low = INSET && y < AISLE - 0.01; // (it meets the well's wood panels below their top)
+    if (low) edge = Math.min(edge, WELLX - INSET);
+    const x0 = x - w / 2, x1 = x + w / 2, z0 = z - d / 2, z1 = z + d / 2, a = Math.max(z0, WZ0 - (low ? 0.006 : 0)), b = Math.min(z1, WZ1 + (low ? 0.006 : 0));
     if (x1 <= edge + 0.002 || b <= a + 0.002) return void flat(w, d, x, y, z, colour, tex, step);
     for (const [p, q, u, v] of [[x0, x1, z0, a], [x0, Math.max(x0, edge), a, b], [x0, x1, b, z1]]) if (q - p > 0.004 && v - u > 0.004) flat(q - p, v - u, (p + q) / 2, y, (u + v) / 2, colour, tex, step);
   };
+  if (process.env.KIT_WELL) console.log("WELL", JSON.stringify({ id: ac.id, x: WELLX, n: WELLN, hx: HX, z0: WZ0, z1: WZ1, y0: D.y0, y1: AISLE }));
   // (A raised cockpit floor, on the big Gulfstreams, starts past the doorway: up to it the cabin's goes on.)
   const RAISED = (CK.floorDrop ?? 0.03) < 0, CF0 = RAISED ? CK.bulkheadZ + 0.575 : CK.bulkheadZ;
   if (RAISED) floor(2 * (Math.min(halfW(CF0, AISLE - 0.02), halfW(CK.bulkheadZ, AISLE - 0.02)) - 0.1), CF0 - CK.bulkheadZ + 0.02, 0, AISLE, (CF0 + CK.bulkheadZ) / 2, cCarpet, CARPET);
-  { const fy = LEDGE - (CK.floorDrop ?? 0.03) - 0.02, w = 2 * (Math.min(halfW(PZ, fy - 0.02), halfW(CK.bulkheadZ - 0.05, fy - 0.02)) - 0.1); floor(w, PZ - CF0, 0, fy + 0.021, (PZ + CF0) / 2, C("#8d9094"), RUBBER, 0.14); const z1 = clamp(WZ1, CF0, PZ), h = w / 2, e = Math.min(h, WELLX); for (const [a, b, c, d] of [[-h, h, z1, PZ], [-h, e, CF0, z1]]) if (d - c > 0.004) add("body", part(box(b - a, 0.04, d - c, (a + b) / 2, fy, (c + d) / 2), MAT.dark, C("#2a2c2f"), INSIDE)); }
+  { const fy = LEDGE - (CK.floorDrop ?? 0.03) - 0.02, w = 2 * (Math.min(halfW(PZ, fy - 0.02), halfW(CK.bulkheadZ - 0.05, fy - 0.02)) - 0.1); floor(w, PZ - CF0, 0, fy + 0.021, (PZ + CF0) / 2, C("#8d9094"), RUBBER, 0.14); const z1 = clamp(WZ1 + (INSET && 0.006), CF0, PZ), h = w / 2, e = Math.min(h, WELLX - INSET); for (const [a, b, c, d] of [[-h, h, z1, PZ], [-h, e, CF0, z1]]) if (d - c > 0.004) add("body", part(box(b - a, 0.04, d - c, (a + b) / 2, fy, (c + d) / 2), MAT.dark, C("#2a2c2f"), INSIDE)); }
   floor(2 * aisleHalf, cabinLen, 0, AISLE, cabinMid, cCarpet, CARPET);
   {
     const zm = (WZ0 + WZ1) / 2, zw = WZ1 - WZ0;
@@ -1670,8 +1677,9 @@ export function buildJet(ac, kit, S) {
   // The step between the cabin's floor and the cockpit's (up or down): closed in front.
   if (!RAISED) {
     const fy = LEDGE - (CK.floorDrop ?? 0.03), z = CK.bulkheadZ + 0.002, wide = halfW(z, Math.min(AISLE, fy)) - LIN + 0.015;
-    for (const [x0, x1, y] of [[-aisleHalf, aisleHalf, AISLE], [aisleHalf, wide, LEDGE], [-wide, -aisleHalf, LEDGE]]) {
-      if (Math.abs(fy - y) < 0.006 || (x1 > aisleHalf + 0.01 && z > WZ0 && z < WZ1)) continue;
+    for (const [x0, xe, y] of [[-aisleHalf, aisleHalf, AISLE], [aisleHalf, wide, LEDGE], [-wide, -aisleHalf, LEDGE]]) {
+      const x1 = z > WZ0 && z < WZ1 ? Math.min(xe, Math.max(x0, WELLX - INSET)) : xe;
+      if (x1 - x0 < 0.004 || Math.abs(fy - y) < 0.006 || (x1 > aisleHalf + 0.01 && z > WZ0 && z < WZ1)) continue;
       add("body", part(box(x1 - x0, Math.abs(fy - y) + 0.012, 0.012, (x0 + x1) / 2, (fy + y) / 2 - 0.007, z), XMAT.wood, cWood, INSIDE));
     }
   }

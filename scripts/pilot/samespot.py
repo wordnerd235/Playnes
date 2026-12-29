@@ -73,7 +73,7 @@ for id in ids:
         # the same spot on the other one, and both colours there
         e0, e1, q = X[hit, 1] - X[hit, 0], X[hit, 2] - X[hit, 0], loc - X[hit, 0]; d00, d01, d11, d20, d21 = [(x * y).sum(1) for x, y in ((e0, e0), (e0, e1), (e1, e1), (q, e0), (q, e1))]
         den = d00 * d11 - d01 * d01; v1 = (d11 * d20 - d01 * d21) / den; v2 = (d00 * d21 - d01 * d20) / den; wb = np.stack([1 - v1 - v2, v1, v2], 1)
-        k = (wb.min(1) > -.01); diff = np.abs(paint(a, w[ray]) - paint(hit, wb)).max(1); k &= diff > .1
+        k = (wb.min(1) > -.01); ca, cb = paint(a, w[ray]), paint(hit, wb); diff = np.abs(ca - cb).max(1); diff = np.maximum(diff, .4 * diff / np.maximum(np.maximum(ca, cb).max(1), .1)); k &= diff > .1 # (dark ones too: sunlight shows them; owner, 29 Dec)
         ray, hit, loc, a, diff, gap, dot = ray[k], hit[k], loc[k], a[k], diff[k], gap[k], dot[k]
         if not len(ray): continue
         # can it be seen? From outside: one of 40 looks out from it goes off without meeting anything. Inside: nothing stands between it and one of the EYES.
