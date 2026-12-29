@@ -13,8 +13,18 @@ import type { BufferAttribute, BufferGeometry, Matrix4, Mesh, Object3D } from "t
 
 /** Nothing may be this near a scrap (metres). */
 export const GAP = 12;
-/** More triangles than this are no scrap. */
-export const MAX_SCRAP_TRIS = 150;
+/** More triangles than this are no scrap. (150 at first: the finest version of the slab over Buffalo Mountain has 450, and stayed. Owner, 29 Dec 2026.) */
+export const MAX_SCRAP_TRIS = 1500;
+/** A piece with no more than this is asked about as a whole only. */
+const FEW = 150;
+/** Up to this many of a suspect's triangles are looked at, spread evenly: a scrap of 60 m gets a spot every few metres, well under GAP. */
+const LOOK_AT = 120;
+/**
+ * A piece whose corners lie this near a scrap found before is a finer or coarser version of it (metres; less than GAP,
+ * so it can't be the ground). A few may be further off, but none beyond FAR: the finer versions over Buffalo Mountain
+ * had 98 and 99% of theirs within 9 m, the others within 12.4.
+ */
+const SAME = 9, FAR = 18, MOST = 0.93;
 /** Pieces in more loose parts than this are woods and towns: left alone. */
 const MAX_PARTS = 80;
 /** Only on ground at least this high (metres above the ellipsoid), as in looseBits.ts: harbour cranes and long bridges are by the sea. */
@@ -71,7 +81,7 @@ export function looseParts(xyz: ArrayLike<number>, index: ArrayLike<number>, up:
     }
     // Most loose parts are trees and roofs standing on the ground: something of the piece is right beside them.
     const own = new Set(list), spots: number[] = [];
-    for (const t of list) for (let c = 0; c < 3; c++) spots.push(xyz[index[t + c] * 3], xyz[index[t + c] * 3 + 1], xyz[index[t + c] * 3 + 2]);
+    for (const t of some(list)) for (let c = 0; c < 3; c++) spots.push(xyz[index[t + c] * 3], xyz[index[t + c] * 3 + 1], xyz[index[t + c] * 3 + 2]);
     let near = false;
     for (let t = 0; t < index.length && !near; t += 3) {
       const a = index[t] * 3, b = index[t + 1] * 3, c = index[t + 2] * 3;
@@ -83,6 +93,12 @@ export function looseParts(xyz: ArrayLike<number>, index: ArrayLike<number>, up:
     if (!near && overOwn(xyz, index, own, spots, up)) out.push(list);
   }
   return out;
+}
+
+/** At most LOOK_AT of them, evenly. */
+function some(list: number[]): number[] {
+  const step = Math.ceil(list.length / LOOK_AT);
+  return step < 2 ? list : list.filter((_, i) => i % step === 0);
 }
 
 /** Whether at least half of these spots have some of the piece (but for the triangles `own`) straight below them. */
@@ -150,7 +166,7 @@ export class Hanging {
   private ground: Uint8Array;
   private readonly spots: readonly number[];
 
-  constructor(spots: readonly number[]) {
+  constructor(spots: readonly number[], private readonly gap = GAP) {
     this.spots = spots;
     for (let i = 0; i < spots.length; i++) {
       this.lo[i % 3] = Math.min(this.lo[i % 3], spots[i]);
@@ -166,7 +182,7 @@ export class Hanging {
   /** Does this shape touch it? If not, it may be ground below it. `skip`: triangles to pass over; `only`: just these. */
   *touches(v: ArrayLike<number>, index: ArrayLike<number>, skip?: ReadonlySet<number>, only?: readonly number[]): Generator<void, boolean> {
     let work = 0;
-    const { lo, hi, spots, ground } = this, n = ground.length, count = only ? only.length : index.length / 3;
+    const { lo, hi, spots, ground, gap } = this, n = ground.length, count = only ? only.length : index.length / 3;
     for (let k = 0; k < count; k++) {
       // (A rest now and then: one big piece took 13 ms in a go.)
       if (++work > 6000) {
@@ -175,15 +191,15 @@ export class Hanging {
       }
       const t = only ? only[k] : k * 3, a = index[t] * 3, b = index[t + 1] * 3, c = index[t + 2] * 3;
       if (a === b && b === c) continue;
-      if (Math.min(v[a], v[b], v[c]) > hi[0] + GAP || Math.max(v[a], v[b], v[c]) < lo[0] - GAP) continue;
-      if (Math.min(v[a + 1], v[b + 1], v[c + 1]) > hi[1] + GAP || Math.max(v[a + 1], v[b + 1], v[c + 1]) < lo[1] - GAP) continue;
+      if (Math.min(v[a], v[b], v[c]) > hi[0] + gap || Math.max(v[a], v[b], v[c]) < lo[0] - gap) continue;
+      if (Math.min(v[a + 1], v[b + 1], v[c + 1]) > hi[1] + gap || Math.max(v[a + 1], v[b + 1], v[c + 1]) < lo[1] - gap) continue;
       if (skip?.has(t)) continue;
-      const beside = Math.min(v[a + 2], v[b + 2], v[c + 2]) < hi[2] + GAP && Math.max(v[a + 2], v[b + 2], v[c + 2]) > lo[2] - GAP;
+      const beside = Math.min(v[a + 2], v[b + 2], v[c + 2]) < hi[2] + gap && Math.max(v[a + 2], v[b + 2], v[c + 2]) > lo[2] - gap;
       const ux = v[b] - v[a], uy = v[b + 1] - v[a + 1], wx = v[c] - v[a], wy = v[c + 1] - v[a + 1], d = ux * wy - uy * wx;
       work += n;
       for (let i = 0; i < n; i++) {
         const x = spots[i * 3], y = spots[i * 3 + 1], z = spots[i * 3 + 2];
-        if (beside && toTriangle2(x, y, z, v, a, b, c) < GAP * GAP) return true;
+        if (beside && toTriangle2(x, y, z, v, a, b, c) < gap * gap) return true;
         if (ground[i] || Math.abs(d) < 1e-6) continue;
         const px = x - v[a], py = y - v[a + 1], s = (px * wy - py * wx) / d, q = (ux * py - uy * px) / d;
         if (s >= 0 && q >= 0 && s + q <= 1 && v[a + 2] + s * (v[b + 2] - v[a + 2]) + q * (v[c + 2] - v[a + 2]) < z) ground[i] = 1;
@@ -211,12 +227,35 @@ interface Suspect {
   out?: boolean;
   tries: number;
   due: number;
+  /** Next to a scrap found before: likely the rest of it. */
+  near?: boolean;
+  /** Reaches far for a scrap. */
+  wide?: boolean;
 }
 
 /** A scrap may be cut up by the edges between pieces, into this many at most: more suspects in a row are a tower, a bridge or the ground. */
 const MAX_TOGETHER = 4;
-/** When a suspect is looked at after it is first seen drawn (ms); the map around it may still be on its way, so more than once. */
-const WHEN = [400, 1500, 4000, 9000];
+/**
+ * When a suspect is looked at after it is first seen drawn (ms); the map around it may still be on its way, so more
+ * than once. At once the first time: pieces fade in, so nothing is seen of it yet. (After 0.4 s at first: every finer
+ * version of a scrap showed for a second or more on the way in. Owner, 29 Dec 2026.)
+ */
+const WHEN = [0, 400, 1500, 4000, 9000];
+/** Scraps remembered. */
+const MAX_FOUND = 300;
+
+/** A piece of its own with more triangles than most scraps: nearly always ground, so it waits for the others and gets two looks. */
+const big = (s: Suspect): boolean => !s.tris && !s.near && s.mesh.geometry.index!.count / 3 > FEW;
+
+/**
+ * How clear of everything it must be (metres). A big piece of its own could be a hilltop that the coarser map beside it
+ * has lower down, so it must be clear by as much as the map may be wrong there. (The slab's own parts: 30 m and more.)
+ */
+const clear = (s: Suspect): number => (!s.tris && (s.wide || s.mesh.geometry.index!.count / 3 > FEW) ? Math.max(GAP, s.tile.geometricError) : GAP);
+/** The rest of a scrap found before: up to this much of a frame (ms), a few frames long. */
+const NEAR_MS = 3;
+/** Reach of a piece (metres) that counts as wide, and one no scrap has (the first pieces of all are whole continents). */
+const WIDE = 60, FAR_TOO_WIDE = 250;
 
 /** Takes the scraps out of a map. `look` once a frame: nearly always nothing to do. */
 export class ScrapCleaner {
@@ -232,6 +271,8 @@ export class ScrapCleaner {
   /** The suspect being looked at, a few pieces around it per frame. */
   private now: { s: Suspect; steps: Generator<void, Suspect[] | null> } | null = null;
   private worker: Worker | null = null;
+  /** Where scraps were found: a middle, how far they reach, and spots all over them (Earth-centred metres). */
+  private found: { x: number; y: number; z: number; r: number; spots: Float64Array }[] = [];
   /** Taken out so far. */
   gone = 0;
 
@@ -245,7 +286,7 @@ export class ScrapCleaner {
       this.worker.onmessage = (e: MessageEvent<{ id: number; parts: number[][] }>) => {
         const a = this.asked.get(e.data.id);
         this.asked.delete(e.data.id);
-        if (a && this.meshes.has(a.tile)) for (const tris of e.data.parts) this.suspect({ ...a, tris, tries: 0, due: 0 });
+        if (a && this.meshes.has(a.tile)) for (const tris of e.data.parts) if (!this.again(a.mesh, tris)) this.suspect({ ...a, tris, tries: 0, due: 0 });
       };
       // (Can't start: only the pieces that are scraps as a whole are found then.)
       this.worker.onerror = () => {
@@ -259,7 +300,7 @@ export class ScrapCleaner {
   }
 
   private suspect(s: Suspect): void {
-    if (s.tris) this.suspects.push(s);
+    if (s.tris || big(s)) this.suspects.push(s);
     else this.suspects.unshift(s);
     const l = this.known.get(s.mesh);
     if (l) l.push(s);
@@ -275,10 +316,72 @@ export class ScrapCleaner {
       if (!m.isMesh || !p || !ix) return;
       all.push(m);
       if (heightOf(m) < MIN_HEIGHT) return;
-      // (First in the line: these are the ones the owner saw, and there are few.)
-      if (ix.count / 3 <= MAX_SCRAP_TRIS) this.suspect({ tile, mesh: m, tris: null, tries: 0, due: 0 });
-      else if (this.worker && !(p as unknown as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute) this.toAsk.set(m, tile);
+      // (The small ones first in the line: these are the ones the owner saw, and there are few.)
+      const [x, y, z, r] = this.ball(m);
+      if (ix.count / 3 <= MAX_SCRAP_TRIS && r < FAR_TOO_WIDE) {
+        if (this.again(m, null)) return;
+        const near = r < 100 && this.found.some((f) => Math.hypot(f.x - x, f.y - y, f.z - z) < f.r + r + GAP);
+        this.suspect({ tile, mesh: m, tris: null, tries: 0, due: 0, near, wide: r > WIDE });
+      }
+      // (A middling one may be a scrap itself or have one in it.)
+      if (ix.count / 3 > FEW && this.worker && !(p as unknown as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute) this.toAsk.set(m, tile);
     });
+  }
+
+  /** The middle and reach of a piece (Earth-centred metres). */
+  private ball(m: Mesh): [number, number, number, number] {
+    const g = m.geometry, e = m.matrixWorld.elements;
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    const c = g.boundingSphere!.center;
+    return [e[0] * c.x + e[4] * c.y + e[8] * c.z + e[12], e[1] * c.x + e[5] * c.y + e[9] * c.z + e[13], e[2] * c.x + e[6] * c.y + e[10] * c.z + e[14], g.boundingSphere!.radius * m.matrixWorld.getMaxScaleOnAxis()];
+  }
+
+  /** Another version of a scrap found before? Then it is out before it is ever drawn. */
+  private again(m: Mesh, tris: number[] | null): boolean {
+    if (!this.found.length) return false;
+    const g = m.geometry, p = g.attributes.position as BufferAttribute, ix = g.index!, e = m.matrixWorld.elements;
+    const [x, y, z, r] = this.ball(m);
+    const close = this.found.filter((f) => Math.hypot(f.x - x, f.y - y, f.z - z) < f.r + r + FAR);
+    if (!close.length) return false;
+    const list = some(tris ?? Array.from({ length: Math.floor(ix.count / 3) }, (_, t) => t * 3));
+    let real = 0, off = 0;
+    for (const t of list) {
+      const i0 = ix.getX(t), i1 = ix.getX(t + 1), i2 = ix.getX(t + 2);
+      if (i0 === i1 && i1 === i2) continue;
+      real++;
+      for (const i of [i0, i1, i2]) {
+        const a = p.getX(i), b = p.getY(i), d = p.getZ(i);
+        const vx = e[0] * a + e[4] * b + e[8] * d + e[12], vy = e[1] * a + e[5] * b + e[9] * d + e[13], vz = e[2] * a + e[6] * b + e[10] * d + e[14];
+        let d2 = Infinity;
+        for (const f of close) for (let k = 0; k < f.spots.length && d2 >= SAME * SAME; k += 3) d2 = Math.min(d2, (f.spots[k] - vx) ** 2 + (f.spots[k + 1] - vy) ** 2 + (f.spots[k + 2] - vz) ** 2);
+        if (d2 >= FAR * FAR) return false;
+        if (d2 >= SAME * SAME) off++;
+      }
+    }
+    if (!real || off > real * 3 * (1 - MOST)) return false;
+    takeOut(m, tris);
+    this.gone++;
+    return true;
+  }
+
+  /** Remembers a scrap's shape: spots at most a few metres apart all over it. */
+  private remember(s: Suspect): void {
+    const g = s.mesh.geometry, p = g.attributes.position as BufferAttribute, ix = g.index!, e = s.mesh.matrixWorld.elements, spots: number[] = [];
+    const at = (i: number) => {
+      const a = p.getX(i), b = p.getY(i), c = p.getZ(i);
+      return [e[0] * a + e[4] * b + e[8] * c + e[12], e[1] * a + e[5] * b + e[9] * c + e[13], e[2] * a + e[6] * b + e[10] * c + e[14]];
+    };
+    for (const t of some(s.tris ?? Array.from({ length: Math.floor(ix.count / 3) }, (_, q) => q * 3))) {
+      const a = at(ix.getX(t)), b = at(ix.getX(t + 1)), c = at(ix.getX(t + 2));
+      const n = Math.min(6, Math.max(1, Math.ceil(Math.max(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), Math.hypot(a[0] - c[0], a[1] - c[1], a[2] - c[2]), Math.hypot(b[0] - c[0], b[1] - c[1], b[2] - c[2])) / 5)));
+      for (let i = 0; i <= n; i++) for (let j = 0; i + j <= n; j++) for (let q = 0; q < 3; q++) spots.push(a[q] + ((b[q] - a[q]) * i + (c[q] - a[q]) * j) / n);
+    }
+    let x = 0, y = 0, z = 0, r = 0;
+    const n = spots.length / 3;
+    for (let k = 0; k < spots.length; k += 3) (x += spots[k] / n), (y += spots[k + 1] / n), (z += spots[k + 2] / n);
+    for (let k = 0; k < spots.length; k += 3) r = Math.max(r, Math.hypot(spots[k] - x, spots[k + 1] - y, spots[k + 2] - z));
+    this.found.push({ x, y, z, r, spots: Float64Array.from(spots) });
+    if (this.found.length > MAX_FOUND) this.found.shift();
   }
 
   /** Sends the worker the next piece that is on the screen. */
@@ -312,11 +415,11 @@ export class ScrapCleaner {
     if (this.suspects.some((s) => s.tile === tile)) this.suspects = this.suspects.filter((s) => s.tile !== tile);
   }
 
-  /** For up to `ms` of a frame. */
-  look(now: number, ms = 0.3): void {
+  /** For up to `ms` of a frame; `soon` for a small piece just fading in (10 ms of work for a big slab: gone in a fifth of a second instead of one or more). */
+  look(now: number, ms = 0.3, soon = Math.max(ms, 1.2)): void {
     if (this.worker && this.toAsk.size) this.ask();
     if (!this.suspects.length) return;
-    const end = performance.now() + ms;
+    const start = performance.now();
     do {
       this.now ??= this.next(now);
       if (!this.now) return;
@@ -324,22 +427,37 @@ export class ScrapCleaner {
       if (!step.done) continue;
       this.now = null;
       for (const x of step.value ?? []) {
+        this.remember(x);
         takeOut(x.mesh, x.tris);
         x.out = true;
         this.gone++;
       }
-      if (step.value || ++s.tries >= WHEN.length) this.suspects = this.suspects.filter((x) => !x.out && x !== s);
+      if (step.value || ++s.tries >= (big(s) ? 2 : WHEN.length)) this.suspects = this.suspects.filter((x) => !x.out && x !== s);
       else s.due = now + WHEN[s.tries];
-    } while (performance.now() < end);
+    } while (performance.now() - start < this.share(ms, soon));
+  }
+
+  private share(ms: number, soon: number): number {
+    const s = this.now?.s;
+    return !s || s.tries || s.tris || big(s) ? ms : s.near ? Math.max(soon, NEAR_MS) : soon;
   }
 
   private next(now: number): ScrapCleaner["now"] {
+    // The rest of a scrap found before goes first, then small pieces just fading in, then all others.
+    let small: Suspect | null = null, later: Suspect | null = null;
     for (const s of this.suspects) {
-      if (!this.tiles.visibleTiles.has(s.tile)) s.due = 0;
-      else if (!s.due) s.due = now + WHEN[s.tries];
-      else if (now >= s.due) return { s, steps: this.check(s) };
+      if (!this.tiles.visibleTiles.has(s.tile)) {
+        s.due = 0;
+        continue;
+      }
+      if (!s.due) s.due = now + WHEN[s.tries];
+      if (now < s.due) continue;
+      if (!s.tries && s.near) return { s, steps: this.check(s) };
+      if (!s.tries && !big(s)) small ??= s;
+      else later ??= s;
     }
-    return null;
+    const s = small ?? later;
+    return s && { s, steps: this.check(s) };
   }
 
   /** The suspect and whatever hangs with it, or null when it stays. */
@@ -351,26 +469,31 @@ export class ScrapCleaner {
       const s = all[k], ix = s.mesh.geometry.index!, own = cornersIn(at, s.mesh);
       const list = s.tris ?? Array.from({ length: Math.floor(ix.count / 3) }, (_, t) => t * 3);
       const spots: number[] = [];
-      for (const t of list) {
+      for (const t of some(list)) {
         const a = ix.getX(t) * 3, b = ix.getX(t + 1) * 3, c = ix.getX(t + 2) * 3;
         if (a === b && b === c) continue;
         spots.push(own[a], own[a + 1], own[a + 2], own[b], own[b + 1], own[b + 2], own[c], own[c + 1], own[c + 2]);
         spots.push((own[a] + own[b] + own[c]) / 3, (own[a + 1] + own[b + 1] + own[c + 1]) / 3, (own[a + 2] + own[b + 2] + own[c + 2]) / 3);
       }
       tris += list.length;
-      const hang = new Hanging(spots);
+      const hang = new Hanging(spots, clear(s));
       for (let q = 0; q < 3; q++) {
         lo[q] = Math.min(lo[q], hang.lo[q]);
         hi[q] = Math.max(hi[q], hang.hi[q]);
       }
       if (!spots.length || tris > MAX_SCRAP_TRIS || hang.bridge || flat(lo, hi)) return null;
-      for (const m of [s.mesh, ...(yield* this.around(s, at, hang))]) {
+      // (A whole piece has nothing beside it in its own.)
+      for (const m of [...(s.tris ? [s.mesh] : []), ...(yield* this.around(s, at, hang))]) {
         const v = m === s.mesh ? own : cornersIn(at, m), index = m.geometry.index!.array, others = this.known.get(m) ?? [];
-        const whole = others.length === 1 && !others[0].tris;
-        if (!whole && (yield* hang.touches(v, index, others.length ? new Set(others.flatMap((o) => o.tris!)) : undefined))) return null;
-        for (const o of others) {
-          if (o.out || all.includes(o)) continue;
-          if (yield* hang.touches(v, index, undefined, o.tris ?? undefined)) all.push(o);
+        const whole = others.find((o) => !o.tris && !o.out), parts = others.filter((o) => o.tris);
+        // What it touches is ground, unless it is a suspect too.
+        if ((!whole || !all.includes(whole)) && (yield* hang.touches(v, index, parts.length ? new Set(parts.flatMap((o) => o.tris!)) : undefined))) {
+          if (!whole) return null;
+          all.push(whole);
+        }
+        for (const o of parts) {
+          if (o.out || all.includes(o) || (whole && all.includes(whole))) continue;
+          if (yield* hang.touches(v, index, undefined, o.tris!)) all.push(o);
         }
         if (all.length > MAX_TOGETHER) return null;
         yield;
@@ -382,7 +505,7 @@ export class ScrapCleaner {
 
   /** The drawn pieces near a suspect. */
   private *around(s: Suspect, at: Frame, hang: Hanging): Generator<void, Mesh[]> {
-    const cx = (hang.lo[0] + hang.hi[0]) / 2, cy = (hang.lo[1] + hang.hi[1]) / 2, cz = (hang.lo[2] + hang.hi[2]) / 2, r = Math.hypot(hang.hi[0] - cx, hang.hi[1] - cy) + GAP, out: { m: Mesh; d: number }[] = [];
+    const cx = (hang.lo[0] + hang.hi[0]) / 2, cy = (hang.lo[1] + hang.hi[1]) / 2, cz = (hang.lo[2] + hang.hi[2]) / 2, r = Math.hypot(hang.hi[0] - cx, hang.hi[1] - cy) + clear(s), out: { m: Mesh; d: number }[] = [];
     const nx = -at.uz * at.ey, ny = at.uz * at.ex, nz = at.ux * at.ey - at.uy * at.ex;
     for (const tile of this.tiles.visibleTiles) {
       // (Not much coarser ones: those are far off the real ground.)
