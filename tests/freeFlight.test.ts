@@ -656,3 +656,37 @@ describe("the Chinook", () => {
     b.f.destroy();
   }, 30_000);
 });
+
+describe("touching down away from a runway, crashes on (owner, 29 Dec 2026: every F-16 landing was a crash)", () => {
+  /** Down onto open ground near Myrtle Beach like a person does it: some power still on, a gentle descent held with the stick. */
+  const down = async (id: string, power: number, o: { pop?: number; behind?: boolean; gear?: boolean; kt?: number } = {}) => {
+    const t = await free(id, "TRI", { crashes: true }), a = airportByCode("MYR");
+    t.onFinal(a, 1500);
+    Object.assign(t.in.s, destination(t.in.s, 200, 9000));
+    Object.assign(t.in.s, { alt: groundAt(t.in.s) + 15, gearDown: o.gear ?? true, ...(o.kt ? { speed: o.kt * KT } : {}) });
+    let popped: { lat: number; lon: number } | null = null, touched = false;
+    // (A map piece loading in higher under the playne; or, `behind` false, something standing just ahead.)
+    (t.f as unknown as { d: { world: { groundFix: unknown } } }).d.world.groundFix = (p: { lat: number; lon: number }) =>
+      ({ h: groundAt(p) + (popped && (o.behind || distance(p, popped) < 30) ? o.pop! : 0), err: 0, final: true });
+    await t.run(60, (s) => {
+      if (s.onGround) touched = true;
+      if (o.pop && !popped && t.agl() < 5) popped = { lat: s.lat, lon: s.lon };
+      t.state.throttle = touched ? 0 : power;
+      t.state.pitch = touched ? 0 : Math.max(-1, Math.min(1, ((o.kt ? -4 : -1.4) - s.vs) * 0.15));
+    }, () => t.in.phase === "crashed" || (touched && t.in.s.speed < 5));
+    const r = { crashed: t.in.phase === "crashed", touched };
+    t.f.destroy();
+    return r;
+  };
+  it.each(wings.map((a) => a.id))("%s: gently down with power still on is a landing", async (id) => {
+    for (const power of [0.15, 0.3, 0.4]) expect({ power, ...(await down(id, power)) }).toEqual({ power, crashed: false, touched: true });
+  }, 60_000);
+  it("the ground loading in higher under the wheels isn't the pilot's crash; flying into something is", async () => {
+    expect((await down("f16", 0.3, { pop: 9, behind: true })).crashed).toBe(false);
+    expect((await down("f16", 0.3, { pop: 9 })).crashed).toBe(true);
+  }, 60_000);
+  it("wheels up, or far too fast, is still a crash", async () => {
+    expect((await down("f16", 0.3, { gear: false })).crashed).toBe(true);
+    expect((await down("f16", 0.9, { kt: 330 })).crashed).toBe(true);
+  }, 60_000);
+});

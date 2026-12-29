@@ -36,6 +36,8 @@ export interface FlightState {
   onGround: boolean;
   /** Load factor ("g"): 1 in level flight, 2 in a 60-degree banked turn, more when pulling up. */
   load?: number;
+  /** The passing part of it from the nose moving, signed and eased (fighters). */
+  pull?: number;
   /**
    * Where the flaps are now on their way to `flaps` (they take a second or two a step, as real ones do).
    * Lift, drag and the nose's attitude follow this, so nothing snaps when the lever moves (owner, 23 Dec
@@ -689,7 +691,10 @@ export function step(s: FlightState, cmd: Commands, p: Perf, env: StepEnv, dt: n
     // (No more than the wing can give at this speed: slow, a jab at the stick used to count as 4 or 5 g, and the drag of
     // it took 20 knots off the F-16 with its wheels down at 70% power. Owner, 29 Dec 2026: "even little turns".)
     const wingG = Math.max(1, Math.min(p.gLimit, (ias / vsEff) ** 2));
-    const nNow = clamp(nTurn * Math.cos(s.gamma * DEG) + (p.diveByAngle ? Math.abs(pull) : pull), -p.gNeg, wingG);
+    // (Rolling in and pulling counts both ways, but only a movement that lasts: small quick ones up and down, a thumb
+    // trembling on the stick, cancel out. Each used to count as a pull, 2.4 g flying straight and level.)
+    s.pull = (s.pull ?? 0) + (pull - (s.pull ?? 0)) * Math.min(1, dt * 4);
+    const nNow = clamp(nTurn * Math.cos(s.gamma * DEG) + (p.diveByAngle ? Math.abs(s.pull) : pull), -p.gNeg, wingG);
     // Eased over about a quarter of a second (g builds as the nose moves; it doesn't jump).
     s.load = (s.load ?? 1) + (nNow - (s.load ?? 1)) * Math.min(1, dt * 4);
 
@@ -736,6 +741,7 @@ export function step(s: FlightState, cmd: Commands, p: Perf, env: StepEnv, dt: n
         s.vs = 0;
         s.gamma = 0;
         s.load = 1;
+        s.pull = 0;
         events.push({ type: "touchdown", sinkFpm });
       }
     }

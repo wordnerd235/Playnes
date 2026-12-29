@@ -35,3 +35,25 @@ describe("small moves with the wheels down", () => {
     expect(indicated(s.speed, s.alt) / KT).toBeGreaterThan((start / KT) * 0.9);
   });
 });
+
+// A thumb never holds a stick perfectly still. (The F-16 counted every tremble as a pull: 2.4 g flying straight, 5 knots a second.)
+describe("a trembling stick costs no speed", () => {
+  for (const id of ["f16", "sr71", "g700", "phenom100", "c172"]) for (const level of [2, 3]) it.skipIf(id === "sr71" && !__TEST3__)(`${id}, ${level === 2 ? "Easy" : "Real controls"}`, () => {
+    const p = perfFor(AIRCRAFT.find((a) => a.id === id)!);
+    const fly = (tremble: number) => {
+      const s = createState({ lat: 36, lon: -82, alt: 900, heading: 0, speed: p.vapp * 1.15, onGround: false, gearDown: true, flaps: 2, throttle: 0.4 }), mem = createMemory();
+      s.flapsNow = 2;
+      const g = { targetHeading: null, targetVs: 0, targetSpeed: null, agl: 900, runwayAgl: null, landing: false, autoFlare: false, groundHeading: null, wantRotate: false, autoRotate: false, powerGlide: false } as unknown as Guidance;
+      let load = 0, n = 0;
+      for (let k = 0; k < 900; k++) {
+        step(s, computeCommands(level, { roll: 0, pitch: k % 4 < 2 ? tremble : -tremble, throttle: 0.4, brake: 0 }, g, s, p, mem, dt), p, { groundHeight: 0, heavy: level === 3, realism: level === 3 }, dt);
+        load += s.load ?? 1;
+        n++;
+      }
+      return { kt: indicated(s.speed, s.alt) / KT, load: load / n };
+    };
+    const still = fly(0), shaky = fly(0.08);
+    expect(shaky.load).toBeLessThan(1.15);
+    expect(shaky.kt).toBeGreaterThan(still.kt - 6);
+  });
+});

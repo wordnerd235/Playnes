@@ -40,7 +40,7 @@ import {
 } from "../sim/geo.ts";
 import { hoopGuidance, sTurnCourse } from "../sim/course.ts";
 import { agreedOffset } from "./groundOffset.ts";
-import { fixKnown, plausibleRunwayHeight, startHeight, strikeCrashes, touchdownKind, type GroundRead } from "./ground.ts";
+import { fixKnown, plausibleRunwayHeight, REVEAL_M, startHeight, strikeCrashes, touchdownKind, type GroundRead } from "./ground.ts";
 import { Cockpit, PassengerWindow } from "../ui/cockpit.ts";
 import { HudGlass } from "../ui/hudGlass.ts";
 import { airTempC, BURNER_LEVER, createState, densityRatio, indicated, perfFor, speedOfSound, setAirTemp, stallSpeed, step, warmAirRatio, type AirTemp, type Commands, type FlightState, type Perf } from "../sim/physics.ts";
@@ -1912,8 +1912,12 @@ export class FlightSession {
         // strike (ground.ts), never a "great landing" while flying past.
         // (Landing: lined up with a runway or wheels down and power back, slow enough to land.)
         // (Or a hop on the takeoff roll: back down within 8 s of lifting off.)
-        const landing = ((landingZone || landingConfig) && indicated(s.speed, s.alt) < p.vapp * 1.6) || this.time - this.liftoffAt < 8;
-        const kind = touchdownKind({ known: read.known, intent: landing, jumpM: ground - preAlt });
+        // (Wheels down at landing speed is a landing whatever the power: with 25% as the limit, every gentle
+        // touchdown away from the main runway was a crash in the F-16, which carries that much all the way in.
+        // Owner, 29 Dec 2026.)
+        const wheels = s.gearDown || !!this.ac.shape.fixedGear;
+        const landing = ((landingZone || wheels) && indicated(s.speed, s.alt) < p.vapp * 1.6) || this.time - this.liftoffAt < 8;
+        const kind = touchdownKind({ known: read.known, intent: landing, jumpM: ground - preAlt, popped: landing && wheels && ground - preAlt > REVEAL_M && this.groundPopped(preAlt) });
         this.noteTouch(kind, read, e.sinkFpm);
         if (kind === "strike") {
           this.strike(read);
@@ -2334,7 +2338,8 @@ export class FlightSession {
       this.d.audio.sfx("chirp");
       return;
     }
-    const gentle = sink < 700 && Math.abs(s.bank) < 15;
+    // (As hard as a runway takes: at 700 the F-16, a little slow, crashed in an open field.)
+    const gentle = sink < 900 && Math.abs(s.bank) < 15;
     // On an airport's other runway or a taxiway: a landing at that airport like any other
     // (the game models only each airport's longest runway).
     if (!overRunway || !near) {
@@ -2936,6 +2941,16 @@ export class FlightSession {
     if (gc.valid) return { h: gc.h, known: gc.known };
     const near = this.arr && distance(p, this.arr.end) < distance(p, this.dep.end) ? this.arr : this.dep;
     return { h: runwayHeight(near, 0), known: false };
+  }
+
+  /**
+   * Ground found above the playne at touchdown: did it load in like that (it is above where the playne was a moment ago
+   * too), or did the playne fly into something standing there (a building, a bank)?
+   */
+  private groundPopped(alt: number): boolean {
+    const s = this.s, w = this.d.world, back = destination(s, s.heading + 180, 45);
+    const h = w.groundFix ? w.groundFix(back)?.h : w.groundHeight(back);
+    return h !== undefined && Number.isFinite(h) && h > alt + 1;
   }
 
   /**

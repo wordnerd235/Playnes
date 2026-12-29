@@ -6,8 +6,8 @@
 // - The ground is always solid: the wheels touch the best height the map has, known or not,
 //   so the playne never sinks through the drawn ground or a runway (owner, 21 Dec: clipped under
 //   the runway at Greenville, and through rising ground with "0 ft above ground" showing).
-// - Touching it counts as a LANDING only when the pilot is landing (wheels down, slow, power
-//   back, or lined up low with a runway, slow enough to land; or just lifted off), and the
+// - Touching it counts as a LANDING only when the pilot is landing (wheels down and slow enough
+//   to land, whatever the power; or lined up low with a runway; or just lifted off), and the
 //   playne came down onto it (the ground didn't jump up past it). Flying into the ground
 //   level and fast is not a landing (owner, 21 Dec: "I didn't crash"). Anything else is a
 //   STRIKE: a crash with crashes on (else the playne is bumped back up), except in the first
@@ -58,11 +58,12 @@ export interface GroundRead {
 
 /**
  * What a touchdown is (see the rules at the top): `intent`: the pilot is landing (or just
- * lifted off); `jumpM`: how far the ground sat above the playne just before (metres). `known`
+ * lifted off); `jumpM`: how far the ground sat above the playne just before (metres); `popped`:
+ * a map piece loaded in higher under a playne that was landing: not its fault. `known`
  * only matters for a strike in the first seconds after a start (flight.ts strike).
  */
-export function touchdownKind(o: { known: boolean; intent: boolean; jumpM: number }): "landing" | "strike" {
-  if (o.jumpM > REVEAL_M) return "strike";
+export function touchdownKind(o: { known: boolean; intent: boolean; jumpM: number; popped?: boolean }): "landing" | "strike" {
+  if (o.jumpM > REVEAL_M && !o.popped) return "strike";
   return o.intent ? "landing" : "strike";
 }
 
