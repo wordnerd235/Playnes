@@ -28,7 +28,8 @@ const path = require("path");
     await p.waitForFunction((id) => { const f = window.playnes.flight; return f?.ac.id === id && f.freeReady && f.view.model && f.screens; }, id, { timeout: 120000 });
     await p.evaluate(() => { window.playnes.flight.view.mode = "cockpit"; });
   };
-  const drawn = () => p.waitForFunction(() => { const S = window.playnes.flight.screens; return S.on && S.pieces.every((q) => q.last > -Infinity); }, null, { timeout: 60000 }).then(() => true, () => false);
+  // (On the picture the chip holds now: after a graphics reset it comes back a little later.)
+  const drawn = () => p.waitForFunction(() => { const f = window.playnes.flight, S = f.screens, stamp = f.view.model?.pictureStamp?.(); return stamp && stamp === S.stamp && S.on && S.pieces.every((q) => q.last > -Infinity); }, null, { timeout: 60000 }).then(() => true, () => false);
   /** How far the chip's picture is from the canvases (mean difference, 0..255), the middle of each piece. */
   const compare = () => p.evaluate(() => {
     const f = window.playnes.flight, r = window.playnes.world.engine.renderer, gl = r.getContext(), S = f.screens;
