@@ -57,12 +57,14 @@ function flyCourse(id: string, slammer = false) {
 describe("flight school turning course", () => {
   it("a kid steering toward the hoops gets nearly all of them in every playne", () => {
     const rows: string[] = [];
-    for (const ac of AIRCRAFT) {
+    for (const ac of AIRCRAFT.filter((a) => !a.tiltrotor)) // (it never flies lessons)
+      {
       const r = flyCourse(ac.id);
       rows.push(`${ac.id} ${r.passed}/${r.total}`);
     }
     console.log(rows.join("  "));
-    for (const ac of AIRCRAFT) { const r = flyCourse(ac.id);
+    for (const ac of AIRCRAFT.filter((a) => !a.tiltrotor)) // (it never flies lessons)
+      { const r = flyCourse(ac.id);
       expect(r.passed, ac.id).toBeGreaterThanOrEqual(r.total - 2);
       // The co-pilot holds the lesson speed (no creeping faster and faster).
       expect(Math.abs(r.iasEnd - r.ias) / r.ias, ac.id).toBeLessThan(0.08);
@@ -72,7 +74,8 @@ describe("flight school turning course", () => {
 
   it("even slamming the stick side to side gets most of the hoops", () => {
     const rows: string[] = [];
-    for (const ac of AIRCRAFT) {
+    for (const ac of AIRCRAFT.filter((a) => !a.tiltrotor)) // (it never flies lessons)
+      {
       const r = flyCourse(ac.id, true);
       rows.push(`${ac.id} ${r.passed}`);
       expect(r.passed, ac.id).toBeGreaterThanOrEqual(10);

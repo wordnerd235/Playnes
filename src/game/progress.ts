@@ -1,7 +1,7 @@
 // The player's progress: Wings, planes, lessons, passport stamps. Saved on this device,
 // with a backup code parents can copy out and paste back (docs/GAME_PLAN.md §11).
 
-import { AIRCRAFT, aircraftById, carriesPassengers, type AircraftDef } from "../data/aircraft.ts";
+import { AIRCRAFT, NEW_AIRCRAFT, aircraftById, carriesPassengers, type AircraftDef } from "../data/aircraft.ts";
 import type { Airport } from "../data/airports.ts";
 import { perfFor } from "../sim/physics.ts";
 import { runwayFits } from "./flightPlan.ts";
@@ -24,6 +24,8 @@ export interface Progress {
   tourDone: boolean;
   /** Seen the Chinook's helicopter tour. */
   heliTourDone?: boolean;
+  /** Seen the Osprey's tour. */
+  tiltTourDone?: boolean;
   /** Charter routes completed ("TRI-CLT"). */
   chartersDone: string[];
   /** Airports actually landed at, by charter or in Free Flight: charters there are flown solo. */
@@ -130,7 +132,7 @@ export function owns(p: Progress, ac: AircraftDef): boolean {
 
 /** The super-special playne (Chinook) waits until every other playne is in the hangar. */
 export function waitingForOthers(p: Progress, ac: AircraftDef): boolean {
-  return ac.unlock.type === "wings" && !!ac.unlock.afterAllOthers && AIRCRAFT.some((o) => o.id !== ac.id && !owns(p, o));
+  return ac.unlock.type === "wings" && !!ac.unlock.afterAllOthers && AIRCRAFT.some((o) => o.id !== ac.id && !NEW_AIRCRAFT.includes(o) && !owns(p, o));
 }
 
 export function canBuy(p: Progress, ac: AircraftDef): boolean {

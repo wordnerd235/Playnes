@@ -84,7 +84,7 @@ export async function playneFootprint(ac: AircraftDef): Promise<Footprint> {
   const zMin = ext.zMin + Math.min(1.2, L * 0.08);
   const zMax = ext.zMax - Math.min(0.4, L * 0.03);
   const radius = D / 2 + 0.05;
-  if (ac.id === "ch47") return { zMin, zMax, radius, door: { x: 0, z: ext.zMin - 0.9 } };
+  if (ac.kind === "helicopter") return { zMin, zMax, radius, door: { x: 0, z: ext.zMin - 0.9 } };
   const doorZ = eye ? eye[2] - (ac.kind === "piston" ? 0.1 : 0.6) : zMax - L * 0.2;
   const wing = ac.shape.wing === "high" && ext.wing ? { ...ext.wing, half: ac.shape.span / 2 } : undefined;
   return { zMin, zMax, radius, door: { x: radius + 0.75, z: doorZ }, wing };

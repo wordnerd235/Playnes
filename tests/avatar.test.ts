@@ -1,3 +1,4 @@
+import { AIRCRAFT } from "../src/data/aircraft.ts";
 import { describe, expect, it } from "vitest";
 import { cleanLook, DEFAULT_LOOK, randomLook } from "../src/avatar/look.ts";
 import { Walker, type ParkedPlayne } from "../src/avatar/walker.ts";
@@ -249,7 +250,7 @@ describe("doors for every playne (avatars step 3)", async () => {
 
   it("every playne has a door, and every seat and the inside of the door stand on a floor", () => {
     const ids = Object.keys(RIGS).filter((id) => RIGS[id]?.seat);
-    expect(ids.length).toBe(15);
+    expect(ids.length).toBe(AIRCRAFT.length);
     for (const id of ids) {
       const cabin = RIGS[id]!.cabin;
       expect(cabin, id).toBeTruthy();
@@ -294,7 +295,7 @@ describe("doors for every playne (avatars step 3)", async () => {
     const { JOINTS } = await import("../src/avatar/rig.ts");
     const neck = JOINTS.hips[1] + JOINTS.torso[1] + JOINTS.head[1];
     for (const [id, rig] of Object.entries(RIGS)) {
-      if (!rig?.seat || id === "f16" || id === "ch47") continue;
+      if (!rig?.seat || id === "f16" || id === "ch47" || id === "v22") continue;
       for (const seat of [rig.seat, ...(rig.cabin?.seats ?? [])]) {
         expect(seat.headroom, `${id} seat headroom`).toBeGreaterThan(seat.hip[1]);
         for (const hat of ["pilotCap", "beanie", "none"]) for (const scale of [0.78, 1, 1.08]) {

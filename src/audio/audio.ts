@@ -438,16 +438,17 @@ export class Audio {
     if (b && this.ctx) glide(b.gain, quiet ? 0 : 1, this.ctx.currentTime, quiet ? 0.4 : 0.15);
   }
 
-  startEngine(kind: "piston" | "turboprop" | "jet" | "fighter" | "helicopter"): void {
+  startEngine(kind: "piston" | "turboprop" | "jet" | "fighter" | "helicopter" | "tiltrotor"): void {
     if (!this.ctx || !this.master) return;
     this.stopEngine();
     const b = this.bus()!;
     glide(b.gain, 1, this.ctx.currentTime, 0.05);
-    this.engine = new EngineSound(this.ctx, b, kind === "fighter" ? "jet" : kind === "helicopter" ? "heli" : kind);
+    this.engine = new EngineSound(this.ctx, b, kind === "fighter" ? "jet" : kind === "helicopter" || kind === "tiltrotor" ? "heli" : kind);
   }
 
-  updateEngine(throttle: number, speed: number): void {
-    this.engine?.update(throttle, speed);
+  /** `up`: the Osprey's rotors, 1 = straight up (helicopter), 0 = forward (big propellers). */
+  updateEngine(throttle: number, speed: number, up?: number): void {
+    this.engine?.update(throttle, speed, up);
   }
 
   stopEngine(): void {
@@ -456,13 +457,13 @@ export class Audio {
   }
 
   /** A friend's engine, heard from a distance: update(throttle, level 0..1), then stop(). */
-  remoteEngine(kind: "piston" | "turboprop" | "jet" | "fighter" | "helicopter"): RemoteEngine | null {
+  remoteEngine(kind: "piston" | "turboprop" | "jet" | "fighter" | "helicopter" | "tiltrotor"): RemoteEngine | null {
     const ctx = this.ctx;
     if (!ctx || !this.master) return null;
     const level = ctx.createGain();
     level.gain.value = 0;
     level.connect(this.bus() ?? this.master);
-    const e = new EngineSound(ctx, level, kind === "fighter" ? "jet" : kind === "helicopter" ? "heli" : kind);
+    const e = new EngineSound(ctx, level, kind === "fighter" ? "jet" : kind === "helicopter" || kind === "tiltrotor" ? "heli" : kind);
     return {
       update: (throttle, lvl) => {
         e.update(throttle, 0);
@@ -586,18 +587,30 @@ class EngineSound {
   private lastAt = -1;
   private lastThrottle = -1;
   private lastSpeed = -1;
+  private lastUp = 1;
 
-  update(throttle: number, speed: number): void {
+  update(throttle: number, speed: number, up?: number): void {
     const t = this.ctx.currentTime;
     // Ten times a second at most, and only when something changed: each change is a scheduled
     // glide, and Safari keeps every one it's given (the game slowed down more and more on iPad).
-    if (this.lastAt >= 0 && Math.abs(throttle - this.lastThrottle) < 0.005 && Math.abs(speed - this.lastSpeed) < 1 && t - this.lastAt < 2) return;
+    if (this.lastAt >= 0 && Math.abs(throttle - this.lastThrottle) < 0.005 && Math.abs(speed - this.lastSpeed) < 1 && Math.abs((up ?? 1) - this.lastUp) < 0.02 && t - this.lastAt < 2) return;
     if (this.lastAt >= 0 && t - this.lastAt < 0.1) return;
     this.lastAt = t;
     this.lastThrottle = throttle;
     this.lastSpeed = speed;
+    this.lastUp = up ?? 1;
     const k = 0.15;
-    if (this.kind === "heli") {
+    if (this.kind === "heli" && up !== undefined) {
+      // The Osprey: three blades at 412 turns a minute pass 20 times a second, a hard fast chop with the rotors up.
+      // Forward, they turn slower (333) and bite the air more smoothly: a deep hum under the turbines.
+      const beat = 16.6 + up * 4;
+      glide(this.toneOsc.frequency, 1500 + throttle * 700, t, k * 3);
+      glide(this.toneGain.gain, 0.01 + throttle * 0.008, t, k);
+      glide(this.noiseFilter.frequency, 190 + up * 160 + throttle * 220, t, k * 2);
+      glide(this.noiseGain.gain, 0.2 + up * 0.18 + throttle * 0.16, t, k * 2);
+      glide(this.thumpOsc?.frequency, beat, t, 0.6);
+      glide(this.thump?.gain, 0.62 - up * 0.07, t, 0.6);
+    } else if (this.kind === "heli") {
       // Turbine whine plus a deep rotor rumble that beats faster with more lift.
       glide(this.toneOsc.frequency, 1800 + throttle * 900, t, k * 3);
       glide(this.toneGain.gain, 0.01 + throttle * 0.01, t, k);

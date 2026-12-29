@@ -1,6 +1,7 @@
 // The player's plane on screen: model, moving control surfaces, blinking lights, ground
 // shadow, and the camera (chase / cockpit, with drag-to-look offsets).
 
+import { nacelleOf } from "../sim/tiltrotor.ts";
 import { asset } from "../assets.ts";
 import { Cartesian3, Cartesian4, Cartographic, Color, Matrix3, Matrix4, Transforms } from "cesium";
 import type { EngineModel, EngineNode } from "../engine/types.ts";
@@ -75,7 +76,7 @@ export class PlaneView {
     const engine = this.world.engine;
     this.model = await engine.loadModel(asset(`models/${this.ac.id}.glb`), { minimumPixelSize: 48, maximumScale: 20000, ignoreForGround: true });
     this.model.onReady(() => {
-      for (const n of ["gear", "prop", "flapL", "flapR", "ailL", "ailR", "elevL", "elevR", "rudder", "beacon", "strobe", "rotorF", "rotorR", "gearL", "gearR", "gearN", "wheelL", "wheelR", "wheelN", "gearDoors", "brakeLU", "brakeLD", "brakeRU", "brakeRD", "spoilerL", "spoilerR", "slatL", "slatR", "burner", "pilot", "canopy", "needleIas", "needleAlt", "attBall", "attBall2", "attBall3", "attBall4", "propDisc", "door", "doorGlass", ...(RIGS[this.ac.id]?.cabin?.door.parts.map((p) => p.node) ?? []), ...(RIGS[this.ac.id]?.guestDoor?.parts.map((p) => p.node) ?? [])]) {
+      for (const n of ["gear", "prop", "flapL", "flapR", "ailL", "ailR", "elevL", "elevR", "rudder", "beacon", "strobe", "rotorF", "rotorR", "nacelleL", "nacelleR", "proprotorL", "proprotorR", "bladeL0", "bladeL1", "bladeL2", "bladeR0", "bladeR1", "bladeR2", "rudderL", "rudderR", "gearL", "gearR", "gearN", "wheelL", "wheelR", "wheelN", "gearDoors", "brakeLU", "brakeLD", "brakeRU", "brakeRD", "spoilerL", "spoilerR", "slatL", "slatR", "burner", "pilot", "canopy", "needleIas", "needleAlt", "attBall", "attBall2", "attBall3", "attBall4", "propDisc", "door", "doorGlass", ...(RIGS[this.ac.id]?.cabin?.door.parts.map((p) => p.node) ?? []), ...(RIGS[this.ac.id]?.guestDoor?.parts.map((p) => p.node) ?? [])]) {
         const node = this.model!.getNode(n) ?? null;
         this.nodes[n] = node;
         if (node) this.originals[n] = Matrix4.clone(node.originalMatrix);
@@ -313,7 +314,8 @@ export class PlaneView {
     this.updateDoor(dt);
     this.placeSeatActor();
     const k = 1 - Math.exp(-dt * 8);
-    this.flapDeg += (FLAP_DEG[s.flaps] - this.flapDeg) * (1 - Math.exp(-dt * 1.5));
+    const tilt = this.ac.tiltrotor ? this.updateNacelles(s, dt) : 0;
+    this.flapDeg += ((this.ac.tiltrotor ? 0 : FLAP_DEG[s.flaps]) - this.flapDeg) * (1 - Math.exp(-dt * 1.5));
     this.ail += (clamp(input.roll, -1, 1) * 18 - this.ail) * k;
     this.elev += (clamp(input.pitch, -1, 1) * 16 - this.elev) * k;
     this.rud += (clamp(input.yaw, -1, 1) * 20 - this.rud) * k;
@@ -324,7 +326,12 @@ export class PlaneView {
     this.hinge("slatR", this.flapDeg * 0.6);
     this.hinge("flapR", -this.flapDeg);
     // Flaperons (no separate flaps, e.g. the F-16): the ailerons droop together as flaps.
-    const droop = n.flapL ? 0 : this.flapDeg * 0.55;
+    // (The Osprey's hang right down while its rotors point up, out of their wash.)
+    const droop = this.ac.tiltrotor ? tilt : n.flapL ? 0 : this.flapDeg * 0.55;
+    if (this.ac.tiltrotor) {
+      this.hinge("flapL", -droop);
+      this.hinge("flapR", -droop);
+    }
     this.hinge("ailL", -this.ail - droop);
     this.hinge("ailR", this.ail - droop);
     // A fighter's tailplanes also twist opposite ways to help it roll.
@@ -332,6 +339,8 @@ export class PlaneView {
     this.hinge("elevL", this.elev - twist);
     this.hinge("elevR", this.elev + twist);
     this.hinge("rudder", this.rud);
+    this.hinge("rudderL", this.rud);
+    this.hinge("rudderR", this.rud);
     if (n.gear) n.gear.show = s.gearDown;
     this.updateRig(s, dt, input);
     if (n.prop) {
@@ -490,6 +499,33 @@ export class PlaneView {
         n.burner.matrix = Matrix4.multiply(this.originals.burner, Matrix4.fromScale(new Cartesian3(1, 1, k)), new Matrix4());
       }
     }
+  }
+
+  private nacelle: number | null = null;
+  /**
+   * The Osprey: the engines and rotors at the wingtips turn up and forward, the two rotors spin opposite ways,
+   * and the blades twist to bite the faster air. Returns how far the flaperons hang down, degrees.
+   */
+  private updateNacelles(s: FlightState, dt: number): number {
+    // (A friend's playne sends only the lever's step: its rotors swing there at the real speed.)
+    const goal = nacelleOf(s);
+    if (this.nacelle === null || dt === 0) this.nacelle = goal;
+    this.nacelle += clamp(goal - this.nacelle, -8.5 * dt, 8.5 * dt);
+    const up = this.nacelle, share = clamp(up / 75, 0, 1);
+    this.hinge("nacelleL", -up);
+    this.hinge("nacelleR", -up);
+    // Real speed: 412 turns a minute hovering, 333 forward. Drawn slower, or the blades would seem to stand still or go backwards.
+    const idle = s.onGround && s.throttle < 0.02 ? 0.55 : 1;
+    this.rotorAngle += dt * idle * (11 + share * 3);
+    const spin = (name: string, a: number) => {
+      const node = this.nodes[name], orig = this.originals[name];
+      if (node && orig) node.matrix = Matrix4.multiply(orig, Matrix4.fromRotation(Matrix3.fromRotationZ(a)), new Matrix4());
+    };
+    spin("proprotorL", -this.rotorAngle);
+    spin("proprotorR", this.rotorAngle);
+    const pitch = up > 60 ? (s.throttle - 0.5) * 5 : 0, bite = 38 * (1 - share) + pitch;
+    for (const side of ["L", "R"]) for (let i = 0; i < 3; i++) this.hinge(`blade${side}${i}`, bite);
+    return 62 * share * share;
   }
 
   private hinge(name: string, deg: number): void {

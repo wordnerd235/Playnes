@@ -1,6 +1,7 @@
 // In-flight heads-up display and touch controls: yoke pad, throttle lever, big buttons,
 // kid-readable instruments, co-pilot caption, prompts and the cloud "whiteout".
 
+import { ROTOR_WORDS } from "../sim/tiltrotor.ts";
 import type { Line } from "../data/lines.ts";
 import type { Controls } from "../input/controls.ts";
 import { ICONS } from "./icons.ts";
@@ -42,6 +43,8 @@ export interface HudData {
   gearDown: boolean;
   fixedGear: boolean;
   flaps: number;
+  /** The Osprey: its rotors' angle now, degrees up from straight ahead (the flap lever tilts them). */
+  nacelle?: number;
   onGround: boolean;
   progress: number | null;
   from: string;
@@ -71,6 +74,8 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, html?: 
   if (html !== undefined) e.innerHTML = html;
   return e;
 };
+
+const FLAP_NOTCHES = ["UP", "1", "2", "FULL"];
 
 export class Hud {
   root: HTMLElement;
@@ -384,7 +389,7 @@ export class Hud {
     lever.setAttribute("aria-label", "Flap lever");
     lever.innerHTML = `<div class="flap-title">FLAPS</div><div class="flap-track"></div>`;
     const track = lever.querySelector(".flap-track") as HTMLElement;
-    ["UP", "1", "2", "FULL"].forEach((label, i) => {
+    FLAP_NOTCHES.forEach((label, i) => {
       const d = el("div", "flap-detent", `<span>${label}</span><em></em>`);
       d.dataset.n = String(i);
       track.append(d);
@@ -625,8 +630,22 @@ export class Hud {
     }
   }
 
-  setHeli(on: boolean): void {
+  /** `tilt`: the Osprey. The flap lever tilts its rotors, and it has wheels to raise. */
+  setHeli(on: boolean, tilt = false): void {
     this.root.classList.toggle("heli", on);
+    this.root.classList.toggle("tilt", tilt);
+    (this.flapLever.querySelector(".flap-title") as HTMLElement).textContent = tilt ? "ROTORS" : "FLAPS";
+    this.flapLever.setAttribute("aria-label", tilt ? "Rotor tilt lever" : "Flap lever");
+    const words = tilt ? ROTOR_WORDS : FLAP_NOTCHES;
+    this.flapLever.querySelectorAll(".flap-detent span").forEach((n, i) => { n.textContent = words[i]; });
+    this.helicopterWords(on);
+  }
+
+  private asHeli = false;
+  /** The words on the lever and the stick: a helicopter's or a playne's (the Osprey's change as its rotors tilt). */
+  private helicopterWords(on: boolean): void {
+    this.asHeli = on;
+    this.root.classList.toggle("hovers", on);
     const notches = this.lever.querySelectorAll(".lever-notches span");
     if (notches[0]) notches[0].textContent = on ? "UP" : "GO!";
     if (notches[2]) notches[2].textContent = on ? "HOVER" : "";
@@ -837,7 +856,9 @@ export class Hud {
     }
     const thr = ((this.leverDragging ? this.controls.state.throttle : d.throttle) * 100).toFixed(1);
     setStyle(this.leverHandle, "bottom", `calc(var(--end) + (100% - 2 * var(--end) - var(--knob)) * ${(Number(thr) / 100).toFixed(3)})`);
-    const hover = Math.abs(Number(thr) - 50) < 2.5 && this.root.classList.contains("heli");
+    const tilting = d.nacelle !== undefined;
+    if (tilting && this.asHeli !== (this.asHeli ? d.nacelle! > 35 : d.nacelle! > 50)) this.helicopterWords(!this.asHeli);
+    const hover = Math.abs(Number(thr) - 50) < 2.5 && this.asHeli;
     setText(this.leverHandle, hover ? "HOVER" : `${Math.round(Number(thr))}%`);
     this.leverHandle.classList.toggle("word", hover);
     this.leverFill ??= this.lever.querySelector(".lever-fill") as HTMLElement;
@@ -845,7 +866,7 @@ export class Hud {
     this.miniState.update({
       power: Number(thr) / 100,
       flaps: d.flaps,
-      flapsTooFast: d.flaps > 0 && !d.onGround && d.speedKt > d.flapLimitsKt[d.flaps - 1],
+      flapsTooFast: !tilting && d.flaps > 0 && !d.onGround && d.speedKt > d.flapLimitsKt[d.flaps - 1],
       gearDown: d.gearDown,
       fixedGear: d.fixedGear,
       flapLimitsKt: d.flapLimitsKt,
@@ -853,7 +874,8 @@ export class Hud {
       airbrake: d.airbrake,
       airbrakeOk: d.airbrakeOk && !d.onGround,
       use: d.padUse,
-      heli: this.root.classList.contains("heli"),
+      heli: this.asHeli,
+      nacelle: d.nacelle ?? null,
     });
     this.buttons.gear.classList.toggle("on", d.gearDown);
     this.buttons.gear.classList.toggle("fixed", d.fixedGear);
@@ -863,7 +885,7 @@ export class Hud {
     this.flapDetents ??= [...this.flapLever.querySelectorAll<HTMLElement>(".flap-detent")].map((det) => ({ det, hint: det.querySelector("em") }));
     for (let n = 1; n <= 3; n++) {
       const lim = d.flapLimitsKt[n - 1];
-      const blocked = !d.onGround && d.speedKt > lim;
+      const blocked = !tilting && !d.onGround && d.speedKt > lim;
       const det = this.flapDetents[n];
       if (!det) continue;
       det.det.classList.toggle("blocked", blocked);

@@ -568,7 +568,7 @@ export class Screens {
     });
     // (Another playne than the picked one: say why, before "where should we fly".)
     const picked = aircraftById(p.selectedPlane);
-    const why = plane.id === picked.id ? null : isHelicopter(picked) ? LINES.heliFreeOnly : !carriesPassengers(picked) ? LINES.fighterFreeOnly : LINES.shortRunway;
+    const why = plane.id === picked.id ? null : picked.tiltrotor ? LINES.ospreyFreeOnly : isHelicopter(picked) ? LINES.heliFreeOnly : !carriesPassengers(picked) ? LINES.fighterFreeOnly : LINES.shortRunway;
     if (why) this.host.say(why, true);
     this.host.say(LINES.pickFlight, !why);
     this.show(
@@ -843,7 +843,7 @@ export class Screens {
         note = "You're flying this one.";
         actions.push(btn("primary", "OK", close));
       } else {
-        note = carriesPassengers(ac) ? "This playne is in your hangar." : isHelicopter(ac) ? "Helicopters take off and land anywhere, so the Chinook flies in Free Flight." : "Fighter jets have one seat, so they fly in Free Flight only.";
+        note = carriesPassengers(ac) ? "This playne is in your hangar." : isHelicopter(ac) ? `Helicopters take off and land anywhere, so the ${ac.spoken} flies in Free Flight.` : "Fighter jets have one seat, so they fly in Free Flight only.";
         actions.push(btn("secondary", "Close", close));
         actions.push(btn("primary", [h("span", { html: ICONS.plane }), "Fly this playne"], () => this.choosePlane(ac, close)));
       }
@@ -891,7 +891,7 @@ export class Screens {
         h("div.plane-maker", {}, ac.maker),
         h("h2.plane-sheet-title", {}, ac.model),
         h("div.plane-facts", {}, (() => {
-          if (isHelicopter(ac)) return `${ac.category} · twin rotors`;
+          if (isHelicopter(ac)) return `${ac.category} · ${ac.tiltrotor ? "tilting rotors" : "twin rotors"}`;
           const engine = ac.kind === "piston" ? "propeller" : ac.kind === "turboprop" ? "turboprop" : "jet";
           return ac.category.toLowerCase().includes(engine) ? ac.category : `${ac.category} · ${engine}`;
         })()),

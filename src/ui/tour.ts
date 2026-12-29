@@ -65,3 +65,29 @@ export const HELI_TOUR: TourStep[] = [
   { target: null, line: LINES.heliLand },
   { target: null, line: LINES.heliDone },
 ];
+
+/** Keyboard keys for the Osprey. */
+export const TILT_KEYS: [string, string][] = [
+  ["V / F", "Rotors forward / up, one step"],
+  ["Shift or + or PgUp", "Lever up: go up (as a playne: more power)"],
+  ["Ctrl or − or PgDn", "Lever down: come down (as a playne: less power)"],
+  ["↑ or W", "Fly forward (as a playne: nose down)"],
+  ["↓ or S", "Slow down (as a playne: nose up)"],
+  ["← → or A D", "Turn left / right"],
+  ["Q / E", "Slide left / right while hovering"],
+  ["G", "Wheels up / down"],
+  ["C", "Change camera"],
+  ["P or Esc", "Pause"],
+  ["H or ?", "This help"],
+];
+
+/** The Osprey tour. */
+export const TILT_TOUR: TourStep[] = [
+  { target: null, line: LINES.ospreyIntro },
+  { target: ".lever", line: LINES.ospreyLever },
+  { target: ".yoke", line: LINES.ospreyYoke },
+  { target: "#hud-flaps", line: LINES.ospreyRotors },
+  { target: "#hud-gear", line: LINES.tourWheels },
+  { target: null, line: LINES.ospreyKeys, keys: TILT_KEYS, desktopOnly: true },
+  { target: null, line: LINES.ospreyDone },
+];

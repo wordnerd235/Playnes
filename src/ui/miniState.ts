@@ -5,6 +5,7 @@
 // what it stands for: a filling bar, a wing whose flap swings down with the speed for each step
 // beside it, three wheels that turn green, a plate that stands up in the wind.
 
+import { ROTOR_WORDS } from "../sim/tiltrotor.ts";
 import { setAttr, setStyle, setText } from "./dom.ts";
 
 const el = (tag: string, cls: string, html = ""): HTMLElement => {
@@ -38,6 +39,8 @@ export interface MiniStateData {
   use: string | false;
   /** The Chinook: no flaps, and the middle of the lever is "hover". */
   heli: boolean;
+  /** The Osprey: its rotors' angle (degrees up from straight ahead), shown in place of the flaps. */
+  nacelle: number | null;
 }
 
 export class MiniState {
@@ -46,7 +49,8 @@ export class MiniState {
   private power: HTMLElement;
   private flap: Element;
   private plate: Element;
-  private steps: { row: HTMLElement; speed: HTMLElement }[];
+  private steps: { row: HTMLElement; word: HTMLElement; speed: HTMLElement }[];
+  private rotor: Element;
   private words: Record<"flaps" | "gear" | "brake" | "use", HTMLElement>;
   private parts: Record<"use" | "power" | "flaps" | "gear" | "brake", HTMLElement>;
 
@@ -61,7 +65,7 @@ export class MiniState {
     this.parts = {
       use: part("mini-use", `<span class="mini-x">X</span>`, ""),
       brake: part("mini-brake", svg(`<path d="M5 25h38"/><path class="mini-plate" d="M27 25L18 8" stroke-width="5"/><path class="mini-wind" d="M5 12h7M4 18h10" opacity=".6"/>`), "BRAKE IN"),
-      flaps: part("mini-flaps", `${svg(`<path d="M4 14C7 7 18 7 30 11.5L30 16C20 18 8 18 4 14Z" fill="currentColor"/><path class="mini-flap" d="M31.5 12.2L45 15.2L31.5 16.4Z" fill="currentColor"/>`)}<div class="mini-steps">${steps}</div>`, "UP"),
+      flaps: part("mini-flaps", `${svg(`<path d="M4 14C7 7 18 7 30 11.5L30 16C20 18 8 18 4 14Z" fill="currentColor"/><path class="mini-flap" d="M31.5 12.2L45 15.2L31.5 16.4Z" fill="currentColor"/><g class="mini-rotor"><path d="M9 21L15 17.5H29Q33 17.5 33 21Q33 24.5 29 24.5H15Z" fill="currentColor"/><path d="M9 6V36"/></g>`)}<div class="mini-steps">${steps}</div>`, "UP"),
       gear: part("mini-gear", svg(`<circle cx="24" cy="8" r="5"/><circle cx="10" cy="23" r="6"/><circle cx="38" cy="23" r="6"/>`), "UP"),
       power: part("mini-power", `<div class="mini-bar"><i></i></div>`, "0%"),
     };
@@ -69,8 +73,9 @@ export class MiniState {
     this.fill = this.parts.power.querySelector("i")!;
     this.power = word("power");
     this.flap = this.parts.flaps.querySelector(".mini-flap")!;
+    this.rotor = this.parts.flaps.querySelector(".mini-rotor")!;
     this.plate = this.parts.brake.querySelector(".mini-plate")!;
-    this.steps = [...this.parts.flaps.querySelectorAll<HTMLElement>(".mini-step")].map((row) => ({ row, speed: row.querySelector("span")! }));
+    this.steps = [...this.parts.flaps.querySelectorAll<HTMLElement>(".mini-step")].map((row) => ({ row, word: row.querySelector("i")!, speed: row.querySelector("span")! }));
     this.words = { flaps: word("flaps"), gear: word("gear"), brake: word("brake"), use: word("use") };
     this.parts.use.hidden = true;
   }
@@ -84,12 +89,17 @@ export class MiniState {
       if (e.hidden !== h) e.hidden = h;
     };
     p.power.classList.toggle("hover-mark", d.heli);
-    hide(p.flaps, d.heli);
-    setAttr(this.flap, "transform", `rotate(${FLAP_DEG[d.flaps] ?? 0} 31 13.5)`);
-    setText(this.words.flaps, FLAP_WORD[d.flaps] ?? "");
+    const tilt = d.nacelle !== null;
+    hide(p.flaps, d.heli && !tilt);
+    p.flaps.classList.toggle("rotors", tilt);
+    if (tilt) setAttr(this.rotor, "transform", `rotate(${Math.round(d.nacelle!)} 22 21)`);
+    else setAttr(this.flap, "transform", `rotate(${FLAP_DEG[d.flaps] ?? 0} 31 13.5)`);
+    const words = tilt ? ROTOR_WORDS : FLAP_WORD;
+    setText(this.words.flaps, tilt ? `${Math.round(d.nacelle!)}°` : words[d.flaps] ?? "");
     p.flaps.classList.toggle("on", d.flaps > 0 && !d.flapsTooFast);
     p.flaps.classList.toggle("warn", d.flapsTooFast);
-    this.steps.forEach(({ row, speed }, i) => {
+    this.steps.forEach(({ row, word, speed }, i) => {
+      setText(word, words[i + 1]);
       const most = Math.floor((d.flapLimitsKt[i] ?? 0) / 5) * 5; // (as on the flap lever)
       setText(speed, `${most} kt`);
       row.classList.toggle("ok", d.speedKt <= (d.flapLimitsKt[i] ?? 0));

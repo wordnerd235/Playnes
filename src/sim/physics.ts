@@ -27,8 +27,10 @@ export interface FlightState {
   /** Vertical speed, m/s. */
   vs: number;
   throttle: number;
-  /** 0 = up, 1, 2, 3 = full. */
+  /** 0 = up, 1, 2, 3 = full. (The Osprey: the rotors' lever, 0 = forward, 3 = straight up; tiltrotor.ts.) */
   flaps: number;
+  /** The Osprey: where the rotors are now, degrees up from straight ahead. */
+  nacelle?: number;
   gearDown: boolean;
   onGround: boolean;
   /** Load factor ("g"): 1 in level flight, 2 in a 60-degree banked turn, more when pulling up. */

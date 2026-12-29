@@ -18,7 +18,7 @@ import { destination, distance } from "./sim/geo.ts";
 import { Hud } from "./ui/hud.ts";
 import type { BigMap } from "./ui/maps.ts";
 import { ICONS } from "./ui/icons.ts";
-import { HELI_TOUR, TOUR } from "./ui/tour.ts";
+import { HELI_TOUR, TILT_TOUR, TOUR } from "./ui/tour.ts";
 import { LESSONS, Screens, type RejoinInfo, type ScreenHost } from "./ui/screens.ts";
 import { createWorld, qualityLevel, setGraphicsRecoveredHandler, type World } from "./world/world.ts";
 import { cloudPrefs } from "./world/cloudPrefs.ts";
@@ -677,7 +677,7 @@ class Game implements ScreenHost {
           return;
         }
         // First flight in the Chinook: how a helicopter flies.
-        if (isHelicopter(ac) && !this.progress.heliTourDone && !(m.kind === "sandbox" && m.resume)) {
+        if (isHelicopter(ac) && !(ac.tiltrotor ? this.progress.tiltTourDone : this.progress.heliTourDone) && !(m.kind === "sandbox" && m.resume)) {
           void this.showTour();
           return;
         }
@@ -1018,11 +1018,12 @@ class Game implements ScreenHost {
     this.audio.stopVoice();
     const heli = isHelicopter(aircraftById(this.flightPlane));
     // The first time ever, the general tour comes first; the Chinook's own tour after it.
-    const steps = heli && this.progress.tourDone ? HELI_TOUR : heli ? [...TOUR.filter((st) => st.target !== ".yoke" && st.target !== ".lever" && st.line !== LINES.tourDone && st.line !== LINES.tourKeys), ...HELI_TOUR.slice(1)] : TOUR;
+    const steps = aircraftById(this.flightPlane).tiltrotor ? TILT_TOUR : heli && this.progress.tourDone ? HELI_TOUR : heli ? [...TOUR.filter((st) => st.target !== ".yoke" && st.target !== ".lever" && st.line !== LINES.tourDone && st.line !== LINES.tourKeys), ...HELI_TOUR.slice(1)] : TOUR;
     // Seen once is enough: even if the flight is left mid-tour it won't pop up again
     // (the ? button brings it back any time; ✕ closes it).
     this.progress.tourDone = true;
-    if (heli) this.progress.heliTourDone = true;
+    if (aircraftById(this.flightPlane).tiltrotor) this.progress.tiltTourDone = true;
+    else if (heli) this.progress.heliTourDone = true;
     this.saveProgress();
     await this.hud.runTour(steps, (line) => void this.audio.say(line, { interrupt: true }));
     this.audio.stopVoice();
@@ -1108,7 +1109,7 @@ class Game implements ScreenHost {
     const el = document.createElement("div");
     el.className = "pause-overlay arrival";
     const heli = isHelicopter(aircraftById(this.flightPlane));
-    const note = heli ? "You landed the Chinook out in the open. Helicopters can land almost anywhere!" : "You landed safely in a field, just like a real pilot in an emergency. Great flying!";
+    const note = heli ? `You landed the ${aircraftById(this.flightPlane).spoken} out in the open. Helicopters can land almost anywhere!` : "You landed safely in a field, just like a real pilot in an emergency. Great flying!";
     el.innerHTML = `<div class="pause-card">${closeX}<div class="arrival-icon">${heli ? "🚁" : "🌾"}</div><h1>Safe landing!</h1><p class="pause-note">${note}</p>${wings ? `<p class="arrival-reward"><span class="wing-icon">${ICONS.wing}</span> +${wings} Wings</p>` : ""}<div class="pause-actions arrival-actions"><button type="button" class="btn secondary" data-a="home">Go home</button><button type="button" class="btn secondary" data-a="field">Take off from here</button><button type="button" class="btn secondary" data-a="walk">Get out and walk</button><button type="button" class="btn primary" data-a="nearest">Fly from ${nearest.spoken}</button></div></div>`;
     el.addEventListener("click", (e) => {
       const act = (e.target as HTMLElement).closest("button")?.dataset.a;

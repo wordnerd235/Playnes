@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeAll } from "vitest";
 import { readFileSync, existsSync } from "node:fs";
-import { AIRCRAFT } from "../src/data/aircraft.ts";
+import { AIRCRAFT, NEW_AIRCRAFT } from "../src/data/aircraft.ts";
 import { AIRPORTS, airportByCode } from "../src/data/airports.ts";
 import { allLines, lineKey, speakable, LINES } from "../src/data/lines.ts";
 import { buy, canBuy, charterRewards, exportCode, freeLandingRewards, importCode, landedBefore, newProgress, recordLanding, ringRewards, takeoffBonus, total } from "../src/game/progress.ts";
@@ -20,7 +20,7 @@ describe("data", () => {
   it("every aircraft has a unique id and a model file", () => {
     const ids = new Set(AIRCRAFT.map((a) => a.id));
     expect(ids.size).toBe(AIRCRAFT.length);
-    for (const a of AIRCRAFT) expect(existsSync(`public/models/${a.id}.glb`), a.id).toBe(true);
+    for (const a of AIRCRAFT) expect(existsSync(`${NEW_AIRCRAFT.includes(a) ? "public-next" : "public"}/models/${a.id}.glb`), a.id).toBe(true);
   });
 
   it("unlock prices rise with the hangar order", () => {

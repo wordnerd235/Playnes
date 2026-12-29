@@ -23,6 +23,11 @@ describe("keep flying in another playne", () => {
       const r = inPlayne(from, ac), at = `${id} from ${name}`;
       expect([r.aircraft, r.lat, r.lon, r.heading, r.navTarget, r.onGround], at).toEqual([id, from.lat, from.lon, from.heading, "MYR", false]);
       expect(r.alt, at).toBeLessThanOrEqual(Math.min(from.alt, ac.ceilingFt * FT));
+      if (ac.tiltrotor) { // the Osprey: on its wings at a speed they carry, or hovering with the rotors up
+        expect(r.speed, at).toBeLessThan(130);
+        expect(r.speed > 60, at).toBe(r.flaps === 0);
+        continue;
+      }
       if (isHelicopter(ac)) { expect(r.speed, at).toBeLessThan(CHINOOK_PERF.maxSpeed); continue; }
       const p = perfFor(ac), ias = indicated(r.speed, r.alt);
       expect(ias, at).toBeGreaterThan(stallSpeed(p, r.flaps) * 1.15);

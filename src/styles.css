@@ -343,7 +343,7 @@ svg { display: block; }
 .lever-notches span:last-child { bottom: 0; }
 /* (The helicopter's hover mark: a line across the slider's middle; the knob says HOVER there.) */
 .lever-notches span:nth-child(3) { display: none; }
-.hud.heli .lever-notches span:nth-child(3) { display: block; left: 14px; right: 14px; top: calc(50% - 2px); height: 4px; border-radius: 2px; background: var(--sun); font-size: 0; }
+.hud.hovers .lever-notches span:nth-child(3) { display: block; left: 14px; right: 14px; top: calc(50% - 2px); height: 4px; border-radius: 2px; background: var(--sun); font-size: 0; }
 .lever.pulse .lever-track { border-color: var(--sun); animation: pulse-ring 1s infinite; }
 .lever.pulse-down .lever-track { border-color: var(--coral); animation: pulse-ring 1s infinite; }
 
@@ -662,7 +662,12 @@ label.check input { flex: none; }
 .plane-status.special { background: #2b3324; color: #f2c230; }
 
 /* Helicopter (Chinook): no flaps, wheels or brakes; a HOVER mark in the middle of the lever. */
-.hud.heli #hud-flaps, .hud.heli #hud-gear, .hud.heli #hud-brake { display: none !important; }
+.hud.heli:not(.tilt) #hud-flaps, .hud.heli:not(.tilt) #hud-gear, .hud.heli #hud-brake { display: none !important; }
+/* The Osprey: the flap lever tilts the rotors; the slide buttons only while it hovers. */
+.hud.tilt:not(.hovers) .heli-slide { display: none; }
+.hud.tilt .flap-detent span { font-size: 11px; }
+.hud.tilt .flap-handle { left: 4px; }
+.hud.tilt .flap-handle::before { width: 16px; }
 /* The F-16's flaps work by themselves (no lever in a real one). */
 .hud.autoflaps #hud-flaps { display: none !important; }
 
@@ -1015,6 +1020,9 @@ label.check input { flex: none; }
 .mini-brake b { min-width: 62px; text-align: center; }
 .mini-flap, .mini-plate { transition: transform .4s; }
 /* (Each flap step's top speed: green when slow enough for it, red when not; the one that's out is lit.) */
+.mini-rotor { display: none; }
+.mini-flaps.rotors .mini-rotor { display: inline; }
+.mini-flaps.rotors svg > path { display: none; }
 .mini-steps { display: flex; flex-direction: column; gap: 1px; margin-left: 7px; }
 .mini-step { display: flex; justify-content: space-between; gap: 6px; padding: 0 5px; border-radius: 5px; font-size: 10px; line-height: 1.25; font-weight: 700; font-variant-numeric: tabular-nums; color: #ff9d92; }
 .mini-step i { font-style: normal; }

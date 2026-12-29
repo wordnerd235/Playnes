@@ -6,6 +6,7 @@ import { asset } from "../assets.ts";
 import { Cartesian3, Color, Matrix4, Transforms } from "cesium";
 import type { CloudLayer, EngineModel, EnginePoint, FlatShapes, PointSet } from "../engine/types.ts";
 import { AIRCRAFT, CHINOOK_PERF, isHelicopter, type AircraftDef } from "../data/aircraft.ts";
+import { NACELLE_STEPS, nacelleOf, nacelleSpeed, stepTilt } from "../sim/tiltrotor.ts";
 import { heliVelocity, stepHeli } from "../sim/heli.ts";
 import { nearestIndex, offRoute, planRoute, turnsFor, type RoutePlan, type Turns } from "../sim/route.ts";
 import { SkyGuide } from "./skyGuide.ts";
@@ -582,7 +583,7 @@ export class FlightSession {
     void this.view.loadPilot(loadLook()); // your own avatar in the pilot's seat (in the background)
     if (this.destroyed) return;
 
-    this.d.audio.startEngine(this.ac.kind);
+    this.d.audio.startEngine(this.ac.tiltrotor ? "tiltrotor" : this.ac.kind);
     this.d.hud.show(fromAp.code, toAp.code);
     // Lessons stay at one airport: no trip bar; and no radio button where there's no call to make.
     this.d.hud.setRouteShown(m.kind === "charter");
@@ -1447,11 +1448,11 @@ export class FlightSession {
     void this.view.loadPilot(loadLook()); // your own avatar in the pilot's seat (in the background)
     if (this.destroyed) return;
     for (const r of this.allRunways) if (r !== startRwy) this.addRunwayVisuals(r);
-    this.d.audio.startEngine(this.ac.kind);
+    this.d.audio.startEngine(this.ac.tiltrotor ? "tiltrotor" : this.ac.kind);
     this.d.hud.show("FREE", "—");
     this.d.hud.setRouteShown(this.navTarget !== null);
     this.d.hud.setSandbox(true);
-    this.d.hud.setHeli(this.heli);
+    this.d.hud.setHeli(this.heli, this.tilt);
     this.d.hud.setAutoFlaps(this.autoFlaps);
     this.d.hud.setRudder(!!this.d.realism && !this.heli);
     this.startFreeAt(airportByCode(code), this.d.spawnSlot ?? 0);
@@ -1513,6 +1514,7 @@ export class FlightSession {
       flaps: r.flaps,
       gearDown: r.gearDown,
       onGround: r.onGround,
+      nacelle: undefined, // (the Osprey's rotors: where their lever says)
     });
     if (this.heli) Object.assign(heliVelocity(s), { fwd: s.onGround ? 0 : s.speed, side: 0 });
     if (s.onGround) s.alt = this.groundHeightAt(s);
@@ -1546,7 +1548,7 @@ export class FlightSession {
     this.dep = r;
     this.d.world.afterTeleport?.();
     const pos = runwayPoint(r, along);
-    this.s = createState({ lat: pos.lat, lon: pos.lon, alt: this.groundHeightAt(pos), heading: r.heading, flaps: this.heli ? 0 : 1, gearDown: true, onGround: true });
+    this.s = createState({ lat: pos.lat, lon: pos.lon, alt: this.groundHeightAt(pos), heading: r.heading, flaps: this.tilt ? 3 : this.heli ? 0 : 1, gearDown: true, onGround: true });
     this.view.resetCameraHeading(r.heading);
     this.d.controls.reset();
     this.speedbrakeOut = false;
@@ -1575,7 +1577,7 @@ export class FlightSession {
     }
     if (!this.arrivedRunway) return;
     this.lineUp(this.arrivedRunway);
-    this.d.audio.startEngine(this.ac.kind);
+    this.d.audio.startEngine(this.ac.tiltrotor ? "tiltrotor" : this.ac.kind);
     this.paused = false;
   }
 
@@ -1664,6 +1666,11 @@ export class FlightSession {
   /** The Chinook flies with its own helicopter controls (src/sim/heli.ts). */
   private get heli(): boolean {
     return isHelicopter(this.ac);
+  }
+
+  /** The Osprey: a helicopter whose rotors tilt forward (tiltrotor.ts). */
+  private get tilt(): boolean {
+    return !!this.ac.tiltrotor;
   }
 
   private updateFree(dt: number): void {
@@ -1941,14 +1948,28 @@ export class FlightSession {
       turn = clamp(angleDiff(ap.heading, s.heading) / 30, -1, 1);
       collective = clamp(0.5 + (ap.alt - s.alt) * 0.01, 0.1, 0.9);
     }
+    // The Osprey with its rotors forward: the lever is power, the stick climbs and dives.
+    const forward = this.tilt && nacelleOf(s) < 45;
+    const climb = ap && !s.onGround ? clamp((ap.alt - s.alt) * 0.02, -1, 1) : c.pitch;
+    if (forward && ap) collective = c.throttle;
     const edgeErr = this.edgeTurn();
     if (edgeErr !== null) turn = clamp(edgeErr / 20, -1, 1);
     const wasGround = s.onGround;
     const slide = ap || edgeErr !== null ? 0 : c.slide;
     const preAlt = s.alt;
-    const events = stepHeli(s, { collective, fwd, turn, slide }, CHINOOK_PERF, { groundHeight: touch, cushion: !crashes, taxi: !!this.d.realism, air: !!this.d.rotorAir && !ap, thin: warmAirRatio(s.alt) }, dt);
+    const env = { groundHeight: touch, cushion: !crashes, taxi: !!this.d.realism || this.tilt, air: !!this.d.rotorAir && !ap && !forward, thin: warmAirRatio(s.alt) };
+    const events = this.tilt ? stepTilt(s, { lever: collective, fwd, turn, slide, climb }, this.ac, env, dt) : stepHeli(s, { collective, fwd, turn, slide }, CHINOOK_PERF, env, dt);
+    if (this.tilt) this.ospreyHints(s.alt - touch, c.pitch);
     this.blowWind(dt);
     for (const e of events) {
+      if (e.type === "nacelle-wait") {
+        // The real playne's computers do the same: no tilting outside the safe speeds.
+        const key = `nacelleWait-${e.why}-${s.flaps}`;
+        if (!this.said.has(key)) {
+          this.said.add(key);
+          this.d.hud.toast(e.why === "fast" ? "Slowing down first: too fast to lift the rotors" : "Rotors waiting for more speed: fly forward", "info");
+        }
+      }
       if (e.type === "settling") {
         this.d.hud.toast("Sinking in your own downwash: fly forward!");
         this.view.shake = Math.max(this.view.shake, 0.3);
@@ -1962,7 +1983,7 @@ export class FlightSession {
       if (e.type === "touchdown") {
         // The Chinook lands anywhere slow; fast into unknown ground, or ground jumping up past
         // it, is a strike (ground.ts).
-        const kind = onTop ? "landing" : touchdownKind({ known: read.known, intent: e.speedKt < 40, jumpM: touch - preAlt });
+        const kind = onTop ? "landing" : touchdownKind({ known: read.known, intent: e.speedKt < (this.tilt ? 90 : 40), jumpM: touch - preAlt });
         this.noteTouch(kind, read, e.sinkFpm);
         if (kind === "strike") {
           this.strike(read);
@@ -2017,6 +2038,27 @@ export class FlightSession {
     return distance(this.s, a) < m ? a : null;
   }
 
+  /** The Osprey: wheels up once it's away, down again before it lands, and when to tilt the rotors. */
+  private ospreyHints(agl: number, stick: number): void {
+    const s = this.s;
+    if (s.onGround) {
+      for (const k of [...this.said]) if (k.startsWith("nacelleWait") || k.startsWith("osprey")) this.said.delete(k);
+      this.hudPrompt(null);
+      return;
+    }
+    const up = nacelleOf(s) > 70, once = (key: string, line: Line) => {
+      if (this.said.has(key)) return;
+      this.said.add(key);
+      void this.say(line);
+    };
+    // Nobody lands it on its belly by accident: the co-pilot puts the wheels down at the last moment.
+    if (!s.gearDown && up && agl < 9 && s.vs < 0.2) this.setGear(true);
+    if (up && s.flaps === 3 && agl > 45 && stick < 0.3) once("ospreyTilt", LINES.ospreyTilt);
+    if (s.flaps === 0 && nacelleOf(s) < 2) once("ospreyPlayne", LINES.ospreyPlayne);
+    const wantDown = !s.gearDown && up && s.vs < -0.5 && agl < 120, wantUp = s.gearDown && !up && s.vs > -2;
+    this.hudPrompt(wantDown || wantUp ? "gear" : null);
+  }
+
   private onHeliTouchdown(sink: number, speedKt: number, onTop: boolean): void {
     const s = this.s;
     const crashes = this.d.crashes;
@@ -2030,7 +2072,11 @@ export class FlightSession {
     if (water) {
       // A real Chinook can set down on calm water and float (its bottom is sealed like a
       // boat's): gently and slowly, that is.
-      if (crashes && (sink > 500 || speedKt > 20)) this.crash();
+      // (The Osprey can't: too heavy on top. It lifts off again, or goes in.)
+      if (this.tilt) {
+        if (crashes) this.crash();
+        else bounce(LINES.ospreyWater);
+      } else if (crashes && (sink > 500 || speedKt > 20)) this.crash();
       else if (sink > 600 || speedKt > 25) bounce(LINES.heliWater);
       else {
         this.d.audio.sfx("whoosh");
@@ -2041,7 +2087,7 @@ export class FlightSession {
       }
       return;
     }
-    if (crashes && (sink > 900 || speedKt > 45)) {
+    if (crashes && (sink > 900 || speedKt > (this.tilt ? 90 : 45))) {
       this.crash();
       return;
     }
@@ -2276,13 +2322,14 @@ export class FlightSession {
       this.onCrashed(this.nearestAirport());
       return;
     }
-    this.d.audio.startEngine(this.ac.kind);
+    this.d.audio.startEngine(this.ac.tiltrotor ? "tiltrotor" : this.ac.kind);
     this.startFreeAt(this.nearestAirport());
   }
 
   /** Speed test: put the playne exactly here, flying level (the test flies a fixed loop). */
   setPose(p: { lat: number; lon: number; alt: number; heading: number; speed: number }): void {
-    Object.assign(this.s, { lat: p.lat, lon: p.lon, alt: p.alt, heading: p.heading, speed: p.speed, pitch: 0, bank: 0, gamma: 0, vs: 0, onGround: false, flaps: 0, gearDown: this.ac.shape.fixedGear });
+    Object.assign(this.s, { lat: p.lat, lon: p.lon, alt: p.alt, heading: p.heading, speed: p.speed, pitch: 0, bank: 0, gamma: 0, vs: 0, onGround: false, flaps: 0, gearDown: this.ac.shape.fixedGear, nacelle: undefined });
+    if (this.heli) Object.assign(heliVelocity(this.s), { fwd: p.speed, side: 0 });
   }
 
   /**
@@ -2305,7 +2352,7 @@ export class FlightSession {
       heading: old.heading,
       speed: this.heli ? 0 : this.p.vclimb * 1.15,
       throttle: this.heli ? 0.5 : 0.7,
-      flaps: 0,
+      flaps: this.tilt ? 3 : 0,
       gearDown: fixed || this.heli,
       onGround: false,
     });
@@ -2325,7 +2372,7 @@ export class FlightSession {
     this.crashAsked = false;
     this.setPhase("free");
     this.hudPrompt(null);
-    this.d.audio.startEngine(this.ac.kind);
+    this.d.audio.startEngine(this.ac.tiltrotor ? "tiltrotor" : this.ac.kind);
     this.paused = false;
   }
 
@@ -2337,7 +2384,7 @@ export class FlightSession {
 
   /** Free Flight, after an emergency landing: start again on the nearest airport's runway. */
   flyFromNearest(): void {
-    this.d.audio.startEngine(this.ac.kind);
+    this.d.audio.startEngine(this.ac.tiltrotor ? "tiltrotor" : this.ac.kind);
     this.startFreeAt(this.nearestAirport());
     this.paused = false;
   }
@@ -2433,7 +2480,8 @@ export class FlightSession {
       case "flaps":
         // One notch down, unless we're faster than that notch allows (real flaps have a speed limit).
         if (this.autoFlaps || this.s.flaps >= 3) return;
-        if (!this.s.onGround && indicated(this.s.speed, this.s.alt) > this.flapLimit(this.s.flaps + 1)) {
+        // (The Osprey's rotors come up by themselves as it slows: any step may be asked for.)
+        if (!this.tilt && !this.s.onGround && indicated(this.s.speed, this.s.alt) > this.flapLimit(this.s.flaps + 1)) {
           void this.say(LINES.tooFastFlaps, true);
           this.d.hud.flash("flaps");
           return;
@@ -2478,6 +2526,7 @@ export class FlightSession {
 
   /** Fastest indicated airspeed (m/s) allowed with this flap notch out (like a real Vfe). */
   private flapLimit(notch: number): number {
+    if (this.tilt) return nacelleSpeed(NACELLE_STEPS[clamp(notch, 0, 3)]);
     return this.p.vapp * ([Infinity, 1.7, 1.5, 1.33][notch] ?? Infinity);
   }
 
@@ -2607,7 +2656,7 @@ export class FlightSession {
           this.updateCamera(dt);
           return;
         }
-        this.d.audio.updateEngine(this.s.throttle, this.s.speed);
+        this.d.audio.updateEngine(this.s.throttle, this.s.speed, this.tilt ? nacelleOf(this.s) / 90 : undefined);
       }
       this.updateModel(dt);
       this.updateWalking(dt);
@@ -2632,7 +2681,7 @@ export class FlightSession {
     if (this.watching) this.watchCamera();
     this.updateHud();
     if ((this.phase !== "cruise" || this.fly) && this.phase !== "toCruise") this.d.world.updateScenery(this.s, this.s.alt, this.s.alt - this.groundHeightAt(this.s));
-    this.d.audio.updateEngine(this.s.throttle, this.s.speed);
+    this.d.audio.updateEngine(this.s.throttle, this.s.speed, this.tilt ? nacelleOf(this.s) / 90 : undefined);
   }
 
   private simulate(dt: number): void {
@@ -3441,6 +3490,7 @@ export class FlightSession {
       gearDown: s.gearDown,
       fixedGear: this.ac.shape.fixedGear,
       flaps: s.flaps,
+      nacelle: this.tilt ? nacelleOf(s) : undefined,
       onGround: s.onGround,
       progress: this.mission.kind === "charter" ? this.cruiseProgressFraction() : this.mission.kind === "sandbox" && this.navTarget ? 1 - distance(s, this.navTarget) / this.navStartDist : null,
       from: this.dep.airport.code,
@@ -3680,13 +3730,13 @@ export class FlightSession {
     this.d.hud.show("FREE", "—");
     this.d.hud.setRouteShown(this.navTarget !== null);
     this.d.hud.setSandbox(true);
-    this.d.hud.setHeli(this.heli);
+    this.d.hud.setHeli(this.heli, this.tilt);
     this.d.hud.setAutoFlaps(this.autoFlaps);
     this.d.hud.setRudder(!!this.d.realism && !this.heli);
     // Back in your seat while a friend flies: their flight carries on, with the passenger view.
     if (this.copilot) this.d.hud.setRider(true);
     this.d.audio.sfx("thunk");
-    this.d.audio.startEngine(this.ac.kind);
+    this.d.audio.startEngine(this.ac.tiltrotor ? "tiltrotor" : this.ac.kind);
     this.updateCamera(0);
   }
 
@@ -3945,7 +3995,7 @@ export class FlightSession {
     hud.setSandbox(true);
     const st = this.friendState(id);
     const heli = !!st && isHelicopter(AIRCRAFT.find((a) => a.id === st.ac) ?? this.ac);
-    hud.setHeli(heli);
+    hud.setHeli(heli, !!st && !!AIRCRAFT.find((a) => a.id === st.ac)?.tiltrotor);
     hud.setAutoFlaps(false);
     hud.setRudder(!!this.d.realism && !heli);
     this.d.controls.reset();
@@ -4027,7 +4077,8 @@ export class FlightSession {
         hud.setRider(true);
         hud.setGetOut(false);
         hud.setShare(null);
-        hud.setHeli(!!st && isHelicopter(AIRCRAFT.find((a) => a.id === st.ac) ?? this.ac));
+        const theirs = AIRCRAFT.find((a) => a.id === st?.ac);
+        hud.setHeli(!!theirs && isHelicopter(theirs), !!theirs?.tiltrotor);
       } else {
         hud.setRider(false);
         hud.hide();

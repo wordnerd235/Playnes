@@ -95,7 +95,7 @@ export function buildV22(ac, kit) {
   /** Half the thickness of a wing section (NACA four-digit) at u along the chord, for thickness t. */
   const thick = (u, t) => 5 * t * (0.2969 * Math.sqrt(u) - 0.126 * u - 0.3516 * u * u + 0.2843 * u ** 3 - 0.1015 * u ** 4);
   /** The front part of a wing section, from its nose to `u1`, and the rear part, a round nose about the hinge `uh`: [u, h] points. */
-  const front = (t, u1) => { const us = [0, 0.004, 0.015, 0.04, 0.08, 0.14, 0.22, 0.32, 0.44, 0.56, 0.66, u1]; return [...us.map((u) => [u, thick(u, t)]), [u1 - 0.03, 0], ...[...us].reverse().slice(0, -1).map((u) => [u, -thick(u, t)])]; };
+  const front = (t, u1) => { const us = [...[0, 0.004, 0.015, 0.04, 0.08, 0.14, 0.22, 0.32, 0.44, 0.56, 0.66].filter((u) => u < u1 - 0.02), u1]; return [...us.map((u) => [u, thick(u, t)]), [u1 - 0.03, 0], ...[...us].reverse().slice(0, -1).map((u) => [u, -thick(u, t)])]; };
   const rear = (t, uh, chordK = 1) => { const r = thick(uh, t) * chordK * 0.985, out = []; for (let k = 0; k <= 8; k++) { const a = Math.PI / 2 + (k / 8) * Math.PI; out.push([uh + Math.cos(a) * r, Math.sin(a) * r]); } const us = [0.25, 0.5, 0.75, 1].map((f) => uh + (1 - uh) * f), th = (u) => Math.max(0.004, thick(u, t) * chordK * 0.985); return [...out, ...us.map((u) => [u, -th(u)]), ...[...us].reverse().map((u) => [u, th(u)])]; };
 
   // ---------------------------------------------------------------- the body
@@ -176,7 +176,7 @@ export function buildV22(ac, kit) {
   };
   // (The crew door, front right, has a picture of its own: the two sides share the big one.)
   add("body", part(lattice({}), XMAT.skin, white, { tex: (q, c, n) => (c.x < -0.6 && c.z > DOOR.z0 && c.z < DOOR.z1 && c.y > DOOR.y0 && c.y < DOOR.y1 ? q.map((p) => inPlace(OUT, OUT.crew, (DOOR.z1 - p.z) / (DOOR.z1 - DOOR.z0), (DOOR.y1 - p.y) / (DOOR.y1 - DOOR.y0))) : skin(q, c, n)) }));
-  add("body", part(solid([COLS.map((t) => ringPt(Z_TAIL, t)), COLS.map((t) => ringPt(Z_TAIL, t).setZ(Z_TAIL + 0.02))], [true, false]), XMAT.skin, white, { spot: "dark" }));
+  add("body", part(solid([COLS.map((t) => ringPt(Z_TAIL, t)), COLS.map((t) => ringPt(Z_TAIL, t).setZ(Z_TAIL + 0.02))], [true, false]), MAT.paint, C("#6b7276")));
   add("ramp", part(lattice({ zone: 1 }), XMAT.skin, white, { tex: views(OUT, "bot") }));
   add("rampDoor", part(lattice({ zone: 2 }), XMAT.skin, white, { tex: views(OUT, "bot") }));
   const BULK_Z = Z(3.35), CK_LIN = 0.035;
@@ -392,7 +392,10 @@ export function buildV22(ac, kit) {
       parts.push(part(strip(sB.map((s) => corner(s).slice(0, n).map(([x, y], k, a) => { const q = a[Math.min(k + 1, a.length - 1)], w = a[Math.max(k - 1, 0)], tx = q[0] - w[0], ty = q[1] - w[1], l = Math.hypot(tx, ty) || 1; return V(side * (x + (ty / l) * 0.012), y - (tx / l) * 0.012, Z(s)); }))), MAT.dark, cBlack, { spot: "black", noAO: true }));
       bay([9.36, 9.7, 10.1, 10.35].map(Z), side * 1.5, side * 1.85, () => 0.462);
       const arc = [[2.15, 0.93], [2.3, 0.9], [2.42, 0.81], [2.5, 0.66]], th = 0.02, sec_ = [...arc, ...[...arc].reverse().map(([x, y]) => [x - th * 0.6, y - th])];
-      parts.push(part(faceted(solid([8.1, 9.42].map((s) => sec_.map(([x, y]) => V(side * x, y, Z(s)))))), MAT.paint, C("#a3a9aa")));
+      // (Its ends closed straight across the thickness: a fan from the middle of a bent section lies over itself and flashes.)
+      const door = [8.1, 9.42].map((s) => sec_.map(([x, y]) => V(side * x, y, Z(s)))), N = sec_.length, add_ = (g) => parts.push(part(g, MAT.paint, C("#a3a9aa")));
+      add_(faceted(solid(door, [false, false])));
+      door.forEach((r, k) => add_(orient(strip([0, 1, 2, 3].map((q) => [r[q], r[N - 1 - q]])), () => V(0, 0, k ? -1 : 1))));
     }
     nodes.gearDoors = { parts, moving: true };
   }
@@ -417,8 +420,11 @@ export function buildV22(ac, kit) {
       // A handrail and the box of flares on the sponson.
       add("body", part(box(0.02, 0.2, 0.34, side * 2.172, 1.0, Z(7.6)), MAT.dark, C("#2c3034")));
       for (const s of [3.7, 4.15]) { const q = on(Z(s), 0.86, side, 0); if (side < 0) add("body", part(box(0.02, 0.06, 0.16, q.x, q.y, q.z), MAT.dark, cBlack, { spot: "black" })); }
-      // Wipers.
-      const w = (s, a) => ringPt(Z(s), side > 0 ? a * DEG : Math.PI - a * DEG, -0.02); add("body", part(cylinderBetween(w(1.4, 76), w(1.86, 62), 0.008, 6), MAT.dark, cBlack)); add("body", part(cylinderBetween(w(1.6, 58), w(1.98, 68), 0.011, 6), MAT.dark, cBlack));
+      // Wipers, parked upright beside the middle post: the blade lies along the bent glass, the arm comes up from its foot.
+      const w = (s, a, out) => ringPt(Z(s), side > 0 ? a * DEG : Math.PI - a * DEG, -out), lie = [1.42, 1.54, 1.66, 1.78, 1.9].map((q) => w(q, 78, 0.012)), holds = w(1.66, 78, 0.032);
+      for (let k = 1; k < lie.length; k++) add("body", part(cylinderBetween(lie[k - 1], lie[k], 0.007, 6), MAT.dark, cBlack));
+      for (const [a, b, r] of [[w(1.24, 72, 0.012), w(1.45, 76, 0.034), 0.01], [w(1.45, 76, 0.034), holds, 0.008]]) add("body", part(cylinderBetween(a, b, r, 8), MAT.dark, cBlack));
+      add("body", part(cylinderBetween(holds, lie[2], 0.009, 6), MAT.dark, cBlack));
     }
     const blade = (x, y, z, h, l, up = 1) => { const g = new THREE.BoxGeometry(0.026, h, l, 1, 1, 1), p = g.attributes.position; for (let k = 0; k < p.count; k++) if (p.getY(k) * up > 0) p.setZ(k, p.getZ(k) * 0.6 - l * 0.3); g.computeVertexNormals(); add("body", part(g.applyMatrix4(T(x, y + (up * h) / 2 - up * 0.02, z)), MAT.paint, cPaint)); };
     for (const [s, h, l] of [[11.2, 0.17, 0.3], [12.6, 0.22, 0.22]]) blade(0, roofY(Z(s), 0), Z(s), h, l);
@@ -588,7 +594,7 @@ export function buildV22(ac, kit) {
     // The thrust lever: an arm on a quadrant by the seat, a fat grip to push ahead for more power, the nacelles' thumbwheel on its side.
     const cx = x + 0.32, gy = FY + 0.56, gz = SZ + 0.33; TCL.push([cx, gy, gz]);
     at(padM(0.05, 0.26, 0.3, tilt(cx, FY + 0.13, SZ + 0.12), 0.02), MAT.dark, C("#2a2d2f"), { spot: "metal" }); at(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(cx, FY + 0.24, SZ + 0.1), V(cx, FY + 0.42, SZ + 0.14), V(cx, FY + 0.52, SZ + 0.24), V(cx, gy - 0.012, gz)]), 18, 0.016, 12), MAT.dark, C("#33373a"), { spot: "metal" });
-    at(padM(0.065, 0.06, 0.12, tilt(cx, gy, gz, -0.2), 0.024), MAT.dark, cGrip, { spot: "leather" }); at(new THREE.CylinderGeometry(0.014, 0.014, 0.012, 16).applyMatrix4(tilt(cx - side * 0, gy + 0.03, gz + 0.03, 0, 0, Math.PI / 2)), MAT.dark, C("#8a9097"), { spot: "gloss" }); for (const [dx, c] of [[-0.016, "#c9302c"], [0.016, "#c9cdd2"]]) at(new THREE.SphereGeometry(0.0065, 8, 6).applyMatrix4(T(cx + dx, gy + 0.036, gz - 0.012)), MAT.dark, C(c), { spot: "gloss" });
+    at(padM(0.065, 0.06, 0.12, tilt(cx, gy, gz, -0.2), 0.024), MAT.dark, cGrip, { spot: "leather" }); at(new THREE.CylinderGeometry(0.014, 0.014, 0.012, 16).applyMatrix4(tilt(cx, gy + 0.03, gz + 0.03, 0, 0, Math.PI / 2)), MAT.dark, C("#8a9097"), { spot: "gloss" }); for (const [dx, c] of [[-0.016, "#c9302c"], [0.016, "#c9cdd2"]]) at(new THREE.SphereGeometry(0.0065, 8, 6).applyMatrix4(T(cx + dx, gy + 0.036, gz - 0.012)), MAT.dark, C(c), { spot: "gloss" });
     for (const s of [-1, 1]) { at(padM(0.085, 0.15, 0.018, tilt(x + s * 0.13, FY + 0.1, SZ + 1.005, -0.5), 0.006), MAT.metal, C("#5c6066")); at(cylinderBetween(V(x + s * 0.13, FY + 0.03, SZ + 1.04), V(x + s * 0.13, FY + 0.21, SZ + 1.12), 0.012, 8), MAT.metal, C("#83898c")); at(cylinderBetween(V(x + s * 0.13, FY + 0.2, SZ + 1.115), V(x + s * 0.13, FY + 0.24, PZ + 0.03), 0.012, 8), MAT.metal, C("#83898c")); }
   }
   nodes.pilot = { parts: [part(new THREE.SphereGeometry(0.01, 4, 3).applyMatrix4(T(-CX, FY + 0.7, SZ)), MAT.dark, cBlack, { noAO: true, noOcclude: true })] };

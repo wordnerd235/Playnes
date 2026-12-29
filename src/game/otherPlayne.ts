@@ -9,9 +9,14 @@ import type { FreeSnapshot } from "./flight.ts";
 export function inPlayne(r: FreeSnapshot, ac: AircraftDef): FreeSnapshot {
   if (r.aircraft === ac.id) return r;
   const level = { ...r, aircraft: ac.id, bank: 0, gamma: 0, vs: 0, pitch: 0 };
-  if (r.onGround) return { ...level, speed: 0, throttle: 0, flaps: isHelicopter(ac) ? 0 : 1, gearDown: true };
+  if (r.onGround) return { ...level, speed: 0, throttle: 0, flaps: ac.tiltrotor ? 3 : isHelicopter(ac) ? 0 : 1, gearDown: true };
   // Not above where it can fly.
   const alt = Math.min(r.alt, ac.ceilingFt * FT * 0.85);
+  // The Osprey: rotors forward if it was going fast enough to fly on its wings, otherwise up.
+  if (ac.tiltrotor) {
+    const speed = Math.min(r.speed, 128), wing = speed > 65;
+    return { ...level, alt, speed: wing ? speed : Math.min(speed, 40), throttle: wing ? 0.6 : 0.5, flaps: wing ? 0 : 3, gearDown: !wing };
+  }
   if (isHelicopter(ac)) return { ...level, alt, speed: Math.min(r.speed, CHINOOK_PERF.maxSpeed * 0.8), throttle: 0.5, flaps: 0, gearDown: true };
   // About the same speed if it can do that, well clear of its stall and its top speed. Flaps and gear stay
   // out only if they were (coming in to land), and then no faster than they allow.

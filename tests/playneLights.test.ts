@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { lightKind, lightSpots, spotsFor, type LightKind, type LightSpot } from "../src/engine/three/playneLights.ts";
-import { AIRCRAFT } from "../src/data/aircraft.ts";
+import { AIRCRAFT, NEW_AIRCRAFT } from "../src/data/aircraft.ts";
 
 interface Gltf {
   nodes: { name?: string; mesh?: number; translation?: number[] }[];
@@ -53,7 +53,8 @@ describe("playne lights", () => {
   });
 
   const files = readdirSync("public/models").filter((f) => AIRCRAFT.some((a) => `${a.id}.glb` === f));
-  it("covers every playne", () => expect(files.length).toBe(AIRCRAFT.length));
+  // (The newest playnes have only Test3's models.)
+  it("covers every playne", () => expect(files.length).toBe(AIRCRAFT.filter((a) => !NEW_AIRCRAFT.includes(a)).length));
 
   for (const f of files) {
     const ac = AIRCRAFT.find((a) => `${a.id}.glb` === f)!;

@@ -3,7 +3,7 @@
 // the device's built-in speech, so new lines work immediately.
 // This file must stay free of DOM/browser imports: Node scripts import it too.
 
-import { AIRCRAFT } from "./aircraft.ts";
+import { AIRCRAFT, NEW_AIRCRAFT } from "./aircraft.ts";
 import { ALL_AIRPORTS, CORE_AIRPORTS, LANDMARKS, type Airport } from "./airports.ts";
 
 export type Speaker = "copilot" | "tower";
@@ -103,6 +103,17 @@ export const LINES = {
   stickPusher: c("The stick pusher shoved the nose down to stop a stall!"),
   aerobrake: c("Hold the stick back to keep the nose up, like real F-16 pilots do. The air slows us down!"),
   heliWater: c("Too fast for the water! Come down slowly and gently."),
+  // The Osprey (tilting rotors) and its tour.
+  ospreyFreeOnly: c("The Osprey flies only in Free Flight, so we'll take a playne for this charter."),
+  ospreyIntro: c("This is the Osprey! It lifts off like a helicopter, then tilts its rotors forward and flies like a playne."),
+  ospreyLever: c("This lever is your lift, with the middle for a hover. When the rotors point forward, it's your engine power."),
+  ospreyYoke: c("In a hover, push the stick to fly forward and pull it to slow down. As a playne, push to dive and pull to climb."),
+  ospreyRotors: c("This tilts the rotors. Slide it to the top and they swing forward while you speed up. To land, slide it to the bottom, and the Osprey slows down and hovers."),
+  ospreyKeys: c("On a computer, the Osprey flies with the keyboard, too. Here are the keys."),
+  ospreyDone: c("Let's fly! Push the power lever up to lift off."),
+  ospreyTilt: c("Nice and high! Now tilt the rotors forward to fly like a playne."),
+  ospreyPlayne: c("Rotors forward. Now it flies like a playne!"),
+  ospreyWater: c("The Osprey can't float. Let's find some flat ground."),
   heliFloat: c("Splash! The Chinook can float on water, like a boat. Lift the lever to fly again!"),
   heliRough: c("Too bumpy here. Let's find some flat ground."),
   emergencyLanding: c("We made it down safely! Great emergency landing."),
@@ -237,7 +248,7 @@ export function voiceLines(): { line: Line; group?: string }[] {
   for (const a of ALL_AIRPORTS) if (!CORE_AIRPORTS.some((c) => c.code === a.code)) forAirport(a);
   for (const p of PASSENGERS) if (p.short) out.push({ line: tpl.passenger(p.spoken) });
   for (const l of LANDMARKS) out.push({ line: tpl.landmark(l.spoken, l.fact) });
-  for (const ac of AIRCRAFT) {
+  for (const ac of new Set([...AIRCRAFT, ...NEW_AIRCRAFT])) {
     out.push({ line: tpl.planeIntro(ac.spoken) });
     out.push({ line: tpl.planeWow(ac.wow) });
   }

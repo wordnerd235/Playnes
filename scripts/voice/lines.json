@@ -492,6 +492,66 @@
   "speak": "Too fast for the water! Come down slowly and gently."
  },
  {
+  "id": "2e0b96da",
+  "who": "copilot",
+  "text": "The Osprey flies only in Free Flight, so we'll take a playne for this charter.",
+  "speak": "The Osprey flies only in Free Flight, so we'll take a plane for this charter."
+ },
+ {
+  "id": "a27cbbee",
+  "who": "copilot",
+  "text": "This is the Osprey! It lifts off like a helicopter, then tilts its rotors forward and flies like a playne.",
+  "speak": "This is the Osprey! It lifts off like a helicopter, then tilts its rotors forward and flies like a plane."
+ },
+ {
+  "id": "9735f879",
+  "who": "copilot",
+  "text": "This lever is your lift, with the middle for a hover. When the rotors point forward, it's your engine power.",
+  "speak": "This lever is your lift, with the middle for a hover. When the rotors point forward, it's your engine power."
+ },
+ {
+  "id": "ba32036f",
+  "who": "copilot",
+  "text": "In a hover, push the stick to fly forward and pull it to slow down. As a playne, push to dive and pull to climb.",
+  "speak": "In a hover, push the stick to fly forward and pull it to slow down. As a plane, push to dive and pull to climb."
+ },
+ {
+  "id": "35250179",
+  "who": "copilot",
+  "text": "This tilts the rotors. Slide it to the top and they swing forward while you speed up. To land, slide it to the bottom, and the Osprey slows down and hovers.",
+  "speak": "This tilts the rotors. Slide it to the top and they swing forward while you speed up. To land, slide it to the bottom, and the Osprey slows down and hovers."
+ },
+ {
+  "id": "a1aae0eb",
+  "who": "copilot",
+  "text": "On a computer, the Osprey flies with the keyboard, too. Here are the keys.",
+  "speak": "On a computer, the Osprey flies with the keyboard, too. Here are the keys."
+ },
+ {
+  "id": "2ea9e072",
+  "who": "copilot",
+  "text": "Let's fly! Push the power lever up to lift off.",
+  "speak": "Let's fly! Push the power lever up to lift off."
+ },
+ {
+  "id": "19304fe5",
+  "who": "copilot",
+  "text": "Nice and high! Now tilt the rotors forward to fly like a playne.",
+  "speak": "Nice and high! Now tilt the rotors forward to fly like a plane."
+ },
+ {
+  "id": "8fa819db",
+  "who": "copilot",
+  "text": "Rotors forward. Now it flies like a playne!",
+  "speak": "Rotors forward. Now it flies like a plane!"
+ },
+ {
+  "id": "b3b8dd01",
+  "who": "copilot",
+  "text": "The Osprey can't float. Let's find some flat ground.",
+  "speak": "The Osprey can't float. Let's find some flat ground."
+ },
+ {
   "id": "d0450d92",
   "who": "copilot",
   "text": "Splash! The Chinook can float on water, like a boat. Lift the lever to fly again!",
@@ -46474,5 +46534,17 @@
   "who": "copilot",
   "text": "The Chinook has two giant rotors that spin opposite ways, so it can lift a truck, fly straight up or sideways, and even stay still in the air!",
   "speak": "The Chinook has two giant rotors that spin opposite ways, so it can lift a truck, fly straight up or sideways, and even stay still in the air!"
+ },
+ {
+  "id": "a273a2c1",
+  "who": "copilot",
+  "text": "This is the Osprey!",
+  "speak": "This is the Osprey!"
+ },
+ {
+  "id": "8eef4fb5",
+  "who": "copilot",
+  "text": "The Osprey lifts off like a helicopter, then tilts its two giant rotors forward and flies on as an airplane, twice as fast as most helicopters.",
+  "speak": "The Osprey lifts off like a helicopter, then tilts its two giant rotors forward and flies on as an airplane, twice as fast as most helicopters."
  }
 ]
