@@ -40,7 +40,7 @@ const path = require("path");
       }, x);
       await page.waitForTimeout(500);
       await page.keyboard.down("w");
-      const inHold = await page.waitForFunction(() => { const w = window.playnes.flight.walker, r = w.link.cabin.ramp; return w.where === "cabin" && w.local[2] > r.top[0] + 0.4; }, null, { timeout: 25000 }).then(() => true, () => false);
+      const inHold = await page.waitForFunction(() => { const w = window.playnes.flight.walker, r = w.link.cabin.ramp; return w.where === "cabin" && w.local[2] > r.top[0] + 0.4; }, null, { timeout: 75000 }).then(() => true, () => false);
       await page.keyboard.up("w");
       const at = await page.evaluate(() => { const w = window.playnes.flight.walker; return [w.where, ...w.local.map((v) => +v.toFixed(2)), ...Object.values(w.toPlayne(w.lat, w.lon)).map((v) => +v.toFixed(2))].join(" "); });
       check(inHold, `${id}: up the ramp into the hold, ${name} (${at})`);

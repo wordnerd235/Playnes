@@ -12,8 +12,12 @@ const path = require("path");
   p.on("pageerror", (e) => errs.push(e.message));
   const c = await ctx.newCDPSession(p), T = (type, pts) => c.send("Input.dispatchTouchEvent", { type, touchPoints: pts });
   await p.goto(base + "?tier=low");
-  await p.tap(".big-go");
-  await p.waitForSelector(".home-grid", { timeout: 60000 });
+  // (Tapped again until it takes: with a live map behind the menu the first tap can come too early here.)
+  for (let i = 0; i < 12 && !(await p.locator(".home-grid").isVisible()); i++) {
+    await p.evaluate(() => document.querySelector(".big-go")?.click());
+    await p.waitForTimeout(5000);
+  }
+  await p.waitForSelector(".home-grid", { timeout: 20000 });
   await p.evaluate((id) => {
     const g = window.playnes;
     Object.assign(g.progress, { tourDone: true, heliTourDone: true, tiltTourDone: true, unlockAll: true, selectedPlane: id });

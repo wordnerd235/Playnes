@@ -9,8 +9,12 @@ const path = require("path");
   const check = (ok, msg) => { console.log(`${ok ? "ok  " : "FAIL"} ${msg}`); if (!ok) failed = true; };
   const p = await (await b.newContext({ ...devices["iPhone 13 landscape"], deviceScaleFactor: 1, reducedMotion: "reduce" })).newPage();
   await p.goto(base + "?tier=low");
-  await p.tap(".big-go");
-  await p.waitForSelector(".home-grid", { timeout: 60000 });
+  // (Tapped again until it takes: with a live map behind the menu the first tap can come too early here.)
+  for (let i = 0; i < 12 && !(await p.locator(".home-grid").isVisible()); i++) {
+    await p.evaluate(() => document.querySelector(".big-go")?.click());
+    await p.waitForTimeout(5000);
+  }
+  await p.waitForSelector(".home-grid", { timeout: 20000 });
   await p.evaluate(() => window.playnes.showHangar?.() ?? window.playnes.screens.hangar?.());
   if (!(await p.locator(".hangar-grid").count())) await p.locator(".home-grid >> text=Hangar").first().tap();
   await p.waitForSelector(".plane-card", { timeout: 30000 });
