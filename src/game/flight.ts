@@ -2673,6 +2673,11 @@ export class FlightSession {
       if (!this.viewPlaced && this.phase !== "crashed") {
         this.viewPlaced = true;
         this.view.update(this.s, 0, { roll: 0, pitch: 0, yaw: 0 }, this.groundHeightAt(this.s));
+        // (And the instruments right behind the first help card: the Osprey's lever said FWD with its rotors up.)
+        if (!this.walker) {
+          this.updateHud();
+          this.d.hud.setGetOut(false);
+        }
       }
       if (this.walker) this.walker.updateCamera();
       else this.updateCamera(dt);
