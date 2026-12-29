@@ -63,3 +63,17 @@ export const CHUTE_DROP_KT = 55;
 export function chuteDecel(ias: number): number {
   return 0.24 * 9.80665 * Math.min(1.3, (ias / 80) ** 2);
 }
+
+const KT = 0.514444;
+/**
+ * The true speed (m/s) the crews climbed at, by height: about Mach 0.9 to 27,000 ft, then nearly level through the
+ * speed of sound, then a steady 450 or so knots indicated up to Mach 3.2. Hauled up any slower it runs out of push at
+ * 50,000 ft and hangs there on its engines with the nose high, for good (owner, 29 Dec 2026: 180 knots at FL528).
+ * Without the afterburners it stays below the speed of sound.
+ */
+export function blackbirdClimbSpeed(altM: number, sigma: number, sound: number, lever: number): number {
+  const ft = altM / 0.3048, eas = Math.sqrt(sigma), slow = Math.min((400 * KT) / eas, 0.9 * sound);
+  if (lever <= BLACKBIRD_BURNER) return slow;
+  const fast = Math.min((460 * KT) / eas, 3.2 * sound), through = Math.min(1, Math.max(0, (ft - 27_000) / 5_000));
+  return slow + (fast - slow) * through;
+}

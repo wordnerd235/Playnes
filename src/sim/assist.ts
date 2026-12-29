@@ -7,8 +7,8 @@
 //                    back/forward = pitch rate (let go and it keeps that climb or descent,
 //                    as if trimmed). A steep bank without back pressure lets the nose drop.
 
-import { blackbirdBank } from "./blackbird.ts";
-import { excessAccel, indicated, speedOfSound, stallMargin, stallSpeed, type Commands, type FlightState, type Perf } from "./physics.ts";
+import { blackbirdBank, blackbirdClimbSpeed } from "./blackbird.ts";
+import { densityRatio, excessAccel, indicated, speedOfSound, stallMargin, stallSpeed, type Commands, type FlightState, type Perf } from "./physics.ts";
 import { angleDiff, clamp, lerp } from "./geo.ts";
 
 export interface StickInput {
@@ -193,6 +193,20 @@ export function computeCommands(
       const ex = excessAccel(s, p, s.throttle);
       if (w > 0 && ex < 0) targetVs = Math.max(-p.descentMax, ((s.speed * ex) / 9.81) * w);
     }
+  }
+
+  // A climb keeps its speed: however hard the stick is pulled, no steeper than the engines can hold at the playne's
+  // climb speed. (Held back, every jet used to slow to 100 knots and stay there, nose high and thousands of feet below
+  // its ceiling, stick let go or not; owner, 29 Dec 2026, the Blackbird: 180 knots at FL528.) The Blackbird even dips a
+  // little to get through the speed of sound, as the real crews did. Hands off, far too slow and no push left: the
+  // nose comes down by itself until it flies again. Real controls: all that is the pilot's own job.
+  if (!real && level > 1 && !s.onGround && !g.landing && s.throttle > 0.35) {
+    const lift = Math.sqrt(densityRatio(s.alt)), sound = speedOfSound(s.alt), bb = p.blackbird, pulled = input.pitch > 0.08;
+    const want = bb ? blackbirdClimbSpeed(s.alt, lift * lift, sound, s.throttle) : Math.min(p.vclimb / lift, 0.92 * p.mmo * sound);
+    const most = bb ? 0.9 : 0.35, room = (s.speed * (excessAccel(s, p, s.throttle) - clamp((want - s.speed) * 0.05, -1.5, most))) / 9.81;
+    const hung = Math.abs(input.pitch) <= 0.08 && (bb || s.flaps < 0.5) && s.speed < (bb ? 0.6 : 0.8) * want;
+    if (pulled && (s.aloft ?? 99) > 20 && (!bb || s.alt > 3000)) targetVs = Math.min(targetVs, Math.max(room, bb ? -20 : 0));
+    else if (hung && g.agl > 900) targetVs = Math.min(targetVs, clamp(room, bb ? -20 : -5, 0));
   }
 
   const ias = indicated(s.speed, s.alt);

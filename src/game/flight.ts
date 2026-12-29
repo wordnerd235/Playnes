@@ -1482,6 +1482,7 @@ export class FlightSession {
     void this.say(LINES.blackbirdHigh);
   }
 
+  private bbSlowAt = 0;
   /** The Blackbird: how to get it up to Mach 3, and to come back in time. */
   private blackbirdHints(mach: number): void {
     const s = this.s;
@@ -1489,6 +1490,11 @@ export class FlightSession {
     const ft = s.alt / FT;
     if (ft > 26_000 && mach > 0.8 && mach < 1) this.sayOnce("bbLevel", LINES.blackbirdLevel);
     if (mach > 1.25 && ft < 60_000) this.sayOnce("bbClimb", LINES.blackbirdClimb);
+    // Hauled up too slowly, it hangs on its engines and can't climb (with Real controls nobody lowers the nose for you).
+    if (ft > 38_000 && mach < 1 && indicated(s.speed, s.alt) < 235 * KT && this.time > this.bbSlowAt) {
+      this.bbSlowAt = this.time + 60;
+      this.d.hud.toast("Too slow to climb up here: lower the nose, full power, past Mach 1.3, then climb", "info");
+    }
     if (mach > 3) this.sayOnce("bbMach3", LINES.blackbirdMach3);
     if (ft > 79_000 && mach > 2.5 && this.time > 25) this.sayOnce("bbTop", LINES.blackbirdTop);
     if (mach > 1.8 && this.d.controls.state.throttle < 0.3) this.sayOnce("bbDown", LINES.blackbirdDown);
@@ -3556,7 +3562,7 @@ export class FlightSession {
       heading: s.heading,
       bank: s.bank,
       pitch: s.pitch,
-      throttle: this.playerPower() ? this.d.controls.state.throttle : s.throttle,
+      throttle: this.playerPower() || (this.tilt && !this.autopilot) ? this.d.controls.state.throttle : s.throttle,
       gearDown: s.gearDown,
       fixedGear: this.ac.shape.fixedGear,
       flaps: s.flaps,
@@ -3575,6 +3581,8 @@ export class FlightSession {
     };
   }
 
+  // (The Osprey's too, always: while its rotors tilt its computers change the power underneath, and the knob used to show
+  // that, sliding by itself. Owner, 29 Dec 2026. In the real one the lever stays where the pilot left it.)
   /** Phases where the lever is the player's, not the co-pilot's. */
   private playerPower(): boolean {
     if (this.phase === "l7up") return true;
