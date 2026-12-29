@@ -66,6 +66,8 @@ export class PlaneView {
   mode: CameraMode = "chase";
   /** The pilot has got out (walking around): no figure in the seat. */
   pilotAway = false;
+  /** The cockpit's screens are drawn live (Test3): their horizons are painted moving, so the pieces behind the windows hold still. */
+  liveScreens = false;
   /** What the panel altimeter reads (feet above the sea), set by the flight each frame. */
   altimeterFt: number | null = null;
   /** Camera shake amount (meters), decays (crash effect). */
@@ -403,6 +405,11 @@ export class PlaneView {
     return !!RIGS[this.ac.id]?.windowEye;
   }
 
+  /** How far the wheels are out: 1 = down and locked, 0 = away. */
+  get gearOut(): number {
+    return this.gearT;
+  }
+
   /** Where the HUD glass is on screen right now (null if it isn't in view). */
   hudOnScreen(): { x: number; y: number; half: number; degHalf: number; corners?: { x: number; y: number }[] } | null {
     const rig = RIGS[this.ac.id];
@@ -456,10 +463,11 @@ export class PlaneView {
     turn("needleIas", (clamp(kt, 0, 200) / 200) * 330 * DEG);
     const ft = Math.max(0, this.altimeterFt ?? s.alt * 3.28084);
     turn("needleAlt", ((ft % 1000) / 1000) * 2 * Math.PI);
-    turn("attBall", -s.bank * DEG, -clamp(s.pitch, -20, 20) * 0.0003);
-    turn("attBall2", -s.bank * DEG, -clamp(s.pitch, -20, 20) * 0.0003); // a second display (the Phenom's co-pilot side)
-    turn("attBall3", -s.bank * DEG, -clamp(s.pitch, -20, 20) * 0.0001); // the Chinook's two standby displays
-    turn("attBall4", -s.bank * DEG, -clamp(s.pitch, -20, 20) * 0.0001);
+    const k = this.liveScreens ? 0 : 1, roll = -s.bank * DEG * k, nose = -clamp(s.pitch, -20, 20) * k;
+    turn("attBall", roll, nose * 0.0003);
+    turn("attBall2", roll, nose * 0.0003); // a second display (the Phenom's co-pilot side)
+    turn("attBall3", roll, nose * 0.0001); // the Chinook's two standby displays
+    turn("attBall4", roll, nose * 0.0001);
     // Legs take about 2.5 s to travel. (dt 0 = placing the model: jump to where it should be.)
     const want = s.gearDown ? 1 : 0;
     this.gearT = dt === 0 ? want : clamp(this.gearT + Math.sign(want - this.gearT) * (dt / 2.5), 0, 1);

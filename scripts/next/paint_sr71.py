@@ -134,7 +134,7 @@ def inside():
         C.disc(x, y, R * 1.12, (20, 22, 24), 100); C.disc(x, y, R, face, 45)
         for k in range(n * 2 + 1): q = np.radians(lo + (hi - lo) * k / (2 * n)); m = .74 if k % 2 == 0 else .83; C.line([(x + np.cos(q) * R * .93, y + np.sin(q) * R * .93), (x + np.cos(q) * R * m, y + np.sin(q) * R * m)], W_, 1.5 if k % 2 == 0 else .9)
         if nums: [C.text(x + np.cos(q) * R * .56, y + np.sin(q) * R * .56, t, R * .17, W_, "SemiBold") for t, q in zip(nums, np.radians(np.linspace(lo, hi, len(nums))))]
-        q = np.radians(lo + (hi - lo) * hand); C.text(x, y + R * .4, text, R * (.2 if len(text) < 6 else .16), W_, "SemiBold"); C.line([(x - np.cos(q) * R * .2, y - np.sin(q) * R * .2), (x + np.cos(q) * R * .74, y + np.sin(q) * R * .74)], colour, max(1.6, R * .06)); C.disc(x, y, R * .11, (150, 154, 160))
+        q = np.radians(lo + (hi - lo) * hand); C.text(x, y + R * (.4 if not nums else .27 if text == "FUEL" else .64), text, R * (.2 if len(text) < 6 else .16), W_, "SemiBold"); C.line([(x - np.cos(q) * R * .2, y - np.sin(q) * R * .2), (x + np.cos(q) * R * .74, y + np.sin(q) * R * .74)], colour, max(1.6, R * .06)); C.disc(x, y, R * .11, (150, 154, 160))
     # --- the pilot's panel (placed by the photograph's own pixels)
     r, F = IN["panel"], I["panel"]; b = Box(C, r); PX = r["w"] / F["w"]; at = lambda px, py: b.p(.5 - (475 - px) / F["k"] / F["w"], (F["top"] - (560 - py) / F["k"]) / F["h"]); K = PX / F["k"]
     a = np.full((r["h"] * SS, r["w"] * SS, 3), PN, float); a *= (1 + .03 * gaussian_filter(rng.standard_normal(a.shape[:2]), 3) * 8)[..., None]; C.put(r["x"], r["y"], a); C.rect(r["x"], r["y"], r["w"], r["h"], None, 165, 0)
@@ -155,9 +155,9 @@ def inside():
     for q in range(0, 360, 10): t = np.radians(q); m = .84 if q % 30 else .78; C.line([(x + np.sin(t) * R * .95, y - np.cos(t) * R * .95), (x + np.sin(t) * R * m, y - np.cos(t) * R * m)], W_, 1.3); q % 30 == 0 and C.text(x + np.sin(t) * R * .64, y - np.cos(t) * R * .64, {0: "N", 90: "E", 180: "S", 270: "W"}.get(q, str(q // 10)), R * .15, W_)
     C.line([(x, y - R * .5), (x, y + R * .5)], Y_, 2.6); C.poly([(x, y - R * .58), (x - 5, y - R * .42), (x + 5, y - R * .42)], Y_); C.line([(x - R * .3, y + R * .06), (x + R * .3, y + R * .06)], W_, 2)
     # labels, switch plates, warning lights
-    for px, py, t in ((475, 508, "ATTITUDE"), (482, 602, "HSI"), (664, 494, "RPM"), (664, 520, "EGT"), (347, 648, "INLET SPIKES  DOORS"), (762, 604, "")): C.text(*at(px, py), t, 5.4, W_, "SemiBold")
+    for px, py, t in ((475, 508, "ATTITUDE"), (482, 611, "HSI"), (664, 494, "RPM"), (664, 520, "EGT"), (347, 648, "INLET SPIKES  DOORS"), (762, 604, "")): C.text(*at(px, py), t, 5.4, W_, "SemiBold")
     for px, t in ((275, "SPIKE L"), (320, "SPIKE R"), (365, "DOOR L"), (410, "DOOR R")): C.disc(*at(px, 668), 15, (24, 26, 28)); [C.disc(at(px, 668)[0] + np.cos(q) * 20, at(px, 668)[1] + np.sin(q) * 20, 1.2, W_) for q in np.radians([200, 230, 270, 310, 340])]; C.text(*at(px, 686), t, 5.2, W_, "SemiBold")
-    for k, (px, py, t, c) in enumerate(((556, 388, "", None), (636, 512, "L UNSTART", "#5b3a12"), (686, 512, "R UNSTART", "#5b3a12"), (310, 536, "AUTOPILOT", None), (392, 604, "TDI", None), (232, 648, "DRAG CHUTE", None), (268, 716, "PITOT HT", None), (744, 704, "OXYGEN", None), (798, 630, "PUMPS", None))):
+    for k, (px, py, t, c) in enumerate(((556, 388, "", None), (636, 512, "L UNSTART", "#5b3a12"), (686, 512, "R UNSTART", "#5b3a12"), (310, 536, "AUTOPILOT", None), (232, 648, "DRAG CHUTE", None), (268, 716, "PITOT HT", None), (744, 704, "OXYGEN", None), (798, 630, "PUMPS", None))):
         x, y = at(px, py); w = 40 if c else 0
         if c: C.rect(x - 24, y - 7, 48, 14, c, 80, r=2)
         C.text(x, y, t, 5.4, W_ if not c else "#ffcf70", "SemiBold")

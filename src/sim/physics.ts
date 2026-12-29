@@ -207,6 +207,11 @@ function standardTemp(h: number): number {
   return h < 11000 ? 288.15 - 0.0065 * Math.max(-500, h) : 216.65;
 }
 
+/** The air's temperature today (Celsius) at a height in meters. */
+export function airTempC(h: number): number {
+  return standardTemp(h) + warmer - 273.15;
+}
+
 /** Air density ratio (sigma = rho / rho0) at a height in meters. */
 export function densityRatio(h: number): number {
   const z = Math.max(-500, h);
@@ -681,7 +686,10 @@ export function step(s: FlightState, cmd: Commands, p: Perf, env: StepEnv, dt: n
       s.gamma = approach(s.gamma, targetGamma, (targetGamma > s.gamma ? upRate : downRate) * dt);
     }
     const pull = dt > 0 ? (vRef * (s.gamma - gammaBefore) * DEG) / dt / G : 0;
-    const nNow = clamp(nTurn * Math.cos(s.gamma * DEG) + (p.diveByAngle ? Math.abs(pull) : pull), -p.gNeg, p.gLimit);
+    // (No more than the wing can give at this speed: slow, a jab at the stick used to count as 4 or 5 g, and the drag of
+    // it took 20 knots off the F-16 with its wheels down at 70% power. Owner, 29 Dec 2026: "even little turns".)
+    const wingG = Math.max(1, Math.min(p.gLimit, (ias / vsEff) ** 2));
+    const nNow = clamp(nTurn * Math.cos(s.gamma * DEG) + (p.diveByAngle ? Math.abs(pull) : pull), -p.gNeg, wingG);
     // Eased over about a quarter of a second (g builds as the nose moves; it doesn't jump).
     s.load = (s.load ?? 1) + (nNow - (s.load ?? 1)) * Math.min(1, dt * 4);
 
@@ -693,8 +701,7 @@ export function step(s: FlightState, cmd: Commands, p: Perf, env: StepEnv, dt: n
     // Coordinated turn, as hard as the wing can pull at this speed: slow and banked steeply it can't hold the
     // playne up (it sinks, above), and it doesn't turn it any harder either. (Until 25 Dec 2026 the F-16 slowed
     // down in a hard turn and then spun round at 65 degrees a second.)
-    const canPull = Math.min(p.gLimit, (ias / vsEff) ** 2);
-    const side = Math.sign(s.bank) * Math.min(Math.abs(Math.tan(s.bank * DEG)), canPull * Math.abs(Math.sin(s.bank * DEG)));
+        const side = Math.sign(s.bank) * Math.min(Math.abs(Math.tan(s.bank * DEG)), Math.min(p.gLimit, (ias / vsEff) ** 2) * Math.abs(Math.sin(s.bank * DEG)));
     const turnRate = (G * side) / Math.max(s.speed, 20) / DEG;
     s.heading = wrap360(s.heading + turnRate * dt);
     if (env.realism) {

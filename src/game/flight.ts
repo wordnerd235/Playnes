@@ -18,6 +18,8 @@ import { LINES, tpl, type Line, type Passenger } from "../data/lines.ts";
 import type { Audio } from "../audio/audio.ts";
 import type { Controls, ControlEvent } from "../input/controls.ts";
 import { pad } from "../input/pad.ts";
+import type { LiveScreens, Port, ScreenData } from "../next/screens/index.ts";
+import { BLACKBIRD_BURNER } from "../sim/blackbird.ts";
 import { computeCommands, createMemory, REAL_CONTROLS, type Guidance, tightestBank } from "../sim/assist.ts";
 import { groundVelocity, gust, pickWind, windCorrection, windVector, type Wind, type WindSetting } from "../sim/wind.ts";
 import {
@@ -41,7 +43,7 @@ import { agreedOffset } from "./groundOffset.ts";
 import { fixKnown, plausibleRunwayHeight, startHeight, strikeCrashes, touchdownKind, type GroundRead } from "./ground.ts";
 import { Cockpit, PassengerWindow } from "../ui/cockpit.ts";
 import { HudGlass } from "../ui/hudGlass.ts";
-import { createState, densityRatio, indicated, perfFor, speedOfSound, setAirTemp, stallSpeed, step, warmAirRatio, type AirTemp, type Commands, type FlightState, type Perf } from "../sim/physics.ts";
+import { airTempC, BURNER_LEVER, createState, densityRatio, indicated, perfFor, speedOfSound, setAirTemp, stallSpeed, step, warmAirRatio, type AirTemp, type Commands, type FlightState, type Perf } from "../sim/physics.ts";
 import type { Hud, HudData, Prompt } from "../ui/hud.ts";
 import { gfxOn } from "../world/safety.ts";
 import type { World } from "../world/world.ts";
@@ -248,6 +250,8 @@ export function standOff(door: readonly number[], length: number): { x: number; 
 
 /** Speed brakes stay in with the power lever above this, as on real jets. */
 const SPEEDBRAKE_LEVER = 0.7;
+/** The co-pilot only puts them out by itself with the power really pulled back: at 60-70% the pilot wants the speed (owner, 29 Dec 2026, F-16). */
+const HELP_LEVER = 0.45;
 
 /** How far the camera swings towards a landmark a deg off the nose: it comes into view beside the playne, not hidden behind it. */
 const besidePlayne = (a: number): number => Math.sign(a) * clamp(Math.abs(a) - 15, 0, 60);
@@ -467,6 +471,8 @@ export class FlightSession {
   private autopilot: { heading: number; alt: number; ias: number } | null = null;
   /** Speedbrakes extended (jets). */
   private speedbrakeOut = false;
+  /** Put out by the co-pilot, not the pilot. */
+  private speedbrakeByHelp = false;
   /** They could come out now (in the air, power not high, not slow on final): see slowingDown. */
   private speedbrakeCanOpen = false;
   /** Free Flight wind (null = calm), and the gust roll already applied. */
@@ -583,7 +589,7 @@ export class FlightSession {
       this.addPapi(this.arr);
     }
 
-    await Promise.all([this.view.load(), this.groundShapesReady()]);
+    await Promise.all([this.view.load(), this.groundShapesReady(), this.startScreens()]);
     void this.view.loadPilot(loadLook()); // your own avatar in the pilot's seat (in the background)
     if (this.destroyed) return;
 
@@ -1448,7 +1454,7 @@ export class FlightSession {
     // The departure runway first (the loading screen waits for it), then all the others.
     const startRwy = this.allRunways.find((r) => r.airport.code === code);
     if (startRwy) this.addRunwayVisuals(startRwy);
-    await Promise.all([this.view.load(), this.groundShapesReady()]);
+    await Promise.all([this.view.load(), this.groundShapesReady(), this.startScreens()]);
     void this.view.loadPilot(loadLook()); // your own avatar in the pilot's seat (in the background)
     if (this.destroyed) return;
     for (const r of this.allRunways) if (r !== startRwy) this.addRunwayVisuals(r);
@@ -2253,13 +2259,16 @@ export class FlightSession {
     }
     // Fast on final: the co-pilot helps with the speedbrakes (and says so).
     if (landingZone && ias > p.vapp * 1.35) {
-      const helps = p.speedbrakes && lever <= SPEEDBRAKE_LEVER && (this.mission.kind !== "sandbox" || !!this.d.freeHelp);
+      const helps = p.speedbrakes && lever <= HELP_LEVER && (this.mission.kind !== "sandbox" || !!this.d.freeHelp);
       if (!this.said.has("tooFast")) {
         this.said.add("tooFast");
         void this.say(helps && !this.speedbrakeOut ? LINES.tooFastBrakes : LINES.tooFast);
       }
-      if (helps) this.speedbrakeOut = true;
+      if (helps && !this.speedbrakeOut) this.speedbrakeOut = this.speedbrakeByHelp = true;
     }
+    if (!this.speedbrakeOut) this.speedbrakeByHelp = false;
+    // (And puts its own away again once slow enough, or when the pilot asks for more power.)
+    if (this.speedbrakeByHelp && (lever > HELP_LEVER + 0.05 || ias < p.vapp * 1.2)) this.speedbrakeOut = this.speedbrakeByHelp = false;
     if (!landingZone) this.said.delete("tooFast");
     // Pushing the power up puts the speedbrakes away, as on real jets.
     this.speedbrakeCanOpen = p.speedbrakes && lever <= SPEEDBRAKE_LEVER && !(landingZone && ias < p.vapp * 1.1);
@@ -2760,6 +2769,7 @@ export class FlightSession {
       this.d.audio.setEngineLevel(this.engineHeard());
       this.updateModel(dt);
       this.updateWalking(dt);
+      if (this.walker?.inside && !this.walker.link?.guest && this.view.has3dCockpit) this.updateScreens(true);
       if (this.watching) this.watchCamera();
       return;
     }
@@ -3509,6 +3519,56 @@ export class FlightSession {
     }
   }
 
+  /** What the altimeters read: feet above the sea (in a charter's fast-forwarded cruise, the height it is said to be at). */
+  private shownAltFt(): number {
+    const ref = this.arr && this.cruiseProgressFraction() > 0.5 ? this.arr : this.dep;
+    return this.phase === "cruise" && !this.fly ? this.cruiseFt + this.cruise.altOffset / FT : (this.s.alt + ref.mslOffset) / FT;
+  }
+
+  // Test3: the cockpit's own screens, dials, clocks and compasses show this flight (src/next/screens).
+  private screens: LiveScreens | null = null;
+  private screenPorts: { t: number; list: Port[] } = { t: -Infinity, list: [] };
+
+  private async startScreens(): Promise<void> {
+    if (!__TEST3__) return;
+    const { LiveScreens } = await import("../next/screens/index.ts");
+    if (!this.destroyed) this.screens = new LiveScreens(this.ac.id);
+  }
+
+  /** `slow`: seen from the cabin. */
+  private updateScreens(slow: boolean): void {
+    if (!this.screens) return;
+    this.screens.tick(this.view.model, performance.now(), () => this.screenData(), slow);
+    this.view.liveScreens = this.screens.on;
+  }
+
+  private screenData(): ScreenData {
+    const s = this.s, level = s.speed * Math.cos(s.gamma * DEG), over = groundVelocity(s.heading, level, s.onGround ? null : this.wind), t = performance.now();
+    const port = (a: Airport): Port => {
+      const [e0, e1] = a.runway.ends, into = this.wind ? (e: { lat: number; lon: number }, o: { lat: number; lon: number }) => Math.cos((bearing(e, o) - this.wind!.fromDeg) * DEG) : null;
+      // The end it lands on: into the wind, or the one used most.
+      const second = into ? into(e1, e0) > into(e0, e1) + 0.01 : e1.id === a.runway.preferred, [n, f] = second ? [e1, e0] : [e0, e1];
+      return { code: a.code, name: a.city, lat: a.lat, lon: a.lon, rw: { id: n.id, a: n, b: f, ft: a.runway.lengthFt, elev: a.elevFt } };
+    };
+    if (t - this.screenPorts.t > 5000) this.screenPorts = { t, list: AIRPORTS.filter((a) => Math.abs(a.lat - s.lat) < 4 && distance(a, s) < 400_000).sort((a, b) => distance(a, s) - distance(b, s)).slice(0, 40).map(port) };
+    const free = this.mission.kind === "sandbox", to = free ? this.navTarget : (this.arr?.airport ?? null), from = free ? this.freeFrom : this.dep.airport, ap = this.autopilot, mach = s.speed / speedOfSound(s.alt);
+    return {
+      id: this.ac.id, kt: indicated(s.speed, s.alt) / KT, tas: s.speed / KT, gs: over.speed / KT, mach,
+      alt: this.shownAltFt(), agl: Math.max(0, (s.alt - this.groundHeightAt(s)) / FT), vs: s.onGround ? 0 : (s.vs / FT) * 60,
+      hdg: s.heading, trk: over.speed > 3 ? over.track : s.heading, pitch: s.pitch, bank: s.bank, gamma: s.gamma, load: s.onGround ? 1 : (s.load ?? 1),
+      power: s.throttle, burner: s.throttle > (this.ac.blackbird ? BLACKBIRD_BURNER : this.ac.kind === "fighter" ? BURNER_LEVER : 9),
+      gear: this.ac.shape.fixedGear ? 1 : this.view.gearOut, flaps: s.flaps, ground: s.onGround, nac: this.tilt ? nacelleOf(s) : 0,
+      wind: this.wind ? { from: this.wind.fromDeg, kt: this.wind.speed / KT } : null, oat: airTempC(s.alt),
+      ap: !!ap || !!this.copilot || (!free && !this.solo && !s.onGround),
+      selAlt: Math.round((ap ? ap.alt / FT : this.cruiseFt || this.ac.cruiseAltFt) / 100) * 100, selKt: ap ? ap.ias / KT : Math.min(this.ac.vmo, indicated(this.ac.cruiseKt * KT, this.ac.cruiseAltFt * FT) / KT),
+      vmo: this.ac.vmo, mmo: this.ac.mmo, vmin: this.heli ? 0 : stallSpeed(this.p, s.flaps) / KT,
+      pos: { lat: s.lat, lon: s.lon }, from: from ? port(from) : null, to: to ? port(to) : null,
+      dist: to ? distance(s, to) / 1852 : 0, brg: to ? bearing(s, to) : 0,
+      route: free && this.route ? this.route.points.slice(this.routeIndex + 1) : null,
+      ports: this.screenPorts.list, friends: (this.friends?.positions() ?? []).map((f) => ({ ...f, alt: f.alt / FT })), now: new Date(),
+    };
+  }
+
   private updateCockpit(): void {
     const s = this.s;
     const inside = this.view.mode === "cockpit";
@@ -3522,9 +3582,9 @@ export class FlightSession {
     if (this.paxWindow.visible !== pax) this.paxWindow.show(pax);
     if (this.view.model) this.view.model.show = !inside || real;
     this.hudGlass.place(inside && real && !this.paused ? this.view.hudOnScreen() : null);
-    const ref = this.arr && this.cruiseProgressFraction() > 0.5 ? this.arr : this.dep;
-    const altFt = this.phase === "cruise" && !this.fly ? this.cruiseFt + this.cruise.altOffset / FT : (s.alt + ref.mslOffset) / FT;
+    const altFt = this.shownAltFt();
     this.view.altimeterFt = altFt;
+    if (inside ? real : this.view.mode === "window" && this.view.hasCabinSeat) this.updateScreens(!inside);
     if (!inside) return;
     if (real) {
       this.hudGlass.update({
@@ -3540,7 +3600,7 @@ export class FlightSession {
     }
     this.cockpit.update({
       iasKt: indicated(s.speed, s.alt) / KT,
-      altFt: this.phase === "cruise" && !this.fly ? this.cruiseFt + this.cruise.altOffset / FT : (s.alt + ref.mslOffset) / FT,
+      altFt,
       heading: s.heading,
       pitch: s.pitch,
       bank: s.bank,

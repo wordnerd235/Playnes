@@ -129,6 +129,8 @@ export interface Screen<D> {
   /** Times a second. */
   hz: number;
   draw(P: Pen, d: D): void;
+  /** Round (a dial): the corners of its square stay as they are on the picture. */
+  round?: boolean;
   /** What it shows, in short: not drawn again while this stays the same. */
   same?(d: D): string;
 }
@@ -189,7 +191,7 @@ export function horizon(P: Pen, r: Rect, cx: number, cy: number, kx: number, ky:
 }
 
 /** A round dial's face, its needle(s) and name. `bg` fills the corners of its square. */
-export interface DialLook { n?: number; lo?: number; hi?: number; nums?: string[]; bg: string; ring?: number; hands?: { at: number; len: number; w: number }[]; centre?: string }
+export interface DialLook { n?: number; lo?: number; hi?: number; nums?: string[]; bg: string; ring?: number; hands?: { at: number; len: number; w: number }[]; centre?: string; under?: number }
 export function dial(P: Pen, x: number, y: number, r: number, label: string, at: number, o: DialLook): void {
   const { n = 6, lo = 135, hi = 405 } = o, ring = o.ring ?? 1;
   P.rect(x - r, y - r, 2 * r, 2 * r, o.bg);
@@ -203,7 +205,8 @@ export function dial(P: Pen, x: number, y: number, r: number, label: string, at:
     const q = (lo + ((hi - lo) * i) / (o.nums!.length - 1)) * DEG;
     P.text(x + Math.cos(q) * r * 0.55, y + Math.sin(q) * r * 0.55, t, r * 0.17, W);
   });
-  P.text(x, y + r * 0.4, label, r * (label.length < 6 ? 0.2 : 0.16), W);
+  // (Clear of the numbers, where there are some.)
+  P.text(x, y + r * (o.nums && !o.under ? 0.64 : o.under ?? 0.4), label, r * (label.length < 6 ? 0.2 : 0.16), W);
   if (o.centre) P.text(x, y + r * 0.68, o.centre, r * 0.2, AMB);
   for (const h of o.hands ?? [{ at, len: 0.74, w: Math.max(1.6, r * 0.06) }]) {
     const q = (lo + (hi - lo) * h.at) * DEG;

@@ -31,7 +31,20 @@ export interface EngineModel {
   onReady(cb: () => void): void;
   /** A part by name, or undefined (only after onReady). */
   getNode(name: string): EngineNode | undefined;
+  /** The picture its cockpit screens are on, ready to be painted on: a name that changes when it is a new one ("" = not ready). */
+  pictureStamp?(): string;
+  /** Put these pieces on that picture. */
+  paint?(parts: PicturePart[]): void;
   destroy(): void;
+}
+
+/** A piece of a model's picture, and where its top left corner goes (points). */
+export interface PicturePart {
+  canvas: HTMLCanvasElement;
+  x: number;
+  y: number;
+  /** Only these pieces of the canvas (a round dial: its corners stay as they are). Left out = all of it. */
+  only?: { x: number; y: number; w: number; h: number }[];
 }
 
 export interface ModelOptions {

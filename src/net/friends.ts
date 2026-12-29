@@ -50,14 +50,14 @@ export class FriendsView {
   }
 
   /** Where each friend is now (for the maps). Riding along: where that playne is. */
-  positions(): { name: string; lat: number; lon: number; heading: number; ac: string }[] {
+  positions(): { name: string; lat: number; lon: number; heading: number; alt: number; ac: string }[] {
     const out = [];
     for (const f of this.net.friends.values()) {
       const s = this.net.stateOf(f);
       if (!s) continue;
       const host = s.rd ? this.hostState(s.rd.id) : null;
-      if (s.rd && host) out.push({ name: f.name, lat: host.lat, lon: host.lon, heading: host.hd, ac: host.ac });
-      else if (!s.rd) out.push({ name: f.name, lat: s.lat, lon: s.lon, heading: s.hd, ac: s.ac });
+      if (s.rd && host) out.push({ name: f.name, lat: host.lat, lon: host.lon, heading: host.hd, alt: host.alt, ac: host.ac });
+      else if (!s.rd) out.push({ name: f.name, lat: s.lat, lon: s.lon, heading: s.hd, alt: s.alt, ac: s.ac });
     }
     return out;
   }

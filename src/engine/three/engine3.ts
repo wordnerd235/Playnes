@@ -15,7 +15,9 @@ import {
   AmbientLight,
   type SkinnedMesh,
   BufferAttribute,
+  Box2,
   BufferGeometry,
+  CanvasTexture,
   Color,
   DirectionalLight,
   DoubleSide,
@@ -55,6 +57,7 @@ import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { BlendFunction, BloomEffect, Effect, EffectComposer, EffectPass, FXAAEffect, HueSaturationEffect, Pass, RenderPass, SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode } from "postprocessing";
 import { CustomBlending, OneFactor, OneMinusSrcAlphaFactor, Uniform } from "three";
+import type { PicturePart } from "../types.ts";
 import type { Cartesian3 as CCartesian3, Color as CColor, Matrix4 as CMatrix4 } from "cesium";
 import { Matrix4 as CMat4 } from "cesium";
 import type {
@@ -272,11 +275,45 @@ class ThreeModel implements EngineModel {
     this.nodes.set(name, node);
     return node ?? undefined;
   }
+  /** The picture with the cockpit's screens on it. */
+  private get screens(): Texture | null {
+    const m = this.mats.find((q) => q.m.name === "display")?.m as MeshBasicMaterial | undefined;
+    return m?.map ?? null;
+  }
+  pictureStamp(): string {
+    const t = this.screens;
+    // (Sent to the graphics chip already: its opened copy may be gone, and pieces go straight onto the one there.)
+    const there = t && (this.engine.renderer.properties.get(t) as { __webglTexture?: unknown }).__webglTexture;
+    return there ? `${t.uuid} ${t.version} ${this.engine.contextLost}` : "";
+  }
+  paint(parts: PicturePart[]): void {
+    const t = this.screens;
+    if (!t) return;
+    parts.forEach((p, i) => {
+      let from = pieces.get(p.canvas);
+      if (!from) {
+        from = new CanvasTexture(p.canvas);
+        from.flipY = false;
+        pieces.set(p.canvas, from);
+      }
+      // The smaller copies of the picture once, after the last piece.
+      const last = i === parts.length - 1, bits = p.only ?? [null];
+      bits.forEach((b, j) => {
+        t.generateMipmaps = last && j === bits.length - 1;
+        if (b) _bit.min.set(b.x, b.y), _bit.max.set(b.x + b.w, b.y + b.h);
+        this.engine.renderer.copyTextureToTexture(from!, t, b ? _bit : null, _spot.set(p.x + (b?.x ?? 0), p.y + (b?.y ?? 0)));
+      });
+    });
+    t.generateMipmaps = true;
+  }
   destroy(): void {
     this.engine.removeModel(this.placed);
   }
 }
 const _tint = new Color();
+const _spot = new Vector2(), _bit = new Box2();
+/** Canvases as three.js wants them (never sent as pictures of their own). */
+const pieces = new WeakMap<HTMLCanvasElement, CanvasTexture>();
 
 // ---------------------------------------------------------------- billboards
 

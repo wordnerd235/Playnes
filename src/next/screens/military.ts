@@ -1,6 +1,6 @@
 // Live cockpit screens (Test3): Chinook, Osprey, F-16, Blackbird. Places and shapes as their painters have them
 // (scripts/next/paint_ch47.py, paint_v22.py, paint_f16.py, paint_sr71.py and the IN tables of their builders).
-import { aoa, clock, comma, engine, ete, eteShort, minutes, nm, signed, tat, utc, windText, type ScreenData } from "./data.ts";
+import { aoa, clock, comma, engine, ete, eteShort, gearText, minutes, nm, signed, tat, utc, windText, type ScreenData } from "./data.ts";
 import { AMB, Box, C, G, GR, M, Pen, R, W, Y, card, clamp, deg3, dial, dialAt, horizon, needle, type Horizon, type Rect, type Screen } from "./kit.ts";
 import { moving, range } from "./map.ts";
 import { altText, halfRose, readout } from "./parts.ts";
@@ -25,8 +25,13 @@ const rotor = (d: ScreenData): number => (d.nac < 5 ? 84 : 100);
 const ralt = (d: ScreenData): string => (d.agl < 5000 ? String(Math.round(d.agl / 5) * 5) : "----");
 
 export function ch47(): Screen<ScreenData>[] {
-  const pfd = at0(0, 0, 240, 312), map = at0(242, 0, 240, 312), eng = at0(484, 0, 240, 312), ball = at0(726, 0, 200, 200), sfd = at0(728, 202, 108, 108);
+  const pfd = at0(0, 0, 240, 312), map = at0(242, 0, 240, 312), eng = at0(484, 0, 240, 312), ball = at0(726, 0, 200, 200), sfd = at0(728, 202, 108, 108), unit = at0(928, 0, 140, 200), glass = at0(928 + 17, 8, 106, 72);
   return [
+    { r: glass, hz: 1, draw: (P, d) => {
+      const b = new Box(P, unit);
+      P.rect(glass.x, glass.y, glass.w, glass.h, "#07120c");
+      [["FPLN  1/3", G], [d.to ? `TO ${d.to.code} ${nm(d.dist)}` : "NO ROUTE", G], [d.to ? `BRG ${deg3(d.brg)}°` : `HDG ${deg3(d.hdg)}°`, C], [`GS ${Math.round(d.gs)} ETE ${eteShort(d)}`, G]].forEach(([t, c], k) => b.text(0.16, 0.09 + k * 0.075, t, 7, c, "lm"));
+    } },
     { r: pfd, hz: 15, draw: (P, d) => {
       const b = new Box(P, pfd), [cx, cy] = b.p(0.5, 0.5 - 0.045 / 0.26), e = engine(d);
       b.rect(0, 0, 1, 1, "#06080b");
@@ -36,11 +41,11 @@ export function ch47(): Screen<ScreenData>[] {
       for (const [x0, x1] of [[0.01, 0.1], [0.9, 0.99]]) b.rect(x0, 0.1, x1, 0.56, "#141a22", 2);
       ticks(P, 0.02 * 240, 0.045 * 240, 32, 172, 0.33 * 312, d.kt, 10, 13);
       ticks(P, 0.91 * 240, 0.935 * 240, 32, 172, 0.33 * 312, d.alt, 100, 13);
-      for (const [x, v] of [[0.085, String(Math.round(d.kt))], [0.915, altText(d.alt)]] as const) readout(P, (x - 0.085) * 240, (x + 0.085) * 240, 0.33 * 312, 9.4, v, v.length > 4 ? 10 : 13, G, 2);
+      for (const [x, v] of [[0.085, String(Math.round(d.kt))], [0.915, altText(d.alt)]] as const) readout(P, (x - 0.085) * 240, (x + 0.085) * 240, 0.33 * 312, 9.4, v, [13, 13, 13, 13, 11, 9][v.length] ?? 8, G, 2);
       const hold = d.ap ? G : W;
-      for (const [x, t, c] of [[0.1, `${Math.round(d.selKt)} K`, G], [0.32, "ALT", hold], [0.52, "HDG", hold], [0.72, "FD", d.to ? C : GR], [0.92, String(Math.round(d.selAlt)), M]] as const) b.text(x, 0.03, t, 9, c);
+      for (const [x, y, t, c] of [[0.1, 0.03, `${Math.round(d.selKt)} K`, G], [0.9, 0.03, String(Math.round(d.selAlt)), M], [0.07, 0.665, "ALT", hold], [0.2, 0.665, "HDG", hold], [0.93, 0.665, "FD", d.to ? C : GR]] as const) b.text(x, y, t, 8.5, c);
       const [x, y] = b.p(0.5, 0.98);
-      P.clip(pfd, () => halfRose(P, x, y, 86, d, { h: 11, tick: [10, 5], at: 66, tip: 60 }));
+      P.clip(pfd, () => halfRose(P, x, y, 72, d, { h: 10, tick: [9, 4], at: 54, tip: 48 }));
       for (const [q, t, v] of [[0.84, "GS", String(Math.round(d.gs))], [0.93, "WP", wp(d)]] as const) { b.text(0.03, q, t, 7, GR, "lm"); b.text(0.12, q, v, 10, C, "lm"); }
       for (const [q, t, v] of [[0.84, "RALT", ralt(d)], [0.93, "TQ", String(Math.round(e.tq))]] as const) { b.text(0.97, q, v, 10, G, "rm"); b.text(0.84, q, t, 7, GR, "rm"); }
     } },
@@ -94,7 +99,7 @@ export function ch47(): Screen<ScreenData>[] {
       P.rect(sfd.x, m - 6, 0.19 * 108, 12, "#000000");
       P.text(sfd.x + 0.095 * 108, m, String(Math.round(d.kt)), 7.5, G);
       P.rect(sfd.x + 0.81 * 108, m - 6, 0.19 * 108, 12, "#000000");
-      P.text(sfd.x + 0.905 * 108, m, altText(d.alt), 6.5, G);
+      P.text(sfd.x + 0.905 * 108, m, altText(d.alt), d.alt < 995 ? 7 : d.alt < 9990 ? 6 : 5, G);
       b.text(0.5, 0.92, `HDG ${deg3(d.hdg)}`, 9, W);
     } },
   ];
@@ -132,14 +137,14 @@ export function v22(): Screen<ScreenData>[] {
       bankMarks(P, cx, cy, 97, d.bank, 6);
       ticks(P, 0.02 * 274, 0.05 * 274, 32, 181, cy, d.kt, 10, 14);
       ticks(P, 0.95 * 274, 0.98 * 274, 32, 181, cy, d.alt, 100, 14);
-      for (const [x, v] of [[0.08, String(Math.round(d.kt))], [0.92, altText(d.alt)]] as const) readout(P, (x - 0.08) * 274, (x + 0.08) * 274, cy, 9.4, v, v.length > 4 ? 10.5 : 12, G, 2);
-      for (const [x, t, c] of [[0.1, "KCAS", GR], [0.9, "BARO", GR], [0.3, "ATT", G], [0.7, "HDG", G]] as const) b.text(x, 0.03, t, 8.5, c);
+      for (const [x, v] of [[0.08, String(Math.round(d.kt))], [0.92, altText(d.alt)]] as const) readout(P, (x - 0.08) * 274, (x + 0.08) * 274, cy, 9.4, v, [12, 12, 12, 12, 11, 9.5][v.length] ?? 8, G, 2);
+      for (const [x, y, t, c] of [[0.1, 0.03, "KCAS", GR], [0.9, 0.03, "BARO", GR], [0.07, 0.69, "ATT", G], [0.92, 0.69, "HDG", G]] as const) b.text(x, y, t, 8.5, c);
       const [x, y] = b.p(0.5, 0.985);
       P.clip(pfd, () => {
-        P.disc(x, y, 92, "#22203a");
-        card(P, x, y, 92, d.hdg, { h: 11, at: 72, tick: [10, 5], half: 72 });
-        if (d.to) needle(P, x, y, d.brg - d.hdg, 6, 66, 2.6);
-        P.poly([[x, y - 94], [x - 6, y - 104], [x + 6, y - 104]], Y);
+        P.disc(x, y, 78, "#22203a");
+        card(P, x, y, 78, d.hdg, { h: 10, at: 60, tick: [9, 4], half: 72 });
+        if (d.to) needle(P, x, y, d.brg - d.hdg, 6, 54, 2.6);
+        P.poly([[x, y - 80], [x - 6, y - 90], [x + 6, y - 90]], Y);
       });
       for (const [q, t, v] of [[0.78, "GS", String(Math.round(d.gs))], [0.86, "WP", wp(d)], [0.94, "NAC", `${Math.round(d.nac)}°`]] as const) { b.text(0.03, q, t, 7, GR, "lm"); b.text(0.13, q, v, 10, C, "lm"); }
       for (const [q, t, v] of [[0.78, "RALT", ralt(d)], [0.86, "TQ", String(Math.round(e.tq))], [0.94, "VSI", signed(Math.round(d.vs / 50) * 50)]] as const) { b.text(0.97, q, v, 10, G, "rm"); b.text(0.81, q, t, 7, GR, "rm"); }
@@ -204,14 +209,14 @@ export function v22(): Screen<ScreenData>[] {
       b.rect(0, 0.385, 0.18, 0.485, "#000000", 1);
       b.text(0.09, 0.435, String(Math.round(d.kt)), 8, G);
       b.rect(0.8, 0.385, 1, 0.485, "#000000", 1);
-      b.text(0.9, 0.435, altText(d.alt), 6.5, G);
+      b.text(0.9, 0.435, altText(d.alt), d.alt < 995 ? 7 : d.alt < 9990 ? 6 : 5, G);
       b.text(0.5, 0.92, `HDG ${deg3(d.hdg)}`, 9, W);
     } },
     { r: cdu, hz: 1, draw: (P, d) => {
       const b = new Box(P, cdu);
       b.rect(0, 0, 1, 1, "#061610");
-      b.frame(0.36, 0.34, 0.64, 0.66, "#2fbf74", 1.6, 2);
-      b.text(0.5, 0.5, d.to?.code ?? "NO WP", 8, G);
+      b.frame(0.33, 0.435, 0.67, 0.585, "#2fbf74", 1.4, 2);
+      b.text(0.5, 0.51, d.to?.code ?? "NO WP", 8, G);
       ["CNI 1/4", "V 118.70", "U 243.0", "", utc(d.now) + "Z", "IFF 1200"].forEach((t, k) => t && b.text(0.05, 0.12 + k * 0.13, t, 7.5, G, "lm"));
       ["GPS", d.to ? `${nm(d.dist)} NM` : "--- NM", d.to ? `${deg3(d.brg)}°` : "---°", "", `ETE ${eteShort(d)}`, windText(d)].forEach((t, k) => t && b.text(0.95, 0.12 + k * 0.13, t, 7.5, C, "rm"));
     } },
@@ -236,11 +241,11 @@ export function v22(): Screen<ScreenData>[] {
 
 export function f16(): Screen<ScreenData>[] {
   const fcr = at0(0, 0, 256, 256), hsd = at0(258, 0, 256, 256), ehsi = at0(516, 0, 200, 200), ded = at0(718, 0, 230, 84), rwr = at0(718, 88, 112, 112), panel = at0(0, 260, 512, 464), ball = at0(254, 728, 160, 160);
-  const g = "#46eb82", U = (u: number) => panel.x + (0.5 - u / 0.74) * panel.w, V = (v: number) => panel.y + ((0.2 - v) / 0.67) * panel.h, PX = panel.w / 0.74, SUB = "#34383d";
+  const g = "#46eb82", U = (u: number) => panel.x + (0.5 - u / 0.74) * panel.w, V = (v: number) => panel.y + ((0.2 - v) / 0.67) * panel.h, PX = panel.w / 0.74, SUB = "#34383d", lamps = at0(Math.floor(U(0.329) - 7), Math.floor(V(-0.228) - 7), Math.ceil(0.048 * PX) + 14, Math.ceil(0.026 * PX) + 14);
   /** The panel's round dials: 31 marks from the top, round to the upper left. */
   const round = (u: number, v: number, rad: number, name: string, hz: number, f: (d: ScreenData) => number, text?: (d: ScreenData) => string, whole = false): Screen<ScreenData> => {
     const x = U(u), y = V(v), r = rad * PX, box = dialAt(x, y, r), span = whole ? 360 : 306;
-    return { r: box, hz, draw: (P, d) => {
+    return { round: true, r: box, hz, draw: (P, d) => {
       P.rect(box.x, box.y, box.w, box.h, SUB);
       P.disc(x, y, r * 1.16, "#16181a");
       P.disc(x, y, r, "#090a0b");
@@ -345,6 +350,11 @@ export function f16(): Screen<ScreenData>[] {
     round(-0.336, 0.062 - 0.0535, 0.0215, "NOZ", 3, (d) => (d.burner ? 0.35 + (d.power - 0.9) * 5 : d.power < 0.15 ? 0.85 : 0.1)),
     round(-0.336, 0.062 - 0.107, 0.0215, "RPM", 4, (d) => engine(d).n2 / 105),
     round(-0.336, 0.062 - 0.1605, 0.0215, "FTIT", 4, (d) => (engine(d).itt + 130) / 1100),
+    // The three wheel lamps: green down and locked, red on the way, dark when away.
+    { r: lamps, hz: 4, same: gearText, draw: (P, d) => {
+      P.rect(lamps.x, lamps.y, lamps.w, lamps.h, SUB);
+      for (const [a, c] of [[0, 0.072], [-0.024, 0.046], [0.024, 0.046]]) P.disc(U(0.305 + a), V(-0.3 + c), 5.5, d.gear > 0.98 ? "#2fd467" : d.gear < 0.02 ? "#1c2620" : "#e0402c");
+    } },
     upright(0.0815, "AOA"),
     upright(-0.0815, "VVI"),
   ];
@@ -357,18 +367,18 @@ export function sr71(): Screen<ScreenData>[] {
   const at = (px: number, py: number): [number, number] => [panel.x + (0.5 - (475 - px) / 745 / 0.94) * 1024, panel.y + ((0.315 - (560 - py) / 745) / 0.54) * 588];
   const one = (px: number, py: number, dd: number, name: string, hz: number, f: (d: ScreenData) => number, o: { n?: number; lo?: number; hi?: number; nums?: string[]; bg?: string } = {}): Screen<ScreenData> => {
     const [x, y] = at(px, py), r = (dd / 2) * K;
-    return { r: dialAt(x, y, r), hz, draw: (P, d) => dial(P, x, y, r, name, clamp(f(d), 0, 1), { ...o, bg: o.bg ?? SUB }) };
+    return { round: true, r: dialAt(x, y, r), hz, draw: (P, d) => dial(P, x, y, r, name, clamp(f(d), 0, 1), { ...o, bg: o.bg ?? SUB }) };
   };
   const q = (u: number, v: number): [number, number] => [rso.x + (0.5 - u / 0.86) * rso.w, rso.y + ((0.24 - v) / 0.53) * rso.h], P2 = rso.w / 0.86;
   const back = (u: number, v: number, k: number, name: string, hz: number, f: (d: ScreenData) => number, o: { n?: number; lo?: number; hi?: number; nums?: string[] } = {}): Screen<ScreenData> => {
     const [x, y] = q(u, v), r = k * P2;
-    return { r: dialAt(x, y, r), hz, draw: (P, d) => dial(P, x, y, r, name, clamp(f(d), 0, 1), { n: 6, ...o, bg: SUB }) };
+    return { round: true, r: dialAt(x, y, r), hz, draw: (P, d) => dial(P, x, y, r, name, clamp(f(d), 0, 1), { n: 6, ...o, bg: SUB }) };
   };
-  const face = (x: number, y: number, r: number, name: string, bg: string): Screen<ScreenData> => ({ r: dialAt(x, y, r), hz: 1, same: (d) => String(Math.floor(d.now.getTime() / 1000)), draw: (P, d) => {
+  const face = (x: number, y: number, r: number, name: string, bg: string): Screen<ScreenData> => ({ round: true, r: dialAt(x, y, r), hz: 1, same: (d) => String(Math.floor(d.now.getTime() / 1000)), draw: (P, d) => {
     const s = d.now.getSeconds(), m = d.now.getMinutes() + s / 60, h = (d.now.getHours() % 12) + m / 60;
     dial(P, x, y, r, name, 0, { bg, n: 12, lo: -90, hi: 270, hands: [{ at: h / 12, len: 0.46, w: Math.max(2.2, r * 0.1) }, { at: m / 60, len: 0.74, w: Math.max(1.6, r * 0.07) }, { at: s / 60, len: 0.8, w: 0.9 }] });
   } });
-  const small = (x: number, y: number, r: number, bg: string, hz: number): Screen<ScreenData> => ({ r: dialAt(x, y, r), hz, draw: (P, d) => {
+  const small = (x: number, y: number, r: number, bg: string, hz: number): Screen<ScreenData> => ({ round: true, r: dialAt(x, y, r), hz, draw: (P, d) => {
     const box = dialAt(x, y, r);
     P.rect(box.x, box.y, box.w, box.h, bg);
     P.disc(x, y, r * 1.12, "#141618");
@@ -389,14 +399,14 @@ export function sr71(): Screen<ScreenData>[] {
     { r: triple, hz: 6, draw: (P, d) => {
       P.rect(triple.x, triple.y, triple.w, triple.h, "#08090a");
       [["KEAS", String(Math.round(d.kt))], ["ALT", comma(Math.round(d.alt / 100) * 100).replace(",", " ")], ["MACH", d.mach.toFixed(2)]].forEach(([t, v], k) => {
-        const y = ty - th * 0.3 + k * th * 0.32;
+        const y = ty - th * 0.36 + k * th * 0.31;
         P.rect(tx - tw * 0.44, y - th * 0.1, tw * 0.88, th * 0.2, "#16181a");
         P.text(tx, y, v, th * 0.125, AMB);
-        P.text(tx, y + th * 0.155, t, th * 0.055, W);
+        P.text(tx, y + th * 0.145, t, th * 0.055, W);
       });
     } },
     // The compass: its card turns as the playne turns, the yellow needle points to the airport picked.
-    { r: dialAt(hx, hy, hr), hz: 10, draw: (P, d) => {
+    { round: true, r: dialAt(hx, hy, hr), hz: 10, draw: (P, d) => {
       const box = dialAt(hx, hy, hr);
       P.rect(box.x, box.y, box.w, box.h, SUB);
       P.disc(hx, hy, hr, "#090a0b");
@@ -410,10 +420,10 @@ export function sr71(): Screen<ScreenData>[] {
     face(cx, cy, 17 * K, "CLOCK", PN),
     one(372, 470, 62, "MACH", 6, (d) => d.mach / 4, { n: 8, nums: ["0", "1", "2", "3", "4"] }),
     one(567, 405, 46, "G", 6, (d) => (d.load + 2) / 6, { n: 8, nums: ["-2", "0", "2", "4"] }),
-    { r: dialAt(ax, ay, ar), hz: 8, draw: (P, d) => {
-      dial(P, ax, ay, ar, "ALT", hundred(d.alt), { bg: SUB, n: 10, lo: -90, hi: 270, nums: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ""] });
-      P.rect(ax - ar * 0.42, ay - ar * 0.36, ar * 0.84, ar * 0.26, "#040506");
-      P.text(ax, ay - ar * 0.23, comma(Math.round(d.alt / 20) * 20).replace(",", " "), ar * 0.17, W);
+    { round: true, r: dialAt(ax, ay, ar), hz: 8, draw: (P, d) => {
+      dial(P, ax, ay, ar, "ALT", hundred(d.alt), { bg: SUB, n: 10, lo: -90, hi: 270, nums: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ""], under: 0.27 });
+      P.rect(ax - ar * 0.42, ay - ar * 0.38, ar * 0.84, ar * 0.25, "#040506");
+      P.text(ax, ay - ar * 0.255, comma(Math.round(d.alt / 20) * 20).replace(",", " "), ar * 0.17, W);
       const a = (-90 + 360 * hundred(d.alt)) * RAD;
       P.line([[ax, ay], [ax + Math.cos(a) * ar * 0.74, ay + Math.sin(a) * ar * 0.74]], W, ar * 0.06);
     } },
@@ -427,13 +437,14 @@ export function sr71(): Screen<ScreenData>[] {
     one(592, 682, 42, "DOOR", 3, (d) => (d.mach < 1.4 ? 0.95 : 0.6 - 0.5 * slide(d))),
     one(250, 557, 44, "CIT", 3, (d) => (cit(d) + 60) / 520),
     one(322, 577, 44, "CIP", 3, (d) => clamp(0.1 + (d.kt / 500) ** 2 * (0.4 + d.mach * 0.13), 0, 1)),
+    one(378, 700, 34, "CAB", 1, (d) => Math.min(d.alt, 26000) / 40000),
     one(400, 618, 44, "TEMP", 2, (d) => (cit(d) + 60) / 520),
     // --- the back seat
     back(0.18, 0.11, 0.032, "MACH", 4, (d) => d.mach / 4, { n: 8, nums: ["0", "1", "2", "3", "4"] }),
     back(-0.18, 0.11, 0.032, "ALT", 4, (d) => d.alt / 100000, { n: 10, nums: ["0", "20", "40", "60", "80", "100"] }),
     face(fx, fy, 0.028 * P2, "CLOCK", SUB),
     small(gx, gy, 0.03 * P2, SUB, 6),
-    { r: dialAt(kx, ky, 0.03 * P2), hz: 6, draw: (P, d) => {
+    { round: true, r: dialAt(kx, ky, 0.03 * P2), hz: 6, draw: (P, d) => {
       const r = 0.03 * P2, box = dialAt(kx, ky, r);
       P.rect(box.x, box.y, box.w, box.h, SUB);
       P.disc(kx, ky, r, "#090a0b");
@@ -443,7 +454,7 @@ export function sr71(): Screen<ScreenData>[] {
     back(0.3, -0.02, 0.03, "KEAS", 4, (d) => d.kt / 600, { nums: ["0", "2", "4", "6"] }),
     face(zx, zy, 0.03 * P2, "TIME", SUB),
     // The downward view sight (the ground below, a few miles across) and the map that rolls by under it.
-    { r: dialAt(vx, vy, vr), hz: 2, draw: (P, d) => {
+    { round: true, r: dialAt(vx, vy, vr), hz: 2, draw: (P, d) => {
       const box = dialAt(vx, vy, vr);
       P.rect(box.x, box.y, box.w, box.h, SUB);
       P.clip(box, () => moving(P, box, { ...d, to: null, ports: [], friends: [] }, { x: vx, y: vy, perNm: vr / clamp(d.agl / 4000, 2, 20), up: d.hdg, dim: 0.22 }), vr);

@@ -54,7 +54,7 @@ function pfd(P: Pen, d: ScreenData): void {
   readout(P, 0.79 * 440, 0.905 * 440, mid, 0.032 * 324, String(Math.round(d.alt / 10) * 10), 11, W);
   const v = clamp(d.vs / 2000, -1, 1) * 0.17;
   b.poly([[0.905, hz - v], [0.92, hz - v - 0.02], [0.945, hz - v - 0.02], [0.945, hz - v + 0.02], [0.92, hz - v + 0.02]], "#050608");
-  if (Math.abs(d.vs) >= 100) b.text(0.932, hz - v, signed(d.vs / 100), 5.5, W);
+  if (Math.abs(d.vs) >= 100) b.text(0.93, hz - v, signed(d.vs / 100), 4.6, W);
   for (const k of [-2, -1, 1, 2]) b.line([[0.905, hz - k * 0.085], [0.915, hz - k * 0.085]], W, 1.1);
   b.rect(0.785, 0.118, 0.9, 0.158, "#0c0e12");
   b.text(0.842, 0.138, String(Math.round(d.selAlt)), 7.5, C);
@@ -114,7 +114,7 @@ function mfd(P: Pen, d: ScreenData): void {
     b.line([[0.045, z + 0.03], [0.14, z + 0.03]], G, 2);
     b.poly([[w, z + 0.028], [w - 0.008, z + 0.012], [w + 0.008, z + 0.012]], W);
   });
-  b.text(0.095, 0.735, "FUEL QTY GAL", 5.8, W);
+  b.text(0.095, 0.72, "FUEL QTY GAL", 5.8, W);
   b.line([[0.025, 0.765], [0.165, 0.765]], "#464e58", 2);
   b.line([[0.05, 0.765], [0.165, 0.765]], G, 2);
   for (const z of [0.12, 0.135]) b.poly([[z, 0.76], [z - 0.008, 0.742], [z + 0.008, 0.742]], W);
