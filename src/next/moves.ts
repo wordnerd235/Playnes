@@ -606,6 +606,8 @@ function play(keys: Key[], dur: number, m: SeatMove, roof?: (hip: V3) => number,
     const h = keys[i + 1].t - keys[i].t, a = slope(i) * h, b = slope(i + 1) * h, u2 = u * u, u3 = u2 * u;
     return v[i] * (2 * u3 - 3 * u2 + 1) + a * (u3 - 2 * u2 + u) + v[i + 1] * (3 * u2 - 2 * u3) + b * (u3 - u2);
   };
+  // (Beside the Blackbird's handrails the hands are close in: the arms bend at the elbow as they do on the jets' stairs.)
+  const loose = flow || !!m.cabin.door?.ladder?.bar;
   const eyeOf = (g: Figure): V3 => g.eye;
   const body = (u: number): { b: Body; sit: number } => {
       const T = clamp(u, 0, 1); let i = 0;
@@ -614,7 +616,7 @@ function play(keys: Key[], dur: number, m: SeatMove, roof?: (hip: V3) => number,
       const step = (p: V3, q: V3, lift = b.lift ?? 0.09): V3 => { const far = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
         const o = mix3(p, q, e); if (b.edge && Math.abs(q[1] - p[1]) > 0.03) o[1] = mix(p[1], q[1], ease(q[1] > p[1] ? x * 2 : x * 2 - 1)); o[1] += Math.sin(Math.PI * x) * lift * clamp((far - 0.04) / 0.12, 0, 1); return o; };
       const through = (which: "l" | "r", lift = 0): V3 => { const o = [0, 1, 2].map((n) => curve(keys.map((q) => q[which][n]), i, x)) as V3; o[1] += Math.sin(Math.PI * x) ** 1.5 * lift; return o; };
-      const hold = (p?: V3, q?: V3): Hold | null => (p && q ? { at: mix3(p, q, e), w: 1, free: flow } : p ? { at: p, w: 1 - e, free: flow } : q ? { at: q, w: e, free: flow } : null);
+      const hold = (p?: V3, q?: V3): Hold | null => (p && q ? { at: mix3(p, q, e), w: 1, free: loose } : p ? { at: p, w: 1 - e, free: loose } : q ? { at: q, w: e, free: loose } : null);
       const sit = curve(keys.map((k) => k.sit ?? 0), i, x), hip: V3 = [0, 1, 2].map((n) => curve(keys.map((k) => k.hip[n]), i, x)) as V3;
       // (Bent far enough for the roof at every moment, not only at the keys.)
       let lean = curve(keys.map((k) => k.lean), i, x);
@@ -769,11 +771,11 @@ function climb(m: SeatMove): Script {
     const R = ladder.rungs as V3[], n = R.length, bar = ladder.bar, bend = bar ? bar.bend : n, z = ladder.z, rail = ladder.rail as V3, w = 0.11, out = 0.34 * k;
     const foot = (i: number, sd: number): V3 => (i < 0 ? [R[0][0] + 0.3, A, z + sd * w] : [R[i][0] + 0.07 * k, R[i][1] + A, z + sd * w]);
     // (Facing the playne from its left, your left hand is toward the nose.)
-    const hold = (y: number, sd: number, x = 9): V3 => { if (bar && y > R[bend][1] - 0.05) return [bar.from[0] + 0.02, Math.min(y + 0.1, bar.from[1]), z + sd * bar.dz]; for (const r of R) if (r[1] >= y - 0.12) return [r[0] + 0.02, r[1] + 0.02, z + sd * 0.15]; if (x - rail[0] > 0.62 * k) return [R[n - 1][0] - 0.02, R[n - 1][1] + 0.05, z + sd * 0.19]; return [rail[0], rail[1] + 0.02, z + sd * 0.17]; };
+    const hold = (y: number, sd: number, x = 9): V3 => { if (bar && y > R[bend][1] - 0.4) return [bar.from[0] + 0.02, Math.min(y + 0.1, bar.from[1]), z + sd * bar.dz]; for (const r of R) if (r[1] >= y - 0.12) return [r[0] + 0.02, r[1] + 0.02, z + sd * 0.15]; if (x - rail[0] > 0.62 * k) return [R[n - 1][0] - 0.02, R[n - 1][1] + 0.05, z + sd * 0.19]; return [rail[0], rail[1] + 0.02, z + sd * 0.17]; };
     const base = stand(0.1, [R[0][0] + 0.36 * k, 0, z], 90, k, 0.05);
     base.hl = hold(1.25 * k, 1); base.hr = hold(1.05 * k, -1);
     keys.push(base);
-    const last = n - 1, T0 = 0.1, T1 = 0.6;
+    const last = n - 1, T0 = 0.1, T1 = 0.6, low = bar ? 0.18 : 0;
     // (The left foot ends on the top rung, so the right one, on the inside once you turn to the
     // front, goes over the edge first and the legs never cross.)
     for (let i = 0; i <= last; i++) {
@@ -786,7 +788,7 @@ function climb(m: SeatMove): Script {
         keys.push({ t, hip: [hx, R[i - 1][1] + (HIP_Y - 0.03) * k, z], yaw: 90, lean: 0.14, l, r, hl: on(1, left ? 0 : 0.16), hr: on(-1, left ? 0.16 : 0), lift: i === bend + 1 ? 0.26 : 0.13 });
         continue;
       }
-      keys.push({ t, hip: [x, hy, z], yaw: 90, lean: 0.14, l, r, hl: grip(1, hy + (left ? 0.3 : 0.5) * k), hr: grip(-1, hy + (left ? 0.5 : 0.3) * k), lift: bar && i === bend ? 0.16 : 0.05 });
+      keys.push({ t, hip: [x, hy, z], yaw: 90, lean: 0.14, l, r, hl: grip(1, hy + ((left ? 0.3 : 0.5) - low) * k), hr: grip(-1, hy + ((left ? 0.5 : 0.3) - low) * k), lift: bar && i === bend ? 0.16 : 0.05 });
     }
     const seat = m.seat.hip as V3, pan = seat[1] - 0.06, S = (sd: number, dz: number): V3 => [sd * 0.15, pan + A, seat[2] + dz], S2: V3 = [-0.1, pan + A, seat[2] + 0.28];
     const rl = (dz: number): V3 => [rail[0], rail[1] + 0.02, z + dz], rr = (dz: number): V3 => [-rail[0], rail[1] + 0.02, z + dz];

@@ -147,6 +147,8 @@ describe("real-world performance", () => {
   it("cruises at book true airspeed at cruise altitude (92% power; the F-16 in its afterburner)", () => {
     for (const ac of AIRCRAFT) {
       const { s } = hold(ac.id, ac.cruiseAltFt, ac.kind === "fighter" ? BURNER_LEVER + 0.08 : 0.92, 2400, ac.cruiseKt * 0.85);
+      // (the Blackbird's thrust grows with speed: with the burners lit it runs on from its book Mach 3.2 to its limit, Mach 3.3)
+      if (ac.id === "sr71") { expect(s.speed / KT_).toBeGreaterThan(ac.cruiseKt); expect(s.speed / KT_).toBeLessThan((ac.cruiseKt * 3.3) / 3.2 + 6); continue; }
       expect(Math.abs(s.speed / KT_ - ac.cruiseKt), ac.id).toBeLessThan(6);
     }
   }, 30_000);
@@ -364,12 +366,13 @@ describe("real-world performance", () => {
       let dist = 0;
       for (let i = 0; i < 120 / DT && s.speed > 0.5; i++) {
         const before = s.speed;
-        step(s, { targetBank: 0, targetVs: 0, throttle: 0, brake: 0.6, rotate: false, groundHeading: 0, spoilers: 1, reverse: s.speed > 40 * KT_ }, p, { groundHeight: 0 }, DT);
+        step(s, { targetBank: 0, targetVs: 0, throttle: 0, brake: 0.6, rotate: false, groundHeading: 0, spoilers: 1, reverse: s.speed > 40 * KT_, chute: ac.id === "sr71" }, p, { groundHeight: 0 }, DT);
         dist += ((before + s.speed) / 2) * DT;
       }
       rows.push(`${ac.id} ${Math.round(dist)} m`);
       // Shortest runway in the game is about 1,800 m; touchdown is ~300 m in.
-      expect(dist, ac.id).toBeLessThan(1100);
+      // (the Blackbird, on its parachute, needs about 5,200 ft, as the real one does)
+      expect(dist, ac.id).toBeLessThan(ac.id === "sr71" ? 1650 : 1100);
     }
     console.log(rows.join("  "));
   });
