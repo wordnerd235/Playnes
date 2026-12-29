@@ -4,7 +4,7 @@ Written at the end of the first stage of the "make the graphics excellent" work.
 first, then `docs/AUDIT.md` (what is and isn't realistic in the game, with a suggested order)
 and the model section of `docs/SETUP.md`.
 
-## Start here (state on 28 Dec 2026)
+## Start here (state on 29 Dec 2026)
 
 - **Roadmap** (owner, 26 Dec 2026): Stage 1 core game (models, flying, features, offline maps, performance), Stage 2 gameplay (modes, leveling and unlocking, new ideas),
   Stage 3 release. The full plan is a private document of the owner's, "Playnes roadmap" (https://claude.ai/artifact/A5gU1uZisPt31yostVtARW); keep its release details out of this public repo.
@@ -38,6 +38,12 @@ and the model section of `docs/SETUP.md`.
   `tests/shadowEdges.test.ts` fails if a three.js update undoes it). Trap: the packed three.js has no comments in its shaders. And above 120 m the shadow's box stopped following the playne; now at any height (checked against traced rays), with a margin by playne size.
   Left: thin edges (wing edges, window frames) still step along a little (no multisampling), not the shadows. **Owner, 28 Dec: don't do anything on those yet, they look at this version in the game first.** Idea if wanted: 4 readings per pixel
   for the near pass only, computers only, into a buffer of its own with the picture so far copied in first (keeps every blend as it is). Checks: `$S/n45/shim.cjs`, `walk.cjs` turned the camera one pixel at a time.
+- **29 Dec 2026: ground still hanging in the sky, stutter on Sharper (laptop), the step well.** On the branch, not live yet. (1) *Sky* (owner, f43d602, fast and low past Buffalo Mountain: "the artifacts are still in that same spot"; view 36.285, -82.335, 753 m, heading 152):
+  the slab there comes in a new version at every level of detail (10, 40 and 65, 450 and 355 triangles), and the search only looked after 0.4 s, in a long line, and never at pieces of over 150. Earlier checks stood still, where it had time: **check it in flight**. `scraps.ts` now remembers where a scrap was, so
+  other versions are out before they are drawn; looks at once at small pieces fading in (up to 1.2 ms a frame, 3 ms beside a known scrap, 0.3 ms otherwise); takes up to 1,500 triangles, but a big or wide piece must be clear by the map's own error there (hilltops stay). Checked against what was drawn at each removal: nothing whole
+  taken in the Grand Canyon, the New River Gorge or Denver. (2) *Stutter*: the owner's pictures say 49 fps with 11 ms of game code in each 20: the graphics chip, on a 60 Hz screen, so some pictures stand twice as long. The automatic resolution thought 45 fps fast enough. On computers only (`resolution.ts`): aims at 57+, in one
+  step, down to the screen's own points at any detail setting, tries back up after 30 s to 10 min. iPads and phones as before. New "chip N ms" in the performance numbers (Chrome, Edge). Not proven here: no graphics chip.
+  (3) *Step well* (grey bar flashing, brown bar): floors end inside the well's panels (`INSET` in `jet-kit.mjs`), the step's board no longer 1.5 cm too long; Global 8000 and PC-12; the Phenom 300's exit window rim is whole. `samespot.py` had skipped dark colours; it counts them now.
 - **28 Dec 2026 (evening): steps flashing like a strobe, and stutter on Sharper.** (1) *Steps* (owner's laptop picture: "These steps are going wild like a strobe"): NOT the shadows: the yellow edge of every tread lay in exactly the same
   place as the tread's own front, on all 12 jets with stairs, and the graphics chip picked either at random as the view moved. Fixed in `jet-kit.mjs` (`treadAt`). New check for this on every playne, door shut and open: `python3 scripts/pilot/samespot.py [folder] [ids]`
   (run it after every rebuild; a few spots are only where two parts cross). It also found and we fixed: the Global 8000's wing skin folded back over itself at the root, the gear legs' lower ends, the Chinook's ramp edges and grilles, cabinets' feet, galley back walls, side panels. From about 9,700 spots to about 300.
@@ -1311,12 +1317,12 @@ and the model section of `docs/SETUP.md`.
         seeing each other climb, sit, walk and jump.
   - [ ] You: your pilot's head and feet in the Phenoms, HondaJet and PC-12 (try the tallest pilot):
         walking, the steps, and getting into the pilot's seat.
-  - [ ] You: Test3 on the laptop (Edge), low over Kingsport on Google's map again: do the pieces midway ahead blend in quietly now? (Far mountains: steady, owner 28 Dec.) And near Jonesborough: is the sky clear of those brown bits?
+  - [ ] You: Test3 on the laptop (Edge), low over Kingsport on Google's map again: do the pieces midway ahead blend in quietly now? (Far mountains: steady, owner 28 Dec.)
   - [ ] You: the same on the iPad: Google's map loads at least as fast as before, and flies as smoothly?
-  - [ ] You: Test3, any device (version f43d602 or later): the yellow edges on a jet's fold-out steps: solid now as you walk around and up, no flashing?
-  - [ ] You: Test3, the Bombardier around TRI on Sharper (version f43d602 or later): smoother? If it still stutters, a photo of the performance numbers while it does, and which device and map.
+  - [ ] You: Test3 on the laptop, the Bombardier around TRI on Sharper (next version): smoother? It may look a little softer. Either way, a photo of the performance numbers after a minute's flying (new in there: "chip ... ms").
+  - [ ] You: Test3 (next version), fast and low past the mountain by Johnson City again: is the sky clear, also while the map loads?
+  - [ ] You: Test3 (next version), the Global 8000's entrance from inside: is the grey bar steady and the brown bar gone?
   - [ ] You: Test3, any device: does the playne hold still in flight now (no flicker), and small surfaces while you walk up and in? If very thin edges (wing edges, window frames) still shimmer, is it enough to bother you?
-  - [ ] You: Test3's menus: the new picture (a jet at sunset) instead of a map. Do you like it, and does everything come up at once?
   - [ ] You: Test3 on the iPhone, Google's map near Johnson City: far mountains steady, and no bits of ground in the sky? Then map detail one step below Sharpest: does the stutter ease?
   - [ ] You: Test3 on the iPad, on Wi-Fi: Grown-up settings > "Save for offline play" (about 90 MB). When it says "All set!", close the game, turn on airplane mode with
         Wi-Fi off, open it again: does it start, fly over the cartoon map, and talk?
