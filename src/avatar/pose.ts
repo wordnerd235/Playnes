@@ -10,7 +10,7 @@
 // Avatar frame: x to its left, y up, z forward, metres at scale 1, origin at the feet. Targets
 // given in metres are divided by the avatar's scale first (the model is built at scale 1).
 
-import { ARM_OUT, FORE_LEN, HAT_TOP, JOINTS, LEAN_DROP, SHIN_LEN, type JointName, LAP } from "./rig.ts";
+import { ARM_OUT, FORE_LEN, HAT_TOP, JOINTS, LEAN_DROP, SHIN_LEN, type JointName, LAP, PALM } from "./rig.ts";
 
 export type Turn = [number, number];
 export interface Pose {
@@ -110,6 +110,17 @@ export function reach(base: V3, target: V3, l1: number, l2: number, bendUp: bool
   return [[-t1, az], [-(t2 - t1), 0]];
 }
 
+/**
+ * As `reach` for an arm, and right on the target however far out to the side it is (`reach` swings the arm out as if the
+ * target hung straight below: 6 cm short of a side stick, which stands ahead and well outboard).
+ */
+export function reachHeld(base: V3, target: V3, l1: number, l2: number): [Turn, Turn] {
+  const dx = target[0] - base[0], dy = target[1] - base[1], az = clamp(Math.atan2(dx, Math.max(-dy, 0.06)), -0.75, 0.75), c = Math.cos(az), s = Math.sin(az);
+  // (Seen from the arm's own plane, swung out by `az`, the target is straight ahead.)
+  const [up, low] = reach([0, 0, 0], [0, -dx * s + dy * c, target[2] - base[2]], l1, l2, false);
+  return [[up[0], az], low];
+}
+
 /** Turn a point about X (the torso leaning): + leans +Y toward +Z. */
 function rotX(p: V3, a: number): V3 {
   const c = Math.cos(a), s = Math.sin(a);
@@ -140,9 +151,11 @@ export function sitPose(o: { rec: number; hands?: V3[]; feet?: V3[]; floor?: num
     turns[`shin${side}`] = low;
     // Arms: in the torso's frame (it leans back), shoulder to the hand's target.
     const aj = side === "L" ? JOINTS.armL : JOINTS.armR;
-    const target = o.hands?.[i] ?? [aj[0] * LAP[0], HIP_Y + LAP[1], LAP[2]];
+    // (What it holds lies in the palm, not on the arm's line: until 29 Dec 2026 the hands floated beside the sticks.)
+    const held = o.hands?.[i];
+    const target: V3 = held ? [held[0] + Math.sign(aj[0]) * PALM, held[1], held[2]] : [aj[0] * LAP[0], HIP_Y + LAP[1], LAP[2]];
     const rel: V3 = rotX([target[0] - torso[0], target[1] - torso[1], target[2] - torso[2]], -lean);
-    const [a1, a2] = reach([aj[0], aj[1], aj[2]], rel, UPPER, FORE, false);
+    const [a1, a2] = held && PALM ? reachHeld([aj[0], aj[1], aj[2]], rel, UPPER, FORE) : reach([aj[0], aj[1], aj[2]], rel, UPPER, FORE, false);
     turns[`arm${side}`] = a1;
     turns[`fore${side}`] = a2;
   }

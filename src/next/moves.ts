@@ -6,11 +6,11 @@
 
 import type { CabinRig, CabinSeat } from "../data/rigTypes.ts";
 import type { Figure, Moves, Script, SeatMove, WalkMoment } from "../avatar/moves.ts";
-import { blendPose, headTop, reach, type Pose, type Turn, type V3 } from "../avatar/pose.ts";
+import { blendPose, headTop, reach, reachHeld, type Pose, type Turn, type V3 } from "../avatar/pose.ts";
 import { seatFit, seatPose } from "../avatar/cabin.ts";
 import { clearFoot, clearHead, gapAt, NOWHERE, type Aside } from "./room.ts";
 import { gait, stepLength } from "./gait.ts";
-import { ARM_OUT, EYE_IN_HEAD, FORE_LEN, JOINTS, LEAN_DROP, SHIN_LEN } from "./rig.ts";
+import { ARM_OUT, EYE_IN_HEAD, FORE_LEN, JOINTS, LEAN_DROP, PALM, SHIN_LEN } from "./rig.ts";
 export { backwards } from "../avatar/moves.ts";
 
 const DEG = Math.PI / 180;
@@ -61,8 +61,9 @@ interface Body {
 }
 /** `grip`: the fingers close on it from above: how far the wrist bends back (radians), and how the
  *  thing held slopes (up ahead of you: +). Then `at` is the middle of what is held.
- *  `rail`: which way a handrail runs, the way you face: the hand lies over it, fingers forward and round it. */
-type Hold = { at: V3; w: number; grip?: [number, number]; rail?: V3; free?: boolean };
+ *  `rail`: which way a handrail runs, the way you face: the hand lies over it, fingers forward and round it.
+ *  `sure`: 0..1, how exactly the hand gets there (1 = as when seated, sitPose). */
+type Hold = { at: V3; w: number; grip?: [number, number]; rail?: V3; free?: boolean; sure?: number };
 
 /** The middle of what a closed hand holds, from the wrist, and from the elbow to the wrist. */
 const GRIP: V3 = [0.036, -0.082, 0.004], WRIST = 0.2512;
@@ -118,6 +119,8 @@ function shoulderBetween(from: V3, to: V3, part: number): V3 {
 /** How far apart they are (radians). */
 const shoulderApart = (a: V3, b: V3) => { const p = quatOf(a), q = quatOf(b); return 2 * Math.acos(clamp(Math.abs(p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3]), 0, 1)); };
 
+/** Between the two ways an arm reaches. */
+const sure = (a: [Turn, Turn], b: [Turn, Turn] | null, t: number): [Turn, Turn] => (b ? [[mix(a[0][0], b[0][0], t), mix(a[0][1], b[0][1], t)], [mix(a[1][0], b[1][0], t), 0]] : a);
 /** The body with its feet and hands where they are asked to be. */
 export function figure(b: Body): Figure {
   const k = b.scale, root: V3 = [b.hip[0], b.hip[1] - HIP_Y * k, b.hip[2]], f = ahead(b.yaw), l = leftOf(b.yaw);
@@ -160,7 +163,7 @@ export function figure(b: Body): Figure {
       const to = (p0: V3, len: number) => {
         const dy = p0[1] - T[1], p: V3 = [p0[0] * cr + dy * sr, T[1] - p0[0] * sr + dy * cr, p0[2]], y = p[1] - chest[1], z = p[2] - chest[2];
         const q: V3 = [p[0], y * c + z * n, -y * n + z * c];
-        return h.rail || h.free ? armTo([q[0] - o[0], q[1] - o[1], q[2] - o[2]], sg, len) : reach(o, q, UPPER, len, false);
+        return h.rail || h.free ? armTo([q[0] - o[0], q[1] - o[1], q[2] - o[2]], sg, len) : sure(reach(o, q, UPPER, len, false), h.sure ? reachHeld(o, q, UPPER, len) : null, h.sure ?? 0);
       };
       const at = local(h.at), first = to(at, FORE_LEN);
       let a1: number[], a2: number[];
@@ -616,7 +619,7 @@ function play(keys: Key[], dur: number, m: SeatMove, roof?: (hip: V3) => number,
       const step = (p: V3, q: V3, lift = b.lift ?? 0.09): V3 => { const far = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
         const o = mix3(p, q, e); if (b.edge && Math.abs(q[1] - p[1]) > 0.03) o[1] = mix(p[1], q[1], ease(q[1] > p[1] ? x * 2 : x * 2 - 1)); o[1] += Math.sin(Math.PI * x) * lift * clamp((far - 0.04) / 0.12, 0, 1); return o; };
       const through = (which: "l" | "r", lift = 0): V3 => { const o = [0, 1, 2].map((n) => curve(keys.map((q) => q[which][n]), i, x)) as V3; o[1] += Math.sin(Math.PI * x) ** 1.5 * lift; return o; };
-      const hold = (p?: V3, q?: V3): Hold | null => (p && q ? { at: mix3(p, q, e), w: 1, free: loose } : p ? { at: p, w: 1 - e, free: loose } : q ? { at: q, w: e, free: loose } : null);
+      const hold = (p?: V3, q?: V3): Hold | null => (p && q ? { at: mix3(p, q, e), w: 1, free: loose, sure: sit } : p ? { at: p, w: 1 - e, free: loose, sure: sit } : q ? { at: q, w: e, free: loose, sure: sit } : null);
       const sit = curve(keys.map((k) => k.sit ?? 0), i, x), hip: V3 = [0, 1, 2].map((n) => curve(keys.map((k) => k.hip[n]), i, x)) as V3;
       // (Bent far enough for the roof at every moment, not only at the keys.)
       let lean = curve(keys.map((k) => k.lean), i, x);
@@ -663,7 +666,9 @@ function stand(t: number, p: V3, yaw: number, k: number, lean = 0, sink = 0): Ke
 function seated(t: number, m: SeatMove): Key {
   const s = m.seat, k = m.scale * seatFit(s, m.scale, m.hat), f = ahead(s.facing), l = leftOf(s.facing), given = m.pilot?.feet ?? s.feet;
   const foot = (i: number): V3 => (given ? (given[i] as V3) : [s.hip[0] + l[0] * 0.11 * k * (i ? -1 : 1) + f[0] * 0.47 * k, s.hip[1] - (s.floor ?? 0.5) + 0.09 * k, s.hip[2] + l[2] * 0.11 * k * (i ? -1 : 1) + f[2] * 0.47 * k]);
-  return { t, hip: s.hip as V3, yaw: s.facing, lean: -s.rec, l: foot(0), r: foot(1), hl: m.pilot?.hands[0] as V3 | undefined, hr: m.pilot?.hands[1] as V3 | undefined, sit: 1 };
+  // (In the palm, as sitPose has it.)
+  const held = (i: 0 | 1): V3 | undefined => { const p = m.pilot?.hands[i], d = PALM * k * (i ? -1 : 1); return p && [p[0] + l[0] * d, p[1], p[2] + l[2] * d]; };
+  return { t, hip: s.hip as V3, yaw: s.facing, lean: -s.rec, l: foot(0), r: foot(1), hl: held(0), hr: held(1), sit: 1 };
 }
 
 /** In front of the hips, where a foot goes down before it slides to its pedal (scale 1). */

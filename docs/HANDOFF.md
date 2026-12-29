@@ -21,6 +21,12 @@ and the model section of `docs/SETUP.md`.
   - *F-16 losing speed on approach* (owner: "maneuvering makes me drop speed very fast, even little turns"): the passing g of a jab at the stick was counted up to 9 g even when the wing can only give 2 or 3 at that speed, and its drag was charged
     (`physics.ts`, `wingG`; `tests/gentleTurns.test.ts`). And the co-pilot's own speed brakes (landing help) opened at up to 70% power and stayed till 165 kt: now only below 45% power (`HELP_LEVER`), away again by themselves.
     F-16 approach: 150 kt; power about 17% on a 3 degree path, 25% level at 170 kt.
+  - *F-16 "impossible to land, instant crash when the wheels touch"* (owner, 29 Dec, photo near Myrtle Beach: "last: strike, sink 0 fpm"): away from an airport's main runway a touchdown only counted as a landing with the power under 25%, and the
+    F-16 carries 17-25% on the approach, so a gentle touchdown was "flew into the ground". Now wheels down and slower than 1.6 x approach speed is a landing whatever the power (`flight.ts` "touchdown", `ground.ts`); open ground takes 900 ft a minute like
+    a runway (was 700); a map piece loading in higher under the wheels isn't a crash (`groundPopped`), a building still is. Tests: "touching down away from a runway" in `tests/freeFlight.test.ts`, every playne.
+  - *Hands really on the controls, Test3*: they rested 5-8 cm beside every stick and yoke. The palm, not the arm's own line, goes to the grip (`PALM`, `rig.ts`), and `reachHeld` (`pose.ts`) gets there however far out to the side it is.
+  - *The bigger cause of the F-16 losing speed*: fighters counted every nose movement up OR down as a pull, frame by frame, so a trembling thumb cost the drag of a steady 2.4 g (5 knots a second at 30% power, flying straight). Now the signed movement is
+    eased first (`FlightState.pull`), so tremble cancels out. Test: "a trembling stick costs no speed" in `tests/gentleTurns.test.ts`.
   - *Blackbird hung at 52,800 ft, nose up* (stick held back): the climb is now held to a speed it can keep (`assist.ts`, `blackbirdClimbSpeed`); every jet reaches its ceiling with the stick held back (`tests/holdBack.test.ts`). 80,000 ft takes 16 minutes flown by the book.
   - *Osprey*: its power lever stays where the pilot put it while the flight computer changes the power underneath.
   - *Clouds hopping* (owner's film "Cloud shake"): their undersides moved in square steps (`clouds3.ts`). Not the ground height (owner's idea, tested: the reading only moves the camera's near and far limits).

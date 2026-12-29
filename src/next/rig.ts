@@ -34,6 +34,8 @@ export const LEAN_DROP = [0, 0.023, 0.058, 0.106, 0.164, 0.228, 0.293, 0.365, 0.
 export const HAT_TOP: Record<string, number> = { none: 1.756, pilotCap: 1.767, headset: 1.756, helmet: 1.731, baseball: 1.73, beanie: 1.775 };
 /** Measured with scripts/pilot/pose.mjs (the neck sits ahead of the spine, so leaning back lifts the head). */
 export const CROWN_LEAN = [0.07, 0.08] as const;
+/** A closed hand holds things in its palm: this far to the inside of the arm's own line (metres). */
+export const PALM = 0.036;
 /** Hands resting on the thighs: closer in than the old avatar's, clear of the cabin tables. */
 export const LAP = [0.6, 0.115, 0.18] as const;
 
