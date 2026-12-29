@@ -127,7 +127,7 @@ function bars(b: Box, d: ScreenData, top: string[], xs: number[], bg = "#080b0e"
 
 const NAVY = "#0e0d1c";
 export function v22(): Screen<ScreenData>[] {
-  const pfd = at0(0, 0, 274, 312), map = at0(276, 0, 274, 312), eng = at0(552, 0, 274, 312), ball = at0(828, 0, 200, 200), sfd = at0(828, 202, 108, 108), cdu = at0(938, 202, 126, 110), sys = at0(514, 654, 240, 240);
+  const pfd = at0(0, 0, 274, 312), map = at0(276, 0, 274, 312), eng = at0(552, 0, 274, 312), ball = at0(828, 0, 200, 200), sfd = at0(828, 202, 108, 108), cdu = at0(938, 202, 126, 110), sys = at0(514, 654, 240, 240), strip = at0(1383, 5, 78, 9);
   return [
     { r: pfd, hz: 15, draw: (P, d) => {
       const b = new Box(P, pfd), [cx, cy] = b.p(0.5, 0.34), e = engine(d);
@@ -219,6 +219,11 @@ export function v22(): Screen<ScreenData>[] {
       b.text(0.5, 0.51, d.to?.code ?? "NO WP", 8, G);
       ["CNI 1/4", "V 118.70", "U 243.0", "", utc(d.now) + "Z", "IFF 1200"].forEach((t, k) => t && b.text(0.05, 0.12 + k * 0.13, t, 7.5, G, "lm"));
       ["GPS", d.to ? `${nm(d.dist)} NM` : "--- NM", d.to ? `${deg3(d.brg)}°` : "---°", "", `ETE ${eteShort(d)}`, windText(d)].forEach((t, k) => t && b.text(0.95, 0.12 + k * 0.13, t, 7.5, C, "rm"));
+    } },
+    // The strip on the glareshield: speed, heading and height now, the rotors' angle.
+    { r: strip, hz: 4, draw: (P, d) => {
+      P.rect(strip.x, strip.y, strip.w, strip.h, "#06081a");
+      for (const [x, t] of [[0.345, String(Math.round(d.kt))], [0.425, deg3(d.hdg)], [0.51, altText(d.alt)], [0.59, `${Math.round(d.nac)}°`], [0.655, d.ap ? "AP" : "MAN"]] as const) P.text(1322 + x * 200, 0.22 * 42, t, 5.4, "#96beff");
     } },
     { r: sys, hz: 2, draw: (P, d) => {
       const b = new Box(P, sys), e = [engine(d, 0), engine(d, 1)];

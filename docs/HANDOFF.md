@@ -13,6 +13,18 @@ and the model section of `docs/SETUP.md`.
   fees** (R2 holds 7.6 GB of the free 10). The owner wants it built later on their laptop, output on a portable drive. The builders (`scripts/world/photo_*.py`) take an output folder, can be stopped
   and go on, and `tools/serve-maps.mjs` + `?photomaps=` shows the result on that computer without uploading. First step there: one airport, to measure download, time and space. It is a Windows laptop: steps for the owner and for Claude there are in `docs/LAPTOP-MAP.md`.
 - **Live on /test/, /test2/, /test3/**: 341d532 (29 Dec 2026: the iPhone findings), with 82f3833 (Osprey and Blackbird in Test3), with 04c0b5a (scraps helper, sharpness by the chip's own time), with 92de288 (60 fps rule for computers, step well), f43d602 (solid step edges, lighter scraps search), cb2aef5 (menu picture, haze C, second scraps rule, steady shadows), all of (4) below, the 27 Dec fixes, the jets' instrument panels, Google's map on Windows computers, saving for offline play quieter swaps of the map's pieces, and steady far hills. Main game still built from `.stable-ref`.
+- **29 Dec 2026 (evening), pushed after 341d532, see the line above for what is live**:
+  - *Live cockpit screens, Test3* (owner: "make every single cockpit screen be fed live data if it is available"): `src/next/screens/` (`index.ts` runs them, `jets.ts`, `military.ts`, `c172.ts` draw them in the painters' own places,
+    `data.ts` works out the figures; `jets.json` comes from `scripts/next/live-layout.mjs`: run it again after a cockpit changes). Each screen has a small canvas; only that piece of the cabin's picture goes to the graphics chip (`ThreeModel.paint`), round
+    dials as 16 strips so their square corners stay as painted. 3-12 ms of work per second of flying here. Not in the game, so still painted: fuel, oil and hydraulics, radio frequencies, transponder. Riding in a friend's playne: painted.
+    Checks: `tests/liveScreens.test.ts`, `tools/smoke-livescreens.cjs` (reads the picture back from the chip).
+  - *F-16 losing speed on approach* (owner: "maneuvering makes me drop speed very fast, even little turns"): the passing g of a jab at the stick was counted up to 9 g even when the wing can only give 2 or 3 at that speed, and its drag was charged
+    (`physics.ts`, `wingG`; `tests/gentleTurns.test.ts`). And the co-pilot's own speed brakes (landing help) opened at up to 70% power and stayed till 165 kt: now only below 45% power (`HELP_LEVER`), away again by themselves.
+    F-16 approach: 150 kt; power about 17% on a 3 degree path, 25% level at 170 kt.
+  - *Blackbird hung at 52,800 ft, nose up* (stick held back): the climb is now held to a speed it can keep (`assist.ts`, `blackbirdClimbSpeed`); every jet reaches its ceiling with the stick held back (`tests/holdBack.test.ts`). 80,000 ft takes 16 minutes flown by the book.
+  - *Osprey*: its power lever stays where the pilot put it while the flight computer changes the power underneath.
+  - *Clouds hopping* (owner's film "Cloud shake"): their undersides moved in square steps (`clouds3.ts`). Not the ground height (owner's idea, tested: the reading only moves the camera's near and far limits).
+  - *Speed and height boxes* keep their size. *Landing card missing and a false takeoff award*: a fast landing that floats off again for a second no longer counts as a takeoff (`leaving`, `leftGround` in `flight.ts`).
 - **29 Dec 2026, the owner's iPhone findings, fixed**: Blackbird: fins no longer run down into the exhausts, legs, braces and doors clear of each other all the way up (`rig.retractShift` slides the
   main legs in, `rig.braces` are posed each frame in `planeView.ts`); Osprey: the nub (stowed refuelling probe) gone, the hold can be entered up the ramp from any side (`footprint.ts` kept people 2 m short of
   the ramp; the Chinook's ramp corner no longer catches either); the engine is heard from outside (`audio.setEngineLevel`); the yoke always comes back after the map (`hud.releaseYoke`, `maps.ts` `onTap`,
@@ -1305,6 +1317,12 @@ and the model section of `docs/SETUP.md`.
   drifted after a chat summary, 22 Dec 2026). Details for each are in
   the dated entries above.
   *Test3 on the iPad (new models):*
+  - [ ] You: the cockpit screens, dials, clocks and compasses now show your real flight, in all 17: look round a few cockpits (LB / RB or pinch to zoom in). Anything wrong, hard to read, or
+        slower than before?
+  - [ ] You: the F-16 coming in to land (about 150 knots over the runway's edge, power 15 to 25%): does it keep its speed in small turns now?
+  - [ ] You: the Blackbird with the stick held back at full power: does it keep climbing, and lower its nose when you let go? Does the landing card come every time?
+  - [ ] You: the clouds: has the hopping stopped (same spot as in your film)?
+  - [ ] You: the Osprey's power lever: does it stay where you put it while the rotors tilt? And do the speed and height boxes at the top hold still?
   - [ ] You, on the iPhone: use the map while flying (also the Blackbird), then steer: does the yoke always work? If it ever goes dead again: which playne, and what did you
         tap last?
   - [ ] You, on the iPhone: the hangar's 3D views (big enough now?), the Blackbird from behind and its landing gear, the Osprey's nose, walking up its ramp, and the

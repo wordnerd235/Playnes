@@ -251,7 +251,7 @@ export function jetScreens(id: string): Screen<ScreenData>[] {
     out.push({ r: box, hz: 1, draw: (P, d) => {
       const b = new Box(P, IN.cdu);
       P.rect(box.x, box.y, box.w, box.h, "#091418");
-      for (const [y, t, c] of [[0.09, "ACT FPL  1/1", C], [0.17, d.to ? `${d.from?.code ?? "----"}   ${d.to.code}` : "NO ROUTE", G], [0.25, `${fl(d.alt)}  .${String(Math.round(d.mach * 100)).padStart(2, "0")}`, M], [0.33, `ETA   ${eta(d)}`, W], [0.4, `${utc(d.now)} UTC`, W]] as const) b.text(0.5, y, t, 7.5, c);
+      for (const [y, t, c] of [[0.09, "ACT FPL  1/1", C], [0.17, d.to ? `${d.from?.code ?? "----"}   ${d.to.code}` : "NO ROUTE", G], [0.25, `${fl(d.alt)}  .${String(Math.round(d.mach * 100)).padStart(2, "0")}`, M], [0.33, `ETA   ${eta(d)}`, W], [0.4, `TIME  ${clock(d.now)}`, W]] as const) b.text(0.5, y, t, 7.5, c);
     } });
   }
   if (L.tab) {
