@@ -1323,6 +1323,7 @@ and the model section of `docs/SETUP.md`.
   drifted after a chat summary, 22 Dec 2026). Details for each are in
   the dated entries above.
   *Test3 on the iPad (new models):*
+  - [ ] You: land the F-16 gently, on a runway and in an open field, with some power still on: is it a landing now, not a crash?
   - [ ] You: the cockpit screens, dials, clocks and compasses now show your real flight, in all 17: look round a few cockpits (LB / RB or pinch to zoom in). Anything wrong, hard to read, or
         slower than before?
   - [ ] You: the F-16 coming in to land (about 150 knots over the runway's edge, power 15 to 25%): does it keep its speed in small turns now?
