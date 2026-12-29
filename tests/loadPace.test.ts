@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { fetchAtOnce, Leftovers, unpackAtOnce } from "../src/engine/three/loadPace.ts";
+import { PriorityQueue } from "3d-tiles-renderer/core";
+import { fetchAtOnce, Leftovers, startInSteps, unpackAtOnce } from "../src/engine/three/loadPace.ts";
 
 describe("loading Google's map on a computer", () => {
   it("unpacks more and fetches less the longer the line", () => {
@@ -9,6 +10,31 @@ describe("loading Google's map on a computer", () => {
       [u, f] = [unpackAtOnce(n), fetchAtOnce(n)];
     }
     expect(fetchAtOnce(10_000)).toBeGreaterThan(0);
+  });
+  it("starts pieces a few a frame, the most wanted first, and all of them in the end", async () => {
+    let now = 0, frames: (() => void)[] = [];
+    const g = globalThis as unknown as Record<string, unknown>, raf = g.requestAnimationFrame;
+    g.requestAnimationFrame = (f: () => void) => frames.push(f);
+    try {
+      const line = new PriorityQueue(), started: number[] = [];
+      line.maxJobs = 12;
+      line.priorityCallback = ((a: { n: number }, b: { n: number }) => a.n - b.n) as never;
+      startInSteps(line as never, () => now, 3);
+      for (let n = 0; n < 60; n++) void line.add({ n } as never, ((t: { n: number }) => (started.push(t.n), (now += 1.4), Promise.resolve())) as never);
+      let most = 0;
+      for (let f = 0; f < 60; f++) {
+        const before = started.length, run = frames;
+        frames = [];
+        for (const r of run) r();
+        most = Math.max(most, started.length - before);
+        await new Promise((r) => setTimeout(r));
+      }
+      expect(most).toBe(3);
+      expect(started).toEqual(Array.from({ length: 60 }, (_, i) => 59 - i));
+      expect(line.maxJobs).toBe(12);
+    } finally {
+      g.requestAnimationFrame = raf;
+    }
   });
   it("lets go of a piece only when it hasn't been asked for in a while", () => {
     const a = { n: "a" }, b = { n: "b" }, l = new Leftovers<{ n: string }>(), wanted = new Set([a]);

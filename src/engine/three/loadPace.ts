@@ -9,6 +9,40 @@ export function unpackAtOnce(waiting: number): number {
   return waiting > 80 ? 12 : waiting > 24 ? 8 : 5;
 }
 
+/** Starting pieces may take this much of a frame (ms). */
+const START_MS = 3;
+interface Line {
+  items: unknown[];
+  maxJobs: number;
+  currJobs: number;
+  sort(): void;
+  tryRunJobs(): void;
+  scheduleJobRun(): void;
+}
+/**
+ * The library starts as many as it may in one go, inside a frame: with twelve allowed and a long line that is twelve
+ * files opened in the same frame, a millisecond or two each. (Owner's laptop, 29 Dec 2026, on Sharpest in the F-16:
+ * 273 waiting, and one frame of 61 ms.) Here: one after the other until the time is up, the rest in the next frame.
+ */
+export function startInSteps(line: Line, clock: () => number = () => performance.now(), ms = START_MS): void {
+  const own = line.tryRunJobs.bind(line), sort = line.sort.bind(line);
+  line.tryRunJobs = () => {
+    const most = line.maxJobs, end = clock() + ms;
+    sort();
+    line.sort = () => {};
+    try {
+      for (let n = 0; n < most && line.items.length && line.currJobs < most && (!n || clock() < end); n++) {
+        line.maxJobs = line.currJobs + 1;
+        own();
+      }
+    } finally {
+      line.maxJobs = most;
+      line.sort = sort;
+    }
+    if (line.items.length && line.currJobs < most) line.scheduleJobRun();
+  };
+}
+
 /** Pieces fetched at once: fewer while the unpacking is behind, so the next one fetched is the one needed now. */
 export function fetchAtOnce(waiting: number): number {
   return waiting > 100 ? 3 : waiting > 48 ? 8 : 16;

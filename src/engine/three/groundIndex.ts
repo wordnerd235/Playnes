@@ -22,7 +22,7 @@
 // - Runway heights far from the playne are measured with small cameras over each point, and
 //   only known readings count.
 
-import { Box3, Mesh, PerspectiveCamera, Raycaster, Sphere, Vector3, type BufferGeometry, type Intersection, type Object3D } from "three";
+import { BackSide, Box3, FrontSide, Matrix4, Mesh, PerspectiveCamera, Ray, Raycaster, Sphere, Vector3, type BufferAttribute, type BufferGeometry, type Intersection, type Material, type Object3D } from "three";
 import { acceleratedRaycast, MeshBVH } from "three-mesh-bvh";
 import type { TilesRenderer } from "3d-tiles-renderer";
 import { fixKnown } from "../../game/ground.ts";
@@ -84,13 +84,50 @@ let quickTrees = false;
 export function setQuickTrees(on: boolean): void {
   quickTrees = on;
 }
-/** Ray test for a map piece: a bounds tree is built the first time a ray reaches it. */
+/**
+ * On a computer: a piece's first rays go through all its triangles, and only one that keeps being asked gets a tree. A jet passes
+ * a piece in a second or two, and the tree for each took up to 14 ms in one frame; one ray through 5,000 triangles takes a
+ * twentieth of a millisecond. (Owner's laptop, 29 Dec 2026, stutters. iPads and phones, slower at this and smooth as they are, build it at once.)
+ */
+const RAYS_BEFORE_TREE = 400;
+let plainFirst = false;
+export function setPlainRaysFirst(on: boolean): void {
+  plainFirst = on;
+}
+const _ray = new Ray(), _inv = new Matrix4(), _pa = new Vector3(), _pb = new Vector3(), _pc = new Vector3(), _hit = new Vector3();
+/** The nearest hit of a ray through all triangles of a piece, as the tree gives it. */
+function plainRaycast(m: Mesh, g: BufferGeometry, raycaster: Raycaster, intersects: Intersection[]): void {
+  _ray.copy(raycaster.ray).applyMatrix4(_inv.copy(m.matrixWorld).invert());
+  if (!g.boundingBox) g.computeBoundingBox();
+  if (!_ray.intersectsBox(g.boundingBox!)) return;
+  const p = g.attributes.position as BufferAttribute, ix = g.index, n = ix ? ix.count : p.count, side = (m.material as Material).side;
+  const { x: ox, y: oy, z: oz } = _ray.origin, { x: dx, y: dy, z: dz } = _ray.direction;
+  let best = Infinity;
+  for (let t = 0; t < n; t += 3) {
+    const i = ix ? ix.getX(t) : t, j = ix ? ix.getX(t + 1) : t + 1, k = ix ? ix.getX(t + 2) : t + 2;
+    const ax = p.getX(i), ay = p.getY(i), az = p.getZ(i), ux = p.getX(j) - ax, uy = p.getY(j) - ay, uz = p.getZ(j) - az, wx = p.getX(k) - ax, wy = p.getY(k) - ay, wz = p.getZ(k) - az;
+    const qx = dy * wz - dz * wy, qy = dz * wx - dx * wz, qz = dx * wy - dy * wx, det = ux * qx + uy * qy + uz * qz;
+    if (det === 0) continue;
+    const sx = ox - ax, sy = oy - ay, sz = oz - az, a = (sx * qx + sy * qy + sz * qz) / det;
+    if (a < -1e-6 || a > 1 + 1e-6) continue;
+    const rx = sy * uz - sz * uy, ry = sz * ux - sx * uz, rz = sx * uy - sy * ux, b = (dx * rx + dy * ry + dz * rz) / det;
+    if (b < -1e-6 || a + b > 1 + 1e-6 || (side === FrontSide && det < 0) || (side === BackSide && det > 0)) continue;
+    const far = (wx * rx + wy * ry + wz * rz) / det;
+    if (far >= 0 && far < best) best = far;
+  }
+  if (best === Infinity) return;
+  const point = _hit.copy(_ray.direction).multiplyScalar(best).add(_ray.origin).applyMatrix4(m.matrixWorld).clone(), distance = point.distanceTo(raycaster.ray.origin);
+  if (distance >= raycaster.near && distance <= raycaster.far) intersects.push({ distance, point, object: m });
+}
+
+/** Ray test for a map piece: a bounds tree is built the first time a ray reaches it (a computer: once many have). */
 function pieceRaycast(this: Mesh, raycaster: Raycaster, intersects: Intersection[]): void {
-  const g = this.geometry as BufferGeometry & { boundsTree?: MeshBVH };
+  const g = this.geometry as BufferGeometry & { boundsTree?: MeshBVH; raysSoFar?: number };
   if (!g.boundsTree) {
     if (!g.boundingSphere) g.computeBoundingSphere();
     _s.copy(g.boundingSphere!).applyMatrix4(this.matrixWorld);
     if (!raycaster.ray.intersectsSphere(_s)) return;
+    if (plainFirst && (g.raysSoFar = (g.raysSoFar ?? 0) + 1) <= RAYS_BEFORE_TREE) return plainRaycast(this, g, raycaster, intersects);
     // `indirect`: the piece's own triangle order is left alone (it may be on the graphics chip).
     g.boundsTree = new MeshBVH(g, { indirect: true, targetLeafSize: quickTrees ? 40 : 16 });
   }

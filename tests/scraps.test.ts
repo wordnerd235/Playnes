@@ -1,6 +1,8 @@
 import { BufferAttribute, BufferGeometry, Group, Matrix4, Mesh } from "three";
 import { describe, expect, it } from "vitest";
-import { looseParts, ScrapCleaner } from "../src/engine/three/scraps.ts";
+import { ScrapCleaner } from "../src/engine/three/scrapCleaner.ts";
+import { ScrapFinder } from "../src/engine/three/scraps.ts";
+import type { ToFinder } from "../src/engine/three/scrapWorker.ts";
 
 type Tri = number[];
 /** Hilly ground, `n` by `n` squares of `step` metres, from (x0, y0). */
@@ -30,28 +32,46 @@ function block(x: number, y: number, z: number, w: number, d: number, tall: numb
 }
 const flatList = (t: Tri[]) => ({ xyz: Float32Array.from(t.flat()), index: Uint32Array.from({ length: t.length * 3 }, (_, i) => i) });
 
-/** A pretend map at a height above the sea, with the worker's work done at once. */
+/** A pretend map at a height above the sea, with the helper's work done at once. */
 function map(pieces: { err: number; tris: Tri[] }[], height = 500) {
   const visibleTiles = new Set<{ geometricError: number }>(), on: Record<string, (e: unknown) => void> = {}, meshes: Mesh[] = [];
-  const worker = { postMessage(m: { id: number; xyz: Float32Array; index: Uint32Array; up: number[]; scale: number }) { this.onmessage!({ data: { id: m.id, parts: looseParts(Array.from(m.xyz, (v) => v * m.scale), m.index, m.up) } }); }, terminate() {}, onmessage: null as ((e: unknown) => void) | null };
-  const c = new ScrapCleaner({ visibleTiles, addEventListener: (n: string, f: never) => void (on[n] = f), forEachLoadedModel() {} } as never, () => worker as never);
+  let out: { id: number; tris: number[] | null }[] = [];
+  const finder = new ScrapFinder((id, tris) => out.push({ id, tris }));
+  const worker = {
+    postMessage(m: Required<ToFinder>) {
+      for (const id of m.drop) finder.drop(id);
+      for (const a of m.add) finder.add(a.piece, a.shown);
+      for (const id of m.show) finder.show(id, true);
+      for (const id of m.hide) finder.show(id, false);
+    },
+    terminate() {},
+    onmessage: null as ((e: unknown) => void) | null,
+  };
+  const c = new ScrapCleaner({ visibleTiles, addEventListener: (n: string, f: never) => void (on[n] = f) } as never, () => worker as never);
   // (On the equator at 0 degrees: x is up, y is east, z is north.)
   const put = new Matrix4().set(0, 0, 1, 6_378_137 + height, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1);
-  const place = ({ err, tris }: { err: number; tris: Tri[] }) => {
+  const place = ({ err, tris }: { err: number; tris: Tri[] }, shown = true) => {
     const { xyz, index } = flatList(tris), g = new BufferGeometry(), scene = new Group(), tile = { geometricError: err };
     g.setAttribute("position", new BufferAttribute(xyz, 3)).setIndex(new BufferAttribute(index, 1));
     const m = new Mesh(g);
     m.applyMatrix4(put);
     scene.add(m);
     meshes.push(m);
-    visibleTiles.add(tile);
+    if (shown) visibleTiles.add(tile);
     on["load-model"]({ scene, tile });
     return tile;
   };
-  const tiles = pieces.map(place), add = (p: { err: number; tris: Tri[] }) => (place(p), meshes.length - 1);
-  const run = () => { for (let t = 0; t < 20000; t += 100) c.look(t, 50); };
+  const tiles = pieces.map((p) => place(p)), add = (p: { err: number; tris: Tri[] }, shown = true) => (place(p, shown), meshes.length - 1);
+  /** One frame. */
+  const step = (t: number) => {
+    c.look(t);
+    finder.work(t);
+    worker.onmessage!({ data: { out, waiting: finder.waiting } });
+    out = [];
+  };
+  const run = () => { for (let t = 0; t < 20000; t += 100) step(t); };
   const left = (i: number) => { const a = meshes[i].geometry.index!.array; let n = 0; for (let t = 0; t < a.length; t += 3) if (a[t] !== a[t + 1]) n++; return n; };
-  return { c, run, left, tiles, on, add };
+  return { c, run, step, left, tiles, on, add, visibleTiles };
 }
 
 describe("scraps of ground in the sky (owner's laptop, 28 Dec 2026)", () => {
@@ -71,10 +91,21 @@ describe("scraps of ground in the sky (owner's laptop, 28 Dec 2026)", () => {
     m.run();
     expect([m.left(1), m.left(2)]).toEqual([0, 0]);
   });
+  it("takes out a strip cut over three pieces, with shreds that are hardly over their own piece's ground", () => {
+    // (Owner's laptop, 29 Dec 2026, on Sharpest: 45, 27 and 12 triangles, 78 m over the wood.)
+    const strip = (x0: number, x1: number): Tri[] => {
+      const out: Tri[] = [];
+      for (let x = x0; x < x1; x += 4) out.push([x, 0, 90, x + 4, 0, 90, x + 4, 8, 91], [x, 0, 90, x + 4, 8, 91, x, 8, 91]);
+      return out;
+    };
+    const m = map([{ err: 16, tris: [...ground(-400, -200, 20, 20), ...strip(-20, 0)] }, { err: 16, tris: [...ground(8, -200, 10, 20), ...strip(0, 12)] }, { err: 16, tris: [...ground(8, 0, 10, 20), ...strip(12, 32)] }]);
+    m.run();
+    expect([m.left(0), m.left(1), m.left(2)]).toEqual([800, 200, 200]);
+  });
   it("takes out a scrap of many triangles too, the moment it is drawn", () => {
     const slab = Array.from({ length: 80 }, (_, k) => cone((k % 10) * 5, Math.floor(k / 10) * 5, 60 + k / 4, 4, 9)).flat();
     const m = map([land, { err: 4, tris: slab }]);
-    for (let t = 0; t < 100; t += 16) m.c.look(t, 5);
+    m.step(0);
     expect([m.left(0), m.left(1)]).toEqual([800, 0]);
   });
   it("leaves a big piece that is no clearer of the rest than the map may be wrong", () => {
@@ -88,7 +119,10 @@ describe("scraps of ground in the sky (owner's laptop, 28 Dec 2026)", () => {
     m.run();
     // The next level has it a little differently, once as a piece of its own and once in a bigger piece.
     const two = m.add({ err: 4, tris: [...cone(1, 2, 52, 11, 22), ...cone(-2, 1, 51, 10, 23)] }), ground2 = m.add({ err: 4, tris: cone(30, 0, 3, 12, 25) });
-    expect([m.left(two), m.left(ground2)]).toEqual([0, 6]);
+    // (Loaded, and not on the screen yet: out already.)
+    const early = m.add({ err: 2, tris: cone(1, 1, 51, 11, 23) }, false);
+    m.step(20100);
+    expect([m.left(two), m.left(ground2), m.left(early)]).toEqual([0, 6, 0]);
   });
   it("leaves the top of a tower, whose storeys are pieces of their own", () => {
     const m = map([land, ...[0, 1, 2, 3, 4, 5].map((k) => ({ err: 2, tris: block(0, 0, k * 30 - 12, 30, 30, 30) }))]);
@@ -111,18 +145,31 @@ describe("scraps of ground in the sky (owner's laptop, 28 Dec 2026)", () => {
     m.run();
     expect(m.left(0)).toBe(6);
     const n = map([land, { err: 16, tris: cone(0, 0, 50, 12, 25) }]);
-    n.c.look(0, 0, 0); // (only begun)
+    n.visibleTiles.delete(n.tiles[1]);
     n.on["dispose-model"]({ tile: n.tiles[1] });
     n.run();
     expect(n.left(1)).toBe(6);
   });
-  it("takes little of a frame", () => {
-    const m = map([{ err: 4, tris: [...ground(-200, -200, 45, 9), ...cone(0, 0, 50, 12, 25)] }, ...[0, 1, 2, 3].map((k) => ({ err: 4, tris: ground(-200 + k, 210, 45, 9) }))]);
-    const steps: number[] = [];
-    for (let t = 0; t < 12000; t += 16) { const a = performance.now(); m.c.look(t); steps.push(performance.now() - a); }
-    steps.sort((a, b) => b - a);
-    if (process.env.SHOW) console.log("slowest", steps.slice(0, 6).map((v) => +v.toFixed(2)));
-    expect(m.left(0)).toBe(4050);
-    expect(steps[3]).toBeLessThan(15);
+  it("asks again for a piece that comes back after a while off the screen", () => {
+    const m = map([{ err: 16, tris: cone(0, 0, 50, 12, 25) }]);
+    m.step(0);
+    m.visibleTiles.delete(m.tiles[0]);
+    for (let t = 100; t < 40_000; t += 500) m.step(t);
+    m.add(land);
+    m.visibleTiles.add(m.tiles[0]);
+    for (let t = 40_000; t < 60_000; t += 100) m.step(t);
+    expect([m.left(0), m.left(1)]).toEqual([0, 800]);
+  });
+  it("finds them all the same far from where it began", () => {
+    const m = map([land, { err: 16, tris: cone(0, 0, 50, 12, 25) }]), f = new ScrapFinder(() => (n = n + 1));
+    let n = 0;
+    m.run();
+    // Pieces 200 km apart along the equator, one after the other, given to the helper itself.
+    for (let k = 0; k < 4; k++) {
+      const a = (k * 200_000) / 6_378_137, R = 6_378_637, e = [-Math.sin(a), Math.cos(a), 0, 0, 0, 0, 1, 0, Math.cos(a), Math.sin(a), 0, 0, R * Math.cos(a), R * Math.sin(a), 0, 1];
+      for (const [i, tris] of [land.tris, cone(0, 0, 50, 12, 25)].entries()) f.add({ id: k * 2 + i, err: 16, ...flatList(tris), scale: 1, at: e });
+      f.work(k * 1000);
+      expect(n).toBe(k + 1);
+    }
   });
 });

@@ -1207,7 +1207,8 @@ export class ThreeEngine implements Engine {
   get gpuClock(): GpuClock {
     return (this._gpuClock ??= new GpuClock(this.renderer.getContext() as WebGL2RenderingContext));
   }
-  private readonly resGov = new ResolutionGovernor(deviceClass() === "desktop");
+  private readonly computer = deviceClass() === "desktop";
+  private readonly resGov = new ResolutionGovernor(this.computer);
   private autoRes = true;
   /** Off for the speed test's fixed settings; turning it on starts it afresh. */
   setAutoResolution(on: boolean): void {
@@ -1248,6 +1249,7 @@ export class ThreeEngine implements Engine {
     this.pixelRatio = pr;
     this.outRatio = out;
     this.resChanges++;
+    this._gpuClock?.forget();
     this.askResize();
   }
 
@@ -1303,7 +1305,7 @@ export class ThreeEngine implements Engine {
     this.gpuClock.end();
     for (const cb of this.post) cb();
     this.onFrameTime(dtMs);
-    if (this.autoRes && this.resGov.frame(now, dtMs)) this.applyResolution();
+    if (this.autoRes && this.resGov.frame(now, dtMs, this.computer ? this.gpuClock.ms : null)) this.applyResolution();
     if (!this.tierForced && !this.testing) this.tierWatch.frame(dtMs);
   };
 

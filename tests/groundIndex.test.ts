@@ -11,7 +11,7 @@ import { TilesRenderer } from "3d-tiles-renderer";
 import { DownloadPriorityQueue, PriorityQueue } from "3d-tiles-renderer/core";
 import { UnloadTilesPlugin } from "3d-tiles-renderer/plugins";
 import { ecefFromLLH, enuAxes, llhFromEcef } from "../src/engine/geo.ts";
-import { TileGround, fixKnown, probeResolution } from "../src/engine/three/groundIndex.ts";
+import { TileGround, fixKnown, probeResolution, setPlainRaysFirst } from "../src/engine/three/groundIndex.ts";
 import { agreedOffset } from "../src/game/groundOffset.ts";
 import { plausibleRunwayHeight, startHeight, START_WAIT_S, strikeCrashes, touchdownKind, type GroundRead } from "../src/game/ground.ts";
 import { groundTargetErr, SETTLED_FINAL_MAX_ERR } from "../src/engine/three/groundIndex.ts";
@@ -711,5 +711,47 @@ describe("contact rules (ground.ts)", () => {
       expect(px).toBeGreaterThan(t * 0.95);
       expect(px).toBeLessThan(t * 1.05);
     }
+  });
+});
+
+describe("a computer's first rays through a piece, without its tree", () => {
+  it("find the same spots as with it", () => {
+    const n = 40, xyz: number[] = [], index: number[] = [];
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) xyz.push(i * 8 - 160, j * 8 - 160, 20 * Math.sin(i / 3) + 9 * Math.cos(j / 2));
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) index.push(i * (n + 1) + j, (i + 1) * (n + 1) + j, (i + 1) * (n + 1) + j + 1, i * (n + 1) + j, (i + 1) * (n + 1) + j + 1, i * (n + 1) + j + 1);
+    // (A roof seen from below, and one over the other: only faces turned to the ray count, the nearest first.)
+    xyz.push(-50, -50, 60, 50, -50, 60, 0, 60, 60, -50, -50, 80, 0, 60, 80, 50, -50, 80);
+    const at = (n + 1) ** 2;
+    index.push(at, at + 1, at + 2, at + 3, at + 4, at + 5);
+    const make = () => {
+      const g = new BufferGeometry().setAttribute("position", new BufferAttribute(Float32Array.from(xyz), 3)).setIndex(index), m = new Mesh(g, new MeshBasicMaterial()), scene = new Group();
+      m.scale.setScalar(1.7);
+      m.rotation.set(0.1, -0.2, 0.4);
+      m.position.set(4000, -300, 90);
+      scene.add(m);
+      scene.updateMatrixWorld(true);
+      let load: (e: unknown) => void = () => {};
+      new TileGround({ addEventListener: (k: string, f: never) => void (k === "load-model" && (load = f)), forEachLoadedModel() {} } as never);
+      load({ scene, tile: { geometricError: 4 } });
+      return m;
+    };
+    const a = make(), b = make(), ray = new Raycaster();
+    (ray as unknown as { firstHitOnly: boolean }).firstHitOnly = true;
+    let hits = 0;
+    for (let k = 0; k < 300; k++) {
+      const out = (k % 30) * 12;
+      ray.set(new Vector3(4000 + out * Math.sin(k * 1.7), -300 + out * Math.cos(k * 2.3), 900), new Vector3(0.05 * Math.sin(k), 0.05 * Math.cos(k), -1).normalize());
+      setPlainRaysFirst(true);
+      const x = ray.intersectObject(a);
+      setPlainRaysFirst(false);
+      const y = ray.intersectObject(b);
+      expect(x.length).toBe(y.length);
+      if (!x.length) continue;
+      hits++;
+      expect(x[0].distance).toBeCloseTo(y[0].distance, 3);
+      expect(x[0].point.distanceTo(y[0].point)).toBeLessThan(0.001);
+    }
+    expect(hits).toBeGreaterThan(80);
+    expect((a.geometry as unknown as { boundsTree?: object }).boundsTree).toBeUndefined();
   });
 });

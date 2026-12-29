@@ -10,12 +10,12 @@ import { TilesRenderer } from "3d-tiles-renderer";
 import { llhFromEcef } from "../geo.ts";
 import { detailDistance, detailWeight, lookAheadM, offMiddle, SHARE_FOCUS, ViewSpeed } from "./detailShare.ts";
 import { loadOrder, neededFirst, type Ordered } from "./loadOrder.ts";
-import { fetchAtOnce, Leftovers, unpackAtOnce } from "./loadPace.ts";
+import { fetchAtOnce, Leftovers, startInSteps, unpackAtOnce } from "./loadPace.ts";
 import { keepListSmall, LeanBounds } from "./mapList.ts";
 import { MapPace } from "./mapPace.ts";
 import { PicturePacker, type PictureParser } from "./packPictures.ts";
 import { dropLooseBits, LOOSE_MIN_ERR } from "./looseBits.ts";
-import { ScrapCleaner } from "./scraps.ts";
+import { ScrapCleaner } from "./scrapCleaner.ts";
 import { fadeBothWays, STAY_FINER, SWAP_MS, SWAP_MS_COMPUTER } from "./softSwap.ts";
 import { GLTFExtensionsPlugin, GoogleCloudAuthPlugin, TilesFadePlugin, UnloadTilesPlugin } from "3d-tiles-renderer/plugins";
 
@@ -58,7 +58,7 @@ export class GoogleTiles {
     return Math.min(mb * 0.6, navigator.maxTouchPoints > 1 ? 64 * this.share : Infinity) * 1e6;
   }
 
-  /** Takes scraps of ground out of the sky (scraps.ts). */
+  /** Takes scraps of ground out of the sky (scrapCleaner.ts). */
   readonly scraps: ScrapCleaner;
   /** Less than 1 after a graphics reset on this device (glCare.ts). */
   share = 1;
@@ -88,6 +88,7 @@ export class GoogleTiles {
     const mobile = navigator.maxTouchPoints > 1;
     this.mobile = mobile;
     tiles.parseQueue.maxJobs = mobile ? 1 : 3;
+    if (!mobile) startInSteps(tiles.parseQueue as never);
     tiles.downloadQueue.maxJobsPerOrigin = 16;
     // On iPads and phones fewer pieces that aren't in use are kept (some 900 are in use over a city): by
     // memory alone it kept 2,500 packed ones, and the browser goes through them all at each clean-up

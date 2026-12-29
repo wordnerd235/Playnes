@@ -26,6 +26,13 @@ const SLOW_MS = 1000 / 45;
 const SLOW_MS_COMPUTER = 1000 / 57;
 /** The frame time (ms) a computer's step down aims for: a little under 60 a second, so there is room. */
 const AIM_MS = 15;
+/**
+ * The graphics chip's own time for a frame (ms), where the browser tells it (gpuClock.ts): over CHIP_MOST there is no
+ * room left, and it aims for CHIP_AIM. Under CHIP_FREE the chip isn't what slows the game, and fewer pixels
+ * would only blur. (Owner's laptop, 29 Dec 2026. Built-in chip: 15 ms at 56 frames a second, with stutters, the resolution
+ * already down to 1.2; the frame times alone had called that nearly fine. Its fast chip: 9 ms, one hitch of 61 that was not the chip's.)
+ */
+const CHIP_MOST = 12.5, CHIP_AIM = 11, CHIP_FREE = 10;
 /** Tries at more sharpness on a computer: after this many calm windows (30 s) at first, 10 minutes at most. */
 const UP_COMPUTER = 15, UP_COMPUTER_MOST = 300;
 
@@ -56,6 +63,8 @@ export class ResolutionGovernor {
   private upWait = 4;
   /** Frame time before the first step down (ms). */
   private before = 0;
+  private chipSum = 0;
+  private chipN = 0;
   private checked = false;
 
   /** `computer`: see SLOW_MS_COMPUTER. It gets there in one step, because every change shows. */
@@ -89,14 +98,15 @@ export class ResolutionGovernor {
 
   private restart(quietUntil: number): void {
     this.quietUntil = quietUntil;
-    this.frames.length = 0;
+    this.frames.length = this.chipSum = this.chipN = 0;
     this.windowStart = -1;
   }
 
-  /** Feed it every frame (`now` in ms). True when `scale` changed. */
-  frame(now: number, dtMs: number): boolean {
+  /** Feed it every frame (`now` in ms); `chip`: the graphics chip's own time (ms) on a computer, if known. True when `scale` changed. */
+  frame(now: number, dtMs: number, chip: number | null = null): boolean {
     if (this.floor >= 1 || now < this.quietUntil) return false;
     if (this.windowStart < 0) this.windowStart = now;
+    if (this.computer && chip !== null) (this.chipSum += chip), this.chipN++;
     if (dtMs > 0 && dtMs < 250) this.frames.push(dtMs);
     if (now - this.windowStart < WINDOW_MS || this.frames.length < 10) return false;
     // The usual frame: the slowest tenth (map pieces arriving) left out.
@@ -106,6 +116,9 @@ export class ResolutionGovernor {
     const avg = sum / n;
     this.frames.length = 0;
     this.windowStart = now;
+    const gpu = this.chipN ? this.chipSum / this.chipN : null;
+    this.chipSum = this.chipN = 0;
+    if (gpu !== null) return this.byChip(now, avg, gpu);
 
     const slowMs = this.computer ? SLOW_MS_COMPUTER : SLOW_MS;
     // As low as it goes: did it help?
@@ -140,6 +153,25 @@ export class ResolutionGovernor {
     const next = Math.min(1, this.scale + 0.1);
     // (A computer at a steady 60 can't tell how much room there is: it tries now and then.)
     if (!this.computer && avg * (next / this.scale) ** 2 > slowMs * 0.99) this.calm = 0;
+    else if (++this.calm >= this.upWait) {
+      this.raisedAt = now;
+      return this.to(next, now);
+    }
+    return false;
+  }
+
+  /** A computer whose chip's own time is known: that decides, not how many frames came late. */
+  private byChip(now: number, avg: number, gpu: number): boolean {
+    if (gpu > CHIP_MOST || (avg > SLOW_MS_COMPUTER && gpu > CHIP_FREE)) {
+      this.calm = 0;
+      if (++this.slow < 2 || this.scale <= this.floor) return false;
+      this.upWait = now - this.raisedAt < 60_000 ? Math.min(UP_COMPUTER_MOST, this.upWait * 2) : UP_COMPUTER;
+      return this.to(Math.max(this.floor, Math.min(this.scale - 0.1, Math.floor(this.scale * Math.sqrt(CHIP_AIM / gpu) * 10 + 0.3) / 10)), now);
+    }
+    this.slow = 0;
+    if (this.scale >= 1) return false;
+    const next = Math.min(1, this.scale + 0.1);
+    if (gpu * (next / this.scale) ** 2 > CHIP_AIM) this.calm = 0;
     else if (++this.calm >= this.upWait) {
       this.raisedAt = now;
       return this.to(next, now);

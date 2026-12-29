@@ -85,6 +85,36 @@ describe("resolution governor", () => {
       fly(g, t, 200, laptop(15));
       expect(g.scale).toBe(1);
     });
+    describe("that tells its graphics chip's own time (owner's laptop, 29 Dec 2026)", () => {
+      /** `full`: the chip's time at full resolution, a fifth of it for the shapes, whatever the pixels. */
+      const flyChip = (g: ResolutionGovernor, s: number, full: number, frame: (chip: number) => number, from = 0) => {
+        const changes: number[] = [];
+        let t = from;
+        while (t < from + s * 1000) {
+          const chip = full * (0.2 + 0.8 * g.scale ** 2), dt = frame(chip);
+          t += dt;
+          if (g.frame(t, dt, chip)) changes.push(g.scale);
+        }
+        return { changes, t };
+      };
+      const at60 = (chip: number) => Math.max(16.7, chip * 1.2);
+      it("built-in chip: room to spare, not just in time", () => {
+        // 15 ms at 1.2 points is 21 at 1.5; it stood at 56 a second, with stutters.
+        const g = pc(5, 1.5), { changes } = flyChip(g, 40, 21, at60);
+        expect(changes.length).toBeLessThanOrEqual(2);
+        expect(21 * (0.2 + 0.8 * g.scale ** 2)).toBeLessThan(13);
+      });
+      it("fast chip: stays sharp, also when frames are late for another reason", () => {
+        expect(flyChip(pc(5, 1.5), 120, 9, () => 16.7).changes).toEqual([]);
+        expect(flyChip(pc(5, 1.5), 120, 9, () => 25).changes).toEqual([]);
+      });
+      it("comes back when there is room, and doesn't swing", () => {
+        const g = pc(5, 1.5), { t } = flyChip(g, 40, 21, at60);
+        flyChip(g, 200, 9, at60, t);
+        expect(g.scale).toBe(1);
+        expect(flyChip(pc(5, 1.5), 1200, 16, at60).changes.length).toBeLessThan(6);
+      });
+    });
     it("gives the sharpness back when pixels aren't what it waits for", () => {
       const g = pc(4, 1.5);
       fly(g, 0, 40, () => 25);
