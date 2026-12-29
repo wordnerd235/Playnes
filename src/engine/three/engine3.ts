@@ -79,8 +79,10 @@ import type {
 } from "../types.ts";
 import { ecefFromLLH, enuAxes, llhFromEcef } from "../geo.ts";
 import { Sky } from "./sky.ts";
+import { GpuClock } from "./gpuClock.ts";
+import { deviceClass } from "../../world/device.ts";
 import { isPhone, PlayneShadow, pickTier, SkyReflections, TierWatch, type Tier } from "./look.ts";
-import { pageZoom, ResolutionGovernor, resolutionFloorFor } from "./resolution.ts";
+import { computerFloor, pageZoom, ResolutionGovernor, resolutionFloorFor } from "./resolution.ts";
 import { CloudDeck3, VolumetricClouds } from "./clouds3.ts";
 import { CloudSea } from "./cloudSea.ts";
 import { addPlayneLights, playneLightMaterial } from "./playneLights.ts";
@@ -1200,7 +1202,12 @@ export class ThreeEngine implements Engine {
   }
   private worldRes = 1;
   /** Eases the resolution by itself on Sharper and Sharpest while frames are slow. */
-  private readonly resGov = new ResolutionGovernor();
+  /** The graphics chip's own time for a frame (performance numbers). */
+  private _gpuClock: GpuClock | null = null;
+  get gpuClock(): GpuClock {
+    return (this._gpuClock ??= new GpuClock(this.renderer.getContext() as WebGL2RenderingContext));
+  }
+  private readonly resGov = new ResolutionGovernor(deviceClass() === "desktop");
   private autoRes = true;
   /** Off for the speed test's fixed settings; turning it on starts it afresh. */
   setAutoResolution(on: boolean): void {
@@ -1260,7 +1267,7 @@ export class ThreeEngine implements Engine {
       return;
     }
     this.dprCap = level <= 1 ? Math.min(base, 0.85) : level === 4 ? Math.max(base, Math.min(dpr, 1.25)) : level >= 5 ? Math.max(base, Math.min(dpr, 1.5)) : base;
-    this.resGov.setFloor(resolutionFloorFor(level));
+    this.resGov.setFloor(deviceClass() === "desktop" ? computerFloor(level, Math.min(this.dprCap, dpr)) : resolutionFloorFor(level));
     this.applyResolution(true);
     this.applyPixelRatio();
   }
@@ -1290,8 +1297,10 @@ export class ThreeEngine implements Engine {
     const dtMs = now - this.last;
     this.last = now;
     if (now - this.box.at > 1000) this.measure();
+    this.gpuClock.begin(now);
     for (const cb of this.pre) cb();
     this.render();
+    this.gpuClock.end();
     for (const cb of this.post) cb();
     this.onFrameTime(dtMs);
     if (this.autoRes && this.resGov.frame(now, dtMs)) this.applyResolution();

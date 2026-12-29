@@ -19,6 +19,21 @@ export function resolutionFloorFor(level: number): number {
 
 /** Slower than this (ms) counts as slow: 45 frames a second. */
 const SLOW_MS = 1000 / 45;
+/**
+ * On a computer: 57 a second. Its screen shows 60, and a frame that isn't ready waits for the next turn: at the owner's
+ * 49 a second (laptop, Sharper, 28 Dec 2026, "awfully stuttery") every fourth or fifth picture stood twice as long.
+ */
+const SLOW_MS_COMPUTER = 1000 / 57;
+/** The frame time (ms) a computer's step down aims for: a little under 60 a second, so there is room. */
+const AIM_MS = 15;
+/** Tries at more sharpness on a computer: after this many calm windows (30 s) at first, 10 minutes at most. */
+const UP_COMPUTER = 15, UP_COMPUTER_MOST = 300;
+
+/** How far it may drop on a computer: to the screen's own points (1 to 1), at any map detail setting. Laptops draw 1.25 to 2 times as many each way. */
+export function computerFloor(level: number, full: number): number {
+  // (In tenths, as it is used.)
+  return Math.min(resolutionFloorFor(level), Math.max(0.5, Math.ceil(10 / Math.max(1, full) - 0.01) / 10));
+}
 const WINDOW_MS = 2000;
 
 /**
@@ -43,6 +58,11 @@ export class ResolutionGovernor {
   private before = 0;
   private checked = false;
 
+  /** `computer`: see SLOW_MS_COMPUTER. It gets there in one step, because every change shows. */
+  constructor(private readonly computer = false) {
+    this.upWait = computer ? UP_COMPUTER : 4;
+  }
+
   /** Change how far it may go. */
   setFloor(floor: number): void {
     this.floor = floor;
@@ -56,7 +76,7 @@ export class ResolutionGovernor {
     this.blockedUntil = 0;
     this.blockMs = 60_000;
     this.raisedAt = -1e9;
-    this.upWait = 4;
+    this.upWait = this.computer ? UP_COMPUTER : 4;
     this.checked = false;
     this.restart(0);
   }
@@ -87,30 +107,39 @@ export class ResolutionGovernor {
     this.frames.length = 0;
     this.windowStart = now;
 
+    const slowMs = this.computer ? SLOW_MS_COMPUTER : SLOW_MS;
     // As low as it goes: did it help?
     if (this.scale <= this.floor && !this.checked) {
       this.checked = true;
-      if (avg > SLOW_MS && avg > this.before * 0.94) {
+      if (avg > slowMs && avg > this.before * 0.94) {
         this.blockedUntil = now + this.blockMs;
         this.blockMs = Math.min(480_000, this.blockMs * 2);
         return this.to(1, now);
       }
     }
-    if (avg > SLOW_MS) {
+    if (avg > slowMs) {
       this.calm = 0;
       if (++this.slow < 2 || this.scale <= this.floor || now < this.blockedUntil) return false;
       if (this.scale === 1) {
         this.before = avg;
         this.checked = false;
       }
-      this.upWait = now - this.raisedAt < 60_000 ? Math.min(60, this.upWait * 2) : 4;
+      const soon = now - this.raisedAt < 60_000;
+      if (this.computer) {
+        this.upWait = soon ? Math.min(UP_COMPUTER_MOST, this.upWait * 2) : UP_COMPUTER;
+        // (The time goes with the pixels, so with the square. After a try at more: just back.)
+        const to = soon ? this.scale - 0.1 : Math.min(this.scale - 0.1, Math.floor(this.scale * Math.sqrt(AIM_MS / avg) * 10 + 0.3) / 10);
+        return this.to(Math.max(this.floor, to), now);
+      }
+      this.upWait = soon ? Math.min(60, this.upWait * 2) : 4;
       return this.to(Math.max(this.floor, this.scale - 0.1), now);
     }
     this.slow = 0;
     if (this.scale >= 1) return false;
     // Room to go back up: only if the extra pixels should still leave it above 45.
     const next = Math.min(1, this.scale + 0.1);
-    if (avg * (next / this.scale) ** 2 > SLOW_MS * 0.99) this.calm = 0;
+    // (A computer at a steady 60 can't tell how much room there is: it tries now and then.)
+    if (!this.computer && avg * (next / this.scale) ** 2 > slowMs * 0.99) this.calm = 0;
     else if (++this.calm >= this.upWait) {
       this.raisedAt = now;
       return this.to(next, now);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pageZoom, ResolutionGovernor, resolutionFloorFor } from "../src/engine/three/resolution.ts";
+import { computerFloor, pageZoom, ResolutionGovernor, resolutionFloorFor } from "../src/engine/three/resolution.ts";
 
 /** Fly for `seconds` with frames that take ms(scale). Returns the time and the scale's changes. */
 function fly(g: ResolutionGovernor, t0: number, seconds: number, ms: (scale: number) => number): { t: number; changes: number[] } {
@@ -56,6 +56,40 @@ describe("resolution governor", () => {
     // Smooth enough at 0.9 to try full resolution, which is then too slow.
     const { changes } = fly(g, 0, 300, (k) => (k === 1 ? 25 : 17));
     expect(changes.length).toBeLessThan(14);
+  });
+  describe("on a computer", () => {
+    const pc = (level: number, full: number) => {
+      const g = new ResolutionGovernor(true);
+      g.setFloor(computerFloor(level, full));
+      return g;
+    };
+    /** A 60 Hz screen: a frame that takes longer waits for the next turn, so the usual time is a mix. */
+    const laptop = (full: number) => (k: number) => Math.max(16.7, 2 + (full - 2) * k * k);
+    it("gets the owner's laptop (Sharper, 1.5 points, 49 a second) to 60 in one step", () => {
+      const g = pc(4, 1.5), { changes } = fly(g, 0, 28, laptop(20.4));
+      expect(changes).toEqual([0.8]);
+      expect(laptop(20.4)(g.scale)).toBeLessThan(17);
+    });
+    it("does so at Normal too, and stops at the screen's own points", () => {
+      const g = pc(3, 1.5);
+      fly(g, 0, 40, laptop(35));
+      expect(g.scale).toBe(0.7);
+      expect(fly(pc(3, 1), 0, 60, laptop(30)).changes).toEqual([]);
+    });
+    it("tries more sharpness only now and then when there is no room for it", () => {
+      expect(fly(pc(4, 1.5), 0, 1200, laptop(20.4)).changes.length).toBeLessThan(14);
+    });
+    it("goes back up when a heavy city is behind", () => {
+      const g = pc(4, 1.5), { t } = fly(g, 0, 30, laptop(24));
+      expect(g.scale).toBeLessThan(0.85);
+      fly(g, t, 200, laptop(15));
+      expect(g.scale).toBe(1);
+    });
+    it("gives the sharpness back when pixels aren't what it waits for", () => {
+      const g = pc(4, 1.5);
+      fly(g, 0, 40, () => 25);
+      expect(g.scale).toBe(1);
+    });
   });
   it("ignores loading", () => {
     const g = at(4);

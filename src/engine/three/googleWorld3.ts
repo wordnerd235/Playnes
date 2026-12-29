@@ -402,7 +402,7 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
       // (On a line of its own: the overlay wraps long lines, and this one is long.)
       const blank = blanks ? `\nmap emptied ${blanks}x (last: ${blankLast})` : "";
       const gl = engine.glLostText();
-      return `three.js · Google ${st.drawn} tiles, ${st.mb}/${st.cacheMB} MB, loading ${st.downloading}+${st.parsing} · detail ${g.tiles.errorTarget.toFixed(1)}${fit.k > 1 ? ` (room ${fit.k.toFixed(2)}x)` : ""} · ${info.render.calls} draws, ${Math.round(info.render.triangles / 1000)}k triangles · resolution ${engine.resolution.toFixed(2)}x (changed ${engine.resChanges}) · ground ${groundText()} (${gi.size} pieces, ${gi.rays} rays) · look ${engine.tier}${g.packText()}${gl}${blank}`;
+      return `three.js · Google ${st.drawn} tiles, ${st.mb}/${st.cacheMB} MB, loading ${st.downloading}+${st.parsing} · detail ${g.tiles.errorTarget.toFixed(1)}${fit.k > 1 ? ` (room ${fit.k.toFixed(2)}x)` : ""} · ${info.render.calls} draws, ${Math.round(info.render.triangles / 1000)}k triangles · resolution ${engine.resolution.toFixed(2)}x (changed ${engine.resChanges})${engine.gpuClock.ms ? ` · chip ${engine.gpuClock.ms.toFixed(0)} ms` : ""} · ground ${groundText()} (${gi.size} pieces, ${gi.rays} rays) · look ${engine.tier}${g.packText()}${gl}${blank}`;
     },
     benchmark(o) {
       // sse 0 is the speed test's "automatic": the game's own detail (base x governor x speed).
