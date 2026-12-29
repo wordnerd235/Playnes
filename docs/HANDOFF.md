@@ -13,6 +13,15 @@ and the model section of `docs/SETUP.md`.
   fees** (R2 holds 7.6 GB of the free 10). The owner wants it built later on their laptop, output on a portable drive. The builders (`scripts/world/photo_*.py`) take an output folder, can be stopped
   and go on, and `tools/serve-maps.mjs` + `?photomaps=` shows the result on that computer without uploading. First step there: one airport, to measure download, time and space. It is a Windows laptop: steps for the owner and for Claude there are in `docs/LAPTOP-MAP.md`.
 - **Live on /test/, /test2/, /test3/**: 04c0b5a (29 Dec 2026: scraps helper, sharpness by the chip's own time), with 92de288 (60 fps rule for computers, step well), f43d602 (solid step edges, lighter scraps search), cb2aef5 (menu picture, haze C, second scraps rule, steady shadows), all of (4) below, the 27 Dec fixes, the jets' instrument panels, Google's map on Windows computers, saving for offline play quieter swaps of the map's pieces, and steady far hills. Main game still built from `.stable-ref`.
+- **29 Dec 2026: two new playnes, Test3 only: the Osprey (`v22`) and the Blackbird (`sr71`)** (owner: "make the osprey and blackbird... realistic and right from the beginning"). Built from published
+  drawings and handbooks (NASA, the V-22 guidebook, a pilot training guide), not from pictures in the repo. `NEW_AIRCRAFT` in `src/data/aircraft.ts` puts them in the game only when `__TEST3__`.
+  - *Osprey*: `scripts/next/v22.mjs` + `paint_v22.py`, flying in `src/sim/tiltrotor.ts` (`FlightState.nacelle` 90 up to 0 forward; the flap lever is its ROTORS lever), checks `tests/tiltrotor.test.ts`, `tools/smoke-osprey.cjs`.
+  - *Blackbird*: `scripts/next/sr71.mjs` + `paint_sr71.py` (shapes in `shapes.mjs`), flying in `src/sim/blackbird.ts`: thrust that grows with speed, burners from 70% power, 45 degrees of bank at most at Mach 2.5+,
+    spikes that slide back .66 m, a parachute on landing (`FlightState.chute`), no flaps. Mach shows under the speed. Free Flight has "Start: On the runway / At Mach 3" for it (`settings.highStart`). Checks `tests/blackbird.test.ts`, `tools/smoke-blackbird.cjs`.
+    Measured: lifts off at 210 kt; Mach 3 about 15 minutes and 260 nm after takeoff; Mach 3.2-3.3 at 80,000 ft; stops in about 5,200 ft on the parachute. Google's map keeps up (nothing waiting after 36 s at Mach 3 over Colorado).
+  - A ladder with a handrail: `ladder.bar` in the rig (`src/data/rigTypes.ts`); only the Blackbird has one, the F-16's climb is unchanged.
+  - Known harmless in the model checks: `tyres` lists axles inside wheels, `loose` lists flames; `rails`, `doorshell` and `seen` don't work on a playne with a car-style door.
+  - Other ideas the owner liked, for later: see "New playnes to add" in the private roadmap.
 - **27 Dec 2026: automatic tests for the biggest untested parts** (owner: yes). `npx vitest run` now runs 45% of the code's lines (was 28.5%). New, all driving the real code: `freeFlight` (whole
   Free Flights), `screens`, `cockpitPanel` (keys, touch, controller, gauges, maps, menus), `audio`, `friendsSession` (several copies joined through a pretend relay). Page tests use happy-dom, which has no layout:
   give places by hand. What is left untested there is mostly drawing (engine3, world3, terrain, clouds), which `tools/check.mjs` covers in a browser. To measure: `npm i --no-save @vitest/coverage-v8@4.1.12`, then `--coverage`.
@@ -1290,6 +1299,10 @@ and the model section of `docs/SETUP.md`.
   drifted after a chat summary, 22 Dec 2026). Details for each are in
   the dated entries above.
   *Test3 on the iPad (new models):*
+  - [ ] You: the new Osprey: straight up, tilt the rotors forward (ROTORS lever), fly, tilt back, hover and land. Fun, and easy to understand? Walk in over
+        the ramp and look round the cabin and cockpit too: anything wrong?
+  - [ ] You: the new Blackbird: a takeoff from a runway, then Free Flight with "Start: At Mach 3". Do the dark sky, the flames and the sound feel right, does Google's
+        map keep up, and does the parachute come out when you land? Climb in and out in third person too.
   - [ ] You: the 1 m test area again (buildings, trees off the roads, detail further ahead and stutters fixed since you tried it): Grown-up settings >
         map "Real photos (test)", then Free Flight from Mobile Regional (MOB). Sharp and lifelike enough? Smooth in the Bombardier?
   - [ ] You: two or three charters in Google mode, one far from home: do the landings feel right, are the trips on offer interesting, and is the low
