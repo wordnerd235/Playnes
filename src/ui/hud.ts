@@ -849,7 +849,7 @@ export class Hud {
     setText(this.speed, String(Math.round(d.speedKt)));
     setText(this.groundSpeed, d.mach !== undefined && d.mach >= 0.8 ? `Mach ${d.mach.toFixed(2)}` : `ground ${Math.round(d.groundKt)}`);
     const wt = d.windText ?? "";
-    setText(this.windLine, wt);
+    setText(this.windLine, wt.replace(" from ", "\nfrom ")); // (always two lines: the box never changes height)
     if (this.windLine.hidden !== !wt) this.windLine.hidden = !wt;
     setText(this.alt, d.altFt >= 18000 ? `FL${Math.round(d.altFt / 100)}` : String(Math.round(d.altFt / 10) * 10));
     // Progress toward cruising height.
@@ -863,7 +863,7 @@ export class Hud {
     this.altAgl.hidden = agl === null;
     if (agl !== null) {
       const shown = agl < 100 ? Math.max(0, Math.round(agl / 5) * 5) : Math.round(agl / 10) * 10;
-      setText(this.altAgl, d.aglSure === false ? `↓ about ${shown.toLocaleString()} ft above ground` : `↓ ${shown.toLocaleString()} ft above ground`);
+      setText(this.altAgl, d.aglSure === false ? `↓ about ${shown.toLocaleString()} ft\nabove ground` : `↓ ${shown.toLocaleString()} ft\nabove ground`);
       this.altAgl.classList.toggle("low", agl < 500 && agl >= 150);
       this.altAgl.classList.toggle("danger", agl < 150);
     }

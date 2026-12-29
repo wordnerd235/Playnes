@@ -359,16 +359,16 @@ describe("the flying screen", () => {
   });
   it("gauges read the way they should", () => {
     hud.update(data());
-    expect([text(".gauge-speed .gauge-v"), text(".gauge-sub"), text(".gauge-alt .gauge-v"), text(".alt-agl")]).toEqual(["120", "ground 132", "3460", "↓ 1,230 ft above ground"]);
+    expect([text(".gauge-speed .gauge-v"), text(".gauge-sub"), text(".gauge-alt .gauge-v"), text(".alt-agl")]).toEqual(["120", "ground 132", "3460", "↓ 1,230 ft\nabove ground"]);
     expect($(".gauge-wind").hidden).toBe(true);
     hud.update(data({ altFt: 41000, windText: "wind 15 kt from W", aglFt: null }));
     expect([text(".gauge-alt .gauge-v"), text(".alt-target"), text(".gauge-wind")]).toEqual(["FL410", "cruising!", "wind 15 kt from W"]);
     expect($(".alt-agl").hidden).toBe(true);
     hud.update(data({ aglFt: 303, aglSure: false }));
-    expect(text(".alt-agl")).toBe("↓ about 300 ft above ground");
+    expect(text(".alt-agl")).toBe("↓ about 300 ft\nabove ground");
     const warn = (aglFt: number) => { hud.update(data({ aglFt })); return ["low", "danger"].filter((c) => $(".alt-agl").classList.contains(c)); };
     expect([warn(800), warn(300), warn(97)]).toEqual([[], ["low"], ["danger"]]);
-    expect(text(".alt-agl")).toBe("↓ 95 ft above ground");
+    expect(text(".alt-agl")).toBe("↓ 95 ft\nabove ground");
   });
   it("flap lever: shows which notches are too fast, moves notch by notch", () => {
     hud.update(data({ speedKt: 190 }));

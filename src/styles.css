@@ -269,12 +269,16 @@ svg { display: block; }
   display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; pointer-events: none;
 }
 .hud-top > * { pointer-events: auto; }
-.hud-instruments { display: flex; align-items: center; gap: 10px; }
+.hud-instruments { display: flex; align-items: flex-start; gap: 10px; }
 .att { width: 104px; height: 104px; filter: drop-shadow(0 3px 6px rgba(0,0,0,.35)); }
 .gauge {
   min-width: 112px; padding: 6px 12px 8px; border-radius: 18px; background: var(--glass); color: var(--paper); text-align: center;
   font-variant-numeric: tabular-nums; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
 }
+/* (Always the same width, whatever the figures: the boxes used to stretch with every number and push the buttons about; owner, 29 Dec 2026.) */
+.gauge-speed { width: 124px; }
+.gauge-wind { white-space: pre-line; line-height: 1.15; }
+.gauge-alt { width: 142px; }
 .gauge-k { font-size: 12px; font-weight: 800; letter-spacing: .12em; opacity: .85; }
 .gauge-v { font-size: 36px; font-weight: 900; line-height: 1.05; }
 .gauge-u { font-size: 12px; opacity: .85; }
@@ -694,7 +698,7 @@ label.check input { flex: none; }
 .hud.autoflaps #hud-flaps { display: none !important; }
 
 /* Radio altimeter under HEIGHT: above the ground right below. */
-.alt-agl { margin-top: 4px; padding: 2px 8px; border-radius: 999px; background: rgba(255, 255, 255, .16); font-size: 12px; font-weight: 800; white-space: nowrap; text-align: center; }
+.alt-agl { margin-top: 4px; padding: 2px 4px 3px; border-radius: 10px; background: rgba(255, 255, 255, .16); font-size: 12px; line-height: 1.15; font-weight: 800; white-space: pre-line; text-align: center; }
 .alt-agl.low { background: #ff9f1a; color: #2a1600; }
 .alt-agl.danger { background: #ff3b30; color: #fff; animation: agl-blink .7s steps(2) infinite; }
 @keyframes agl-blink { 50% { opacity: .55; } }
