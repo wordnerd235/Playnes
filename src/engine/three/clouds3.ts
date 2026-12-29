@@ -185,7 +185,7 @@ vec4 tCloud(vec4 v) { v = tSafe4(v); return vec4(max(v.rgb, vec3(0.0)), clamp(v.
 const SETTLE_GLSL = `  vec2 softUv = (gl_FragCoord.xy - jitterOffset) / (4.0 * vec2(textureSize(colorBuffer, 0)));
   vec4 soft = tCloud(texture(colorBuffer, softUv));
   if (uSince < 16.0) {
-    vec2 oldUv = vUv - tMoved(lowResCoord);
+    vec2 oldUv = vUv - tMoved(softUv);
     bool known = uSince > 0.5 && oldUv.x >= 0.0 && oldUv.x <= 1.0 && oldUv.y >= 0.0 && oldUv.y <= 1.0;
     outputColor = known ? mix(tCloud(texture(colorHistoryBuffer, oldUv)), soft, 1.0 / (uSince + 1.0)) : soft;
     #ifdef SHADOW_LENGTH
@@ -210,7 +210,7 @@ const SETTLE_GLSL = `  vec2 softUv = (gl_FragCoord.xy - jitterOffset) / (4.0 * v
  *
  * Looking around quickly, that slow drift left the clouds smeared for most of a second (owner, 25 Dec
  * 2026). While the view swings, and for a third of a second after, the memory lets go sooner (uStir,
- * stirFor: not in the game's own turns, where the flicker would show). And see EDGE_GLSL.
+ * stirFor: not in the game's own turns, where the flicker would show). And see MOTION_GLSL and BLEND_GLSL.
  *
  * That still left boxes and upright streaks where new sky came in (owner, 26 Dec 2026: "still visible", looking round
  * as the avatar): each new point had one single ray to go by. So for its first 16 frames in the picture (counted back
@@ -218,23 +218,12 @@ const SETTLE_GLSL = `  vec2 softUv = (gl_FragCoord.xy - jitterOffset) / (4.0 * v
  * and while the view swings the memory is read with a sharper filter, or it gets blurrier with every frame. Measured
  * right after half a second's quick turn: 8.5% of the points clearly wrong -> 7.5%, and none of it boxes.
  */
-const KEEP_GLSL = `  bool covered = currentColor.a <= 0.0 && texelFetch(depthVelocityBuffer, lowResCoord, 0).r < 40000.0;
+const KEEP_GLSL = `  bool covered = currentColor.a <= 0.0 && texelFetch(depthVelocityBuffer, lowResCoord, 0).r > -40000.0;
   vec4 kept = mix(historyColor, clippedColor, covered ? 1.0 : max(uDrift, 0.15 * uStir));
   outputColor = currentFrame ? mix(kept, currentColor, covered ? 1.0 : mix(fresh, 0.5, uStir)) : kept;
   vec2 tEdge = vec2(velocity.x > 0.0 ? vUv.x : 1.0 - vUv.x, velocity.y > 0.0 ? vUv.y : 1.0 - vUv.y) / max(abs(velocity), vec2(1e-7));
   float age = floor(min(tEdge.x, tEdge.y));
   if (age < 16.0 && !covered) outputColor = mix(historyColor, soft, 1.0 / (age + 1.0));`;
-
-/**
- * How far each point moved is read from the 9 points round it; at the picture's rim some of those lie
- * outside, read as zero, and count as nearest. So a rim some 8 points wide thought it hadn't moved at
- * all: it stood still while the view turned, and was dragged in over the sky as a comb of streaks.
- * (The library's fault; one step in from the rim is as good.)
- */
-const EDGE_GLSL: [string, string] = [
-  "vec4 getClosestFragment(const ivec2 coord) {",
-  "vec4 getClosestFragment(const ivec2 at) {\n  ivec2 coord = clamp(at, ivec2(1), textureSize(depthVelocityBuffer, 0) - 2);",
-];
 
 /**
  * Where each point was in the last frame, exactly. The library takes it from one of the nine points round it (the nearest
@@ -251,15 +240,33 @@ const EDGE_GLSL: [string, string] = [
 const MOTION_GLSL = `
 uniform mat4 uTurn;
 vec2 tWas(vec2 uv) { vec4 p = uTurn * vec4(uv * 2.0 - 1.0, 1.0, 1.0); return p.xy / p.w * 0.5 + 0.5; }
-vec2 tMoved(ivec2 low) {
-  low = clamp(low, ivec2(1), textureSize(depthVelocityBuffer, 0) - 2);
-  vec4 best = vec4(1e7, 0.0, 0.0, 0.0); ivec2 at = low;
-  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec4 q = texelFetch(depthVelocityBuffer, low + ivec2(x, y), 0); if (q.r < best.r) { best = q; at = low + ivec2(x, y); } }
-  if (best.r > 9e6) return vUv - tWas(vUv);
-  vec2 from = (vec2(at) * 4.0 + 2.0 + jitterOffset) / (4.0 * vec2(textureSize(colorBuffer, 0)));
-  return vUv - tWas(vUv) + best.gb - (from - tWas(from));
+`;
+
+/**
+ * The rest of the movement (the camera's own, not its turning) was borrowed from the nearest of nine points, so it
+ * was the same over squares of 4 x 4, and along the edge of a near cloud in front of a far one each square went with
+ * one or the other. Flying fast just under the clouds, the squares stood still on the screen while the edge moved over
+ * them: the undersides hopped about, square by square (owner's film, 29 Dec 2026: "the clouds kind of bounce").
+ * Now each point says how much it moved beyond the turn (RAY_GLSL), and a point of the picture takes a smooth blend of
+ * the nine rays round it, by how near they are to it and to the camera. Points with no cloud (hills, open sky) say
+ * so with a distance below zero and lend nothing: a hill's movement is no use to the cloud behind it.
+ */
+const BLEND_GLSL = `${MOTION_GLSL}
+vec2 tMoved(vec2 at) {
+  vec2 c = at * vec2(textureSize(depthVelocityBuffer, 0)) - 0.5, n = floor(c + 0.5), f = c - n;
+  vec2 a = 0.5 * (0.5 - f) * (0.5 - f), b = 0.75 - f * f, d = 0.5 * (0.5 + f) * (0.5 + f);
+  ivec2 last = textureSize(depthVelocityBuffer, 0) - 1;
+  vec3 sum = vec3(0.0);
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec3 q = texelFetch(depthVelocityBuffer, clamp(ivec2(n) + ivec2(x, y), ivec2(0), last), 0).rgb;
+    if (q.r > 0.0) sum += vec3(q.gb, 1.0) * ((x < 0 ? a.x : x > 0 ? d.x : b.x) * (y < 0 ? a.y : y > 0 ? d.y : b.y) + 1e-4) * (1000.0 / max(q.r, 10.0));
+  }
+  return vUv - tWas(vUv) + (sum.z > 0.0 ? sum.xy / sum.z : vec2(0.0));
 }
 `;
+const RAY_GLSL = `outputColor = tCloud(color);
+  vec2 tAt = vUv + temporalJitter;
+  outputDepthVelocity = tSafe3(hitClouds ? vec3(depthVelocity.r, depthVelocity.gb - (tAt - tWas(tAt))) : vec3(-min(depthVelocity.r, 60000.0), 0.0, 0.0));`;
 
 /**
  * (tCloud, 20 Dec: also held to what a cloud can be, light 0 or more and cover 0 to 1. The
@@ -296,18 +303,20 @@ function guardAgainstNaN(fx: CloudsEffect): void {
   patch(cp.currentMaterial, [
     [
       "outputColor = color;\n  outputDepthVelocity = depthVelocity;",
-      "outputColor = tCloud(color);\n  outputDepthVelocity = tSafe3(depthVelocity);",
+      RAY_GLSL,
     ],
+    ["uniform vec2 temporalJitter;", "uniform vec2 temporalJitter;" + MOTION_GLSL],
     ["outputShadowLength = shadowLength * METER_TO_LENGTH_UNIT;", "outputShadowLength = tSafe1(shadowLength * METER_TO_LENGTH_UNIT);"],
   ]);
   patch(cp.resolveMaterial, [
-    ["void temporalUpscale(", MOTION_GLSL + "void temporalUpscale("],
-    ["vec4 depthVelocity = getClosestFragment(lowResCoord);\n  vec2 velocity = depthVelocity.gb;", "vec2 velocity = tMoved(lowResCoord);"],
+    ["void temporalUpscale(", BLEND_GLSL + "void temporalUpscale("],
+    ["vec4 depthVelocity = getClosestFragment(lowResCoord);\n  vec2 velocity = depthVelocity.gb;", "vec2 velocity = tMoved((gl_FragCoord.xy - jitterOffset) / (4.0 * vec2(textureSize(colorBuffer, 0))));"],
     ["uniform vec2 jitterOffset;", "uniform vec2 jitterOffset;\nuniform float uSince;\nuniform float uDrift;\nuniform float uStir;"],
-    EDGE_GLSL,
     ["vec4 historyColor = texture(colorHistoryBuffer, prevUv);", "vec4 historyColor = uStir > 0.01 ? mix(texture(colorHistoryBuffer, prevUv), tCloud(textureCatmullRom(colorHistoryBuffer, prevUv)), uStir) : texture(colorHistoryBuffer, prevUv);"],
     ["  if (currentFrame) {", SETTLE_GLSL],
     ["  outputColor = clippedColor;", KEEP_GLSL],
+    // (What this frame's rays saw, looked up where they really went: they go through another point of each 4 x 4 square every frame.)
+    ["varianceClipping(colorBuffer, vUv, currentColor, historyColor, varianceGamma)", "varianceClipping(colorBuffer, softUv, soft, historyColor, varianceGamma)"],
     [
       "    outputColor = currentColor;\n    #ifdef SHADOW_LENGTH\n    outputShadowLength = currentShadowLength.r;\n    #endif // SHADOW_LENGTH\n    return; // Rejection",
       "    outputColor = soft;\n    #ifdef SHADOW_LENGTH\n    outputShadowLength = currentShadowLength.r;\n    #endif // SHADOW_LENGTH\n    return; // Rejection",
@@ -413,11 +422,12 @@ export class VolumetricClouds {
     };
     guardAgainstNaN(fx);
     // Count the frames since the clouds' memory was emptied (see SETTLE_GLSL).
-    const cp = fx.cloudsPass as unknown as { update: (r: WebGLRenderer, frame: number, dt: number) => void; setSize: (w: number, h: number) => void; width: number; height: number; resolveMaterial: { uniforms: Record<string, Uniform<unknown>> } };
+    const cp = fx.cloudsPass as unknown as { update: (r: WebGLRenderer, frame: number, dt: number) => void; setSize: (w: number, h: number) => void; width: number; height: number; currentMaterial: { uniforms: Record<string, Uniform<unknown>> }; resolveMaterial: { uniforms: Record<string, Uniform<unknown>> } };
     cp.resolveMaterial.uniforms.uSince = this.since;
     cp.resolveMaterial.uniforms.uDrift = this.drift;
     cp.resolveMaterial.uniforms.uStir = this.stir;
     cp.resolveMaterial.uniforms.uTurn = this.turn;
+    cp.currentMaterial.uniforms.uTurn = this.turn;
     const lens = new Matrix4().copy(camera.projectionMatrix);
     const before = new Quaternion().copy(camera.quaternion);
     const cloudUpdate = cp.update.bind(cp);
