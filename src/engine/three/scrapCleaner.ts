@@ -25,7 +25,7 @@ interface Known {
 }
 
 /** Pieces copied for the helper in one frame, at most. */
-const COPIES = 8;
+const COPIES = 4;
 /** Off the screen this long (ms): the helper lets go of its copy. */
 const FORGET_MS = 15_000;
 /** Lower than this (metres above the ellipsoid) a piece can't matter: under what can be a scrap, and well under. */
