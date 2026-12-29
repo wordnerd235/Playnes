@@ -478,6 +478,8 @@ export class FlightSession {
   private lessonIas = 0;
   /** Free Flight: airport the current trip took off from. */
   private freeFrom: Airport | null = null;
+  /** Just off the ground: where from, and how high the ground was, until it's clear that this is a takeoff. */
+  private leaving: { from: Airport | null; alt: number } | null = null;
   /**
    * Google / Cesium ion, just lined up: look again at the ground around the playne a few times
    * in the first seconds (the map is still sharpening; the speed test started the F-16 high in
@@ -1891,11 +1893,10 @@ export class FlightSession {
       if (e.type === "stall-recovered") void this.say(LINES.stallRecovered, true);
       if (e.type === "liftoff") {
         this.liftoffAt = this.time;
-        this.freeFrom = overRunway && near ? near.r.airport : null;
-        if (this.freeFrom) this.takeoffFrom(this.freeFrom);
+        this.leftGround(overRunway && near ? near.r.airport : null);
         this.said.delete("pullHint");
         this.said.delete("freeFlapsUp");
-        if (!this.ac.shape.fixedGear) {
+        if (!this.ac.shape.fixedGear && !this.arrival && !this.fieldStop) {
           void this.say(LINES.positiveRate, true);
           this.hudPrompt("gear");
         }
@@ -1943,6 +1944,16 @@ export class FlightSession {
     }
   }
 
+  /**
+   * The wheels left the ground. Right after a landing that may be only a skip: the bonus for a first takeoff was paid for
+   * it, and the landing's card never came (owner, 29 Dec 2026, the Blackbird). So it counts as leaving a bit later, in
+   * checkFreeStops.
+   */
+  private leftGround(from: Airport | null): void {
+    this.leaving = { from, alt: this.s.alt };
+    if (!this.arrival && !this.fieldStop) this.freeFrom = from;
+  }
+
   /** Stopped safely after a landing: at an airport (welcome!) or in a field. What next? */
   private checkFreeStops(): void {
     const s = this.s;
@@ -1953,7 +1964,17 @@ export class FlightSession {
       this.stopFor(true);
       this.onArrived(a.airport);
     }
-    if (this.arrival && !s.onGround) this.arrival = null;
+    // Off the ground: a takeoff once it has lasted (a skip after touchdown is still the landing, and
+    // so is any float with the power at idle: the Blackbird does that when it lands fast with the nose held up).
+    if (s.onGround) this.leaving = null;
+    else if (this.leaving && !(this.arrival && !this.heli && this.d.controls.state.throttle < 0.2) && (this.time - this.liftoffAt > 8 || s.alt - this.leaving.alt > (this.heli ? 15 : 60))) {
+      const a = this.leaving.from;
+      this.leaving = null;
+      this.arrival = null;
+      this.fieldStop = null;
+      this.freeFrom = a;
+      if (a) this.takeoffFrom(a);
+    }
     if (this.fieldStop && s.onGround && s.speed < 0.5 && this.phase === "free") {
       const earned = this.fieldStop.earned;
       this.fieldStop = null;
@@ -2025,9 +2046,8 @@ export class FlightSession {
         this.view.shake = Math.max(this.view.shake, 0.3);
       }
       if (e.type === "liftoff") {
-        const near = this.airportWithin(2000);
-        this.freeFrom = near;
-        if (near) this.takeoffFrom(near);
+        this.liftoffAt = this.time;
+        this.leftGround(this.airportWithin(2000));
         this.sayOnce("heliLiftoff", LINES.heliLiftoff);
       }
       if (e.type === "touchdown") {
@@ -2344,7 +2364,15 @@ export class FlightSession {
       return;
     }
     this.d.audio.sfx("chirp");
-    if (this.airborneTime < 15 && this.landedAt === near.r.airport.code) return;
+    const sameLanding = !!this.arrival;
+    // Which way did we land? Line up the same way for the next takeoff.
+    const landedHdg = Math.abs(angleDiff(s.heading, near.r.heading)) < 90;
+    this.arrival = { airport: near.r.airport, runway: landedHdg ? near.r : makeRunway(near.r.airport, near.r.other, near.r.end, near.r.hOther, near.r.hEnd, near.r.measured) };
+    // (A short hop at the airport just landed at isn't paid again, but the card still comes once it stops.)
+    if ((sameLanding || this.airborneTime < 15) && this.landedAt === near.r.airport.code) {
+      this.airborneTime = 0;
+      return;
+    }
     const soft = sink < 400;
     const landing = sink < 150 ? "butter" : soft ? "smooth" : "firm";
     const centre = Math.abs(near.x) < 8;
@@ -2357,9 +2385,6 @@ export class FlightSession {
     if (this.navTarget?.code === near.r.airport.code) this.setNavTarget(null);
     const from = this.freeFrom;
     this.freeFrom = null;
-    // Which way did we land? Line up the same way for the next takeoff.
-    const landedHdg = Math.abs(angleDiff(s.heading, near.r.heading)) < 90;
-    this.arrival = { airport: near.r.airport, runway: landedHdg ? near.r : makeRunway(near.r.airport, near.r.other, near.r.end, near.r.hOther, near.r.hEnd, near.r.measured) };
     this.onLanded({ airport: near.r.airport, stars, landing, from, distanceNm: from ? distance(from, near.r.airport) / NM : 0 });
   }
 

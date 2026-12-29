@@ -62,7 +62,7 @@ interface Options {
   /** Leave onCrashed unset, as before the "start again" card. */
   noCard?: boolean;
 }
-type Inside = { s: FlightState; p: Perf; phase: string; navTarget: Airport | null; route: { points: unknown[] } | null; allRunways: { airport: Airport; length: number; heading: number }[]; dep: { heading: number; airport: Airport; length: number }; autopilot: object | null; speedbrakeOut: boolean };
+type Inside = { leftGround(from: Airport | null): void; liftoffAt: number; time: number; s: FlightState; p: Perf; phase: string; navTarget: Airport | null; route: { points: unknown[] } | null; allRunways: { airport: Airport; length: number; heading: number }[]; dep: { heading: number; airport: Airport; length: number }; autopilot: object | null; speedbrakeOut: boolean };
 
 const groundAt = (p: { lat: number; lon: number }): number => {
   let best = AIRPORTS[0];
@@ -212,6 +212,47 @@ describe("a trip", () => {
       expect(runwayCoords(t.in.dep as never, t.in.s).s).toBeLessThan(100);
       t.f.destroy();
     }, 30_000);
+
+  // (Owner, 29 Dec 2026: the Blackbird paid for a first takeoff on landing, and no card came once it had stopped.)
+  for (const [id, code, up] of [["sr71", "CLT", 1.5], ["sr71", "CLT", 9], ["g700", "CLT", 1.5], ["c172", "TRI", 9]] as const)
+    it.skipIf(id === "sr71" && !__TEST3__)(`${id}: a skip of ${up} s after touchdown is still the landing: no takeoff bonus, and the card comes`, async () => {
+      const t = await free(id, code, { freeHelp: true });
+      const left: string[] = [];
+      t.f.onTakeoff = (c: string) => (left.push(c), 0);
+      t.onFinal(airportByCode(code), 6000);
+      t.state.throttle = 0.2;
+      await t.run(400, () => {}, () => t.did.landed.length > 0);
+      expect(t.did.landed).toHaveLength(1);
+      t.state.throttle = 0;
+      // Up again a little, and held there for a moment.
+      const s = t.in.s, alt = s.alt + 1;
+      t.in.leftGround(airportByCode(code));
+      t.in.liftoffAt = t.in.time;
+      await t.run(up, () => { Object.assign(s, { onGround: false, alt, vs: 0, gamma: 0 }); });
+      expect(left).toEqual([]);
+      s.vs = -1;
+      expect(await t.run(200, () => { t.state.pitch = 0; }, () => t.did.arrived.length > 0)).toBe(true);
+      expect(t.did.arrived).toEqual([code]);
+      expect(t.did.landed).toHaveLength(1);
+      t.f.destroy();
+    }, 30_000);
+
+  it.skipIf(!__TEST3__)("the Blackbird landing fast with the nose held up, and a touch-and-go", async () => {
+    for (const go of [false, true]) {
+      const t = await free("sr71", "CLT");
+      const left: string[] = [];
+      t.f.onTakeoff = (c: string) => (left.push(c), 0);
+      t.onFinal(airportByCode("CLT"), 6000);
+      const kt = () => t.ias() / KT, down = () => t.did.landed.length > 0;
+      await t.run(120, () => { t.state.throttle = kt() > 230 ? 0 : 0.5; t.state.pitch = t.in.s.alt - (t.in.dep as unknown as { h: number }).h < 12 ? -0.05 : -0.3; }, down);
+      expect(kt()).toBeGreaterThan(220);
+      const at = t.in.time;
+      t.state.throttle = go ? 1 : 0;
+      await t.run(go ? 25 : 200, () => { t.state.pitch = go || t.in.time - at < 6 ? 0.6 : 0; }, () => t.did.arrived.length > 0);
+      expect([left, t.did.landed.length, t.did.arrived]).toEqual(go ? [["CLT"], 1, []] : [[], 1, ["CLT"]]);
+      t.f.destroy();
+    }
+  }, 30_000);
 
   it("coming back down right after lifting off isn't a landing", async () => {
     const t = await free("phenom100", "CLT");

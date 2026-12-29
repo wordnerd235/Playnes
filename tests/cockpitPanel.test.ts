@@ -362,7 +362,7 @@ describe("the flying screen", () => {
     expect([text(".gauge-speed .gauge-v"), text(".gauge-sub"), text(".gauge-alt .gauge-v"), text(".alt-agl")]).toEqual(["120", "ground 132", "3460", "↓ 1,230 ft\nabove ground"]);
     expect($(".gauge-wind").hidden).toBe(true);
     hud.update(data({ altFt: 41000, windText: "wind 15 kt from W", aglFt: null }));
-    expect([text(".gauge-alt .gauge-v"), text(".alt-target"), text(".gauge-wind")]).toEqual(["FL410", "cruising!", "wind 15 kt from W"]);
+    expect([text(".gauge-alt .gauge-v"), text(".alt-target"), text(".gauge-wind")]).toEqual(["FL410", "cruising!", "wind 15 kt\nfrom W"]);
     expect($(".alt-agl").hidden).toBe(true);
     hud.update(data({ aglFt: 303, aglSure: false }));
     expect(text(".alt-agl")).toBe("↓ about 300 ft\nabove ground");
