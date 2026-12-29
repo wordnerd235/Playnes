@@ -11,9 +11,9 @@ const BOUNDS_ALL = { south: 24.3, north: 49.6, west: -125, east: -66.8 };
 import { planRoute, type Turns } from "../sim/route.ts";
 import { bearing, distance, type LatLon } from "../sim/geo.ts";
 
-const TILE = 256;
+export const TILE = 256;
 
-function px(lat: number, lon: number, z: number): { x: number; y: number } {
+export function px(lat: number, lon: number, z: number): { x: number; y: number } {
   const n = TILE * 2 ** z;
   const r = (lat * Math.PI) / 180;
   return { x: ((lon + 180) / 360) * n, y: ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n };
@@ -115,7 +115,7 @@ class TileCache {
     }
   }
 }
-const tiles = new TileCache();
+export const tiles = new TileCache();
 
 export interface MapState {
   pos: LatLon;
