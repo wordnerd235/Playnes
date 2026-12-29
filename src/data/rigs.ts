@@ -6,6 +6,8 @@ import type { CabinRig, SeatRig } from "./rigTypes.ts";
 export interface Rig {
   retractDeg: Record<string, number>;
   wheelRadius: Record<string, number>;
+  /** The Blackbird's inlet spikes: which way they slide back (in the model's frame) and how far, metres. */
+  spike?: { axis: number[]; travel: number };
   /** The pilot's eye in the model (x left, y up, z forward; metres), if it has a 3D cockpit. */
   eye?: number[];
   /** The HUD glass: its centre and half its height, in the same coordinates. */

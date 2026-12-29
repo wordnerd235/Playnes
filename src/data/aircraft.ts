@@ -79,6 +79,8 @@ export interface AircraftDef {
   takeoffPush?: number;
   /** Turns its rotors from straight up to straight ahead in flight. */
   tiltrotor?: boolean;
+  /** The SR-71: Mach 3 at 80,000 feet (sim/blackbird.ts). */
+  blackbird?: boolean;
   /** Fly-by-wire with envelope protection (it won't let the wing stall). */
   flyByWire?: boolean;
   shape: AircraftShape;
@@ -374,6 +376,25 @@ export const NEW_AIRCRAFT: AircraftDef[] = [
     vr: 0, vapp: 60, vclimb: 160, vstall: 105, vmo: 280, mmo: 1, climbFpm: 3200, rollRate: 45, cruiseAltFt: 15000, ceilingFt: 25000,
     shape: { length: 17.48, span: 25.8, fuselageDiameter: 2.4, wing: "high", sweepDeg: -6, tail: "conventional", engines: "tiltrotor", winglets: false, fixedGear: false },
     livery: { body: "#8d9397", stripe: "#6d7478", accent: "#3b4045" },
+  },
+  {
+    id: "sr71",
+    maker: "Lockheed",
+    model: "SR-71 Blackbird",
+    spoken: "Blackbird",
+    // (Its own thrust, drag, heat and heights: src/sim/blackbird.ts.)
+    kind: "fighter",
+    blackbird: true,
+    category: "Mach 3 jet",
+    seats: 2,
+    rangeNm: 2900,
+    cruiseKt: 1835,
+    unlock: { type: "wings", price: 2500 },
+    wow: "The Blackbird is the fastest jet ever flown: more than three times the speed of sound, so high up that the sky turns black.",
+    vr: 180, vapp: 175, vclimb: 400, vstall: 145, vmo: 500, mmo: 3.3, climbFpm: 12000, rollRate: 60, cruiseAltFt: 80000, ceilingFt: 85000,
+    flyByWire: true,
+    shape: { length: 32.73, span: 16.94, fuselageDiameter: 1.6, wing: "mid", sweepDeg: 60, tail: "conventional", engines: "blackbird", winglets: false, fixedGear: false },
+    livery: { body: "#24272c", stripe: "#8e2b2b", accent: "#8e2b2b" },
   },
 ];
 

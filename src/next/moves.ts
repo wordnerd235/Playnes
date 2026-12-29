@@ -766,10 +766,10 @@ function climb(m: SeatMove): Script {
   if (ladder) {
     // Facing the playne: hands and feet up the rungs in turn, a leg over the rail, stand on the
     // seat, turn to the front, and down.
-    const R = ladder.rungs as V3[], n = R.length, z = ladder.z, rail = ladder.rail as V3, w = 0.11, out = 0.34 * k;
+    const R = ladder.rungs as V3[], n = R.length, bar = ladder.bar, bend = bar ? bar.bend : n, z = ladder.z, rail = ladder.rail as V3, w = 0.11, out = 0.34 * k;
     const foot = (i: number, sd: number): V3 => (i < 0 ? [R[0][0] + 0.3, A, z + sd * w] : [R[i][0] + 0.07 * k, R[i][1] + A, z + sd * w]);
     // (Facing the playne from its left, your left hand is toward the nose.)
-    const hold = (y: number, sd: number, x = 9): V3 => { for (const r of R) if (r[1] >= y - 0.12) return [r[0] + 0.02, r[1] + 0.02, z + sd * 0.15]; if (x - rail[0] > 0.62 * k) return [R[n - 1][0] - 0.02, R[n - 1][1] + 0.05, z + sd * 0.19]; return [rail[0], rail[1] + 0.02, z + sd * 0.17]; };
+    const hold = (y: number, sd: number, x = 9): V3 => { if (bar && y > R[bend][1] - 0.05) return [bar.from[0] + 0.02, Math.min(y + 0.1, bar.from[1]), z + sd * bar.dz]; for (const r of R) if (r[1] >= y - 0.12) return [r[0] + 0.02, r[1] + 0.02, z + sd * 0.15]; if (x - rail[0] > 0.62 * k) return [R[n - 1][0] - 0.02, R[n - 1][1] + 0.05, z + sd * 0.19]; return [rail[0], rail[1] + 0.02, z + sd * 0.17]; };
     const base = stand(0.1, [R[0][0] + 0.36 * k, 0, z], 90, k, 0.05);
     base.hl = hold(1.25 * k, 1); base.hr = hold(1.05 * k, -1);
     keys.push(base);
@@ -780,12 +780,29 @@ function climb(m: SeatMove): Script {
       const left = (last - i) % 2 === 0, l = foot(left ? i : i - 1, 1), r = foot(left ? i - 1 : i, -1), t = T0 + ((T1 - T0) * (i + 1)) / (last + 1);
       const yb = R[i][1], hy = yb - (i ? 0.1 : 0.16) + (HIP_Y - 0.1) * k, x = R[i][0] + out;
       const grip = (sd: number, y: number) => hold(y, sd, x);
-      keys.push({ t, hip: [x, hy, z], yaw: 90, lean: 0.14, l, r, hl: grip(1, hy + (left ? 0.3 : 0.5) * k), hr: grip(-1, hy + (left ? 0.5 : 0.3) * k), lift: 0.05 });
+      if (bar && i > bend) {
+        // (Over the wide edge of the body you walk up treads, upright, a hand on the rail either side.)
+        const hx = R[i][0] + 0.16, on = (sd: number, a: number): V3 => { const q = clamp(hx - 0.16 - a, bar.to[0], bar.from[0]), f = (q - bar.from[0]) / (bar.to[0] - bar.from[0]); return [q, mix(bar.from[1], bar.to[1], f), z + sd * bar.dz]; };
+        keys.push({ t, hip: [hx, R[i - 1][1] + (HIP_Y - 0.03) * k, z], yaw: 90, lean: 0.14, l, r, hl: on(1, left ? 0 : 0.16), hr: on(-1, left ? 0.16 : 0), lift: i === bend + 1 ? 0.26 : 0.13 });
+        continue;
+      }
+      keys.push({ t, hip: [x, hy, z], yaw: 90, lean: 0.14, l, r, hl: grip(1, hy + (left ? 0.3 : 0.5) * k), hr: grip(-1, hy + (left ? 0.5 : 0.3) * k), lift: bar && i === bend ? 0.16 : 0.05 });
     }
     const seat = m.seat.hip as V3, pan = seat[1] - 0.06, S = (sd: number, dz: number): V3 => [sd * 0.15, pan + A, seat[2] + dz], S2: V3 = [-0.1, pan + A, seat[2] + 0.28];
     const rl = (dz: number): V3 => [rail[0], rail[1] + 0.02, z + dz], rr = (dz: number): V3 => [-rail[0], rail[1] + 0.02, z + dz];
     const tall = pan + (HIP_Y - 0.12) * k, over = rail[1] + 0.12 + A, high = R[last][1] + (HIP_Y - 0.12) * k, stay = foot(last, 1);
     const near = R[last][0];
+    if (rail[1] - seat[1] > 0.42) {
+      // A deep cockpit (the Blackbird's): stand up tall to bring each leg over the edge, then down.
+      const up = pan + (HIP_Y - 0.02) * k, lh = (dz: number): V3 => [rail[0], rail[1] + 0.02, z + Math.min(dz, 0.2)];
+      keys.push({ t: 0.67, hip: [near + 0.08, high + 0.06, z], yaw: 86, lean: 0.3, l: stay, r: foot(last - 1, -1), hl: lh(0.24), hr: rl(-0.2) });
+      keys.push({ t: 0.72, hip: [near - 0.06, high + 0.08, z - 0.02], yaw: 76, lean: 0.42, l: stay, r: [rail[0] + 0.05, over, z - 0.04], hl: lh(0.26), hr: rl(-0.22), lift: 0.16 });
+      keys.push({ t: 0.78, hip: [0.5, Math.max(up, rail[1] + 0.52 * k), z], yaw: 60, lean: 0.5, l: stay, r: S2, hl: lh(0.26), hr: rr(0.2), lift: 0.12 });
+      keys.push({ t: 0.84, hip: [0.2, Math.max(up, rail[1] + 0.44 * k), seat[2] + 0.18], yaw: 30, lean: 0.44, l: [rail[0] + 0.03, over + 0.02, z + 0.06], r: S2, hl: lh(0.26), hr: rr(0.2), lift: 0.22 });
+      keys.push({ t: 0.89, hip: [0.05, up - 0.05, seat[2] + 0.12], yaw: 8, lean: 0.4, l: S(1, 0.3), r: S2, hl: lh(0.26), hr: rr(0.2), lift: 0.16 });
+      keys.push({ t: 0.95, hip: [0, seat[1] + 0.32 * k, seat[2] - 0.02], yaw: 0, lean: 0.35, l: mix3(S(1, 0.3), end.l, 0.85), r: mix3(S(-1, 0.3), end.r, 0.85), hl: rl(0.1), hr: rr(0.1), sit: 0.3, lift: 0.02 });
+      return play([...keys, end], 10.5, m, (h) => (h[0] < 0.5 ? rail[1] + 1.6 : 9));
+    }
     keys.push({ t: 0.67, hip: [near + 0.06, high, z], yaw: 84, lean: 0.55, l: stay, r: foot(last - 1, -1), hl: rl(0.3), hr: rl(-0.2) });
     keys.push({ t: 0.72, hip: [near - 0.08, high, z - 0.02], yaw: 74, lean: 0.62, l: stay, r: [rail[0] + 0.03, over, z - 0.02], hl: rl(0.34), hr: rl(-0.22), lift: 0.16 });
     keys.push({ t: 0.775, hip: [0.5, Math.max(tall, rail[1] + 0.32 * k), z - 0.03], yaw: 56, lean: 0.66, l: stay, r: S2, hl: rl(0.36), hr: rr(0.3), lift: 0.03 });
