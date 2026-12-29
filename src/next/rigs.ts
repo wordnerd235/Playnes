@@ -19,6 +19,7 @@ import { PC24 } from "./rig-pc24.ts";
 import { PHENOM100 } from "./rig-phenom100.ts";
 import { PHENOM300 } from "./rig-phenom300.ts";
 import { PRAETOR600 } from "./rig-praetor600.ts";
+import { V22 } from "./rig-v22.ts";
 
 import ch47Room from "./rooms/ch47.ts";
 import challenger3500Room from "./rooms/challenger3500.ts";
@@ -33,6 +34,7 @@ import pc24Room from "./rooms/pc24.ts";
 import phenom100Room from "./rooms/phenom100.ts";
 import phenom300Room from "./rooms/phenom300.ts";
 import praetor600Room from "./rooms/praetor600.ts";
+import v22Room from "./rooms/v22.ts";
 
 /** A walk-in cabin with the free space inside it (room.ts). */
 const withRoom = (r: Rig, room: RoomFile): Rig => ({ ...r, cabin: { ...r.cabin!, room } });
@@ -54,4 +56,5 @@ export const RIGS: Record<string, Rig> = {
   phenom100: withRoom(PHENOM100, phenom100Room),
   phenom300: withRoom(PHENOM300, phenom300Room),
   praetor600: withRoom(PRAETOR600, praetor600Room),
+  v22: withRoom(V22, v22Room),
 };

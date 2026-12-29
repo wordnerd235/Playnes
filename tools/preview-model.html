@@ -61,6 +61,13 @@ new GLTFLoader().load(`../${q.get("from") ?? (q.get("next") ? "public-next/model
     cam.position.set(...q.get("eye").split(",").map(Number));
     cam.lookAt(new THREE.Vector3(...(q.get("at") || "0,0,100").split(",").map(Number)));
   }
+  // ortho=H: no perspective, H metres from top to bottom (to lay over a drawing).
+  if (q.get("ortho")) {
+    const h = Number(q.get("ortho")) / 2, o = new THREE.OrthographicCamera((-h * W) / H, (h * W) / H, h, -h, 0.1, 500);
+    if (Math.abs(d.y) > 0.9) o.up.set(0, 0, 1);
+    o.position.copy(centre).addScaledVector(d, 100); o.lookAt(centre);
+    renderer.render(scene, o); document.title = "ready"; return;
+  }
   // clipy=Y: cut the model away above height Y (a look down into the cabin).
   if (q.get("clipy")) renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, -1, 0), Number(q.get("clipy")))];
   renderer.render(scene, cam);

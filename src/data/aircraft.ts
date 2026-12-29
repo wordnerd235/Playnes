@@ -3,7 +3,7 @@
 // Shape values (meters) drive the procedural "toy-real" 3D models built by scripts/build-models.mjs.
 // This file must stay free of DOM/browser imports: Node scripts import it too.
 
-export type EngineLayout = "prop-nose" | "rear-twin" | "over-wing" | "rear-tri" | "fighter" | "tandem-rotor";
+export type EngineLayout = "prop-nose" | "rear-twin" | "over-wing" | "rear-tri" | "fighter" | "tandem-rotor" | "tiltrotor" | "blackbird";
 export type TailType = "conventional" | "t-tail" | "cruciform";
 
 export interface AircraftShape {
@@ -77,13 +77,15 @@ export interface AircraftDef {
    * (found with tests/bookNumbers.test.ts, which prints what each needs).
    */
   takeoffPush?: number;
+  /** Turns its rotors from straight up to straight ahead in flight. */
+  tiltrotor?: boolean;
   /** Fly-by-wire with envelope protection (it won't let the wing stall). */
   flyByWire?: boolean;
   shape: AircraftShape;
   livery: Livery;
 }
 
-export const AIRCRAFT: AircraftDef[] = [
+const STANDARD: AircraftDef[] = [
   {
     id: "c172",
     maker: "Cessna",
@@ -352,6 +354,31 @@ export const AIRCRAFT: AircraftDef[] = [
     livery: { body: "#4e5a31", stripe: "#f2c230", accent: "#262d1f" },
   },
 ];
+
+/** Test3's own playnes: only that copy of the game has them (their models are in public-next/models). */
+export const NEW_AIRCRAFT: AircraftDef[] = [
+  {
+    id: "v22",
+    maker: "Bell Boeing",
+    model: "V-22 Osprey",
+    spoken: "Osprey",
+    // (Flies with src/sim/tiltrotor.ts: a helicopter with its rotors up, an airplane with them forward.)
+    kind: "helicopter",
+    tiltrotor: true,
+    category: "Tiltrotor",
+    seats: 26,
+    rangeNm: 860,
+    cruiseKt: 266,
+    unlock: { type: "wings", price: 2000 },
+    wow: "The Osprey lifts off like a helicopter, then tilts its two giant rotors forward and flies on as an airplane, twice as fast as most helicopters.",
+    vr: 0, vapp: 60, vclimb: 160, vstall: 105, vmo: 280, mmo: 1, climbFpm: 3200, rollRate: 45, cruiseAltFt: 15000, ceilingFt: 25000,
+    shape: { length: 17.48, span: 25.8, fuselageDiameter: 2.4, wing: "high", sweepDeg: -6, tail: "conventional", engines: "tiltrotor", winglets: false, fixedGear: false },
+    livery: { body: "#8d9397", stripe: "#6d7478", accent: "#3b4045" },
+  },
+];
+
+/** (In a page: Vite fills __TEST3__ in. In Node there is no such name: the standard list, and scripts/build-models.mjs adds the others.) */
+export const AIRCRAFT: AircraftDef[] = typeof __TEST3__ !== "undefined" && __TEST3__ ? [...STANDARD, ...NEW_AIRCRAFT] : STANDARD;
 
 /** The Chinook's flight numbers (metres, seconds). */
 export const CHINOOK_PERF = { maxSpeed: 160 * 0.514444, climb: 7.6, accel: 2.6, brake: 4, hoverYawRate: 32, maxBank: 30, ceiling: 6100, backSpeed: 35 * 0.514444, sideSpeed: 35 * 0.514444 };

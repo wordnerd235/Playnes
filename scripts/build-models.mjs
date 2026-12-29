@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import * as THREE from "three";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { MeshBVH } from "three-mesh-bvh";
-import { AIRCRAFT } from "../src/data/aircraft.ts";
+import { AIRCRAFT as STANDARD, NEW_AIRCRAFT } from "../src/data/aircraft.ts";
 import { buildF16 } from "./model-f16.mjs";
 import { buildC172 } from "./model-c172.mjs";
 import { buildCh47 } from "./model-ch47.mjs";
@@ -1264,9 +1264,10 @@ if (process.env.NEXT) {
   if (KIT[only] || only === "phenom300") {
     const { buildJet: next } = await import("./next/jet-kit.mjs");
     DETAILED[only] = (ac, k) => next(ac, k, only === "phenom300" ? PHENOM300 : KIT[only]);
-  } else DETAILED[only] = Object.values(await import(`./next/${only}.mjs`))[0];
+  } else DETAILED[only] = Object.values(await import(`./next/${only}.mjs`)).find((f) => typeof f === "function");
   process.env.NO_RIGS = "1"; // and never into the game's src/data/rigs.ts
 }
+const AIRCRAFT = process.env.NEXT ? [...STANDARD, ...NEW_AIRCRAFT] : STANDARD;
 for (const ac of AIRCRAFT) {
   if (only && ac.id !== only) {
     if (DETAILED[ac.id] && !process.env.FAST && !process.env.NO_RIGS) rigs[ac.id] = DETAILED[ac.id](ac, kit).rig;

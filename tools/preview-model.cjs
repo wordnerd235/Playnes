@@ -22,8 +22,8 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/ja
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const port = server.address().port;
   const browser = await chromium.launch();
-  const cols = Math.min(3, views.length), rows = Math.ceil(views.length / cols);
-  const W = 640, H = 420;
+  const cols = Math.min(+process.env.COLS || 3, views.length), rows = Math.ceil(views.length / cols);
+  const W = +process.env.W || 640, H = +process.env.H || 420; // (each picture)
   const shots = [];
   for (const v of views) {
     const page = await browser.newPage({ viewport: { width: W, height: H } });
