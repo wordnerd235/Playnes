@@ -587,7 +587,7 @@ label.check input { flex: none; }
 
 /* Free Flight arrival pop-up */
 .pause-card:has(> .arrival-close) { position: relative; max-width: min(800px, 94vw); }
-.pause-card:has(> .arrival-close) .pause-note { margin-left: auto; margin-right: auto; }
+.pause-card:has(> .arrival-close) .pause-note, .crash-choice .pause-note { margin-left: auto; margin-right: auto; }
 .arrival-close { position: absolute; top: 14px; right: 14px; width: 46px; height: 46px; border: none; border-radius: 50%; background: rgba(16,35,58,.1); color: var(--ink); font-size: 21px; font-weight: 800; line-height: 1; }
 .arrival-icon { font-size: 56px; line-height: 1; margin-bottom: 4px; }
 .arrival-reward { display: inline-flex; align-items: center; gap: 6px; margin: 2px 0 6px; padding: 6px 14px; border-radius: 999px; background: #fff4c2; color: #6b4a00; font-weight: 900; font-size: 20px; }

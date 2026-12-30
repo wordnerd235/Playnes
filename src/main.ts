@@ -649,7 +649,7 @@ class Game implements ScreenHost {
     flight.onTakeoff = (code) => this.takeoff(code);
     flight.onArrived = (a) => this.showArrival(a);
     flight.onFieldStop = (a, earned) => this.showFieldStop(a, earned);
-    flight.onCrashed = (a) => this.showCrashChoice(a);
+    flight.onCrashed = (a, why) => this.showCrashChoice(a, why);
     flight.onHelp = () => void this.showHelp();
     // Town and city names (Google mode): the "Names" button, remembered between flights.
     const names = this.world?.placeNames ?? null;
@@ -1070,13 +1070,13 @@ class Game implements ScreenHost {
   }
 
   /** Free Flight: crashed. Start again right here (in the air above the crash), or at the nearest airport. */
-  private showCrashChoice(nearest: Airport): void {
+  private showCrashChoice(nearest: Airport, why: string): void {
     const flight = this.flight;
     if (!flight) return;
     this.pauseEl?.remove();
     const el = document.createElement("div");
     el.className = "pause-overlay arrival crash-choice";
-    el.innerHTML = `<div class="pause-card"><div class="arrival-icon">💥</div><h1>Oops, a crash!</h1><p class="pause-note">Everyone is fine. Want to try again?</p><div class="pause-actions arrival-actions"><button type="button" class="btn secondary" data-a="home">Go home</button><button type="button" class="btn secondary" data-a="nearest">Fly from ${nearest.spoken}</button><button type="button" class="btn primary" data-a="here">Start again here</button></div></div>`;
+    el.innerHTML = `<div class="pause-card"><div class="arrival-icon">💥</div><h1>Oops, a crash!</h1><p class="pause-note">${why ? `${why}<br>` : ""}Everyone is fine. Want to try again?</p><div class="pause-actions arrival-actions"><button type="button" class="btn secondary" data-a="home">Go home</button><button type="button" class="btn secondary" data-a="nearest">Fly from ${nearest.spoken}</button><button type="button" class="btn primary" data-a="here">Start again here</button></div></div>`;
     el.addEventListener("click", (e) => {
       const act = (e.target as HTMLElement).closest("button")?.dataset.a;
       if (!act) return;

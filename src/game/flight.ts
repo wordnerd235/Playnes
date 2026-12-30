@@ -252,6 +252,7 @@ export function standOff(door: readonly number[], length: number): { x: number; 
 const SPEEDBRAKE_LEVER = 0.7;
 /** The co-pilot only puts them out by itself with the power really pulled back: at 60-70% the pilot wants the speed (owner, 29 Dec 2026, F-16). */
 const HELP_LEVER = 0.45;
+const HIT_SOMETHING = "The playne flew into something standing higher than the ground around it.";
 
 /** How far the camera swings towards a landmark a deg off the nose: it comes into view beside the playne, not hidden behind it. */
 const besidePlayne = (a: number): number => Math.sign(a) * clamp(Math.abs(a) - 15, 0, 60);
@@ -378,8 +379,9 @@ export class FlightSession {
   onFieldStop: (nearest: Airport, earned: boolean) => void = () => {};
   /** Free Flight: crashed (after a moment to see it). Offer to start again right here or at
    *  the nearest airport. Without a handler it goes straight to the nearest airport. */
-  onCrashed: ((nearest: Airport) => void) | null = null;
+  onCrashed: ((nearest: Airport, why: string) => void) | null = null;
   private crashAsked = false;
+  private crashWhy = "";
   /** First takeoff from an airport earns a bonus: returns the Wings (0 if not new). */
   onTakeoff: (code: string) => number = () => 0;
   private allRunways: RunwayInUse[] = [];
@@ -1873,6 +1875,8 @@ export class FlightSession {
       cmd.targetBank = clamp(edgeErr * 1.5, -maxBank, maxBank);
     }
     this.slowingDown(cmd, landingZone, c.throttle);
+    // Coming down to land away from a runway, too fast: say so before the wheels touch (over a runway, slowingDown does).
+    if (!s.onGround && !landingZone && s.gearDown && !this.ac.shape.fixedGear && !ap && agl < 100 && s.vs < -0.5 && this.time - this.liftoffAt > 20 && indicated(s.speed, s.alt) > p.vapp * 1.5) this.tooFastToLand();
     this.flapRelief();
     this.lastCmd = { targetBank: cmd.targetBank, targetVs: cmd.targetVs };
     const wasGround = s.onGround;
@@ -1918,9 +1922,10 @@ export class FlightSession {
         const wheels = s.gearDown || !!this.ac.shape.fixedGear;
         const landing = ((landingZone || wheels) && indicated(s.speed, s.alt) < p.vapp * 1.6) || this.time - this.liftoffAt < 8;
         const kind = touchdownKind({ known: read.known, intent: landing, jumpM: ground - preAlt, popped: landing && wheels && ground - preAlt > REVEAL_M && this.groundPopped(preAlt) });
-        this.noteTouch(kind, read, e.sinkFpm);
+        this.noteTouch(kind, read, e.sinkFpm, ground - preAlt);
+        if (kind === "strike" && wheels && !landing && ground - preAlt <= REVEAL_M && this.skipsOff(e.sinkFpm, overRunway)) continue;
         if (kind === "strike") {
-          this.strike(read);
+          this.strike(read, !wheels ? "The wheels were still up." : ground - preAlt > REVEAL_M ? HIT_SOMETHING : `Too fast to land: ${this.knots()} knots. Slow to about ${this.landingKnots()} first.`);
           if (this.phase !== "free") return;
           continue;
         }
@@ -1936,11 +1941,11 @@ export class FlightSession {
     // fine. Taking off from a field, only really steep ground or water counts (a field that was
     // fine to land on gets bumpier further along).
     // (Taxiways, aprons and an airport's other runways are never rough ground.)
-    if (s.onGround && this.phase === "free" && crashes && !overRunway && s.speed > 20 * KT && this.frame % 4 === 0 && !this.airportGrounds(s) && !this.fieldOk(s, this.fieldRoll ? 0.25 : 0.09)) this.crash();
+    if (s.onGround && this.phase === "free" && crashes && !overRunway && s.speed > 20 * KT && this.frame % 4 === 0 && !this.airportGrounds(s) && !this.fieldOk(s, this.fieldRoll ? 0.25 : 0.09)) this.crash("The ground there was too steep or wet to roll on.");
     // Bumping into trees, houses and airport buildings (crashes on; only near the ground).
     if (crashes && this.phase === "free" && s.speed > 20 * KT && agl < 90) {
       const top = this.d.world.obstacleTop(s, this.ac.shape.span * 0.4);
-      if (top !== null && s.alt < top - 0.5) this.crash();
+      if (top !== null && s.alt < top - 0.5) this.crash("The playne hit a tree or a building.");
     }
 
     // Landmarks close by get a shout-out.
@@ -2064,9 +2069,9 @@ export class FlightSession {
         // The Chinook lands anywhere slow; fast into unknown ground, or ground jumping up past
         // it, is a strike (ground.ts).
         const kind = onTop ? "landing" : touchdownKind({ known: read.known, intent: e.speedKt < (this.tilt ? 90 : 40), jumpM: touch - preAlt });
-        this.noteTouch(kind, read, e.sinkFpm);
+        this.noteTouch(kind, read, e.sinkFpm, touch - preAlt);
         if (kind === "strike") {
-          this.strike(read);
+          this.strike(read, touch - preAlt > REVEAL_M ? HIT_SOMETHING : `Too fast to land: ${Math.round(e.speedKt)} knots over the ground. Slow right down first.`);
           if (this.phase !== "free") return;
           continue;
         }
@@ -2363,7 +2368,7 @@ export class FlightSession {
         this.freeFrom = null;
         return;
       }
-      if (this.d.crashes) this.crash();
+      if (this.d.crashes) this.crash(sink >= 900 ? this.tooHard(sink) : Math.abs(s.bank) >= 15 ? "One wing was too low." : "That ground was too steep or wet to land on.");
       else {
         // Not a safe place: the co-pilot bounces us back up.
         s.onGround = false;
@@ -2374,7 +2379,7 @@ export class FlightSession {
       return;
     }
     if (this.d.crashes && (sink > 900 || Math.abs(s.bank) > 25)) {
-      this.crash();
+      this.crash(sink > 900 ? this.tooHard(sink) : "One wing was too low.");
       return;
     }
     this.d.audio.sfx("chirp");
@@ -2402,8 +2407,14 @@ export class FlightSession {
     this.onLanded({ airport: near.r.airport, stars, landing, from, distanceNm: from ? distance(from, near.r.airport) / NM : 0 });
   }
 
-  private crash(): void {
+  private tooHard(sink: number): string {
+    return `Too hard: coming down at ${(Math.round(sink / 50) * 50).toLocaleString("en-US")} feet a minute. Ease back on the stick just before the wheels touch.`;
+  }
+
+  /** `why`: said on the card afterwards, in words the pilot can use next time. */
+  private crash(why = ""): void {
     if (this.phase === "crashed") return;
+    this.crashWhy = why;
     this.setPhase("crashed");
     this.crashTimer = 3.5;
     this.crashAsked = false;
@@ -2425,7 +2436,7 @@ export class FlightSession {
       if (this.crashAsked) return;
       this.crashAsked = true;
       this.stopFor(true);
-      this.onCrashed(this.nearestAirport());
+      this.onCrashed(this.nearestAirport(), this.crashWhy);
       return;
     }
     this.d.audio.startEngine(this.engineKind);
@@ -2943,6 +2954,37 @@ export class FlightSession {
     return { h: runwayHeight(near, 0), known: false };
   }
 
+  private knots(): number {
+    return Math.round(indicated(this.s.speed, this.s.alt) / KT);
+  }
+  /** The speed to land at, as the pilot is told it. */
+  private landingKnots(): number {
+    return Math.round(this.p.vapp / KT / 5) * 5;
+  }
+
+  /**
+   * Wheels down and gently onto good ground, but far too fast: the wings still carry the playne, so it skips off again,
+   * and the pilot hears why. (It was a crash with nothing said: owner, 29 Dec 2026, F-16 on a highway.)
+   */
+  private skipsOff(sink: number, overRunway: boolean): boolean {
+    const s = this.s;
+    if (sink > 900 || Math.abs(s.bank) > 15 || !(overRunway || this.airportGrounds(s) || this.fieldOk(s))) return false;
+    s.onGround = false;
+    s.alt += 0.3;
+    s.vs = 1.5;
+    s.gamma = Math.asin(Math.min(0.3, 1.5 / Math.max(s.speed, 1))) / DEG;
+    this.d.audio.sfx("chirp");
+    this.tooFastToLand();
+    return true;
+  }
+  private tooFastAt = -99;
+  private tooFastToLand(): void {
+    if (this.time - this.tooFastAt < 12) return;
+    this.tooFastAt = this.time;
+    this.d.hud.toast(`Too fast to land: ${this.knots()} knots. Slow to about ${this.landingKnots()}`, "info");
+    void this.say(LINES.tooFast);
+  }
+
   /**
    * Ground found above the playne at touchdown: did it load in like that (it is above where the playne was a moment ago
    * too), or did the playne fly into something standing there (a building, a bank)?
@@ -2959,7 +3001,7 @@ export class FlightSession {
    * may be a coarse map piece metres off the real ground: no crash on it, but no sinking
    * through it either).
    */
-  private strike(read: GroundRead): void {
+  private strike(read: GroundRead, why: string): void {
     const s = this.s;
     // With crashes on, hitting the ground (at the height the "above ground" figure shows) is a
     // crash. The one exception: the first 8 s after the playne was put somewhere new (a start, a
@@ -2968,7 +3010,7 @@ export class FlightSession {
     // "known" ground made crashes impossible on the iPad, where the map under a fast playne is
     // rarely known in time: owner.)
     if (this.phase === "free" && strikeCrashes({ crashes: !!this.d.crashes, known: read.known, sincePlacedS: this.time - this.placedAt })) {
-      this.crash();
+      this.crash(why);
       return;
     }
     s.onGround = false;
@@ -2979,12 +3021,12 @@ export class FlightSession {
   }
 
   /** Remember the last touchdown for the performance numbers (what the ground was). */
-  private noteTouch(kind: "landing" | "strike", read: GroundRead, sinkFpm: number): void {
+  private noteTouch(kind: "landing" | "strike", read: GroundRead, sinkFpm: number, jumpM: number): void {
     const under = this.runwayUnder(this.s);
     const ro = this.runwayOffset;
     const rw = under ? ` runway ${under.r.airport.code}${under.r.measured ? " measured" : ""} off ${ro.off.toFixed(1)}${ro.known ? " seen" : ""}` : "";
     const t = new Date();
-    this.lastTouch = `${kind} ${t.getHours()}:${String(t.getMinutes()).padStart(2, "0")} ground ${read.known ? "known" : "about"}${rw}, sink ${Math.round(sinkFpm)} fpm`;
+    this.lastTouch = `${kind} ${t.getHours()}:${String(t.getMinutes()).padStart(2, "0")} ground ${read.known ? "known" : "about"}${rw}, sink ${Math.round(sinkFpm)} fpm, ${this.knots()} kt, wheels ${this.s.gearDown || this.ac.shape.fixedGear ? "down" : "up"}, ground ${jumpM.toFixed(1)} m above`;
   }
 
   /** The ground under the playne now, and the last touchdown (performance numbers). */

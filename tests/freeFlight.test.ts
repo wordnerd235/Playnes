@@ -73,7 +73,7 @@ const groundAt = (p: { lat: number; lon: number }): number => {
 async function free(plane: string, code: string, o: Options = {}) {
   clock = 0;
   const said: string[] = [], toasts: string[] = [], sounds: string[] = [], flashed: string[] = [];
-  const did = { landed: [] as FreeLanding[], arrived: [] as string[], crashed: [] as string[], field: [] as [string, boolean][], takeoffs: [] as string[] };
+  const did = { landed: [] as FreeLanding[], arrived: [] as string[], crashed: [] as string[], why: [] as string[], field: [] as [string, boolean][], takeoffs: [] as string[] };
   const state = { roll: 0, pitch: 0, throttle: 0, brake: 0, throttleTouched: false, slide: 0 };
   let press: (e: ControlEvent) => void = () => {}, map: { pick(a: Airport | null): void; close(): void } | null = null, shown = {} as HudData, routeShown = true;
   const controls = {
@@ -102,7 +102,7 @@ async function free(plane: string, code: string, o: Options = {}) {
   f.onArrived = (a) => did.arrived.push(a.code);
   f.onFieldStop = (a, earned) => did.field.push([a.code, earned]);
   f.onTakeoff = (c) => (did.takeoffs.push(c), did.takeoffs.length === 1 ? 10 : 0);
-  if (!o.noCard) f.onCrashed = (a) => did.crashed.push(a.code);
+  if (!o.noCard) f.onCrashed = (a, why) => (did.crashed.push(a.code), did.why.push(why));
   await f.start();
   const inside = f as unknown as Inside;
   /** Fly on for a while (or until `until`), with this pilot. */
@@ -658,12 +658,13 @@ describe("the Chinook", () => {
 });
 
 describe("touching down away from a runway, crashes on (owner, 29 Dec 2026: every F-16 landing was a crash)", () => {
+  let why = "", told = 0;
   /** Down onto open ground near Myrtle Beach like a person does it: some power still on, a gentle descent held with the stick. */
-  const down = async (id: string, power: number, o: { pop?: number; behind?: boolean; gear?: boolean; kt?: number } = {}) => {
+  const down = async (id: string, power: number, o: { pop?: number; behind?: boolean; gear?: boolean; over?: number; vs?: number } = {}) => {
     const t = await free(id, "TRI", { crashes: true }), a = airportByCode("MYR");
     t.onFinal(a, 1500);
     Object.assign(t.in.s, destination(t.in.s, 200, 9000));
-    Object.assign(t.in.s, { alt: groundAt(t.in.s) + 15, gearDown: o.gear ?? true, ...(o.kt ? { speed: o.kt * KT } : {}) });
+    Object.assign(t.in.s, { alt: groundAt(t.in.s) + 15, gearDown: o.gear ?? true, ...(o.over ? { speed: t.in.p.vapp * o.over } : {}) });
     let popped: { lat: number; lon: number } | null = null, touched = false;
     // (A map piece loading in higher under the playne; or, `behind` false, something standing just ahead.)
     (t.f as unknown as { d: { world: { groundFix: unknown } } }).d.world.groundFix = (p: { lat: number; lon: number }) =>
@@ -672,9 +673,12 @@ describe("touching down away from a runway, crashes on (owner, 29 Dec 2026: ever
       if (s.onGround) touched = true;
       if (o.pop && !popped && t.agl() < 5) popped = { lat: s.lat, lon: s.lon };
       t.state.throttle = touched ? 0 : power;
-      t.state.pitch = touched ? 0 : Math.max(-1, Math.min(1, ((o.kt ? -4 : -1.4) - s.vs) * 0.15));
+      t.state.pitch = touched ? 0 : Math.max(-1, Math.min(1, ((o.vs ?? -1.4) - s.vs) * 0.15));
     }, () => t.in.phase === "crashed" || (touched && t.in.s.speed < 5));
     const r = { crashed: t.in.phase === "crashed", touched };
+    if (r.crashed) await t.run(6, undefined, () => t.did.why.length > 0);
+    why = t.did.why[0] ?? "";
+    told = t.toasts.filter((x) => x.startsWith("Too fast to land")).length;
     t.f.destroy();
     return r;
   };
@@ -685,8 +689,18 @@ describe("touching down away from a runway, crashes on (owner, 29 Dec 2026: ever
     expect((await down("f16", 0.3, { pop: 9, behind: true })).crashed).toBe(false);
     expect((await down("f16", 0.3, { pop: 9 })).crashed).toBe(true);
   }, 60_000);
-  it("wheels up, or far too fast, is still a crash", async () => {
+  it("wheels up, or coming down hard, is still a crash, and the card says why", async () => {
     expect((await down("f16", 0.3, { gear: false })).crashed).toBe(true);
-    expect((await down("f16", 0.9, { kt: 330 })).crashed).toBe(true);
+    expect(why).toBe("The wheels were still up.");
+    expect((await down("f16", 0.9, { over: 2.2, vs: -12 })).crashed).toBe(true);
+    expect(why).toMatch(/^Too fast to land: 3\d\d knots\. Slow to about 150 first\.$/);
+    expect((await down("f16", 0.2, { vs: -9 })).crashed).toBe(true);
+    expect(why).toMatch(/^Too hard: coming down at /);
+  }, 60_000);
+  // Owner, 29 Dec 2026: "Not sure why this was a crash" (on a highway, 294 feet a minute; the crash itself hides the speed).
+  it.each(["f16", "g700", "pc12"])("%s: gently down but far too fast: it skips off and says so, no crash", async (id) => {
+    const r = await down(id, 0.6, { over: 1.75 });
+    expect(r.crashed).toBe(false);
+    expect(told).toBeGreaterThan(0);
   }, 60_000);
 });
