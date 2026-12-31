@@ -16,11 +16,69 @@
     <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
     <title>Playnes</title>
+    <!-- Works without the game's own style file, so the page is never white, and never shows the "turn sideways"
+         message by mistake (owner's iPhone, 30 Dec 2026: after iOS had stopped the game it reopened the page, whose
+         files didn't load, and nothing tried again). -->
+    <style>
+      html, body { background: #1d5d9b; }
+      #rotate-note { display: none; }
+      #boot-note { position: fixed; inset: 0; z-index: 60; display: grid; place-content: center; justify-items: center; gap: 22px; padding: 30px; background: #1d5d9b; color: #fff; font: 800 24px system-ui, sans-serif; text-align: center; }
+      #boot-note[hidden] { display: none; }
+      #boot-note button { font: inherit; padding: 14px 34px; border: 0; border-radius: 999px; background: #fff; color: #1d5d9b; }
+    </style>
+    <script>
+      // Before anything else: when a file of the game doesn't arrive, ask for the page afresh and try again.
+      (function () {
+        var KEY = "playnes-boot", WAITS = [800, 2500, 6000], going = false;
+        var tries = function () { try { return +(sessionStorage.getItem(KEY) || 0); } catch (e) { return WAITS.length; } };
+        var note = function (text, button) {
+          var n = document.getElementById("boot-note");
+          if (!n) return document.addEventListener("DOMContentLoaded", function () { note(text, button); }, { once: true });
+          n.firstElementChild.textContent = text;
+          n.lastElementChild.hidden = !button;
+          n.hidden = false;
+        };
+        var again = function () {
+          // (An older copy of the page, kept by the browser, names files a newer version no longer has.)
+          var go = function () { location.reload(); };
+          fetch(location.href, { cache: "reload" }).then(go, go);
+        };
+        window.playnesTryAgain = function () {
+          if (going) return;
+          going = true;
+          var n = tries();
+          if (n >= WAITS.length) return note("The game didn't load. Check the internet connection, then try again.", true);
+          try { sessionStorage.setItem(KEY, n + 1); } catch (e) {}
+          note("One moment, loading the game again...", false);
+          setTimeout(again, WAITS[n]);
+        };
+        window.playnesStarted = function () {
+          clearTimeout(slow);
+          try { sessionStorage.removeItem(KEY); } catch (e) {}
+          var n = document.getElementById("boot-note");
+          if (n) n.hidden = true;
+        };
+        addEventListener("error", function (e) {
+          var t = e.target;
+          if (!window.playnes && t && (t.tagName === "SCRIPT" || t.tagName === "LINK") && /\/assets\//.test(t.src || t.href || "")) window.playnesTryAgain();
+        }, true);
+        // (A part of the game that didn't arrive while it starts. Later on, main.ts decides.)
+        addEventListener("vite:preloadError", function () { if (!window.playnes) window.playnesTryAgain(); });
+        var slow = setTimeout(function () { if (!going) note("Still loading the game...", true); }, 20000);
+        addEventListener("click", function (e) {
+          if (!e.target.closest || !e.target.closest("#boot-note button")) return;
+          try { sessionStorage.removeItem(KEY); } catch (x) {}
+          note("One moment, loading the game again...", false);
+          again();
+        });
+      })();
+    </script>
   </head>
   <body>
     <div id="world"></div>
     <div id="app"></div>
-    <div id="rotate-note">Turn the iPad sideways to fly ✈️</div>
+    <div id="rotate-note">Turn your screen sideways to fly ✈️</div>
+    <div id="boot-note" hidden><div></div><button type="button">Try again</button></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

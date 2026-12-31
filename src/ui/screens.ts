@@ -42,6 +42,7 @@ export interface ScreenHost {
   saveSettings(reloadWorld: boolean): void;
   startMission(m: Mission): void;
   freeSave: FreeSnapshot | null;
+  readonly stoppedLast?: boolean;
   clearFreeSave(): void;
   completeLesson1(): void;
   /** Grown-up settings: the Google-mode speed test (see game/speedTest.ts). */
@@ -295,7 +296,7 @@ export class Screens {
         h("div.home-grid", {}, [
           card("school", ICONS.school, "Flight School", nextLesson ? `Next: ${nextLesson.title}` : "All done! ⭐", () => this.school()),
           card("charter", ICONS.map, "Charter Flights", p.graduated ? "Fly passengers" : "Fly passengers", () => this.charters()),
-          card("free", ICONS.compass, "Free Flight", this.host.freeSave ? "Keep flying or pick an airport" : "Explore the map", () => this.freeFlight()),
+          card("free", ICONS.compass, "Free Flight", this.host.freeSave ? (this.host.stoppedLast ? "Your last flight stopped, but it's saved. Keep flying!" : "Keep flying or pick an airport") : "Explore the map", () => this.freeFlight()),
           card("hangar", ICONS.plane, "Hangar", `${plane.maker} ${plane.model}`, () => this.hangar()),
         ]),
         this.host.worldKind === "basic"

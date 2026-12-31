@@ -2,6 +2,7 @@
 // Both draw the bundled cartoon map tiles, so they work offline and in every world mode.
 
 import { AIRPORTS, areaAt, LANDMARKS, playableAreas, playableBounds, type Airport } from "../data/airports.ts";
+import { deviceClass } from "../world/device.ts";
 import { pad } from "../input/pad.ts";
 
 /** The big map's own zoom for positions (tiles are drawn at whatever zoom suits the view). */
@@ -28,7 +29,8 @@ class TileCache {
   private imgs = new Map<string, HTMLImageElement>();
   /** Tiles that don't exist (outside the detailed area): drawn from a coarser tile instead. */
   private missing = new Set<string>();
-  private static readonly MAX = 160;
+  /** (Phones hold less, and have smaller screens to fill: a quarter of a megabyte each, and a long flight fills it.) */
+  private readonly most = deviceClass() === "phone" ? 90 : 160;
   /** The widest pictures stay: there is always something to draw while the sharper ones load. */
   private static readonly KEEP_Z = 4;
   get(z: number, x: number, y: number, onload: () => void): HTMLImageElement | null {
@@ -49,7 +51,7 @@ class TileCache {
       img.src = `./world/tiles/${key}.webp`;
     }
     this.imgs.set(key, img);
-    if (this.imgs.size > TileCache.MAX) {
+    if (this.imgs.size > this.most) {
       for (const [oldest, old] of this.imgs) {
         if (parseInt(oldest, 10) <= TileCache.KEEP_Z) continue;
         old.onload = null;

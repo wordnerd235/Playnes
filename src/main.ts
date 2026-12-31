@@ -12,6 +12,8 @@ import { applyPageSize } from "./ui/pageSize.ts";
 import { Audio } from "./audio/audio.ts";
 import { FlightSession, type FlightResult, type FreeLanding, type FreeSnapshot, type Mission } from "./game/flight.ts";
 import { charterKey, charterPlaneAt, charterRewards, freeLandingRewards, landedBefore, landingRewards, loadProgress, recordLanding, REWARDS, ringRewards, takeoffBonus, total, requestPersistence, saveProgress, type Progress, type Reward } from "./game/progress.ts";
+import { noteGlLost } from "./engine/three/glCare.ts";
+import { flightOver, noteFlying, stoppedFlight, stoppedText } from "./game/stopped.ts";
 import { googleKey, ionToken, loadSettings, resolveWorld, saveSettings, SPEED_TEST_PLANE, speedTestSettings, type Settings } from "./game/settings.ts";
 import { Controls } from "./input/controls.ts";
 import { destination, distance } from "./sim/geo.ts";
@@ -156,10 +158,16 @@ class Game implements ScreenHost {
     void this.audio.init();
     setGraphicsRecoveredHandler((msg) => this.hud.toast(msg, "info"));
     this.showMenuPicture(true);
+    // Did the device stop the last flight for the memory it held? Then the map holds less from now on, as after a graphics reset.
+    const stopped = stoppedFlight();
+    if (stopped) noteGlLost(stoppedText(stopped));
+    this.stoppedLast = !!stopped;
     this.screens.title(() => void this.begin());
     // (The map gets ready behind the title already: less waiting, or none, after "Tap to fly!".)
     if (__TEST3__) (this.worldReady = this.loadWorld()).catch(() => {});
+    window.addEventListener("pagehide", flightOver);
     document.addEventListener("visibilitychange", () => {
+      if (document.hidden) flightOver();
       if (document.hidden && this.flight && !this.flight.paused) this.togglePause();
       // iPadOS lets go of the screen wake lock when the game is hidden: ask again on return.
       if (!document.hidden) this.keepAwake();
@@ -205,6 +213,8 @@ class Game implements ScreenHost {
     this.say(LINES.welcome);
     this.screens.home();
   }
+  /** The device stopped the last flight (the home screen says it is saved), until the next one begins. */
+  stoppedLast = false;
 
   /** The map loading since the title screen (Test3). */
   private worldReady: Promise<void> | null = null;
@@ -485,6 +495,7 @@ class Game implements ScreenHost {
       if (!this.speedTesting && now - this.lastFreeSave > 5000) {
         this.lastFreeSave = now;
         this.storeFreeSave(this.flight.snapshot());
+        if (!document.hidden) this.leaveNote();
       }
       return;
     }
@@ -932,7 +943,19 @@ class Game implements ScreenHost {
     }
   }
 
+  private flownSince = 0;
+  /** Phones and iPads: "a flight is on", with what the map holds (stopped.ts). */
+  private leaveNote(): void {
+    if (navigator.maxTouchPoints <= 1) return;
+    this.flownSince ||= Date.now();
+    this.stoppedLast = false;
+    const held = (this.world?.engine as { glLostDetail?: () => string } | undefined)?.glLostDetail?.() ?? "";
+    noteFlying({ from: this.flownSince, t: Date.now(), d: `${this.progress.selectedPlane}, ${held || this.world?.kind}` });
+  }
+
   private endFlight(): void {
+    this.flownSince = 0;
+    flightOver();
     this.perfEl?.remove();
     this.perfEl = null;
     if (this.flight && !this.speedTesting) this.storeFreeSave(this.flight.snapshot());
@@ -1189,6 +1212,12 @@ if (__ENGINE__ === "three") applyPageSize(loadSettings().uiSize);
 fillStandaloneScreen();
 const game = new Game();
 (window as unknown as { playnes: Game }).playnes = game;
+const page = window as unknown as { playnesStarted?: () => void; playnesTryAgain?: () => void };
+page.playnesStarted?.();
+// A part of the game that isn't there any more (a new version came out while this page was open): start the new one.
+window.addEventListener("vite:preloadError", () => {
+  if (!game.flight && navigator.onLine) page.playnesTryAgain?.();
+});
 
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
   const keepFiles = () => {

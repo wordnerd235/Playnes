@@ -24,6 +24,14 @@ and the model section of `docs/SETUP.md`.
   - *F-16 "impossible to land, instant crash when the wheels touch"* (owner, 29 Dec, photo near Myrtle Beach: "last: strike, sink 0 fpm"): away from an airport's main runway a touchdown only counted as a landing with the power under 25%, and the
     F-16 carries 17-25% on the approach, so a gentle touchdown was "flew into the ground". Now wheels down and slower than 1.6 x approach speed is a landing whatever the power (`flight.ts` "touchdown", `ground.ts`); open ground takes 900 ft a minute like
     a runway (was 700); a map piece loading in higher under the wheels isn't a crash (`groundPopped`), a building still is. Tests: "touching down away from a runway" in `tests/freeFlight.test.ts`, every playne.
+  - *iPhone stopped the game on a long flight, 30 Dec, not deployed yet* (owner, 1bec9e1: "crashed after a long flight from TRi to biltmore house. Went white screen that said tilt iPad to play and wouldn't restart"). Two faults.
+    (1) iOS closed the page (its memory, most likely; not seen here). NOT a leak: 112 km on a stand-in for Google's map (`tools/longflight/`, made-up ground, no Google opening) levels off in 2 minutes. Phones now keep 100 MB of map pieces
+    nobody needs any more instead of 150 (`keepBytes` in google.ts; same pieces on screen, same detail, same downloads) and 90 minimap pictures instead of 160. The scraps helper costs nothing measurable. (2) The page iOS opened again got
+    neither style nor code (white, and then the turn-sideways text always shows; probably an older copy of the page naming files a newer version had replaced), and nothing tried again. `index.html` now asks for the page afresh, 3 times, then shows a
+    button; `vite:preloadError` does the same when a version came out while the page was open. A flight leaves a note every 5 s (`src/game/stopped.ts`); still there at the start = the device stopped it: logged with the graphics resets
+    (performance numbers, settings), the map holds 20% less for 5 days, and the Free Flight card says the flight is saved. Check: `tools/smoke-restart.cjs`.
+  - *Google refused this machine from 30 Dec*: the key now answers only requests from the game's website (403 "Permission denied on the service" otherwise; made-up keys give 400). Browser checks on the real map need the owner's word:
+    asked for a second key for testing, without the website rule. Don't send the website's address from here to get round it.
   - *Live since 1bec9e1: why it was a crash* (owner, F-16 gently onto a highway, "last: strike, sink 294 fpm", then a safe landing at the next try): most likely over 240 knots (1.6 x approach speed; 50% power or more
     gets there with the wheels down); the crash sets the speed to 0, so nothing showed it. Now a gentle touchdown that is too fast skips off again (`skipsOff`), a warning comes below 100 m, the crash card says why (`crash(why)`), and
     the performance numbers' "last:" line has the speed, the wheels and how far the ground sat above. (Real Google ground not tried for this: Google answered 403 "Permission denied" to this machine from 30 Dec; the owner's own map works.)
@@ -1326,6 +1334,7 @@ and the model section of `docs/SETUP.md`.
   drifted after a chat summary, 22 Dec 2026). Details for each are in
   the dated entries above.
   *Test3 on the iPad (new models):*
+  - [ ] You: the long flight from Tri-Cities to the Biltmore House on the iPhone again: does it get there? If it stops, does the game come back by itself, with your flight saved?
   - [ ] You: land the F-16 gently, on a runway and in an open field, with some power still on: is it a landing now, not a crash?
   - [ ] You: the cockpit screens, dials, clocks and compasses now show your real flight, in all 17: look round a few cockpits (LB / RB or pinch to zoom in). Anything wrong, hard to read, or
         slower than before?

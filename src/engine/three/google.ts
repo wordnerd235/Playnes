@@ -3,6 +3,7 @@
 // the photos are shown unlit (the sun is baked into them) at a brightness that matches the
 // atmosphere's sunlight. Attribution (Google's logo and the data credits) is required.
 
+import { deviceClass } from "../../world/device.ts";
 import { tryAgain } from "./tryAgain.ts";
 import { Material, Matrix4, MeshBasicMaterial, Raycaster, Sphere, Vector3, type Mesh, type Object3D, type PerspectiveCamera, type WebGLRenderer } from "three";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
@@ -63,9 +64,18 @@ export class GoogleTiles {
   /** Less than 1 after a graphics reset on this device (glCare.ts). */
   share = 1;
 
+  /**
+   * Pieces nobody needs any more are kept up to this. Phones: half, not three quarters. A flight fills it within minutes
+   * with ground long behind the playne, and iOS closes a page that holds too much (owner's iPhone, 30 Dec 2026, a long flight
+   * from Tri-Cities to the Biltmore House). What the view needs may still take all of it, so nothing gets less sharp.
+   */
+  private keepBytes(mb: number): number {
+    return mb * (deviceClass() === "phone" ? 0.5 : 0.75) * 1e6;
+  }
+
   /** Change how much of the map may be kept in memory (MB). */
   setCacheMB(mb: number): void {
-    this.tiles.lruCache.minBytesSize = mb * 0.75 * 1e6;
+    this.tiles.lruCache.minBytesSize = this.keepBytes(mb);
     this.tiles.lruCache.maxBytesSize = mb * 1e6;
     (this.unload as unknown as { bytesTarget: number }).bytesTarget = this.gpuKeepBytes(mb);
   }
@@ -82,7 +92,7 @@ export class GoogleTiles {
     this.unload = new UnloadTilesPlugin({ delay: 2000, bytesTarget: this.gpuKeepBytes(cacheMB) });
     tiles.registerPlugin(this.unload);
     this.pace = new MapPace(tiles, (this.unload as unknown as { lruCache: ConstructorParameters<typeof MapPace>[1] }).lruCache);
-    tiles.lruCache.minBytesSize = cacheMB * 0.75 * 1e6;
+    tiles.lruCache.minBytesSize = this.keepBytes(cacheMB);
     tiles.lruCache.maxBytesSize = cacheMB * 1e6;
     // Spread tile work over frames (phones and iPads: 1 parse per frame).
     const mobile = navigator.maxTouchPoints > 1;
