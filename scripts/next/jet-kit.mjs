@@ -80,9 +80,10 @@ const WHEELS = {
  * trail behind it on an arm. z: the wheels; cut: where the flap starts, as a part of the wing's chord.
  *   PC-24: Pilatus's own side view (leg 0.45 m ahead of the wheels, wheelbase 7.1 m). HondaJet: Honda's three-view (wheels
  *   6.77 m from the nose, wing 0.25 m and engines 0.35 m further back than they were here).
+ * fold: how the leg lies when up (degrees above level, and leaning forward), where the search below leaves a wheel out of the wing.
  */
 const LEGS = {
-  pc24: { arm: 0.46, cut: 0.77 }, pc12: { arm: 0.36 }, phenom100: { arm: 0.32 }, phenom300: { arm: 0.48, z: 0.1, cut: 0.78 }, latitude: { arm: 0.36 },
+  pc24: { arm: 0.46, cut: 0.77 }, pc12: { arm: 0.36, fold: [-12, 0.15] }, phenom100: { arm: 0.32 }, phenom300: { arm: 0.48, z: 0.1, cut: 0.78 }, latitude: { arm: 0.36 },
   hondajet: { arm: 0.3, z: -0.5, wing: -0.25, engines: -0.35 }, challenger3500: { arm: 0.38 }, praetor600: { arm: 0.38 }, falcon8x: { arm: 0.42 },
   g650er: { arm: 0.5, z: 0.3, cut: 0.8 }, g700: { arm: 0.5, z: 0.3, cut: 0.8 }, global8000: { arm: 0.52, z: 0.4, cut: 0.8 },
 };
@@ -1493,6 +1494,7 @@ export function buildJet(ac, kit, S) {
         const sc = foldScore(P, pts, u, cand) + Math.abs(deg) * 0.01 + fwd * 0.5;
         if (sc < best) { best = sc; w = cand; }
       }
+      if (LEG.fold) { const [deg, fwd] = LEG.fold; w = V(-side * Math.cos(deg * DEG), Math.sin(deg * DEG), fwd).normalize(); }
       const axis = u.clone().cross(w).normalize();
       rig.retractDeg[name] = +((Math.acos(u.dot(w)) * 180) / Math.PI).toFixed(1);
       const parts = [

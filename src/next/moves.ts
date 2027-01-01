@@ -509,7 +509,7 @@ function walker(): (m: WalkMoment) => Figure {
     const body: Body = { hip: back, yaw, scale: k, lean, headPitch: m.headPitch, feet: [L.p, R.p], toes: [L.toe, R.toe], hands, swing: [swings[0], swings[1]], tuck, look };
     // Round what the head would meet (the ceiling's curve, a door frame, a headrest).
     if (m.cabin.room) {
-      const soon: Body = { ...body, hip: [back[0] + vx * 0.11, back[1], back[2] + vz * 0.11] };
+      const soon: Body = { ...body, yaw: yaw + turning * 0.11, hip: [back[0] + vx * 0.11, back[1], back[2] + vz * 0.11] };
       const to = (goal = clearHead(m.cabin.room, headOf(soon, m.hat), away, k, undefined, goal)), w = q(14), n = q(16); // (where it is about to be: moving aside takes a moment)
       // (Twice smoothed: two ways round a door frame are often equally good, and it must not dart between them.)
       drift = { lean: mix(drift.lean, to.lean, w), roll: mix(drift.roll, to.roll, w), sink: mix(drift.sink, to.sink, w) };
@@ -709,11 +709,11 @@ function sit(m: SeatMove): Script {
     // second leg comes over. (Numbers found by trying thousands against every cockpit.)
     const over1 = (p: V3, q: V3): V3 => [mix(p[0], q[0], 0.35), floor + 0.537 * k, hip[2] + 0.237 * k];
     const H = (side: number, up: number, fwd: number): V3 => at3(hip[0] - sd * gap * side, hip[1] + up * k, hip[2] + fwd);
-    const H3 = H(0.25, 0.363, -0.25), H4 = H(0.135, 0.164, 0.016), H5 = H(0.135, 0.163, -0.032), H6 = H(0, 0.028, 0);
-    const wait: V3 = [mix(o[0], hip[0], 0.008), o[1] + 0.342 * k, o[2] + 0.27 * k], Y3 = sd * 68, Y4 = sd * 42.4, Y5 = sd * 41.7;
+    const H3 = H(0.4, 0.363, -0.25), H4 = H(0.135, 0.164, 0.016), H5 = H(0.135, 0.163, -0.032), H6 = H(0, 0.028, 0);
+    const wait: V3 = [mix(o[0], hip[0], 0.008), o[1] + 0.342 * k, o[2] + 0.27 * k], Y3 = sd * 50, Y4 = sd * 55, Y5 = sd * 55;
     out.push({ t: 0.22, hip: h1, yaw: sd * 20, lean: under(h1[1], roof, m, 0.1), ...both(n, n0), lift: 0.06 });
-    out.push({ t: 0.33, hip: h2, yaw: sd * 42, lean: under(h2[1], roof, m, 0.12), ...both(n, o), lift: 0.06 });
-    out.push({ t: 0.48, hip: H3, yaw: Y3, lean: under(H3[1], roof, m, 0.42), ...both(n, o), ...lap(H3, Y3, k, under(H3[1], roof, m, 0.42)), sit: 0.1 });
+    out.push({ t: 0.33, hip: h2, yaw: sd * 10, lean: under(h2[1], roof, m, 0.12), ...both(n, o), lift: 0.06 });
+    const l3 = under(H3[1], roof, m, 0.42); out.push({ t: 0.48, hip: H3, yaw: Y3, lean: l3, ...both(n, o), ...lap(H3, Y3, k, l3), sit: 0.1 });
     out.push({ t: 0.58, hip: H4, yaw: Y4, lean: under(H4[1], roof, m, 0.12), ...both(over1(n, a1), o), ...lap(H4, Y4, k, under(H4[1], roof, m, 0.12)), sit: 0.3, lift: 0.02 });
     out.push({ t: 0.68, hip: H5, yaw: Y5, lean: under(H5[1], roof, m, 0.12), ...both(a1, wait), ...lap(H5, Y5, k, under(H5[1], roof, m, 0.12)), sit: 0.4, lift: 0.02 });
     out.push({ t: 0.79, hip: H6, yaw: 0, lean: under(H6[1], roof, m, -0.3), ...both(mix3(a1, endNear, 0.5), over1(o, a2)), ...lap(H6, 0, k, under(H6[1], roof, m, -0.3)), sit: 0.5, lift: 0.02 });

@@ -6,6 +6,7 @@
 // runway names: crowd-sourced data had inconsistent CLT runway names (see docs/GAME_PLAN.md §15).
 
 import { distance, type LatLon } from "../sim/geo.ts";
+import { DISPLACED_FT } from "./displaced.ts";
 import US_AIRPORTS from "./usAirports.json" with { type: "json" };
 
 export interface RunwayEnd extends LatLon {
@@ -14,6 +15,8 @@ export interface RunwayEnd extends LatLon {
   /** How the tower says it, e.g. "two three". */
   spoken: string;
   elevFt: number;
+  /** Landing starts this far past the end, feet (a displaced threshold; none at most runways). */
+  displacedFt?: number;
 }
 
 export interface Runway {
@@ -218,6 +221,7 @@ for (const a of CORE_AIRPORTS) a.state ??= CORE_STATE[a.code];
  * states (src/data/usAirports.json, built by scripts/world/build-airports.mjs from OurAirports).
  */
 export const ALL_AIRPORTS: Airport[] = [...CORE_AIRPORTS, ...(US_AIRPORTS as Airport[]).filter((a) => !CORE_AIRPORTS.some((c) => c.code === a.code))];
+for (const a of ALL_AIRPORTS) for (const e of a.runway.ends) e.displacedFt = DISPLACED_FT[`${a.code}/${e.id}`];
 
 /**
  * The airports you can fly to in the current map: all of them where the map covers the whole

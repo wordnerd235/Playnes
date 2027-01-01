@@ -16,7 +16,11 @@ const NM = 1852;
 const DEG = Math.PI / 180;
 
 /** Aiming point, metres past the threshold (the 1,000 ft markers). */
-export const AIM = 305;
+const AIM = 305;
+/** Where landing starts at this runway end, metres past it (0 at most). */
+export const landingStart = (e: RunwayEnd) => (e.displacedFt ?? 0) * FT;
+/** The aiming point at this end, metres past the runway's end. */
+export const aimAt = (e: RunwayEnd) => AIM + landingStart(e);
 /** The normal glide path, degrees. */
 export const GLIDE = 3;
 /** The steepest one we plan (Aspen's and Eagle's real approaches are steep too). */
@@ -73,27 +77,29 @@ export function glideNeeded(a: Airport, end: RunwayEnd, other: RunwayEnd, from: 
   if (hills === NO_HILLS) return 0;
   const back = (bearing(end, other) + 180) % 360;
   const rise = end.elevFt * FT - fieldOf(a);
+  const aim = aimAt(end);
   let need = 0;
   // (The square nearest the runway isn't asked: it holds the runway itself and what stands beside it.)
   for (let d = 1200; d <= from; d += 100) {
     // Clearance: 10 m near the runway to 60 m two miles out.
-    const top = hills(destination(end, back, d - AIM)) - rise + clamp((d - 800) * 0.02, 10, 60);
+    const top = hills(destination(end, back, d - aim)) - rise + clamp((d - 800) * 0.02, 10, 60);
     need = Math.max(need, Math.atan2(top, d) / DEG);
   }
   return need;
 }
 
 /** The way in: the runway end facing our course if the way to it is clear, else the other end, a shorter or a steeper approach. */
-export function planApproach(a: Airport, course: number, p: Perf, hills: Hills): ApproachPlan {
+export function planApproach(a: Airport, course: number, p: Perf, hills: Hills, id?: string): ApproachPlan {
   const first = pickEnd(a, course);
   const full = approachLength(p);
+  const room = id ? landingNeeded(id, p, fieldOf(a)) * SPARE : 0;
   let best: (ApproachPlan & { cost: number }) | null = null;
   for (const [k, e] of [first, { end: first.other, other: first.end }].entries()) {
     for (const share of [1, 0.85, 0.7, 0.6]) {
       const from = full * share;
       const need = glideNeeded(a, e.end, e.other, from, hills);
       const glide = clamp(need, GLIDE, STEEPEST);
-      const cost = (glide - GLIDE) * 1.2 + Math.max(0, need - STEEPEST) * 10 + (1 - share) * 4 + k * 0.8;
+      const cost = (glide - GLIDE) * 1.2 + Math.max(0, need - STEEPEST) * 10 + (1 - share) * 4 + k * 0.8 + (landingStart(e.end) && a.runway.lengthFt * FT - landingStart(e.end) < room ? 8 : 0);
       if (!best || cost < best.cost - 1e-6) best = { end: e.end, other: e.other, from, glide, cost };
     }
   }
@@ -204,6 +210,29 @@ export function planDeparture(a: Airport, course: number | null, p: Perf, hills:
 
 const runs = new Map<string, number>();
 
+const landings = new Map<string, number>();
+/** Room to spare when landing starts part way along (the F-16 rolled 30 m off the end at New Bern without it). */
+const SPARE = 1.08;
+
+/** Runway a playne needs for landing alone, from where landing starts, metres. */
+export function landingNeeded(id: string, p: Perf, elev: number): number {
+  const high = Math.round(Math.max(0, elev) / 250) * 250;
+  const key = `${id}@${high}`;
+  const had = landings.get(key);
+  if (had !== undefined) return had;
+  // Down about 500 m in (further in a fast jet), then braking.
+  const s = createState({ lat: 37, lon: -95, alt: high, heading: 0, flaps: 3, gearDown: true });
+  s.speed = p.vapp / Math.sqrt(Math.exp(-high / 9300));
+  let roll = 0;
+  for (let t = 0; t < 120 && s.speed > 4; t += 1 / 30) {
+    step(s, { targetBank: 0, targetVs: 0, throttle: 0, brake: t > 1.5 ? 0.7 : 0, rotate: false, groundHeading: 0, spoilers: 1, reverse: s.speed > 20 }, p, { groundHeight: high }, 1 / 30);
+    roll += s.speed / 30;
+  }
+  const need = 300 + p.vapp * 6 + roll;
+  landings.set(key, need);
+  return need;
+}
+
 /** Runway a playne needs at a field this high (m above the sea): the longer of taking off and landing, with a margin. */
 export function runwayNeeded(id: string, p: Perf, elev: number): number {
   const high = Math.round(Math.max(0, elev) / 250) * 250;
@@ -212,23 +241,18 @@ export function runwayNeeded(id: string, p: Perf, elev: number): number {
   if (had !== undefined) return had;
   const at = (lat: number, lon: number): RunwayEnd => ({ id: "", spoken: "", lat, lon, elevFt: high / FT });
   const { run } = takeoffRun(at(37, -95), at(37.05, -95), 0.7, p, high);
-  // Landing: down about 500 m in (further in a fast jet), then braking.
-  const s = createState({ lat: 37, lon: -95, alt: high, heading: 0, flaps: 3, gearDown: true });
-  s.speed = p.vapp / Math.sqrt(Math.exp(-high / 9300));
-  let roll = 0;
-  for (let t = 0; t < 120 && s.speed > 4; t += 1 / 30) {
-    step(s, { targetBank: 0, targetVs: 0, throttle: 0, brake: t > 1.5 ? 0.7 : 0, rotate: false, groundHeading: 0, spoilers: 1, reverse: s.speed > 20 }, p, { groundHeight: high }, 1 / 30);
-    roll += s.speed / 30;
-  }
   // (The co-pilot pulls back a few seconds after rotation speed if the player hasn't.)
-  const need = Math.max(run * 1.14 + p.vr * 3, 300 + p.vapp * 6 + roll);
+  const need = Math.max(run * 1.14 + p.vr * 3, landingNeeded(id, p, elev));
   runs.set(key, need);
   return need;
 }
 
 /** Can this playne use this airport's runway? */
 export function runwayFits(a: Airport, id: string, p: Perf): boolean {
-  return a.runway.lengthFt * FT >= runwayNeeded(id, p, fieldOf(a));
+  const length = a.runway.lengthFt * FT;
+  // (Landing from the end with more room, where part of the runway is for taking off only.)
+  const start = Math.min(...a.runway.ends.map(landingStart));
+  return length >= runwayNeeded(id, p, fieldOf(a)) && (!start || length - start >= landingNeeded(id, p, fieldOf(a)) * SPARE);
 }
 
 // ---------------------------------------------------------------- cruise

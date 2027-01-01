@@ -60,17 +60,17 @@ describe("flight model", () => {
     }
   });
 
-  it("stays on the ground until the pilot rotates", () => {
+  it("stays on the ground until the pilot rotates; never pulled, it lifts its own nose far past takeoff speed", () => {
     const ac = aircraftById("phenom100");
     const p = perfFor(ac);
     const s = createState({ lat: 36, lon: -82, alt: 0, heading: 90 });
     const mem = createMemory();
-    for (let i = 0; i < 60 * 40; i++) {
+    for (let i = 0; i < 60 * 60 && s.onGround; i++) {
       const cmd = computeCommands(1, { ...noInput, throttle: 1 }, baseGuidance(), s, p, mem, DT);
       step(s, cmd, p, { groundHeight: 0 }, DT);
     }
-    expect(s.onGround).toBe(true);
-    expect(s.speed).toBeGreaterThan(p.vr);
+    expect(s.onGround).toBe(false);
+    expect(s.speed).toBeGreaterThan(p.vr * 1.35);
   });
 
   it("turn rate follows bank angle and speed", () => {

@@ -11,7 +11,7 @@ import { heliVelocity, stepHeli } from "../sim/heli.ts";
 import { nearestIndex, offRoute, planRoute, turnsFor, type RoutePlan, type Turns } from "../sim/route.ts";
 import { SkyGuide } from "./skyGuide.ts";
 import { geoid } from "../data/geoid.ts";
-import { AIM, approachLength, cruiseHeight, hillsAround, NO_HILLS, planApproach, planDeparture, type ApproachPlan, type DeparturePlan, type Hills } from "./flightPlan.ts";
+import { aimAt, approachLength, cruiseHeight, hillsAround, NO_HILLS, planApproach, planDeparture, type ApproachPlan, type DeparturePlan, type Hills } from "./flightPlan.ts";
 import { landmarkHeight } from "../data/landmarks.ts";
 import { AIRPORTS, airportByCode, areaAt, LANDMARKS, type Airport, type Landmark, type RunwayEnd } from "../data/airports.ts";
 import { LINES, tpl, type Line, type Passenger } from "../data/lines.ts";
@@ -572,7 +572,7 @@ export class FlightSession {
     this.hills = hillsFrom;
     const depPick = (this.climbPlan = planDeparture(fromAp, course, this.p, hillsFrom, 62));
     const needArr = m.kind === "charter" || m.lesson === "l5" || m.lesson === "l7";
-    const arrPick = needArr ? (this.approach = planApproach(toAp, course ?? bearing(depPick.end, depPick.other), this.p, fromAp === toAp ? hillsFrom : hillsTo)) : null;
+    const arrPick = needArr ? (this.approach = planApproach(toAp, course ?? bearing(depPick.end, depPick.other), this.p, fromAp === toAp ? hillsFrom : hillsTo, this.ac.id)) : null;
     if (m.kind === "charter") this.cruiseFt = cruiseHeight(this.result.distanceNm, this.ac.cruiseAltFt, Math.max(fromAp.elevFt, toAp.elevFt));
 
     const pts: (LatLon & { elevFt: number })[] = [depPick.end, depPick.other];
@@ -991,9 +991,9 @@ export class FlightSession {
     // Light nearest the runway has the highest setting.
     const settings = [0.5, 0.17, -0.17, -0.5].map((d) => (this.approach?.glide ?? 3) + d);
     settings.forEach((setting, i) => {
-      const pos = runwayPoint(r, AIM, -(half + 15 + i * 9));
+      const pos = runwayPoint(r, aimAt(r.end), -(half + 15 + i * 9));
       const light = this.papi!.add({
-        position: Cartesian3.fromDegrees(pos.lon, pos.lat, runwayHeight(r, AIM) + 1.2),
+        position: Cartesian3.fromDegrees(pos.lon, pos.lat, runwayHeight(r, aimAt(r.end)) + 1.2),
         pixelSize: 11,
         color: Color.RED,
         outlineColor: Color.BLACK,
@@ -1008,7 +1008,7 @@ export class FlightSession {
     const show = this.phase === "approach" || this.phase === "rollout";
     this.papi.show = show;
     if (!show) return;
-    const h0 = runwayHeight(this.arr, AIM);
+    const h0 = runwayHeight(this.arr, aimAt(this.arr.end));
     for (const l of this.papiLights) {
       const d = Math.max(1, distance(this.s, l.pos));
       const angle = Math.atan2(this.s.alt - h0, d) / DEG;
@@ -1241,7 +1241,7 @@ export class FlightSession {
     const r = this.arr!;
     void this.d.world.engine.loadModel(asset("models/c172.glb"), { ignoreForGround: true }).then((m) => {
       if (this.destroyed || this.wentAround) return m.destroy();
-      const pos = runwayPoint(r, AIM + 260, 3);
+      const pos = runwayPoint(r, aimAt(r.end) + 260, 3);
       m.modelMatrix = frameMatrix(pos, this.groundHeightAt(pos), r.heading + 24, 0, 0, 1);
       this.parked = m;
     });
@@ -1288,8 +1288,9 @@ export class FlightSession {
     }
     const dA = this.approach?.from ?? approachLength(this.p);
     const glide = this.glide;
-    const aimH = runwayHeight(r, AIM);
-    const pos = runwayPoint(r, AIM - dA);
+    const aim = aimAt(r.end);
+    const aimH = runwayHeight(r, aim);
+    const pos = runwayPoint(r, aim - dA);
     const alt = aimH + dA * Math.tan(glide);
     const speed = this.p.vapp + 12 * KT;
     if (fresh || !this.s) {
@@ -1307,7 +1308,7 @@ export class FlightSession {
     const spacing = Math.max(300, this.p.vapp * 6);
     // (The last ring still stands clear of the ground.)
     for (let d = dA - spacing; d * Math.tan(glide) > radius + 3 && !this.solo; d -= spacing) {
-      const p = runwayPoint(r, AIM - d);
+      const p = runwayPoint(r, aim - d);
       this.hoops.push({ pos: p, alt: aimH + d * Math.tan(glide) + 3, heading: r.heading, pitch: -glide / DEG, radius, model: null, state: "ahead" });
     }
     void this.spawnHoopModels();
@@ -1353,7 +1354,7 @@ export class FlightSession {
     this.clearHoops();
     const arr = this.arr!;
     const dA = this.approach?.from ?? approachLength(this.p);
-    const b = runwayPoint(arr, AIM - dA - 1500);
+    const b = runwayPoint(arr, aimAt(arr.end) - dA - 1500);
     const a = { lat: this.s.lat, lon: this.s.lon };
     const total = Math.max(5000, distance(a, b));
     const c = this.cruise;
@@ -1650,7 +1651,7 @@ export class FlightSession {
     const thrH = !r ? s.alt : !this.route.end || r.end.id === this.route.end.id ? r.hEnd : r.hOther;
     // Start the line a little above the playne if it's sitting on the ground.
     const startAlt = s.onGround ? s.alt + 150 : s.alt;
-    this.skyGuide.set(this.route.points, this.route.finalIndex, startAlt, thrH);
+    this.skyGuide.set(this.route.points, this.route.finalIndex, startAlt, thrH, this.route.end ? aimAt(this.route.end) : undefined);
   }
 
   /** The turns this playne makes at its speed now (none for the Chinook: it flies straight there). */
@@ -1851,8 +1852,9 @@ export class FlightSession {
       if (this.d.freeHelp && landingZone && near && Math.abs(pitch) < 0.08 && !ap && c.throttle < 0.8) {
         this.sayOnce(`land-${near.r.airport.code}-${Math.floor(this.time / 60)}`, LINES.landingHelp);
         const dir = rwHdg === near.r.heading ? 1 : -1;
-        const sTd = dir > 0 ? near.s - AIM : near.r.length - AIM - near.s;
-        const wantAlt = runwayHeight(near.r, dir > 0 ? Math.max(AIM, near.s) : Math.min(near.r.length - AIM, near.s)) + Math.max(0, -sTd) * Math.tan(GLIDE);
+        const aim = aimAt(dir > 0 ? near.r.end : near.r.other);
+        const sTd = dir > 0 ? near.s - aim : near.r.length - aim - near.s;
+        const wantAlt = runwayHeight(near.r, dir > 0 ? Math.max(aim, near.s) : Math.min(near.r.length - aim, near.s)) + Math.max(0, -sTd) * Math.tan(GLIDE);
         g.groundVs = (dir * s.speed * (near.r.hOther - near.r.hEnd)) / Math.max(1, near.r.length);
         g.targetVs = -s.speed * Math.tan(GLIDE) + clamp((wantAlt - s.alt) * 0.15, -4, 3);
         g.targetSpeed = Math.min(g.targetSpeed ?? Infinity, p.vapp + 5 * KT);
@@ -2016,7 +2018,7 @@ export class FlightSession {
     let onTop = false;
     if (top !== null && top > ground) {
       if (crashes && !s.onGround && s.alt < top - 1 && s.speed > 8 * KT) {
-        this.crash();
+        this.crash(HIT_SOMETHING);
         return;
       }
       if (s.alt >= top - 2.5) {
@@ -2174,9 +2176,9 @@ export class FlightSession {
       // boat's): gently and slowly, that is.
       // (The Osprey can't: too heavy on top. It lifts off again, or goes in.)
       if (this.tilt) {
-        if (crashes) this.crash();
+        if (crashes) this.crash("The Osprey can't float. Set it down on land.");
         else bounce(LINES.ospreyWater);
-      } else if (crashes && (sink > 500 || speedKt > 20)) this.crash();
+      } else if (crashes && (sink > 500 || speedKt > 20)) this.crash(sink > 500 ? this.tooHard(sink) : `Too fast for the water: ${Math.round(speedKt)} knots. Slow right down first.`);
       else if (sink > 600 || speedKt > 25) bounce(LINES.heliWater);
       else {
         this.d.audio.sfx("whoosh");
@@ -2187,12 +2189,13 @@ export class FlightSession {
       }
       return;
     }
+    const fast = `Too fast to land: ${Math.round(speedKt)} knots over the ground. Slow right down first.`;
     if (crashes && (sink > 900 || speedKt > (this.tilt ? 90 : 45))) {
-      this.crash();
+      this.crash(sink > 900 ? this.tooHard(sink) : fast);
       return;
     }
     if (!onTop && !this.fieldOkHeli(s)) {
-      if (crashes && (sink > 500 || speedKt > 25)) this.crash();
+      if (crashes && (sink > 500 || speedKt > 25)) this.crash(sink > 500 ? this.tooHard(sink) : fast);
       else bounce(LINES.heliRough);
       return;
     }
@@ -2408,7 +2411,7 @@ export class FlightSession {
   }
 
   private tooHard(sink: number): string {
-    return `Too hard: coming down at ${(Math.round(sink / 50) * 50).toLocaleString("en-US")} feet a minute. Ease back on the stick just before the wheels touch.`;
+    return `Too hard: coming down at ${(Math.round(sink / 50) * 50).toLocaleString("en-US")} feet a minute. ${this.heli ? "Raise the lever a little to slow down before the wheels touch." : "Ease back on the stick just before the wheels touch."}`;
   }
 
   /** `why`: said on the card afterwards, in words the pilot can use next time. */
@@ -3150,11 +3153,12 @@ export class FlightSession {
       case "approach": {
         const r = this.arr!;
         const { s: along, x } = runwayCoords(r, s);
-        const distAim = AIM - along;
+        const aim = aimAt(r.end);
+        const distAim = aim - along;
         // Down the glide path to the aiming point's own height, then on down to the runway: a runway
         // that slopes away used to be floated along to its end.
         const paved = onPavedRunway(r, s);
-        const wantAlt = distAim <= 0 && paved && read.known ? ground : runwayHeight(r, Math.max(AIM, along)) + Math.max(0, distAim) * Math.tan(this.glide);
+        const wantAlt = distAim <= 0 && paved && read.known ? ground : runwayHeight(r, Math.max(aim, along)) + Math.max(0, distAim) * Math.tan(this.glide);
         // (Over the runway: the ground really under the wheels. A runway that dips between its ends was floated over.)
         g.runwayAgl = s.alt - (paved && read.known ? ground : runwayHeight(r, Math.max(0, along)));
         // How fast the runway itself falls away (or rises) under us.
@@ -3197,9 +3201,9 @@ export class FlightSession {
           g.targetSpeed = p.vapp * 0.97;
         }
         // Not going to work out: off to the side low down, too far along to stop, or flown away from the runway.
-        const away = Math.abs(x) > 1300 || along < AIM - (this.approach?.from ?? 0) - 2500 || Math.abs(angleDiff(s.heading, r.heading)) > 75;
+        const away = Math.abs(x) > 1300 || along < aim - (this.approach?.from ?? 0) - 2500 || Math.abs(angleDiff(s.heading, r.heading)) > 75;
         this.offCourse = away ? this.offCourse + dt : 0;
-        const tooFar = (along > Math.max(r.length * 0.6, AIM + 450) && g.runwayAgl > 3) || along > Math.max(r.length * 0.75, Math.min(AIM + 600, r.length - 150));
+        const tooFar = (along > Math.max(r.length * 0.6, aim + 450) && g.runwayAgl > 3) || along > Math.max(r.length * 0.75, Math.min(aim + 600, r.length - 150));
         if (((g.runwayAgl < 60 && Math.abs(x) > 150) || tooFar || this.offCourse > (this.solo ? 20 : 8) || this.phaseTime > 300) && !s.onGround) {
           void this.goAround();
           return;

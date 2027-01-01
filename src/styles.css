@@ -545,7 +545,7 @@ label.check input { flex: none; }
 .flap-lever.pulse .flap-track { border-color: var(--sun); animation: pulse-ring 1.2s infinite; }
 .flap-lever.flash .flap-track, .hud-btn.flash { animation: flash-red .6s 2; }
 @keyframes flash-red { 50% { border-color: #ff5a5a; background: rgba(255,90,90,.45); } }
-@media (max-height: 700px) { .flap-lever { height: 190px; width: 70px; } }
+@media (max-height: 700px) { .flap-lever { height: 190px; width: 70px; } .flap-handle { left: 4px; width: 24px; } .flap-handle::before { width: 24px; } }
 
 /* Passenger window view */
 .pax-window { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
@@ -733,15 +733,23 @@ label.check input { flex: none; }
 .slide-btn.on { background: rgba(255, 204, 0, .85); color: #10233a; }
 @media (max-height: 700px) { .slide-btn { width: 68px; height: 64px; } }
 
+/* A low window (a laptop's browser): the Names and friends' buttons sat on the throttle and the flaps, so they
+   go under the speed, as on a phone (owner's list, 1 Jan 2027; tools/smoke-layout.cjs checks every size). */
+@media (max-height: 700px) {
+  .names-btn, .group-hud-btn { right: auto; top: calc(118px + var(--safe-t)); width: 60px; height: 54px; }
+  .names-btn { left: calc(max(12px, var(--safe-l)) + 114px); }
+  .group-hud-btn { left: calc(max(12px, var(--safe-l)) + 180px); }
+  .group-hud-btn.say { right: auto; left: calc(max(12px, var(--safe-l)) + 246px); }
+}
+@media (max-height: 560px) { .minimap { width: 132px; height: 132px; } }
+
 /* Phone held sideways (short screens): a compact flying layout so nothing overlaps. Up to 670 on phones only, for
    smaller buttons and text (pageSize.ts): a small iPad keeps its own layout. */
 @media (max-height: 520px), (max-height: 670px) and (max-device-width: 500px), (max-height: 670px) and (max-device-height: 500px) {
   .minimap { width: 108px; height: 108px; top: calc(100px + var(--safe-t)); }
-  .names-btn { top: calc(216px + var(--safe-t)); width: 56px; height: 50px; border-radius: 14px; }
-  .group-hud-btn { top: calc(216px + var(--safe-t)); right: calc(max(16px, var(--safe-r)) + 64px); width: 56px; height: 50px; border-radius: 14px; }
+  .names-btn, .group-hud-btn { top: calc(116px + var(--safe-t)); width: 56px; height: 48px; border-radius: 14px; }
   .group-hud-btn b { font-size: 18px; }
   .group-hud-btn span { font-size: 9px; }
-  .group-hud-btn.say { right: calc(max(16px, var(--safe-r)) + 126px); }
   .names-btn svg { width: 20px; height: 20px; }
   .names-btn span { font-size: 9px; }
   .minimap-label { font-size: 10px; bottom: 5px; padding: 1px 7px; }
@@ -769,6 +777,18 @@ label.check input { flex: none; }
   .lever-notches span { font-size: 12px; line-height: 15px; }
 }
 @media (max-height: 450px) { .lever { height: 150px; } }
+/* The smallest phones (iPhone SE): a smaller map, Get out beside the yoke, and narrower boxes along the top. */
+@media (max-height: 385px) {
+  .minimap { width: 92px; height: 92px; }
+}
+@media (max-width: 720px) and (max-height: 520px) {
+  .hud-top { gap: 6px; }
+  .hud-instruments { gap: 6px; }
+  .att { width: 84px; height: 84px; }
+  .gauge { padding-left: 6px; padding-right: 6px; }
+  .gauge-speed, .gauge-alt { min-width: 0; width: 108px; }
+  .gauge-v { font-size: 30px; }
+}
 /* On a phone the names button sat on the throttle's GO!, and the co-pilot's words covered the playne (26 Dec 2026):
    the button (and the friends' ones) go under the speed, the words are smaller. */
 @media (max-height: 450px) {
@@ -904,6 +924,10 @@ label.check input { flex: none; }
   .getout-btn { left: calc(max(18px, var(--safe-l)) + 120px); bottom: calc(185px + var(--safe-b)); padding: 7px 14px 7px 10px; font-size: 16px; gap: 6px; }
   .getout-btn svg { width: 22px; height: 22px; }
   .look:has(.look-reset:not([hidden])) ~ .getout-btn { margin-left: 58px; }
+}
+@media (max-height: 385px) {
+  .getout-btn { left: calc(max(18px, var(--safe-l)) + 176px); bottom: calc(16px + var(--safe-b)); }
+  .look:has(.look-reset:not([hidden])) ~ .getout-btn { margin-left: 0; }
 }
 
 /* Walking */

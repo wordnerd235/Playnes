@@ -50,6 +50,8 @@ export interface FlightState {
   aloft?: number;
   /** "Real stalls": the wing has stalled (too slow for the lift it's asked for). */
   stalled?: boolean;
+  /** It lifted off by itself (nobody pulled back): it climbs a little, clear of the ground. */
+  climbsOut?: boolean;
   /** "Weight in the controls": how fast it is rolling and pitching right now, degrees a second. */
   rollV?: number;
   pitchV?: number;
@@ -584,9 +586,12 @@ export function step(s: FlightState, cmd: Commands, p: Perf, env: StepEnv, dt: n
 
     // Rotation: pulling back once near rotation speed raises the nose; enough nose-up + speed = liftoff.
     const aerobraking = !p.blackbird && env.realism && cmd.aerobrake && p.kind === "fighter" && s.speed > 25;
+    // Never pulled back at all: trimmed for takeoff, a playne well past its takeoff speed lifts its own nose. (It used to
+    // run along the ground at full power for ever: 270 knots, through whatever came after the runway.)
+    const fliesItself = s.throttle > 0.6 && cmd.brake < 0.1 && cmd.targetVs > -0.5 && ias > p.vr * 1.35;
     if (aerobraking) {
       s.pitch = approach(s.pitch, 13, 4 * dt);
-    } else if (cmd.rotate && ias >= p.vr * 0.95) {
+    } else if ((cmd.rotate && ias >= p.vr * 0.95) || fliesItself) {
       s.pitch = approach(s.pitch, p.blackbird ? 10 : 9, (p.blackbird ? 2.5 : 3.5) * dt);
     } else {
       s.pitch = approach(s.pitch, 0, 3 * dt);
@@ -595,6 +600,7 @@ export function step(s: FlightState, cmd: Commands, p: Perf, env: StepEnv, dt: n
       // Off the ground a little at a time, with the nose just where it was: the climb and the flying attitude
       // follow from there (it used to jump to a 2 degree climb and a new attitude in one frame).
       s.onGround = false;
+      s.climbsOut = !cmd.rotate;
       s.gamma = 0.4;
       s.aloft = 0;
       s.chute = 0;
@@ -618,6 +624,10 @@ export function step(s: FlightState, cmd: Commands, p: Perf, env: StepEnv, dt: n
     // Envelope protection: never let the wing stall. Short of airspeed, the nose comes down
     // and the plane glides (trading height for speed), just like a real wing.
     let targetVs = clamp(cmd.targetVs, -p.descentMax, p.climbMax * 1.8);
+    if (s.climbsOut) {
+      if (cmd.targetVs < -0.5 || s.throttle < 0.5 || s.alt > env.groundHeight + 90) s.climbsOut = false;
+      else targetVs = Math.max(targetVs, p.climbMax * 0.3);
+    }
     // Service ceiling: the thin air leaves less and less to climb with, so the climb fades out
     // over the last stretch (5% of the ceiling, at least 1,500 ft) and stops at it. Above it
     // (a zoom climb carried past), the playne sinks gently back down.
@@ -634,7 +644,9 @@ export function step(s: FlightState, cmd: Commands, p: Perf, env: StepEnv, dt: n
     if (!env.realStall) {
       s.stalled = false;
       if (lowSpeed > 0) {
-        targetVs = Math.min(targetVs, -lowSpeed * 7);
+        // (Close to the ground the sink is small: floating in with the power off and the stick back is a firm landing,
+        // not a drop of 1,000 ft/min over the last few metres. That was a crash in the F-16.)
+        targetVs = Math.min(targetVs, -lowSpeed * 7 * clamp(0.22 + Math.max(0, s.alt - env.groundHeight - 2) / 20, 0, 1));
         if (lowSpeed > 0.9) events.push({ type: "stall-protect" });
       }
     } else {
@@ -644,7 +656,8 @@ export function step(s: FlightState, cmd: Commands, p: Perf, env: StepEnv, dt: n
       const pulling = cmd.targetVs > 0.5;
       if (p.stickPusher && !s.stalled && ias < vsTurn * 1.04) {
         // The stick pusher shoves the nose down before the wing can stall.
-        stallGamma = Math.min(s.gamma, 0) - 6;
+        // (Each push used to start from the last one: in a steep turn the PC-12 ended up 47 degrees nose down.)
+        stallGamma = Math.max(Math.min(s.gamma, 0) - 6, -12);
         events.push({ type: "stick-pusher" });
       } else if (!s.stalled && ias < vsTurn) {
         s.stalled = true;
