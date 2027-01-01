@@ -6,6 +6,7 @@
 
 import type { AircraftDef } from "../data/aircraft.ts";
 import { BLACKBIRD_ACCEL, BLACKBIRD_BURNER, BLACKBIRD_DRAG_K, BLACKBIRD_INDUCED_K, BLACKBIRD_LAPSE, BLACKBIRD_LIFTOFF_KT, CHUTE_DROP_KT, blackbirdBank, chuteDecel, machDrag, machLiftDrag, ramThrust, spillDrag } from "./blackbird.ts";
+import type { AirState } from "./biplane.ts";
 import { DEG, KT, approach, clamp, metersPerDegree, wrap360 } from "./geo.ts";
 
 export const G = 9.80665;
@@ -57,6 +58,8 @@ export interface FlightState {
   pitchV?: number;
   /** The Blackbird's parachute: 0 = packed, up to 1 = full (it blooms over a second); -1 = used and let go. */
   chute?: number;
+  /** The stunt biplane's own part: its real movement through the air and its turning (biplane.ts). */
+  air?: AirState;
 }
 
 export interface Commands {
