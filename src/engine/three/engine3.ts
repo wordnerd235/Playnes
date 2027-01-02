@@ -1191,9 +1191,7 @@ export class ThreeEngine implements Engine {
     if (this.sky.tables) {
       this.reflections.setTables(this.sky.tables);
       // On from the start (made again for the real place at the first picture): a playne with reflections has other shaders
-      // than one without. Switched on by the first picture, they threw away every shader made behind the loading
-      // screen: the playne, its lights, the pilot and the HUD were all built again with the pilot already flying
-      // (tools/smoke-budget.cjs, 2 Jan 2027).
+      // than one without, so those made behind the loading screen are the ones the flight draws with.
       this.reflections.update(this.cam.position, this.sky.sunDirection, 0);
       this.reflections.forceRebuild();
       this.nearScene.environment = this.reflections.texture;

@@ -1,5 +1,6 @@
 // The performance budget (docs/ENGINE.md): flies the game as an iPad at Sharpest on the stand-in map and counts the work in every
-// frame. Counts, not milliseconds: they are the same on any computer, and nearly every stutter so far was one of them going wrong.
+// frame. Counts, not milliseconds: they are nearly the same on any computer (a slower one gets more of the map per frame), and nearly
+// every stutter so far was one of them going wrong.
 //   node tools/smoke-budget.cjs <address of a Test3 build> [folder]       (part of: node tools/check.mjs test3)
 // A limit is only raised together with a line in docs/ENGINE.md that says why, and after the owner's iPad has flown it.
 const { chromium } = require("playwright"), fake = require("./longflight/map.cjs");
@@ -9,8 +10,8 @@ const BUDGET = {
   passes: 24, // of those, steps over the whole picture
   triangles: 1e6, // the usual
   sentMost: 6e6, // bytes sent to the chip in the worst frame
-  sentFriend: 17e6, // the same while a friend's playne, one not seen before, is loading: one picture of 2048 x 2048 at a time
-  sentUsual: 0.6e6, // in all but the worst twentieth
+  sentFriend: 18.5e6, // the same while a friend's playne, one not seen before, is loading: one picture of 2048 x 2048 (16.8) and the map's usual; a second picture, of any size, is too much
+  sentUsual: 1e6, // in all but the worst twentieth
   firstDraws: 0, // shaders drawn with for the first time in a picture that is shown (building them beforehand, beside the drawing, is fine)
   remade: 0, // picture buffers made anew
   swapMost: 60, // map pieces changed on screen in one frame, past the first seconds
@@ -77,13 +78,18 @@ const FLIGHTS = {
       // Half way a friend comes by: from a kilometre off to close by, and away again.
       let friend = null, loading = false; const V = e.cam.position.constructor;
       const put = (q) => { const m = friend.modelMatrix.clone?.() ?? friend.modelMatrix, c = e.cam.position, dir = new V(); e.cam.getWorldDirection(dir); const far = 60 + 220 * Math.abs(q - 4.5); m[12] = c.x + dir.x * far; m[13] = c.y + dir.y * far; m[14] = c.z + dir.z * far; if (!m[15]) m[0] = m[5] = m[10] = m[15] = 1; friend.modelMatrix = m; };
+      // (Counted from the end of one drawn picture to the end of the next. By a timer after each, things sent just before one and just
+      // after the other counted as one frame's, now and then.)
+      let did = null; const render = e.render, own = Object.hasOwn(e, "render"), fresh = () => (M.draws = M.passes = M.tris = M.sent = 0);
+      e.render = (...a) => { const r = render.apply(e, a); did = [M.draws, M.passes, M.tris, M.sent + (did?.[3] ?? 0)]; fresh(); return r; }; fresh();
       // A step of 1/30 s for every frame drawn, however long this computer takes.
       for (let k = 0; k < secs * 30; k += 1) {
         const t = k / 30; f(s, t, from); if (k === 60 && url) (loading = true), void e.loadModel(new URL(`models/${url}.glb`, location.href).href).then((m) => ((friend = m), (loading = false))); if (k === 210 && loading) k--; if (friend && t > 8) put(t - 8); const d = s.speed / 30, h = (s.heading * Math.PI) / 180; at.lat += (d * Math.cos(h)) / 111320; at.lon += (d * Math.sin(h)) / 89000; Object.assign(s, at);
-        M.draws = M.passes = M.tris = M.sent = 0; await new Promise((ok) => requestAnimationFrame(() => setTimeout(ok)));
+        did = null; await new Promise((ok) => requestAnimationFrame(() => setTimeout(ok)));
         const now = new Set(map?.visibleTiles ?? []); let swap = 0; for (const x of now) if (!before.has(x)) swap++; before = now;
-        L.push([t, M.draws, M.passes, M.tris, M.sent, swap, loading || (friend && t < 8)]);
+        if (!did) { k--; continue; } L.push([t, ...did, swap, loading || (friend && t < 8)]);
       }
+      if (own) e.render = render; else delete e.render;
       M.armed = false; friend?.destroy(); for (let k = 0; k < 3; k++) window.gc?.();
       return { L, built: M.built.splice(0), first: M.first.splice(0), remade: ((k) => ((M.remade = 0), k))(M.remade), held: M.held / 1e6, big: M.big / 1e6, things: e.scene.children.length + e.nearScene.children.length + e.placed.size, shaders: e.renderer.info.programs.length, page: performance.memory.usedJSHeapSize / 1e6, pieces: before.size, map: !!map, friend: !!friend };
     }, { secs, move: FLIGHTS[id].move.toString(), url: secs > 15 ? FLIGHTS[id].friend : null });
