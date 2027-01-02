@@ -81,6 +81,9 @@ const FREE_QUIET = new Set<Line>([
   LINES.heliLiftoff, LINES.blackbirdLevel, LINES.blackbirdClimb, LINES.blackbirdDown,
 ]);
 
+/** Why it was a crash, on the card afterwards. */
+const WHEELS_UP = "The wheels were still up.";
+
 /** Runway surfaces sit this far above the runway's slope (so wheels sit on the paint). */
 const RUNWAY_LIFT = 0.12;
 
@@ -203,6 +206,8 @@ export interface FlightDeps {
   heavy?: boolean;
   /** The Chinook's air cushion, extra lift when moving and sinking into its own downwash (grown-up setting). */
   rotorAir?: boolean;
+  /** Free Flight: wheels left up come down by themselves just before the ground. */
+  autoGear?: boolean;
   /** Free Flight: a cold, normal or hot day. */
   airTemp?: AirTemp;
   /** Free Flight: the co-pilot gives tips (spoken instructions, flashing hints on the controls). */
@@ -1988,9 +1993,19 @@ export class FlightSession {
         this.noteTouch(kind, read, e.sinkFpm, ground - preAlt);
         if (kind === "strike" && wheels && !landing && ground - preAlt <= REVEAL_M && this.skipsOff(e.sinkFpm, overRunway)) continue;
         if (kind === "strike") {
-          this.strike(read, !wheels ? "The wheels were still up." : ground - preAlt > REVEAL_M ? HIT_SOMETHING : `Too fast to land: ${this.knots()} knots. Slow to about ${this.landingKnots()} first.`);
+          this.strike(read, !wheels ? WHEELS_UP : ground - preAlt > REVEAL_M ? HIT_SOMETHING : `Too fast to land: ${this.knots()} knots. Slow to about ${this.landingKnots()} first.`);
           if (this.phase !== "free") return;
           continue;
+        }
+        if (!wheels) {
+          // On its belly: a crash on a runway like anywhere else (owner, 2 Jan 2027). Back down right after lifting off, the
+          // wheels hadn't folded yet.
+          if (this.time - this.liftoffAt < 8) this.setGear(true);
+          else if (crashes) {
+            this.strike(read, WHEELS_UP);
+            if (this.phase !== "free") return;
+            continue;
+          }
         }
         this.onFreeTouchdown(e.sinkFpm, overRunway, near);
         if (this.d.realism && this.ac.kind === "fighter" && !this.ac.blackbird && this.time - this.liftoffAt > 8) this.sayOnce("aerobrakeTip", LINES.aerobrake);
@@ -2214,12 +2229,14 @@ export class FlightSession {
       this.said.add(key);
       void this.say(line);
     };
-    // Nobody lands it on its belly by accident: the co-pilot puts the wheels down at the last moment.
-    if (!s.gearDown && up && agl < 9 && s.vs < 0.2) this.setGear(true);
+    // ("Automatic landing gear": down by themselves at the last moment.)
+    if (this.d.autoGear && !s.gearDown && up && agl < 9 && s.vs < 0.2) this.setGear(true);
     if (up && s.flaps === 3 && agl > 45 && stick < 0.3) once("ospreyTilt", LINES.ospreyTilt);
     if (s.flaps === 0 && nacelleOf(s) < 2) once("ospreyPlayne", LINES.ospreyPlayne);
     const wantDown = !s.gearDown && up && s.vs < -0.5 && agl < 120, wantUp = s.gearDown && !up && s.vs > -2;
-    this.hudPrompt(wantDown || wantUp ? "gear" : null);
+    if (s.gearDown || agl > 250) for (const k of ["wheelsUp1", "wheelsUp2"]) this.said.delete(k);
+    if (wantDown) this.sayWheelsUp(agl < 20);
+    else this.hudPrompt(wantUp ? "gear" : null);
   }
 
   private onHeliTouchdown(sink: number, speedKt: number, onTop: boolean): void {
@@ -2249,6 +2266,13 @@ export class FlightSession {
         this.airborneTime = 0;
       }
       return;
+    }
+    if (this.tilt && !s.gearDown) {
+      if (this.time - this.liftoffAt < 8) this.setGear(true);
+      else if (crashes) {
+        this.crash(WHEELS_UP);
+        return;
+      }
     }
     const fast = `Too fast to land: ${Math.round(speedKt)} knots over the ground. Slow right down first.`;
     if (crashes && (sink > 900 || speedKt > (this.tilt ? 90 : 45))) {
@@ -2349,10 +2373,44 @@ export class FlightSession {
     cmd.spoilers = this.speedbrakeOut ? 1 : 0;
   }
 
+  /**
+   * Coming down to land with the wheels up: with the co-pilot's tips on, a warning at 150 m and again at 45 m
+   * (said, shown, and the Wheels button lights up). With "automatic landing gear" on, they come down by themselves just before the ground.
+   */
+  private wheelsWarning(agl: number): boolean {
+    const s = this.s;
+    if (s.gearDown || this.ac.shape.fixedGear || agl > 250) {
+      this.said.delete("wheelsUp1");
+      this.said.delete("wheelsUp2");
+      return false;
+    }
+    const landing = s.vs < -0.5 && this.time - this.liftoffAt > 20 && indicated(s.speed, s.alt) < this.p.vapp * 1.6;
+    if (agl > 150 || !landing) return false;
+    if (this.d.autoGear && agl < 12) {
+      this.setGear(true);
+      return false;
+    }
+    this.sayWheelsUp(agl < 45);
+    return true;
+  }
+
+  /** (One of the co-pilot's tips: with those off, nothing. Owner, 2 Jan 2027: never override the setting.) */
+  private sayWheelsUp(last: boolean): void {
+    if (this.freeQuiet) return;
+    const key = last ? "wheelsUp2" : "wheelsUp1";
+    if (!this.said.has(key)) {
+      this.said.add(key);
+      this.d.hud.toast("The wheels are still up!", "info");
+      void this.say(LINES.gearDownPrompt, true);
+    }
+    this.hudPrompt("gear");
+  }
+
   /** After takeoff: remind to raise the wheels and flaps (they add a lot of drag). */
   private freeFlightHints(agl: number): void {
     const s = this.s;
     if (this.timed) return;
+    if (this.wheelsWarning(agl)) return;
     if (s.gearDown && !this.ac.shape.fixedGear && agl > 15 && agl < 600 && s.vs > 0) {
       this.hudPrompt("gear");
       return;
@@ -4188,7 +4246,7 @@ export class FlightSession {
   /** Your own settings that change how a playne flies (they go with you when you fly a friend's). */
   private pilotSettings(): PilotSettings {
     const d = this.d;
-    return { crashes: !!d.crashes, assistLevel: d.assistLevel, autoSpeed: !!d.autoSpeed, freeHelp: !!d.freeHelp, realControls: !!d.realControls, realStalls: !!d.realStalls, realism: !!d.realism, heavy: !!d.heavy, rotorAir: !!d.rotorAir };
+    return { crashes: !!d.crashes, assistLevel: d.assistLevel, autoSpeed: !!d.autoSpeed, freeHelp: !!d.freeHelp, realControls: !!d.realControls, realStalls: !!d.realStalls, realism: !!d.realism, heavy: !!d.heavy, rotorAir: !!d.rotorAir, autoGear: !!d.autoGear };
   }
 
   /** The friend sitting in your playne's co-pilot seat, if any. */

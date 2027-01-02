@@ -562,6 +562,62 @@ describe("touching down away from a runway, crashes on (owner, 29 Dec 2026: ever
     expect((await down("f16", 0.2, { vs: -9 })).crashed).toBe(true);
     expect(why).toMatch(/^Too hard: coming down at /);
   }, 60_000);
+  // Owner, 2 Jan 2027: "wheels up landings should count as crashes" (the F-16 on its belly at Myrtle Beach: "You landed safely").
+  const folding = wings.filter((a) => !a.shape.fixedGear).map((a) => a.id);
+  const onRunway = async (id: string, o: { crashes?: boolean; autoGear?: boolean; late?: boolean; tips?: boolean } = {}) => {
+    const t = await free(id, "TRI", { crashes: o.crashes ?? true, autoGear: o.autoGear, freeTips: !!o.tips });
+    t.onFinal(airportByCode("MYR"), 2500, { gearDown: false });
+    let touched = false, warned = -1;
+    await t.run(120, (s) => {
+      if (s.onGround) touched = true;
+      if (warned < 0 && t.toasts.includes("The wheels are still up!")) warned = t.agl();
+      if (o.late && !s.gearDown && warned > 0 && t.agl() < 30) t.press("gear");
+      t.state.throttle = touched ? 0 : Math.max(0, Math.min(1, 0.35 + (t.in.p.vapp - t.ias()) * 0.05));
+      t.state.pitch = touched ? 0 : Math.max(-1, Math.min(1, ((t.agl() < 12 ? -1.2 : -3.5) - s.vs) * 0.15));
+    }, () => t.in.phase === "crashed" || (touched && t.in.s.speed < 3));
+    const crashed = t.in.phase === "crashed", down = t.in.s.gearDown;
+    if (crashed) await t.run(6, undefined, () => t.did.why.length > 0);
+    const r = { crashed, touched: touched || crashed, down, why: t.did.why[0] ?? "", landed: t.did.landed.length };
+    t.f.destroy();
+    return { r, warned, lit: t.prompts.includes("gear"), said: t.said.filter((x) => x === LINES.gearDownPrompt.text).length, shown: t.toasts.filter((x) => x === "The wheels are still up!").length };
+  };
+  it.each(folding)("%s: wheels up on a runway: a crash, with a warning first if the co-pilot's tips are on; down in time it lands; with automatic gear they come down by themselves", async (id) => {
+    // (The co-pilot's tips off, as the game starts: nothing said or shown. On: warned twice.)
+    const crash = { crashed: true, touched: true, down: false, why: "The wheels were still up.", landed: 0 };
+    const quiet = await onRunway(id), told = await onRunway(id, { tips: true });
+    for (const x of [quiet, told]) expect(x.r).toEqual(crash);
+    expect([quiet.shown, quiet.said, quiet.lit]).toEqual([0, 0, false]);
+    expect([told.shown, told.said, told.lit]).toEqual([2, 2, true]);
+    expect(told.warned).toBeGreaterThan(60);
+    const late = await onRunway(id, { late: true, tips: true }), easy = await onRunway(id, { autoGear: true });
+    for (const x of [late, easy]) expect(x.r).toEqual({ crashed: false, touched: true, down: true, why: "", landed: 1 });
+    expect((await onRunway(id, { crashes: false })).r).toMatchObject({ crashed: false, touched: true, landed: 1 });
+  }, 60_000);
+  it.runIf(AIRCRAFT.some((a) => a.id === "v22"))("the Osprey the same: wheels up is a crash, automatic gear has them down", async () => {
+    for (const autoGear of [false, true]) {
+      const t = await free("v22", "TRI", { crashes: true, autoGear });
+      Object.assign(t.in.s, { alt: t.in.s.alt + 60, onGround: false, gearDown: false, vs: 0, speed: 0 });
+      t.in.liftoffAt = -99;
+      await t.run(90, () => (t.state.throttle = t.agl() > 15 ? 0.3 : 0.42), () => t.in.phase === "crashed" || t.in.s.onGround);
+      expect({ autoGear, crashed: t.in.phase === "crashed", down: t.in.s.gearDown }).toEqual({ autoGear, crashed: !autoGear, down: autoGear });
+      if (!autoGear) {
+        await t.run(6, undefined, () => t.did.why.length > 0);
+        expect(t.did.why[0]).toBe("The wheels were still up.");
+      }
+      t.f.destroy();
+    }
+  }, 60_000);
+  it("no wheels warning after takeoff, on a fast low pass, or with the wheels down", async () => {
+    const t = await free("f16", "TRI", { crashes: true, freeTips: true });
+    await t.takeOff(400);
+    await t.run(30);
+    t.onFinal(airportByCode("MYR"), 3000, { gearDown: false, flaps: 0, speed: t.in.p.vapp * 2.2 });
+    await t.run(20, (s) => { t.state.throttle = 0.9; t.state.pitch = Math.max(-1, Math.min(1, ((t.agl() < 60 ? 0 : -5) - s.vs) * 0.15)); });
+    t.onFinal(airportByCode("MYR"), 2500);
+    await t.run(15);
+    expect(t.toasts).not.toContain("The wheels are still up!");
+    t.f.destroy();
+  }, 60_000);
   // Owner, 29 Dec 2026: "Not sure why this was a crash" (on a highway, 294 feet a minute; the crash itself hides the speed).
   it.each(["f16", "g700", "pc12"])("%s: gently down but far too fast: it skips off and says so, no crash", async (id) => {
     const r = await down(id, 0.6, { over: 1.75 });

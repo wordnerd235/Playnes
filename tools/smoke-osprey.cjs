@@ -82,7 +82,7 @@ const path = require("path");
     await look(0, 0);
     await page.evaluate(() => { window.playnes.flight.view.mode = "chase"; });
   }
-  // And back: rotors up, slow to a hover, down on the wheels (the co-pilot sees to them).
+  // And back: rotors up, slow to a hover, wheels down (by hand: automatic gear is a setting, off), and down on them.
   await power(0.5);
   await notch(3);
   check(await until(() => window.playnes.flight.s.nacelle > 85), "rotors up again");
@@ -92,7 +92,7 @@ const path = require("path");
   await page.keyboard.up("ArrowDown");
   await power(0.25);
   // (Somewhere flat: the airport it came from.)
-  await page.evaluate(() => { const g = window.playnes.flight, r = g.dep; Object.assign(g.s, { lat: r.end.lat, lon: r.end.lon }); g.s.alt = g.groundHeightAt(g.s) + 25; });
+  await page.evaluate(() => { const g = window.playnes.flight, r = g.dep; Object.assign(g.s, { lat: r.end.lat, lon: r.end.lon }); g.s.alt = g.groundHeightAt(g.s) + 25; if (!g.s.gearDown) g.onControl("gear"); });
   check(await until(() => window.playnes.flight.s.onGround || window.playnes.flight.phase !== "free"), "comes down");
   f = await F();
   check(f.phase === "free" && f.ground && f.gear, "lands on its wheels");

@@ -52,6 +52,8 @@ export interface Options {
   assistLevel?: number;
   crashes?: boolean;
   freeHelp?: boolean;
+  freeTips?: boolean;
+  autoGear?: boolean;
   autoSpeed?: boolean;
   realStalls?: boolean;
   realControls?: boolean;
@@ -72,7 +74,7 @@ export const groundAt = (p: { lat: number; lon: number }): number => {
 
 export async function free(plane: string, code: string, o: Options = {}) {
   clock = 0;
-  const said: string[] = [], toasts: string[] = [], sounds: string[] = [], flashed: string[] = [];
+  const said: string[] = [], toasts: string[] = [], sounds: string[] = [], flashed: string[] = [], prompts: string[] = [];
   const did = { landed: [] as FreeLanding[], arrived: [] as string[], crashed: [] as string[], why: [] as string[], field: [] as [string, boolean][], takeoffs: [] as string[] };
   const state = { roll: 0, pitch: 0, throttle: 0, brake: 0, throttleTouched: false, slide: 0 };
   let press: (e: ControlEvent) => void = () => {}, map: { pick(a: Airport | null): void; close(): void } | null = null, shown = {} as HudData, routeShown = true;
@@ -84,7 +86,7 @@ export async function free(plane: string, code: string, o: Options = {}) {
   };
   const hud = any({
     brakeHeld: false, whiteout: () => Promise.resolve(), minimapShown: true, get bigMapOpen() { return map !== null; },
-    toast: (t: string) => toasts.push(t), flash: (id: string) => flashed.push(id), update: (d: HudData) => (shown = d), setRouteShown: (v: boolean) => (routeShown = v),
+    toast: (t: string) => toasts.push(t), setPrompt: (p: string | null) => { if (p && prompts.at(-1) !== p) prompts.push(p); }, flash: (id: string) => flashed.push(id), update: (d: HudData) => (shown = d), setRouteShown: (v: boolean) => (routeShown = v),
     openBigMap: (_s: unknown, pick: (a: Airport | null) => void, close: () => void) => (map = { pick, close: () => { map = null; close(); } }),
   });
   const world = any({
@@ -94,7 +96,7 @@ export async function free(plane: string, code: string, o: Options = {}) {
   const f = new FlightSession(
     {
       world, audio: any({ say: (l: { text: string }) => (said.push(l.text), Promise.resolve()), sfx: (n: string) => sounds.push(n), busy: false }), controls: controls as never, hud,
-      aircraft: aircraftById(plane), assistLevel: o.assistLevel ?? 1, crashes: !!o.crashes, autoSpeed: !!o.autoSpeed, freeHelp: !!o.freeHelp, realStalls: !!o.realStalls, realControls: !!o.realControls, wind: o.wind ?? "off", airTemp: o.airTemp,
+      aircraft: aircraftById(plane), assistLevel: o.assistLevel ?? 1, crashes: !!o.crashes, autoSpeed: !!o.autoSpeed, freeHelp: !!o.freeHelp, freeTips: o.freeTips, autoGear: !!o.autoGear, realStalls: !!o.realStalls, realControls: !!o.realControls, wind: o.wind ?? "off", airTemp: o.airTemp,
     } as never,
     { kind: "sandbox", airport: code, resume: o.resume },
   );
@@ -136,7 +138,7 @@ export async function free(plane: string, code: string, o: Options = {}) {
     f.setPose({ ...at, alt: groundAt(a) + (m + 300) * Math.tan((3 * Math.PI) / 180), heading: hdg, speed: inside.p.vapp * 1.05 });
     Object.assign(inside.s, { gearDown: true, flaps: 3, ...over });
   };
-  return { f, in: inside, state, run, takeOff, onFinal, ias, did, said, toasts, sounds, flashed, press: (e: ControlEvent) => press(e), agl: () => inside.s.alt - groundAt(inside.s), get map() { return map; }, get hud() { return shown; }, get routeShown() { return routeShown; } };
+  return { f, in: inside, state, run, takeOff, onFinal, ias, did, said, toasts, sounds, flashed, prompts, press: (e: ControlEvent) => press(e), agl: () => inside.s.alt - groundAt(inside.s), get map() { return map; }, get hud() { return shown; }, get routeShown() { return routeShown; } };
 }
 
 export { AIRCRAFT, aircraftById, isHelicopter, AIRPORTS, airportByCode, setPlayableArea, FlightSession, geoid, indicated, angleDiff, bearing, destination, distance, FT, KT, runwayCoords, LINES };

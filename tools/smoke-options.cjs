@@ -23,8 +23,8 @@ const path = require("path");
   const picked = () => page.evaluate(() => document.querySelector('.time-pick[aria-label="Air"] .on')?.textContent);
 
   await home();
-  const s0 = await page.evaluate(() => { const s = window.playnes.settings; return [s.heavy, s.rotorAir, s.airTemp]; });
-  check(JSON.stringify(s0) === '[false,false,"normal"]', `to begin with everything is as before (${JSON.stringify(s0)})`);
+  const s0 = await page.evaluate(() => { const s = window.playnes.settings; return [s.heavy, s.rotorAir, s.autoGear, s.airTemp]; });
+  check(JSON.stringify(s0) === '[false,false,false,"normal"]', `to begin with everything is as before (${JSON.stringify(s0)})`);
   await page.evaluate(() => window.playnes.screens.freeFlight());
   await page.waitForSelector(".free-options");
   check(/Normal/.test(await picked()), "Free Flight setup: Normal air is picked");
@@ -40,14 +40,14 @@ const path = require("path");
   await page.setViewportSize({ width: 1180, height: 820 });
 
   await page.evaluate(() => window.playnes.screens.parentCorner(() => window.playnes.screens.home()));
-  for (const id of ["#set-heavy", "#set-rotorair"]) { check(!(await page.isChecked(id)), `${id} is off`); await page.check(id); }
+  for (const id of ["#set-heavy", "#set-rotorair", "#set-autogear"]) { check(!(await page.isChecked(id)), `${id} is off`); await page.check(id); }
   await page.locator("#set-heavy").scrollIntoViewIfNeeded();
   await shot("3-settings");
   await page.click(".parent-actions .btn.primary");
   await page.waitForTimeout(500);
   await home();
-  const s1 = await page.evaluate(() => { const s = window.playnes.settings; return [s.heavy, s.rotorAir, s.airTemp]; });
-  check(JSON.stringify(s1) === '[true,true,"hot"]', `kept after a reload (${JSON.stringify(s1)})`);
+  const s1 = await page.evaluate(() => { const s = window.playnes.settings; return [s.heavy, s.rotorAir, s.autoGear, s.airTemp]; });
+  check(JSON.stringify(s1) === '[true,true,true,"hot"]', `kept after a reload (${JSON.stringify(s1)})`);
 
   // A charter's approach and landing in a big jet, with weight in the controls: the co-pilot still brings it in.
   const start = async (id, m) => {

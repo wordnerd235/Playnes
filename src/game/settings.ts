@@ -40,6 +40,8 @@ export interface Settings {
   heavy: boolean;
   /** Chinook: the air cushion near the ground, more lift when moving, sinking into its own downwash. */
   rotorAir: boolean;
+  /** Free Flight: wheels left up come down by themselves just before the ground (off = warned, then a crash). */
+  autoGear: boolean;
   /** Free Flight: the air's temperature, picked where you pick the airport. */
   airTemp: AirTemp;
   /** Free Flight: the co-pilot's tips (spoken instructions and flashing hints on the controls). */
@@ -101,6 +103,7 @@ export const DEFAULT_SETTINGS: Settings = {
   realism: false,
   heavy: false,
   rotorAir: false,
+  autoGear: false,
   airTemp: "normal",
   freeTips: false,
   clouds: true,
@@ -137,6 +140,7 @@ const SAVED: { [K in Exclude<keyof Settings, "googleKey" | "ionToken">]-?: "yes/
   realism: "yes/no",
   heavy: "yes/no",
   rotorAir: "yes/no",
+  autoGear: "yes/no",
   airTemp: ["cold", "normal", "hot"],
   freeTips: "yes/no",
   clouds: "yes/no",

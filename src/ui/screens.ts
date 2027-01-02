@@ -1070,6 +1070,7 @@ export class Screens {
     const realStalls = check("set-realstalls", s.realStalls === true);
     const realism = check("set-realism", s.realism === true);
     const heavy = check("set-heavy", s.heavy === true);
+    const autoGear = check("set-autogear", s.autoGear === true);
     const rotorAir = check("set-rotorair", s.rotorAir === true);
     const wind = sel("set-wind", s.wind ?? "off", [["off", "Calm (no wind)"], ["light", "Light breeze (6 to 11 knots)"], ["strong", "Strong and gusty (14 to 22 knots)"]]);
     const clouds = check("set-clouds", s.clouds !== false);
@@ -1149,6 +1150,7 @@ export class Screens {
       s.realism = realism.checked;
       s.heavy = heavy.checked;
       s.rotorAir = rotorAir.checked;
+      s.autoGear = autoGear.checked;
       s.wind = wind.value as Settings["wind"];
       s.clouds = clouds.checked;
       if (__ENGINE__ === "three") s.cloudStyle = cloudStyle.value as Settings["cloudStyle"];
@@ -1290,6 +1292,7 @@ export class Screens {
             h("label.check", {}, [flip, "Tilt: flip up and down (if it feels backwards)"]),
             h("label.check", {}, [invert, "Invert up/down on the yoke"]),
             h("label.check", {}, [crashes, "Free Flight: allow crashes (off = the co-pilot always saves the playne)"]),
+            h("label.check", {}, [autoGear, "Free Flight: automatic landing gear. If you forget the wheels, they come down by themselves just before the ground (off = landing with the wheels up is a crash; with the co-pilot's tips on, you're warned first)"]),
             h("label.check", {}, [autoSpeed, "Free Flight: co-pilot holds the speed (off = the lever is a real throttle)"]),
             h("label.check", {}, [freeTips, "Free Flight: co-pilot tips: spoken how-to tips and flashing hints on the controls (off = a quiet co-pilot; landings, rewards and fun facts are still announced)"]),
             h("label.check", {}, [realControls, "Free Flight: real controls. The stick rolls and pitches the playne and it stays where you put it: banked, climbing or diving (off = Easy: let go and it flies level)"]),
