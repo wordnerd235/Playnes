@@ -68,9 +68,10 @@ export const HELI_TOUR: TourStep[] = [
 
 /** Keyboard keys for the stunt biplane. */
 export const STUNT_KEYS: [string, string][] = [
-  ["← → or A D", "Roll left / right"],
-  ["↓ or S", "Pull: climb, and round a loop"],
-  ["↑ or W", "Push"],
+  ["← → or A D", "Turn left / right"],
+  ["↓ or S", "Pull back: climb"],
+  ["↑ or W", "Push: nose down"],
+  ["X with an arrow", "The whole stick: rolls and loops (hold both)"],
   ["Q / E", "Rudder left / right"],
   ["Shift or +", "More power (hold)"],
   ["Ctrl or −", "Less power (hold)"],

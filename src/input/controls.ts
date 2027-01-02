@@ -70,7 +70,9 @@ export class Controls {
   /** Set by the flight each frame: on foot (the buttons walk), and the wheels on the ground (Y is the brakes). */
   /** holdYoke: Free Flight with real controls on: the controller's yoke stays where it's left
    *  (otherwise it springs back to level with the stick, owner 22 Dec 2026). */
-  ctx = { walking: false, onGround: false, holdYoke: false };
+  /** (`gentle`: the stunt biplane. A key is all or nothing, and all of its stick rolls it right over: so keys alone give it an
+   *  ordinary turn or climb, and X held with them the whole stick.) */
+  ctx = { walking: false, onGround: false, holdYoke: false, gentle: false };
   /** Stick sensitivity, 1 to 10 (settings): left = the yoke, right = looking round. */
   stickLevel = { left: 5, right: 5 };
 
@@ -207,6 +209,10 @@ export class Controls {
     // Arrow down / S = pull back (nose up), like a real yoke.
     if (k.has("ArrowDown") || k.has("s")) pitch += 1;
     if (k.has("ArrowUp") || k.has("w")) pitch -= 1;
+    if (this.ctx.gentle && !k.has("x")) {
+      roll *= 0.5;
+      pitch *= 0.45;
+    }
     if (k.has("PageUp") || k.has("=") || k.has("+") || k.has("Shift")) this.setThrottle(this.state.throttle + dt * 0.6);
     if (k.has("PageDown") || k.has("-") || k.has("Control")) this.setThrottle(this.state.throttle - dt * 0.6);
     let brake = k.has(" ") ? 1 : 0;

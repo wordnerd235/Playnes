@@ -24,7 +24,7 @@ export function stuntPanel(o: StuntPanelOptions): HTMLElement {
   const el = document.createElement("div");
   el.className = "pause-overlay stunt-list";
   const rows = FIGURES.map((f) => `<div class="stunt-row"><div><b>${f.name}</b>${o.best[f.id] ? `<i aria-label="${o.best[f.id]} of 3 stars">${stars(o.best[f.id])}</i>` : ""}<p>${f.how}</p></div><button type="button" data-f="${f.id}">Show me</button></div>`).join("");
-  el.innerHTML = `<div class="pause-card stunt-card"><div class="stunt-head"><h1>Stunts</h1><button type="button" class="btn big primary" data-a="go">Keep flying</button></div><div class="stunt-scroll">
+  el.innerHTML = `<div class="pause-card stunt-card"><div class="stunt-head"><h1>Stunts</h1><button type="button" class="btn big primary" data-a="go">Keep flying</button></div><div class="stunt-scroll">${matchMedia("(any-hover: hover) and (any-pointer: fine)").matches ? '<p class="stunt-keys">On a keyboard: arrows turn and climb. Hold <b>X</b> with an arrow for the whole stick, Q and E for the pedals.</p>' : ""}
 <div class="stunt-show"><div><b>Airshow</b>${o.showBest ? `<i> Best: ${o.showBest}</i>` : ""}<p>Three minutes of stunts over the airfield. Fly a different one each time for the most points, and stay above ${SHOW.floorFt} feet.</p></div><button type="button" data-a="show">${o.showing ? "End it" : "Start"}</button></div>
 <div class="smoke-row"><b>Smoke</b>${SMOKES.map((s, i) => `<button type="button" data-c="${i}" class="${i === o.color ? "on" : ""}" aria-label="${s.name} smoke" title="${s.name}" style="background:${paint(s.colors)}"></button>`).join("")}</div>
 ${rows}</div></div>`;

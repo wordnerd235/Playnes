@@ -1704,9 +1704,9 @@ export class FlightSession {
 
   openMap(): void {
     if (this.mission.kind !== "sandbox" || !this.s) return;
-    this.autopilot = { heading: this.s.heading, alt: Math.max(this.s.alt, this.groundHeightAt(this.s) + 150), ias: Math.max(indicated(this.s.speed, this.s.alt), this.p.vapp * 1.1, stallSpeed(this.p, this.s.flaps) * 1.25) };
+    this.autopilot = { heading: this.ac.biplane ? trackOf(this.s) : this.s.heading, alt: Math.max(this.s.alt, this.groundHeightAt(this.s) + 150), ias: Math.max(indicated(this.s.speed, this.s.alt), this.p.vapp * 1.1, stallSpeed(this.p, this.s.flaps) * 1.25) };
     if (!this.s.onGround) void this.say(LINES.mapAutopilot, true);
-    this.d.hud.openBigMap({ pos: this.s, heading: this.s.heading, target: this.navTarget, route: this.route ? this.route.points.slice(this.routeIndex + 1) : null, direct: this.heli, turns: this.routeTurns() }, (a: Airport | null) => {
+    this.d.hud.openBigMap({ pos: this.s, heading: this.ac.biplane ? trackOf(this.s) : this.s.heading, target: this.navTarget, route: this.route ? this.route.points.slice(this.routeIndex + 1) : null, direct: this.heli, turns: this.routeTurns() }, (a: Airport | null) => {
       this.setNavTarget(a);
       if (!a) void this.say(LINES.routeCleared, true);
     }, () => {
@@ -2814,6 +2814,7 @@ export class FlightSession {
     const ctl = this.d.controls;
     ctl.ctx.walking = !!this.walker;
     ctl.ctx.onGround = this.s.onGround;
+    ctl.ctx.gentle = !!this.stunt;
     ctl.ctx.holdYoke = !!this.d.realControls && this.phase === "free";
     if (!this.paused && !this.walker) {
       const lk = ctl.padLook;

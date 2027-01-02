@@ -5,6 +5,8 @@ import { BIPLANE_G, BIPLANE_VNE, noseOf, SIT, stepBiplane, type StuntEnv, type S
 import { FIGURES, FigurePilot, type FigureId } from "../src/sim/figures.ts";
 import { Airshow, medalFor, SHOW, StuntWatcher } from "../src/game/stunts.ts";
 import { createState, type FlightState } from "../src/sim/physics.ts";
+import { axesOf, dot } from "../src/sim/axes.ts";
+import { lerpState } from "../src/net/session.ts";
 
 const KT = 0.514444, FT = 0.3048, DT = 1 / 60;
 const IN: StuntInput = { roll: 0, pitch: 0, rudder: 0, throttle: 1, brake: 0 };
@@ -156,5 +158,22 @@ describe("an airshow", () => {
     expect(medalFor(a.score)).toBe("gold");
     expect(medalFor(150)).toBe(null);
     expect(SHOW.seconds).toBe(180);
+  });
+
+  it("a friend sees a loop and a fast roll turn smoothly, with no jump past straight up", () => {
+    for (const stick of [{ pitch: 0.9, roll: 0 }, { pitch: 0, roll: 1 }]) {
+      const s = up(5000, 140), sent: any[] = [];
+      for (let i = 0; i <= 60 * 8; i++) {
+        if (i % 6 === 0) sent.push({ hd: s.heading, p: s.pitch, b: s.bank, in: [0, 0, 0], t: i / 60 });
+        stepBiplane(s, { ...IN, ...stick }, EASY, 1 / 60);
+      }
+      let most = 0, last: ReturnType<typeof axesOf> | null = null;
+      for (let k = 0; k + 1 < sent.length; k++) for (let j = 0; j < 6; j++) {
+        const q = lerpState(sent[k], sent[k + 1], j / 6), a = axesOf(q.hd, q.p, q.b);
+        if (last) most = Math.max(most, Math.acos(Math.min(1, dot(a.f, last.f))) * 57.3, Math.acos(Math.min(1, dot(a.u, last.u))) * 57.3);
+        last = a;
+      }
+      expect(most).toBeLessThan(9); // (degrees in a sixtieth of a second; a roll is 240 a second: 4)
+    }
   });
 });

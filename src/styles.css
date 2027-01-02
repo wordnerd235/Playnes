@@ -725,6 +725,7 @@ label.check input { flex: none; }
 .show-lines { max-height: 34vh; overflow-y: auto; margin: 8px 0; font-size: 16px; font-weight: 700; text-align: left; }
 .show-lines div { display: flex; justify-content: space-between; gap: 14px; padding: 3px 6px; }
 @media (max-height: 520px) { .hud.stunts .toast { font-size: 16px; left: 47%; top: calc(138px + var(--safe-t)); white-space: nowrap; } .hud.stunts .toast.big { font-size: 20px; } }
+.stunt-keys { margin: 0 0 8px; font-size: 14px; }
 @media (max-height: 480px) { .stunt-card { padding: 10px 14px; } .stunt-card h1 { font-size: 20px; } .show-clock { top: calc(78px + var(--safe-t)); font-size: 14px; padding: 3px 12px; } }
 
 /* Radio altimeter under HEIGHT: above the ground right below. */

@@ -61,7 +61,7 @@ beforeEach(() => {
   document.body.replaceChildren();
   vi.advanceTimersByTime(400);
   controls.reset();
-  controls.ctx = { walking: false, onGround: false, holdYoke: false };
+  controls.ctx = { walking: false, onGround: false, holdYoke: false, gentle: false };
   controls.invertPitch = controls.tiltEnabled = false;
   controls.mapPad = null;
   controls.guide = null;
