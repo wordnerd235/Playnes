@@ -35,6 +35,16 @@ const FLAP_DEG = [0, 10, 20, 35];
 /** How far round you see over your shoulder in the cockpit (degrees). */
 const NECK = 120;
 
+/** The stunt biplane's middle, as a place: where it is upright, whichever way up it flies. */
+function bodyMiddle(s: FlightState): { lat: number; lon: number; alt: number } {
+  const UP = 1.25, p = s.pitch * DEG, b = s.bank * DEG, h = s.heading * DEG, side = UP * Math.sin(b), lean = -UP * Math.sin(p) * Math.cos(b);
+  return {
+    lat: s.lat + (lean * Math.cos(h) - side * Math.sin(h)) / 111320,
+    lon: s.lon + (lean * Math.sin(h) + side * Math.cos(h)) / (111320 * Math.cos(s.lat * DEG)),
+    alt: s.alt + UP * (Math.cos(p) * Math.cos(b) - 1),
+  };
+}
+
 export class PlaneView {
   model: EngineModel | null = null;
   private shadow: EngineModel | null = null;
@@ -724,13 +734,15 @@ export class PlaneView {
     this.turned += (turn - this.turned) * k;
     const camHdg = this.camHeading + 180 + this.lookYaw + this.turned;
     const horiz = dist * Math.cos(elev);
-    const ground = destination(s, camHdg, horiz);
+    // (The biplane: about the middle of its body, which on its back hangs a good metre under its wheels. Aimed at the wheels,
+    // it slid off the bottom of a phone's screen at the top of every loop.)
+    const mid = this.ac.biplane ? bodyMiddle(s) : s, ground = destination(mid, camHdg, horiz);
     // Keep the camera above the ground, but smoothly: over a city the "ground" under the
     // camera is often a rooftop, and lifting onto each one in a single frame made the view jump
     // up and down after takeoff. Rise quickly, settle back slowly, and don't climb onto
     // anything taller than the playne itself (a tower: the camera passes it instead of
     // jumping on top and looking down).
-    const wantAlt = s.alt + L * 0.15 + dist * Math.sin(elev);
+    const wantAlt = mid.alt + L * 0.15 + dist * Math.sin(elev);
     const floor = this.aboveTerrain(ground.lat, ground.lon, wantAlt);
     const need = floor > wantAlt && floor < s.alt + 2 + L * 0.15 ? floor - wantAlt : 0;
     if (dt === 0) this.camLift = need;
@@ -741,7 +753,7 @@ export class PlaneView {
     const eye = Cartesian3.fromDegrees(ground.lon + (Math.random() - 0.5) * j * 1e-5, ground.lat + (Math.random() - 0.5) * j * 1e-5, camAlt + (Math.random() - 0.5) * j);
     // Aim above the plane so it sits in the lower part of the screen.
     const aimAbove = dist * 0.15 * Math.cos(elev);
-    const target = Cartesian3.fromDegrees(s.lon, s.lat, s.alt + L * 0.12 + aimAbove);
+    const target = Cartesian3.fromDegrees(mid.lon, mid.lat, mid.alt + L * 0.12 + aimAbove);
     const dir = Cartesian3.normalize(Cartesian3.subtract(target, eye, new Cartesian3()), new Cartesian3());
     const upGeo = Cartesian3.normalize(eye, new Cartesian3());
     const right = Cartesian3.normalize(Cartesian3.cross(dir, upGeo, new Cartesian3()), new Cartesian3());

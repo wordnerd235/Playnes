@@ -38,6 +38,7 @@ const path = require("path");
         while (t < s && !(until && until(f))) { U(1 / 30); t += 1 / 30; }
         return t;
       };
+      window.__home = { lat: f.s.lat, lon: f.s.lon, alt: f.s.alt, hdg: f.s.heading };
       window.at = () => { const s = f.s, n = f.nose(); return { kt: s.speed / 0.514444, agl: (s.alt - f.groundHeightAt(s)) * 3.28084, pitch: n.pitch, bank: n.bank, hdg: n.heading, ground: s.onGround, phase: f.phase, done: { ...window.playnes.progress.stunts } }; };
       window.walkTo = (x, z, s) => {
         for (let i = 0; i < s * 30; i++) {
@@ -148,13 +149,18 @@ const path = require("path");
     check(/\d+ points/.test(card), `airshow: a card with the points (${card.replace(/\s+/g, " ").slice(0, 60)})`);
     await shot(page, "7-card");
     await page.evaluate(() => [...document.querySelectorAll(".pause-card button")].find((b) => /keep/i.test(b.textContent))?.click());
-    // Down again, on the runway it left: power off, a little back at the end.
+    // Down again: lined up on the runway it left, power off, a little back at the end, brakes, and the landing card.
     await page.evaluate(() => {
-      const f = window.playnes.flight, r = f.departureRunway ?? null;
-      f.__landed = 0;
-      const s = f.s, home = window.home;
-      void r; void s; void home;
+      const f = window.playnes.flight, s = f.s, rw = window.__home, h = (rw.hdg * Math.PI) / 180, back = 900;
+      f.setPose({ lat: rw.lat - (back * Math.cos(h)) / 111320, lon: rw.lon - (back * Math.sin(h)) / (111320 * Math.cos((rw.lat * Math.PI) / 180)), alt: rw.alt + 62, heading: rw.hdg, speed: 44 });
+      Object.assign(s, { speed: 44, onGround: false, gamma: -4, pitch: -13, bank: 0, vs: -3, aloft: 60 });
+      window.playnes.controls.setThrottle(0.1, false);
+      window.go(60, {}, () => { window.held.pitch = s.onGround ? 0 : s.alt - rw.alt < 7 ? 0.35 : 0; window.held.brake = s.onGround ? 0.7 : 0; window.playnes.controls.setThrottle(s.onGround || s.alt - rw.alt < 20 ? 0 : 0.1, false); return s.onGround && s.speed < 0.3; });
+      window.go(3);
     });
+    a = await at(page);
+    check(a.ground && a.phase !== "crashed" && a.kt < 1, `lands and stops (${a.phase})`);
+    await shot(page, "8-landed");
     check(errors.length === 0, `no page errors ${errors.slice(0, 3).join(" | ")}`);
     await page.close();
   };

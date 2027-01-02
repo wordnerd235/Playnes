@@ -354,6 +354,9 @@ svg { display: block; }
 .toast { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%) scale(.6); opacity: 0; font-size: 44px; font-weight: 900; color: var(--paper); text-shadow: 0 4px 0 var(--sky-deep), 0 5px 4px rgba(0,0,0,.35); pointer-events: none; contain: layout style; will-change: transform, opacity; transition: transform .25s cubic-bezier(.2,1.6,.4,1), opacity .2s; }
 .toast.big { font-size: 96px; color: var(--sun); text-shadow: 0 6px 0 var(--sun-deep), 0 7px 5px rgba(0,0,0,.35); }
 .toast.on { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+/* The stunt biplane says a name and its stars every few seconds: smaller, and above the co-pilot's words, never across them. */
+.hud.stunts .toast { font-size: 34px; top: 34%; text-align: center; }
+.hud.stunts .toast.big { font-size: 52px; white-space: nowrap; }
 .whiteout { position: fixed; inset: 0; background: #f4f8fc; opacity: 0; pointer-events: none; transition-property: opacity; transition-timing-function: ease-in-out; }
 .whiteout.on { opacity: 1; }
 @keyframes flash { 50% { border-color: rgba(230,40,40,.2); } }
@@ -721,6 +724,7 @@ label.check input { flex: none; }
 .smoke-row button.on { outline: 4px solid #2f7fd8; outline-offset: 2px; }
 .show-lines { max-height: 34vh; overflow-y: auto; margin: 8px 0; font-size: 16px; font-weight: 700; text-align: left; }
 .show-lines div { display: flex; justify-content: space-between; gap: 14px; padding: 3px 6px; }
+@media (max-height: 520px) { .hud.stunts .toast { font-size: 16px; left: 47%; top: calc(138px + var(--safe-t)); white-space: nowrap; } .hud.stunts .toast.big { font-size: 20px; } }
 @media (max-height: 480px) { .stunt-card { padding: 10px 14px; } .stunt-card h1 { font-size: 20px; } .show-clock { top: calc(78px + var(--safe-t)); font-size: 14px; padding: 3px 12px; } }
 
 /* Radio altimeter under HEIGHT: above the ground right below. */
