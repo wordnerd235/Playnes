@@ -21,6 +21,17 @@ export function px(lat: number, lon: number, z: number): { x: number; y: number 
 }
 
 /**
+ * Where a map picture is. Up to zoom 8 the whole country is in one folder with the detailed Southeast (zoom 9 and 10).
+ * Zoom 9 for the rest has its own folder (34 MB; "Map and minimap has blur???", owner, 2 Jan 2027), which on the
+ * website only /test/ carries: Test2 and Test3 borrow it from there, as they do the voices. Null: there is none.
+ */
+export function mapPictureUrl(z: number, x: number, y: number, page = location.pathname): string | null {
+  const k = 10 - z;
+  if (z < 9 || (x >= 268 >> k && x <= 290 >> k && y >= 396 >> k && y <= 412 >> k)) return `./world/tiles/${z}/${x}/${y}.webp`;
+  return z > 9 ? null : `${/\/test[23]\//.test(page) ? "../test" : "."}/world/us9/${x}/${y}.webp`;
+}
+
+/**
  * Map pictures for the minimap and big map. Each decoded tile is ~256 KB, so only the most
  * recently drawn ones are kept (enough for the big map's full screen); the rest reload from
  * the cached file when needed again.
@@ -36,6 +47,11 @@ class TileCache {
   get(z: number, x: number, y: number, onload: () => void): HTMLImageElement | null {
     const key = `${z}/${x}/${y}`;
     if (this.missing.has(key)) return null;
+    const url = mapPictureUrl(z, x, y);
+    if (!url) {
+      this.missing.add(key);
+      return null;
+    }
     let img = this.imgs.get(key);
     if (img) {
       this.imgs.delete(key);
@@ -48,7 +64,7 @@ class TileCache {
         this.imgs.delete(key);
         onload();
       };
-      img.src = `./world/tiles/${key}.webp`;
+      img.src = url;
     }
     this.imgs.set(key, img);
     if (this.imgs.size > this.most) {
@@ -81,7 +97,7 @@ class TileCache {
 
   /**
    * Draw tile z/x/y at (dx, dy) with the given size. Where the detailed map doesn't reach (the
-   * rest of the country has map pictures only up to zoom 8), the matching part of the nearest
+   * rest of the country has map pictures only up to zoom 9), the matching part of the nearest
    * coarser tile is drawn, enlarged. While a tile loads, what's here already stands in for it: a
    * wider one enlarged, and any sharper ones on top. (It was left blue until then, so the whole map
    * flashed at every zoom step and along the edge while moving; owner, 26 Dec 2026.)
@@ -612,7 +628,7 @@ export class BigMap {
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.fillStyle = "#489cde"; // the map pictures' ocean colour, for beyond their edge
     c.fillRect(0, 0, this.canvas.width, this.canvas.height);
-    // Tile zoom to match the view (zoom 4-8 everywhere, 9-10 in the detailed Southeast).
+    // Tile zoom to match the view (zoom 4-9 everywhere, 10 in the detailed Southeast).
     const tz = Math.max(4, Math.min(10, Math.round(VIEW_Z + Math.log2(this.view.scale))));
     const k = 2 ** (tz - VIEW_Z); // tile-zoom px per view px
     const s = this.view.scale / k; // screen px per tile-zoom px
