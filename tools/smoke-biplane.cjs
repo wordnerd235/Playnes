@@ -87,11 +87,13 @@ const path = require("path");
     check(await page.evaluate(() => window.go(12, {}, (f) => !f.walker) < 12), "climbs in and is at the controls");
     // And out again.
     await page.evaluate(() => { void window.playnes.flight.getOut(); });
-    await page.waitForTimeout(1500);
+    await page.waitForFunction(() => window.playnes.flight.walker); // (the pilot's figure may still be loading on a busy computer)
+    await page.waitForTimeout(600);
     for (let i = 0; i < 4; i++) { await go(page, 1.2); await shot(page, `out-${i + 1}`); }
-    await go(page, 4);
+    const more = await page.evaluate(() => window.go(20, {}, (f) => f.walker.where === "ground"));
+    await go(page, 1);
     q = await page.evaluate(() => { const w = window.playnes.flight.walker; return w && { ...w.toPlayne(w.lat, w.lon, w.playne), where: w.where }; });
-    check(q && q.where === "ground" && clear(q), `gets out again, onto the ground (${q && `${q.x.toFixed(2)}, ${q.z.toFixed(2)}`})`);
+    check(q && q.where === "ground" && clear(q), `gets out again, onto the ground (${more.toFixed(1)} s more, ${q?.where}, ${q && `${q.x.toFixed(2)}, ${q.z.toFixed(2)}`})`);
     await page.close();
   };
 
