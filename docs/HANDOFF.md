@@ -17,7 +17,7 @@ and the model section of `docs/SETUP.md`.
   - *All 17 playnes tried the way people try them* (`tests/firstTries.test.ts`: full power and nothing else, stick held back, held hard over, no flare, a gentle landing) and flown long as an iPhone; approaches over high ground start higher
     (SAN, MHT, SBP); PC-12 wheels stay under the wing skin while folding; the tallest pilot brushes about half as much in the four tightest cabins; the Names button clear of the throttle on small windows. Branson "through a hill" is a false
     alarm: the height data is older than the airport (opened 2009).
-  - *The stunt biplane (`s2b`), Test3 only*: see "Stunt biplane" below. Its 10 new spoken lines have no recordings yet (the generator sends the game's web address to Google: waits for the owner's answer, see below), so the device's voice says them;
+  - *The stunt biplane (`s2b`), Test3 only*: see "Stunt biplane" below. Its 10 new spoken lines are recorded (2 Jan, in the branch, not on the test copies yet);
     `tests/game.test.ts` lets exactly those through: take that exception out once they are recorded.
 - **29 Dec 2026 (evening), live since 9d9ca34**:
   - *Live cockpit screens, Test3* (owner: "make every single cockpit screen be fed live data if it is available"): `src/next/screens/` (`index.ts` runs them, `jets.ts`, `military.ts`, `c172.ts` draw them in the painters' own places,
@@ -37,7 +37,7 @@ and the model section of `docs/SETUP.md`.
     button; `vite:preloadError` does the same when a version came out while the page was open. A flight leaves a note every 5 s (`src/game/stopped.ts`); still there at the start = the device stopped it: logged with the graphics resets
     (performance numbers, settings), the map holds 20% less for 5 days, and the Free Flight card says the flight is saved. Check: `tools/smoke-restart.cjs`.
   - *Google and this machine, put right 1 Jan 2027*: nothing changed on the owner's or Google's side. The key answers only requests that name the game's website, and the test scripts here have sent that address (`referer` in
-    `extraHTTPHeaders`) since 14 Dec; two new scripts on 30-31 Dec left it out and got 403. Whether tests may go on sending it is the owner's choice (asked 1 Jan); until they say, use the stand-in map (`tools/longflight/`).
+    `extraHTTPHeaders`) since 14 Dec; two new scripts on 30-31 Dec left it out and got 403. **The owner said yes on 2 Jan: tests and the voice generator may send the game's web address.** Set it for the whole browser (`extraHTTPHeaders`), not per request in `route.continue` (that gives 403). Each page load opens the map once (1,000 a month free): still use the stand-in map (`tools/longflight/`) where Google isn't the point.
   - *Live since 1bec9e1: why it was a crash* (owner, F-16 gently onto a highway, "last: strike, sink 294 fpm", then a safe landing at the next try): most likely over 240 knots (1.6 x approach speed; 50% power or more
     gets there with the wheels down); the crash sets the speed to 0, so nothing showed it. Now a gentle touchdown that is too fast skips off again (`skipsOff`), a warning comes below 100 m, the crash card says why (`crash(why)`), and
     the performance numbers' "last:" line has the speed, the wheels and how far the ground sat above. (Real Google ground not tried for this: Google answered 403 "Permission denied" to this machine from 30 Dec; the owner's own map works.)
