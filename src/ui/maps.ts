@@ -25,7 +25,7 @@ export function px(lat: number, lon: number, z: number): { x: number; y: number 
  * Zoom 9 for the rest has its own folder (34 MB; "Map and minimap has blur???", owner, 2 Jan 2027), which on the
  * website only /test/ carries: Test2 and Test3 borrow it from there, as they do the voices. Null: there is none.
  */
-export function mapPictureUrl(z: number, x: number, y: number, page = location.pathname): string | null {
+export function mapPictureUrl(z: number, x: number, y: number, page = globalThis.location?.pathname ?? "/"): string | null {
   const k = 10 - z;
   if (z < 9 || (x >= 268 >> k && x <= 290 >> k && y >= 396 >> k && y <= 412 >> k)) return `./world/tiles/${z}/${x}/${y}.webp`;
   return z > 9 ? null : `${/\/test[23]\//.test(page) ? "../test" : "."}/world/us9/${x}/${y}.webp`;
