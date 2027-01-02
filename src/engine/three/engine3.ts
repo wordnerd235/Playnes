@@ -14,12 +14,15 @@ import { ModelStore, sendOnce } from "./modelStore.ts";
 import { noteGlLost, readGlLost } from "./glCare.ts";
 import {
   AmbientLight,
-  type SkinnedMesh,
+  SkinnedMesh,
+  Skeleton,
+  Bone,
   BufferAttribute,
   Box2,
   BufferGeometry,
   CanvasTexture,
   Color,
+  DataTexture,
   DirectionalLight,
   DoubleSide,
   Float32BufferAttribute,
@@ -363,6 +366,8 @@ interface BBGroup {
   mesh: Mesh;
   geo: InstancedBufferGeometry;
   data: { pos: number[]; size: number[]; shade: number[]; lift: number[]; bottom: number[] };
+  built: { yes: boolean };
+  some?: boolean;
   dirty: boolean;
   mat: ShaderMaterial;
 }
@@ -448,7 +453,9 @@ class ThreeBillboards implements BillboardSet {
     const mesh = new Mesh(geo, mat);
     mesh.frustumCulled = false;
     this.group.add(mesh);
-    return { mesh, geo, mat, dirty: true, data: { pos: [], size: [], shade: [], lift: [], bottom: [] } };
+    const built = { yes: false };
+    void this.engine.prebuild(mesh, this.engine.scene).then(() => (built.yes = true));
+    return { built, mesh, geo, mat, dirty: true, data: { pos: [], size: [], shade: [], lift: [], bottom: [] } };
   }
 
   /** Per frame: upload changed instances and turn the pictures upright here. */
@@ -474,8 +481,9 @@ class ThreeBillboards implements BillboardSet {
         g.geo.setAttribute("iShade", new InstancedBufferAttribute(new Float32Array(g.data.shade), 1));
         g.geo.setAttribute("iLift", new InstancedBufferAttribute(new Float32Array(g.data.lift), 1));
         g.geo.setAttribute("iBottom", new InstancedBufferAttribute(new Float32Array(g.data.bottom), 1));
-        g.mesh.visible = n > 0;
+        g.some = n > 0;
       }
+      g.mesh.visible = !!g.some && g.built.yes;
       (g.mat.uniforms.uUp.value as Vector3).copy(_v);
       (g.mat.uniforms.uFade.value as Vector2).set(this.fade[0], this.fade[1]);
     }
@@ -1022,8 +1030,20 @@ export class ThreeEngine implements Engine {
 
   private stepDown(): void {
     if (this._tier === "low") return;
+    if (this.stepping) return;
     const t: Tier = this._tier === "high" ? "medium" : "low";
-    this.setTier(t);
+    // What the lower look draws with is built first: slow frames are the worst moment to stand still as well.
+    this.stepping = true;
+    const last = !this.sharpenPass.enabled && !(this.sharpPhone && this.parts.edges);
+    void this.prebuildPass(this.tonePass, t === "low" && last).then(() => {
+      this.stepping = false;
+      if (!this.destroyed && !this.testing) this.setTier(t);
+    });
+  }
+  private stepping = false;
+  private prebuildPass(p: Pass, toScreen: boolean): Promise<void> {
+    const own = (p as unknown as { scene: Scene | null }).scene;
+    return own ? this.prebuild(own, own, toScreen) : Promise.resolve();
   }
 
   private applyTier(): void {
@@ -1146,13 +1166,23 @@ export class ThreeEngine implements Engine {
     }
   }
 
+  /** The clouds' detail, from the settings. */
+  private cloudLook(): void {
+    const light = cloudPrefs.style !== "full";
+    if (!this.volumetric || light === this.volumetric.light) return;
+    this.volumetric.setLight(light);
+    this.sizeClouds();
+    this.historyStale = true;
+  }
+
   /** Download the sky tables and start drawing. */
   async start(): Promise<void> {
     await this.sky.init(false);
     if (this.sky.tables) {
       this.reflections.setTables(this.sky.tables);
       // In the background: until the textures arrive, the painted clouds show.
-      this.volumetric?.load(this.sky.tables).catch((e) => console.warn("3D clouds didn't load", e));
+      this.cloudLook();
+      this.volumetric?.load(this.sky.tables, (p) => this.prebuildPass(p as Pass, false)).catch((e) => console.warn("3D clouds didn't load", e));
     }
     this.ready = true;
     this.last = performance.now();
@@ -1479,12 +1509,7 @@ export class ThreeEngine implements Engine {
     }
     this.nearProbe.intensity = this.nearScene.environment ? 0 : this.sky.skyLight.intensity;
     if (this.volumetric) {
-      const light = cloudPrefs.style !== "full";
-      if (light !== this.volumetric.light) {
-        this.volumetric.setLight(light);
-        this.sizeClouds();
-        this.historyStale = true;
-      }
+      this.cloudLook();
       const want = cloudPrefs.on && cloudPrefs.style !== "painted" && this._tier !== "low" && gfxOn("cumulus");
       if (want !== this.volumetric.wanted) this.volumetric.on = want;
       this.volumetric.update(this.sky.sunDirection);
@@ -1583,12 +1608,20 @@ export class ThreeEngine implements Engine {
       from.catch(() => {});
       const obj = (await this.loader.loadAsync(url)).scene;
       sendOnce(obj);
-      return this.place(obj, url, from, o);
+      return this.whenBuilt(this.place(obj, url, from, o));
     }
-    return this.files.take(url, (file) => this.place(cloneSkinned(file), url, from, o));
+    return this.whenBuilt(await this.files.take(url, (file) => this.place(cloneSkinned(file), url, from, o)));
+  }
+  /** Not drawn before its shaders are there. */
+  private async whenBuilt(m: ThreeModel): Promise<ThreeModel> {
+    const obj = m.placed.obj;
+    obj.visible = false;
+    await this.prebuild(obj);
+    obj.visible = true;
+    return m;
   }
 
-  private place(obj: Object3D, url: string, from: Placed["from"], o: ModelOptions): EngineModel {
+  private place(obj: Object3D, url: string, from: Placed["from"], o: ModelOptions): ThreeModel {
     obj.matrixAutoUpdate = false;
     obj.traverse((c) => {
       c.frustumCulled = false;
@@ -1756,7 +1789,7 @@ export class ThreeEngine implements Engine {
   }
 
   smoke(): SmokeTrail {
-    return new Smoke(this.nearScene, this.bright);
+    return new Smoke(this.nearScene, this.bright, (mesh) => this.prebuild(mesh));
   }
 
   labels(): LabelSet {
@@ -1867,12 +1900,19 @@ export class ThreeEngine implements Engine {
     mesh.position.copy(o);
     mesh.frustumCulled = false;
     this.scene.add(mesh);
+    let show = true, built = false;
+    mesh.visible = false;
+    void this.prebuild(mesh, this.scene).then(() => {
+      built = true;
+      mesh.visible = show;
+    });
     return {
       get show() {
-        return mesh.visible;
+        return show;
       },
       set show(v: boolean) {
-        mesh.visible = v;
+        show = v;
+        mesh.visible = v && built;
       },
       destroy: () => {
         this.scene.remove(mesh);
@@ -1928,8 +1968,58 @@ export class ThreeEngine implements Engine {
   /** Compile every material now (Safari compiles shaders slowly; mid-flight that's a hitch). */
   async warmUp(): Promise<void> {
     this.cam.updateMatrixWorld();
-    await this.renderer.compileAsync(this.scene, this.cam);
-    await this.renderer.compileAsync(this.nearScene, this.nearCam);
+    this.warmShadow();
+    await Promise.all([this.prebuild(this.scene, this.scene), this.prebuild(this.nearScene)]);
+  }
+
+  /**
+   * Has the chip build the shaders `obj` needs before it is first drawn, beside the drawing. Whatever turns up in
+   * flight goes through here and stays hidden until it's done: built at its first picture, everything stands still
+   * meanwhile (owner, iPad, 2 Jan 2027: twice "total frame loss for about 2 seconds" in the stunt biplane; the pilot, the
+   * smoke, the painted clouds and the haze were all built in flight). `scene`: the one it is drawn in (its lights count).
+   * Never longer than 5 s: then it is built when drawn, as before.
+   */
+  async prebuild(obj: Object3D, scene: Scene = this.nearScene, toScreen = false): Promise<void> {
+    if (this.destroyed || this.renderer.getContext().isContextLost()) return;
+    const r = this.renderer, was = r.getRenderTarget();
+    let done: Promise<unknown>;
+    try {
+      // (The screen and the picture buffers want different colours, so different shaders.)
+      r.setRenderTarget(toScreen ? null : this.composer.inputBuffer);
+      done = r.compileAsync(obj, scene === this.scene ? this.cam : this.nearCam, scene);
+    } catch {
+      return;
+    } finally {
+      r.setRenderTarget(was);
+    }
+    await Promise.race([done.catch(() => {}), new Promise((q) => setTimeout(q, 5000))]);
+  }
+
+  /** The shadow of a pilot (a body that bends) has a shader of its own, which only drawing one builds: a speck for the first few pictures. */
+  private warmShadow(): void {
+    const geo = new BufferGeometry();
+    for (const [k, n] of [["position", 3], ["normal", 3], ["uv", 2]] as const) geo.setAttribute(k, new Float32BufferAttribute(new Float32Array(n * 3), n));
+    geo.setAttribute("skinIndex", new BufferAttribute(new Uint16Array(12), 4));
+    geo.setAttribute("skinWeight", new Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], 4));
+    const map = new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    map.needsUpdate = true;
+    const mat = new MeshBasicMaterial({ map, colorWrite: false, depthWrite: false, side: DoubleSide });
+    const speck = new SkinnedMesh(geo, mat), bone = new Bone();
+    speck.add(bone);
+    speck.bind(new Skeleton([bone]));
+    speck.castShadow = true;
+    speck.frustumCulled = false;
+    this.nearScene.add(speck);
+    let left = 3;
+    const off = this.onPreUpdate(() => {
+      if (left-- > 0) return;
+      off();
+      speck.removeFromParent();
+      speck.skeleton.dispose();
+      geo.dispose();
+      map.dispose();
+      mat.dispose();
+    });
   }
 
   destroy(): void {

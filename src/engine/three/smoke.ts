@@ -70,7 +70,7 @@ export class Smoke implements SmokeTrail {
   private long = new InstancedBufferAttribute(new Float32Array(MOST), 1);
   private col = new Color();
 
-  constructor(private scene: Scene, private bright: Vector3) {
+  constructor(private scene: Scene, private bright: Vector3, prebuild: (mesh: Mesh) => Promise<void>) {
     const quad = new PlaneGeometry(1, 1);
     this.geo.index = quad.index;
     this.geo.setAttribute("position", quad.getAttribute("position"));
@@ -86,7 +86,10 @@ export class Smoke implements SmokeTrail {
     this.mesh.visible = false;
     this.mesh.renderOrder = 5;
     scene.add(this.mesh);
+    // (Its shader is built now, not at the first puff.)
+    void prebuild(this.mesh).then(() => (this.built = true));
   }
+  private built = false;
 
   add(at: Cartesian3, way: Cartesian3, long: number, color: string, ago = 0): void {
     if (!this.origin || this.now - this.lastAt > SMOKE_LIFE) {
@@ -114,7 +117,7 @@ export class Smoke implements SmokeTrail {
     this.mat.uniforms.uNow.value = this.now;
     this.mat.uniforms.uDrift.value.set(drift.x, drift.y, drift.z);
     this.mat.uniforms.uLight.value.copy(this.bright);
-    this.mesh.visible = this.now - this.lastAt < SMOKE_LIFE;
+    this.mesh.visible = this.built && this.now - this.lastAt < SMOKE_LIFE;
   }
 
   clear(): void {

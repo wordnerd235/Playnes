@@ -604,8 +604,7 @@ export class FlightSession {
       this.addPapi(this.arr);
     }
 
-    await Promise.all([this.view.load(), this.groundShapesReady(), this.startScreens()]);
-    void this.view.loadPilot(loadLook()); // your own avatar in the pilot's seat (in the background)
+    await Promise.all([this.view.load(), this.groundShapesReady(), this.startScreens(), this.startPilot()]);
     if (this.destroyed) return;
 
     this.d.audio.startEngine(this.engineKind);
@@ -1470,8 +1469,7 @@ export class FlightSession {
     // The departure runway first (the loading screen waits for it), then all the others.
     const startRwy = this.allRunways.find((r) => r.airport.code === code);
     if (startRwy) this.addRunwayVisuals(startRwy);
-    await Promise.all([this.view.load(), this.groundShapesReady(), this.startScreens()]);
-    void this.view.loadPilot(loadLook()); // your own avatar in the pilot's seat (in the background)
+    await Promise.all([this.view.load(), this.groundShapesReady(), this.startScreens(), this.startPilot()]);
     if (this.destroyed) return;
     for (const r of this.allRunways) if (r !== startRwy) this.addRunwayVisuals(r);
     this.d.audio.startEngine(this.engineKind);
@@ -3735,6 +3733,12 @@ export class FlightSession {
   // Test3: the cockpit's own screens, dials, clocks and compasses show this flight (src/next/screens).
   private screens: LiveScreens | null = null;
   private screenPorts: { t: number; list: Port[] } = { t: -Infinity, list: [] };
+
+  /** Your own avatar in the pilot's seat. Behind the loading screen where it can be: first drawn in flight, it held the picture up (iPad, 2 Jan 2027). */
+  private async startPilot(): Promise<void> {
+    const pilot = this.view.loadPilot(loadLook());
+    if (__ENGINE__ === "three") await Promise.race([pilot, new Promise((r) => setTimeout(r, 4000))]);
+  }
 
   private async startScreens(): Promise<void> {
     if (!__TEST3__) return;

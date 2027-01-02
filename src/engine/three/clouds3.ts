@@ -8,7 +8,7 @@
 //   of the painted puffy clouds. Phones keep the painted ones (the governor and the look tiers
 //   step down to them if frames get slow).
 
-import { Color, Data3DTexture, LinearFilter, LinearMipMapLinearFilter, Matrix4, Mesh, NoColorSpace, PlaneGeometry, Quaternion, RedFormat, RepeatWrapping, ShaderMaterial, TextureLoader, Uniform, Vector2, Vector3, type PerspectiveCamera, type Scene, type Texture, type WebGLArrayRenderTarget, type WebGLRenderer, type WebGLRenderTarget } from "three";
+import { Color, Data3DTexture, DataTexture, LinearFilter, LinearMipMapLinearFilter, Matrix4, Mesh, NoColorSpace, PlaneGeometry, Quaternion, RedFormat, RepeatWrapping, ShaderMaterial, TextureLoader, Uniform, Vector2, Vector3, type PerspectiveCamera, type Scene, type Texture, type WebGLArrayRenderTarget, type WebGLRenderer, type WebGLRenderTarget } from "three";
 import { CloudsEffect, CLOUD_SHAPE_DETAIL_TEXTURE_SIZE, CLOUD_SHAPE_TEXTURE_SIZE } from "@takram/three-clouds";
 import { DataTextureLoader, parseUint8Array, STBNLoader } from "@takram/three-geospatial";
 import type { AerialPerspectiveEffect, PrecomputedTextures } from "@takram/three-atmosphere";
@@ -363,6 +363,13 @@ export function driftFor(dt: number): number {
 /** Clouds casting shadows on the ground and the playne (off: see the constructor). */
 const CLOUD_SHADOWS = false;
 
+/** What the haze lays over the picture while there are no 3D clouds: nothing (one clear point). */
+const NO_CLOUDS = (() => {
+  const map = new DataTexture(new Uint8Array(4), 1, 1);
+  map.needsUpdate = true;
+  return { map };
+})();
+
 /**
  * Real 3D clouds: a post-process that ray-marches the cloud layers and hands its result to the
  * atmosphere pass (which composites it with the haze). Fair-weather cumulus like the painted
@@ -375,7 +382,7 @@ export class VolumetricClouds {
   wanted = true;
 
   constructor(
-    camera: PerspectiveCamera,
+    private camera: PerspectiveCamera,
     private aerial: AerialPerspectiveEffect,
     preset: "low" | "medium" | "high",
   ) {
@@ -392,6 +399,7 @@ export class VolumetricClouds {
     layers[2].set({ altitude: 7500, height: 500, densityScale: 0.003, shapeAmount: 0.4, shapeDetailAmount: 0, coverageFilterWidth: 0.5 });
     layers[3].set({ altitude: 0, height: 0 });
     fx.skipRendering = true; // the atmosphere pass composites them (see apply)
+    this.aerial.overlay = NO_CLOUDS;
     this.overrides();
     // Lighter look: their shadow maps (which only light the clouds from inside, see
     // CLOUD_SHADOWS) are worked out every other frame; they're soft and change slowly.
@@ -520,7 +528,8 @@ export class VolumetricClouds {
     if (this.light) fx.shadow.mapSize.setScalar(this.lighter ? 128 : 256);
   }
 
-  async load(tables: PrecomputedTextures): Promise<void> {
+  /** `prebuild`: has the chip build a step's shader beside the drawing (the clouds' is the longest of all). */
+  async load(tables: PrecomputedTextures, prebuild: (pass: unknown) => Promise<void>): Promise<void> {
     const t = await loadCloudTextures();
     const fx = this.effect;
     fx.localWeatherTexture = t.weather;
@@ -529,6 +538,14 @@ export class VolumetricClouds {
     fx.turbulenceTexture = t.turbulence;
     fx.stbnTexture = t.stbn;
     this.setTables(tables);
+    const c = fx.cloudsPass, s = fx.shadowPass;
+    // (As they will be drawn: these usually come with the first picture, and each makes another shader.)
+    const { width, height } = fx.shadow.mapSize, slices = fx.shadow.cascadeCount;
+    s.setSize(width, height, slices);
+    c.setShadowSize(width, height, slices);
+    c.copyCameraSettings(this.camera);
+    if (c.currentMaterial.uniforms.powderScale.value > 0) c.currentMaterial.defines.POWDER = "1";
+    await Promise.all([c.currentPass, c.resolvePass, s.currentPass, s.resolvePass].map(prebuild));
     this.ready = true;
     this.apply();
   }
@@ -562,7 +579,8 @@ export class VolumetricClouds {
     // The atmosphere pass draws the clouds' result; the clouds' own pass only renders its
     // buffers (skipRendering = don't draw them a second time). Their shadows are not handed over
     // (CLOUD_SHADOWS): without them nothing under a cloud darkens or flickers.
-    this.aerial.overlay = show ? this.effect.atmosphereOverlay : null;
+    // (No clouds: nothing to lay over, but not null, which would have the whole haze shader built again in flight.)
+    this.aerial.overlay = (show && this.effect.atmosphereOverlay) || NO_CLOUDS;
     this.aerial.shadow = show && CLOUD_SHADOWS ? this.effect.atmosphereShadow : null;
     this.aerial.shadowLength = show && CLOUD_SHADOWS ? this.effect.atmosphereShadowLength : null;
   }
@@ -571,7 +589,7 @@ export class VolumetricClouds {
   update(sun: Vector3): void {
     this.effect.sunDirection.copy(sun);
     if (this.on) {
-      this.aerial.overlay = this.effect.atmosphereOverlay;
+      this.aerial.overlay = this.effect.atmosphereOverlay ?? NO_CLOUDS;
       if (CLOUD_SHADOWS) {
         this.aerial.shadow = this.effect.atmosphereShadow;
         this.aerial.shadowLength = this.effect.atmosphereShadowLength;
