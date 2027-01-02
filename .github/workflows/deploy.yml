@@ -54,6 +54,14 @@ jobs:
           PLAYNES_TEST: "3"
           PLAYNES_ENGINE: "three"
           VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+      # What a frame of Test3 may cost (docs/ENGINE.md): over a limit, nothing goes out.
+      - name: Performance budget
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.63.0
+          npx playwright install --with-deps --only-shell chromium
+          (cd dist-test3 && python3 -m http.server 8990 --bind 127.0.0.1 > /dev/null 2>&1 &)
+          sleep 2
+          node tools/smoke-budget.cjs http://127.0.0.1:8990/
       - id: stable
         run: echo "ref=$(cat .stable-ref)" >> "$GITHUB_OUTPUT"
       - name: Check out the stable version

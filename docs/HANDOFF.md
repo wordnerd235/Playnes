@@ -6,6 +6,8 @@ and the model section of `docs/SETUP.md`.
 
 ## Start here (state on 2 Jan 2027)
 
+- **How the engine works and stays fast: `docs/ENGINE.md`** (owner, 2 Jan 2027: "You need a unified, detailed strategy"). Read it before touching anything that draws, loads or frees something.
+  Its limits are checked by `npm run check -- test3 budget` and again before every deploy (`deploy.yml`); over a limit, nothing goes out.
 - **Roadmap** (owner, 26 Dec 2026): Stage 1 core game (models, flying, features, offline maps, performance), Stage 2 gameplay (modes, leveling and unlocking, new ideas),
   Stage 3 release. The full plan is a private document of the owner's, "Playnes roadmap" (https://claude.ai/artifact/A5gU1uZisPt31yostVtARW); keep its release details out of this public repo.
 - **Maps, decided 26 Dec 2026**: the cartoon map is not extended; it goes as a place to fly once the photo map covers the 48 states and works offline (its tiles stay: the small and big
