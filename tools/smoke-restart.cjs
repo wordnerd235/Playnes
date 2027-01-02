@@ -39,6 +39,8 @@ const check = (ok, what) => (console.log(`${ok ? "ok  " : "FAIL"} ${what}`), ok 
   await p.evaluate(() => window.playnes.startMission({ kind: "sandbox", airport: "CLT" }));
   const key = (k) => p.evaluate((q) => localStorage.getItem(q), k), seen = [];
   await p.waitForFunction(() => localStorage.getItem("playnes.flying"), null, { timeout: 90000 });
+  // (The flight itself is saved with the next 5-second tick once the pilot has the controls.)
+  await p.waitForFunction(() => window.playnes.freeSave, null, { timeout: 60000 });
   const left = await key("playnes.flying");
   check(/tiles|cartoon|basic/.test(left), `a flight leaves its note (${left})`);
   // (Closed the usual way it is taken away.)
