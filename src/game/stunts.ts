@@ -131,10 +131,10 @@ export class StuntWatcher {
     if (upright && !out) {
       const hdg = trackOf(s), turnedBy = Math.abs(angleDiff(hdg, this.from.hdg)), high = s.alt - this.from.alt;
       if (this.turned) {
-        if (this.turned === "hammerhead") done("hammerhead", near(Math.abs(180 - turnedBy), 14, 35));
-        else done("tailslide", this.slid > 8 ? 3 : this.slid > 4 ? 2 : 1);
+        if (this.turned === "hammerhead") done("hammerhead", near(Math.abs(180 - turnedBy), 18, 40));
+        else done("tailslide", this.slid > 5 ? 3 : this.slid > 3 ? 2 : 1);
       } else if (this.auto.done === "spin") done("spin", this.auto.turns >= 2.5 ? 3 : this.auto.turns >= 1.7 ? 2 : 1);
-      else if (this.auto.done === "snap") done("snap", Math.min(near(turnedBy, 15, 35), near(Math.abs(high), 60, 120)));
+      else if (this.auto.done === "snap") done("snap", Math.min(near(turnedBy, 32, 50), near(Math.abs(high), 60, 120)));
       else if (this.loop === "down") done("loop", Math.min(near(turnedBy, 12, 30), near(Math.abs(high), 70, 160)));
       else if (this.loop === "top" && Math.abs(this.rolled) > 130) {
         if (high > 90 && Math.abs(s.alt - this.rollFrom.alt) < 75 && turnedBy > 120) {

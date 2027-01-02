@@ -23,7 +23,7 @@ export const SIT = 11.5;
 const MASS = 703; // kg: empty 1,175 lb, a pilot, and fuel for aerobatics
 const AREA = 11.7;
 const POWER = 194000; // W (260 hp)
-const STATIC_PULL = 4700; // N, standing still
+const STATIC_PULL = 4100; // N, standing still
 const CL_MAX = 1.42; // (53 knots at 1,700 lb)
 const A_STALL = 16; // degrees
 const CD0 = 0.034;
@@ -71,6 +71,8 @@ export interface AirState {
   g: number;
   gMax: number;
   gMin: number;
+  /** Easy controls are pulling it out of a dive at the ground. */
+  saving?: boolean;
   /** What the state's angles and speed were when this was written (changed from outside, it starts afresh). */
   key: string;
 }
@@ -247,6 +249,8 @@ function touchDown(s: FlightState, air: AirState, env: StuntEnv, events: StuntEv
 
 // ---------------------------------------------------------------- in the air
 
+/** Easy controls start no spin or snap roll with less than this below (metres). */
+const SPIN_ROOM = 200;
 /** A gentle middle, all of it at the end: small corrections stay small on a stick this quick. */
 const feel = (x: number) => 0.4 * x + 0.6 * x * x * x;
 
@@ -269,7 +273,8 @@ function flying(s: FlightState, air: AirState, inp: StuntInput, env: StuntEnv, d
     const gd = clamp((gammaTo - gamma) * 1.6, -rate, rate), c = Math.abs(up) < 0.35 ? 0.35 * (up < 0 ? -1 : 1) : up;
     return ((Math.max(V, 15) * gd * DEG) / G + Math.cos(gamma * DEG)) / c;
   };
-  const save = env.guard && !inp.hold && needsSaving(s, air, env.groundHeight, e, gamma, V);
+  const save = !!env.guard && !inp.hold && needsSaving(s, air, env.groundHeight, e, gamma, V);
+  air.saving = save;
   if (inp.hold || save) {
     const bank = save ? 0 : clamp(inp.hold!.bank, -60, 60), climb = save ? 8 : (Math.asin(clamp(inp.hold!.vs / Math.max(V, 20), -0.35, 0.25)) / DEG);
     wantP = clamp((bank - e.bank) * 3, save ? -220 : -90, save ? 220 : 90);
@@ -298,12 +303,17 @@ function flying(s: FlightState, air: AirState, inp: StuntInput, env: StuntEnv, d
     // Coming in to land (power off, close to the ground): the stick sets how fast it sinks, a smooth flare; all the way back
     // it floats along just above the runway until the wings give up: a three-point landing.
     if (!air.auto && agl < 22 && s.throttle < 0.35 && up > 0.8 && Math.abs(gamma) < 16 && stick > 0.06) {
-      const sink = Math.max(1.2, V * Math.sin(glide() * -DEG)), near = clamp(1 - (agl - 3) / 19, 0, 1);
-      const vs = -sink * (1 - clamp(stick / 0.5, 0, 1)) - (0.3 + agl * 0.12) * clamp(stick / 0.5, 0, 1) + Math.max(0, stick - 0.75) * 2.4;
+      const sink = Math.max(1.2, V * Math.sin(glide() * -DEG)), near = clamp(1 - (agl - 3) / 19, 0, 1), back = clamp(stick / 0.35, 0, 1);
+      const vs = -sink * (1 - back) - (0.3 + agl * 0.12) * back + Math.max(0, stick - 0.75) * 2.4;
       wantN += (clamp(level(Math.asin(clamp(vs / Math.max(V, 15), -0.3, 0.3)) / DEG, 14), 0.3, 2.6) - wantN) * near;
     }
+    // ...and with easy controls it rounds out a good part of the way by itself when nobody does.
+    else if (!air.auto && !env.stays && agl < 9 && s.throttle < 0.35 && up > 0.8 && Math.abs(gamma) < 16 && handsOff) {
+      const vs = -(1.5 + agl * 0.3);
+      if (air.v[2] < vs) wantN = Math.max(wantN, clamp(level(Math.asin(clamp(vs / Math.max(V, 15), -0.3, 0)) / DEG, 20), 0.3, 2.6));
+    }
     if (s.climbsOut) {
-      if (!handsOff || s.throttle < 0.5 || s.alt > env.groundHeight + 60) s.climbsOut = false;
+      if (!handsOff || s.throttle < 0.5 || s.alt > env.groundHeight + 150) s.climbsOut = false;
       else wantN = clamp(level(6, 6), 0.5, 1.6);
     }
   }
@@ -330,7 +340,7 @@ function flying(s: FlightState, air: AirState, inp: StuntInput, env: StuntEnv, d
 
   // ---- one wing stalled: a snap roll, slowing down into a spin
   const full = Math.abs(stick) > 0.8, kick = Math.abs(rud) > 0.55;
-  if (!air.auto && full && kick && kt < 150 && V > 4 && Math.abs(alpha) < 60 && !inp.hold && !save) {
+  if (!air.auto && full && kick && kt < 150 && V > 4 && Math.abs(alpha) < 60 && !inp.hold && !save && !(env.guard && s.alt - env.groundHeight < SPIN_ROOM)) {
     air.way = stick > 0 ? 1 : -1;
     air.turns = 0;
     air.auto = 0.01 * Math.sign(rud);
@@ -339,7 +349,7 @@ function flying(s: FlightState, air: AirState, inp: StuntInput, env: StuntEnv, d
     const dir = Math.sign(air.auto), feeds = full && Math.sign(stick) === air.way;
     const held = (kick && Math.sign(rud) === dir) || (feeds && Math.sign(rud) !== -dir);
     // Real: opposite pedal stops a spin in well under a turn, letting go of everything in a turn and a half.
-    const fast = clamp((kt - 60) / 40, 0, 1), against = kick && Math.sign(rud) === -dir, out = against ? (feeds ? 1.4 : 0.6) : 2.9;
+    const fast = clamp((kt - 60) / 40, 0, 1), against = save || (kick && Math.sign(rud) === -dir), out = against ? (feeds ? 1.4 : 0.6) : 2.9;
     air.auto = held && !save ? approach(air.auto, dir, dt * 3.2) : approach(air.auto, 0, dt / (out * (1 - fast) + 0.22 * fast));
     if (Math.abs(air.auto) < 0.02 && !held) {
       if (air.turns >= 0.75 && fast < 0.5) events.push({ type: "spin-over", turns: air.turns });
@@ -352,7 +362,8 @@ function flying(s: FlightState, air: AirState, inp: StuntInput, env: StuntEnv, d
   const q = 0.5 * rho * V * V * AREA, W = MASS * G;
   let wantA = q > 1 ? (((wantN * W) / q) * A_STALL) / CL_MAX : 0;
   if (wantN < 0) wantA /= 0.9;
-  const edge = env.realStall && full && stick > 0 ? A_STALL + 6 : A_STALL - 1;
+  // (Just after takeoff even the real controls stop short of the break: held right back from the start, it hung, dropped a wing and crashed.)
+  const edge = env.realStall && full && stick > 0 && (kick || s.alt - env.groundHeight > 120) ? A_STALL + 6 : A_STALL - 1;
   const lim = inp.hold ? A_STALL - 3 : edge;
   const low = wantA > lim || wantA < -lim;
   wantA = clamp(wantA, -lim, lim);
@@ -374,9 +385,10 @@ function flying(s: FlightState, air: AirState, inp: StuntInput, env: StuntEnv, d
   // The pedals lean it a little the same way; hanging on its propeller it twists to the left.
   P += -beta * 0.2 * bite;
   if (env.realism && env.stays) P -= 5 * s.throttle * (1 - bite);
-  // Stalled without a pedal: it breaks sharply, and a wing drops (the one that was lower).
+  // Stalled without a pedal: it breaks, and the lower wing drops a little way; held there it mushes down, shaking. (Only a
+  // pedal as well makes it spin.)
   if (!au && Math.abs(alpha) > A_STALL + 1 && Math.abs(alpha) < 90 && V > 8) {
-    P += (e.bank >= 0 ? 1 : -1) * 45 * up;
+    P += (e.bank >= 0 ? 1 : -1) * 45 * clamp(1 - Math.abs(e.bank) / 25, -0.6, 1) * up;
     if (!s.stalled) events.push({ type: "stall" });
     s.stalled = true;
   } else if (s.stalled && Math.abs(alpha) < A_STALL - 2) {
@@ -434,9 +446,16 @@ const wrapA = (a: number) => (a > 179 ? 179 : a < -179 ? -179 : a);
 function needsSaving(s: FlightState, air: AirState, ground: number, e: { bank: number }, gamma: number, V: number): boolean {
   if ((s.aloft ?? 99) < 4) return false;
   const agl = s.alt - ground, down = Math.max(0, -air.v[2]);
+  // (Right way up and coming down no faster than on any approach: landing.)
+  if (!air.saving && !air.auto && Math.abs(e.bank) < 25 && down < 8 && gamma > -14) return false;
   const g = clamp(wingG(V * Math.sqrt(densityRatio(s.alt))) * 0.85, 1.3, 5) - 1, r = (V * V) / (G * g);
-  const turnUp = (Math.abs(e.bank) / 180) * 1.1 + 0.35 + (air.auto ? 1.2 : 0);
-  return agl < 25 + down * turnUp + r * (1 - Math.cos(Math.min(0, gamma) * DEG)) * 1.2 && air.v[2] < 1;
+  const turnUp = (Math.abs(e.bank) / 180) * 1.1 + 0.35;
+  // Where the path will point by the time it is the right way up (on its back and pulling, it goes on bending down).
+  const bend = (G * (air.g * Math.cos(e.bank * DEG) - Math.cos(gamma * DEG))) / Math.max(V, 15) / DEG, then = Math.min(0, gamma + Math.min(0, bend) * turnUp * 0.6);
+  // (Once it has taken over it stays with it until there is some height again: let go at once, a stick still held in the corner
+  // rolled it over and pulled it straight back down.)
+  if (air.saving) return agl < 90 || air.v[2] < 4;
+  return air.v[2] < 1 && agl < 25 + down * turnUp + r * (1 - Math.cos(Math.max(-90, then) * DEG)) * 1.2 + Math.abs(air.auto) * 110;
 }
 
 function move(s: FlightState, east: number, north: number, up: number, dt: number): void {

@@ -295,7 +295,7 @@ describe("doors for every playne (avatars step 3)", async () => {
     const { JOINTS } = await import("../src/avatar/rig.ts");
     const neck = JOINTS.hips[1] + JOINTS.torso[1] + JOINTS.head[1];
     for (const [id, rig] of Object.entries(RIGS)) {
-      if (!rig?.seat || id === "f16" || id === "sr71" || id === "ch47" || id === "v22") continue;
+      if (!rig?.seat || id === "f16" || id === "sr71" || id === "ch47" || id === "v22" || id === "s2b") continue; // (s2b: open cockpits)
       for (const seat of [rig.seat, ...(rig.cabin?.seats ?? [])]) {
         expect(seat.headroom, `${id} seat headroom`).toBeGreaterThan(seat.hip[1]);
         for (const hat of ["pilotCap", "beanie", "none"]) for (const scale of [0.78, 1, 1.08]) {

@@ -362,6 +362,24 @@ const STANDARD: AircraftDef[] = [
 /** Test3's own playnes: only that copy of the game has them (their models are in public-next/models). */
 export const NEW_AIRCRAFT: AircraftDef[] = [
   {
+    id: "s2b",
+    maker: "Pitts",
+    model: "S-2B",
+    spoken: "stunt biplane",
+    // (Flies any way up: src/sim/biplane.ts.)
+    kind: "piston",
+    biplane: true,
+    category: "Stunt biplane",
+    seats: 2,
+    rangeNm: 270,
+    cruiseKt: 140,
+    unlock: { type: "wings", price: 1500 },
+    wow: "The stunt biplane can loop, roll, spin and even fly upside down. Airshow pilots draw in the sky with its smoke.",
+    vr: 61, vapp: 80, vclimb: 90, vstall: 53, vmo: 184, mmo: 1, climbFpm: 2700, rollRate: 240, cruiseAltFt: 3000, ceilingFt: 20000,
+    shape: { length: 5.71, span: 6.1, fuselageDiameter: 0.95, wing: "low", sweepDeg: 0, tail: "conventional", engines: "prop-nose", winglets: false, fixedGear: true },
+    livery: { body: "#17305e", stripe: "#f0861a", accent: "#f6f0e0" },
+  },
+  {
     id: "v22",
     maker: "Bell Boeing",
     model: "V-22 Osprey",
@@ -397,24 +415,6 @@ export const NEW_AIRCRAFT: AircraftDef[] = [
     flyByWire: true,
     shape: { length: 32.73, span: 16.94, fuselageDiameter: 1.6, wing: "mid", sweepDeg: 60, tail: "conventional", engines: "blackbird", winglets: false, fixedGear: false },
     livery: { body: "#24272c", stripe: "#8e2b2b", accent: "#8e2b2b" },
-  },
-  {
-    id: "s2b",
-    maker: "Pitts",
-    model: "S-2B",
-    spoken: "stunt biplane",
-    // (Flies any way up: src/sim/biplane.ts.)
-    kind: "piston",
-    biplane: true,
-    category: "Stunt biplane",
-    seats: 2,
-    rangeNm: 270,
-    cruiseKt: 140,
-    unlock: { type: "wings", price: 1500 },
-    wow: "The stunt biplane can loop, roll, spin and even fly upside down. Airshow pilots draw in the sky with its smoke.",
-    vr: 61, vapp: 80, vclimb: 90, vstall: 53, vmo: 184, mmo: 1, climbFpm: 2700, rollRate: 240, cruiseAltFt: 3000, ceilingFt: 20000,
-    shape: { length: 5.71, span: 6.1, fuselageDiameter: 0.95, wing: "low", sweepDeg: 0, tail: "conventional", engines: "prop-nose", winglets: false, fixedGear: true },
-    livery: { body: "#17305e", stripe: "#f0861a", accent: "#f6f0e0" },
   },
 ];
 

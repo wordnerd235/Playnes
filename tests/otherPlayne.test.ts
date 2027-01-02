@@ -5,6 +5,7 @@ import type { FreeSnapshot } from "../src/game/flight.ts";
 import { inPlayne } from "../src/game/otherPlayne.ts";
 import { computeCommands, createMemory } from "../src/sim/assist.ts";
 import { FT, KT } from "../src/sim/geo.ts";
+import { stepBiplane } from "../src/sim/biplane.ts";
 import { createState, indicated, perfFor, speedOfSound, stallSpeed, step } from "../src/sim/physics.ts";
 
 const save = (o: Partial<FreeSnapshot>): FreeSnapshot => ({ v: 1, aircraft: "g700", airport: "CLT", worldKind: "google", refHeight: 200, lat: 35.2, lon: -80.9, alt: 12000, heading: 77, pitch: 4, bank: 25, gamma: 3, speed: 240, vs: 9, throttle: 0.8, flaps: 0, gearDown: false, onGround: false, navTarget: "MYR", landedAt: null, savedAt: 1, ...o });
@@ -36,9 +37,10 @@ describe("keep flying in another playne", () => {
       if (ac.shape.fixedGear) expect(r.gearDown, at).toBe(true);
       // Hands off for 20 seconds: still there, no stall, no dive.
       const s = createState({ ...r }), m = createMemory();
-      for (let t = 0; t < 20; t += 1 / 30) step(s, computeCommands(1, { roll: 0, pitch: 0, throttle: r.throttle, brake: 0 }, { targetHeading: r.heading, targetVs: 0, targetSpeed: null, agl: r.alt, runwayAgl: null, landing: false, autoFlare: false, groundHeading: null, wantRotate: false, autoRotate: false }, s, p, m, 1 / 30), p, { groundHeight: 0 } as never, 1 / 30);
+      for (let t = 0; t < 20; t += 1 / 30) if (ac.biplane) stepBiplane(s, { roll: 0, pitch: 0, rudder: 0, throttle: r.throttle, brake: 0 }, { groundHeight: 0 }, 1 / 30); else step(s, computeCommands(1, { roll: 0, pitch: 0, throttle: r.throttle, brake: 0 }, { targetHeading: r.heading, targetVs: 0, targetSpeed: null, agl: r.alt, runwayAgl: null, landing: false, autoFlare: false, groundHeading: null, wantRotate: false, autoRotate: false }, s, p, m, 1 / 30), p, { groundHeight: 0 } as never, 1 / 30);
       expect(Math.abs(s.alt - r.alt), at).toBeLessThan(60);
-      expect(Math.abs(s.speed / r.speed - 1), at).toBeLessThan(0.12);
+      if (ac.biplane) expect(s.speed / KT, at).toBeGreaterThan(75); // (so light that it soon has its own cruise speed)
+      else expect(Math.abs(s.speed / r.speed - 1), at).toBeLessThan(0.12);
     }
   });
   it("parked stays parked", () => {

@@ -58,7 +58,7 @@ describe("live cockpit screens", () => {
     }
   });
 
-  it.each(ids.filter((i) => i !== "sr71"))("%s: heading, height and the airport picked are the game's", (id) => {
+  it.each(ids.filter((i) => i !== "sr71" && i !== "s2b"))("%s: heading, height and the airport picked are the game's", (id) => {
     const a = read(id).all.join(" "), b = read(id, { hdg: 212, alt: 27650, to: port("MYR", 33.68, -78.93) }).all.join(" ");
     expect(a).toMatch(/065|HDG 65/);
     expect(b).toMatch(/212/);
@@ -66,6 +66,13 @@ describe("live cockpit screens", () => {
     expect(b.replaceAll(",", "")).toMatch(/276[0-9]0|27\.6|27\.7/);
     expect(a).toContain("TRI");
     expect(b).toContain("MYR");
+  });
+
+  it.runIf(ids.includes("s2b"))("the biplane's round dials: the compass card turns, the two g needles stay, the hands move", () => {
+    const north = read("s2b", { hdg: 0 }).all, east = read("s2b", { hdg: 90 }).all;
+    expect(north).toContain("N");
+    expect(north).not.toContain("E");
+    expect(east).toContain("E");
   });
 
   it("the Blackbird's three figures: speed, height, Mach", () => {

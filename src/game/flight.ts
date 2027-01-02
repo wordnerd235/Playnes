@@ -1939,7 +1939,7 @@ export class FlightSession {
       // (The map's autopilot, the turn back at the map's edge and the landing help fly it by bank and climb.)
       const held = !s.onGround && (!!ap || edgeErr !== null || !!g.glidePath);
       events = this.stunt.step(s, { roll: c.roll, pitch: c.pitch, rudder: c.slide, throttle: held ? cmd.throttle : (throttle ?? cmd.throttle), brake: cmd.brake, hold: held ? { bank: cmd.targetBank, vs: cmd.targetVs } : null },
-        { groundHeight: ground, grass: s.onGround && !overRunway, stays: !!this.d.realControls, realism: !!this.d.realism, realStall: !!this.d.realStalls, guard: !crashes, groundHeading: g.groundHeading }, dt);
+        { groundHeight: ground, grass: s.onGround && !overRunway, stays: !!this.d.realControls, realism: !!this.d.realism, realStall: !!this.d.realStalls, guard: !crashes || (!this.d.realControls && c.pitch > -0.3), groundHeading: g.groundHeading }, dt);
     } else events = step(s, cmd, p, { groundHeight: ground, surface: overRunway || !s.onGround ? "runway" : "grass", real: !!this.d.realControls, realStall: !!this.d.realStalls && !p.protectedEnvelope, realism: !!this.d.realism, heavy: !!this.d.heavy }, dt);
     this.blowWind(dt);
 
