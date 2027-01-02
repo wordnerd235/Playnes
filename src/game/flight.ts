@@ -773,6 +773,9 @@ export class FlightSession {
     const pick = agreedOffset(offs);
     if (onlyIfAgreed && !pick.agreed) return null;
     const ro = this.runwayOffset;
+    // Parked where it belongs: leave it alone. (Until 2 Jan 2027 each check put its own figure, a few centimetres off, in
+    // place of what the wheels had settled on: "a short, small bounce every few seconds".)
+    if (onlyIfAgreed && ro.r === r && ro.known && Math.abs(pick.off - ro.off) < 0.5) return null;
     ro.r = r;
     ro.frame = -1;
     ro.off = ro.target = pick.off;
