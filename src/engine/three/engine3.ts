@@ -8,6 +8,7 @@
 // to a centre) and get their ECEF placement from object matrices, which three computes in
 // float64 on the CPU, so nothing jitters far from the Earth's centre.
 
+import { Smoke } from "./smoke.ts";
 import { stage } from "../stage.ts";
 import { ModelStore, sendOnce } from "./modelStore.ts";
 import { noteGlLost, readGlLost } from "./glCare.ts";
@@ -78,7 +79,7 @@ import type {
   LabelOptions,
   LabelSet,
   ModelOptions,
-  PointSet,
+  PointSet, SmokeTrail,
 } from "../types.ts";
 import { ecefFromLLH, enuAxes, llhFromEcef } from "../geo.ts";
 import { Sky } from "./sky.ts";
@@ -1752,6 +1753,10 @@ export class ThreeEngine implements Engine {
         mat.dispose();
       },
     };
+  }
+
+  smoke(): SmokeTrail {
+    return new Smoke(this.nearScene, this.bright);
   }
 
   labels(): LabelSet {

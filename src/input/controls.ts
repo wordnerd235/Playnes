@@ -7,7 +7,7 @@ import { padNav, topLayer } from "../ui/padNav.ts";
 
 /** "flaps" lowers the flaps one notch, "flaps-up" raises them one notch. "look-reset": point the
  *  view ahead again; "map": open / close the big map; "names": town names on / off. */
-export type ControlEvent = "gear" | "flaps" | "flaps-up" | "speedbrake" | "camera" | "radio" | "use" | "pause" | "help" | "throttle-full" | "look-reset" | "map" | "names";
+export type ControlEvent = "gear" | "flaps" | "flaps-up" | "speedbrake" | "camera" | "radio" | "use" | "pause" | "help" | "throttle-full" | "look-reset" | "map" | "names" | "smoke" | "stunts";
 
 /** The big map, worked from the controller (src/ui/maps.ts BigMap). */
 export interface MapPad {

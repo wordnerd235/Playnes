@@ -54,6 +54,8 @@ export interface Settings {
   /** The map behind the menus holds still (a fixed view of the airport) instead of slowly
    *  circling it. Unset means on (owner, 20 Dec 2026: the spinning map isn't great). */
   menuStill?: boolean;
+  /** The stunt biplane's smoke (src/game/smoke.ts SMOKES). */
+  smokeColor?: number;
   /** With a game controller: the on-screen touch controls are hidden (the "Clean view" button). */
   cleanView?: boolean;
   /** Small performance readout in the corner while flying (for troubleshooting slowdowns). */
@@ -142,6 +144,7 @@ const SAVED: { [K in Exclude<keyof Settings, "googleKey" | "ionToken">]-?: "yes/
   homeCartoon: "yes/no",
   menuStill: "yes/no",
   cleanView: "yes/no",
+  smokeColor: [0, 7],
   perfStats: "yes/no",
   placeNames: "yes/no",
   walkStart: "yes/no",

@@ -696,6 +696,32 @@ label.check input { flex: none; }
 .hud.tilt .flap-handle::before { width: 16px; }
 /* The F-16's flaps work by themselves (no lever in a real one). */
 .hud.autoflaps #hud-flaps { display: none !important; }
+#hud-stunts, #hud-smoke { display: none; }
+.hud.stunts :is(#hud-stunts, #hud-smoke) { display: flex; }
+.hud.stunts :is(#hud-gear, #hud-radio) { display: none !important; }
+.show-clock {
+  position: absolute; left: 50%; top: calc(100px + var(--safe-t)); transform: translateX(-50%); padding: 5px 16px; border-radius: 999px;
+  background: rgba(20, 32, 48, .62); color: #fff; font-weight: 800; font-size: 17px; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none;
+}
+.stunt-card { width: min(760px, 94vw); max-height: 92vh; max-height: 92dvh; display: flex; flex-direction: column; text-align: left; padding: 18px 20px; }
+.stunt-card h1 { margin: 0; font-size: 26px; }
+.stunt-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.stunt-head .btn { min-height: 44px; padding: 6px 18px; font-size: 17px; }
+.stunt-scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; margin-top: 10px; padding: 2px 4px 2px 2px; }
+.stunt-show { display: flex; align-items: center; gap: 14px; background: #eef5fb; border-radius: 16px; padding: 10px 14px; }
+.stunt-show p, .stunt-row p { margin: 2px 0 0; font-size: 14px; line-height: 1.3; font-weight: 600; opacity: .8; }
+.stunt-show > div, .stunt-row > div { flex: 1; min-width: 0; }
+.stunt-show button, .stunt-row button { flex: none; border: 0; border-radius: 14px; min-height: 44px; padding: 8px 14px; background: #2f7fd8; color: #fff; font: inherit; font-weight: 800; font-size: 15px; cursor: pointer; }
+.stunt-show button { background: #1f8a5b; }
+.stunt-row { display: flex; align-items: center; gap: 12px; padding: 9px 4px; border-bottom: 1px solid rgba(30, 50, 80, .14); }
+.stunt-row:last-child { border-bottom: 0; }
+.stunt-row i { font-style: normal; color: #b07a00; margin-left: 8px; letter-spacing: .05em; }
+.smoke-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+.smoke-row button { width: 44px; height: 44px; border-radius: 50%; border: 2px solid rgba(20, 40, 60, .35); cursor: pointer; padding: 0; }
+.smoke-row button.on { outline: 4px solid #2f7fd8; outline-offset: 2px; }
+.show-lines { max-height: 34vh; overflow-y: auto; margin: 8px 0; font-size: 16px; font-weight: 700; text-align: left; }
+.show-lines div { display: flex; justify-content: space-between; gap: 14px; padding: 3px 6px; }
+@media (max-height: 480px) { .stunt-card { padding: 10px 14px; } .stunt-card h1 { font-size: 20px; } .show-clock { top: calc(78px + var(--safe-t)); font-size: 14px; padding: 3px 12px; } }
 
 /* Radio altimeter under HEIGHT: above the ground right below. */
 .alt-agl { margin-top: 4px; padding: 2px 4px 3px; border-radius: 10px; background: rgba(255, 255, 255, .16); font-size: 12px; line-height: 1.15; font-weight: 800; white-space: pre-line; text-align: center; }

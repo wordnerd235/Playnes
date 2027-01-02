@@ -6,12 +6,13 @@ import type { ScreenData } from "./data.ts";
 import { c172 } from "./c172.ts";
 import { jetScreens } from "./jets.ts";
 import { Pen, type Screen } from "./kit.ts";
+import { s2b } from "./s2b.ts";
 import { ch47, f16, sr71, v22 } from "./military.ts";
 
 export type { Port, ScreenData } from "./data.ts";
 
 export function screensOf(id: string): Screen<ScreenData>[] {
-  const own: Record<string, () => Screen<ScreenData>[]> = { c172, ch47, v22, f16, sr71 };
+  const own: Record<string, () => Screen<ScreenData>[]> = { c172, ch47, v22, f16, sr71, s2b };
   return own[id]?.() ?? jetScreens(id);
 }
 

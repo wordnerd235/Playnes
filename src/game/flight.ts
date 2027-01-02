@@ -2,6 +2,10 @@
 // or a Flight School lesson built from the same pieces. Drives physics, the co-pilot,
 // prompts, hoops, camera, scoring and the 3D models.
 
+import { noseOf, trackOf, type StuntEvent } from "../sim/biplane.ts";
+import { figure, type FigureId } from "../sim/figures.ts";
+import { StuntFlight, type ShowResult } from "./stuntFlight.ts";
+import type { StuntDone } from "./stunts.ts";
 import { asset } from "../assets.ts";
 import { Cartesian3, Color, Matrix4, Transforms } from "cesium";
 import type { CloudLayer, EngineModel, EnginePoint, FlatShapes, PointSet } from "../engine/types.ts";
@@ -205,6 +209,8 @@ export interface FlightDeps {
   freeTips?: boolean;
   /** Free Flight: never landed at this airport in Free Flight yet (shows the sky guide line on the way). */
   firstLanding?: (code: string) => boolean;
+  /** The stunt biplane's smoke: which colour (src/game/smoke.ts SMOKES). */
+  smokeColor?: number;
   /** Free Flight: start outside, standing beside the playne (walk to the door to climb in). */
   walkStart?: boolean;
   /** The Blackbird: start cruising at 80,000 feet instead of on the runway. */
@@ -1467,7 +1473,9 @@ export class FlightSession {
     this.d.hud.setSandbox(true);
     this.d.hud.setHeli(this.heli, this.tilt);
     this.d.hud.setAutoFlaps(this.autoFlaps);
-    this.d.hud.setRudder(!!this.d.realism && !this.heli);
+    this.startStunts();
+    this.d.hud.setStunts(!!this.stunt);
+    this.d.hud.setRudder((!!this.d.realism || !!this.stunt) && !this.heli);
     this.startFreeAt(airportByCode(code), this.d.spawnSlot ?? 0);
     if (this.d.net?.inGroup) {
       this.friends = this.makeFriends(this.d.net);
@@ -1723,12 +1731,51 @@ export class FlightSession {
   }
 
   private get engineKind(): Parameters<Audio["startEngine"]>[0] {
-    return this.ac.tiltrotor ? "tiltrotor" : this.ac.blackbird ? "blackbird" : this.ac.kind;
+    return this.ac.tiltrotor ? "tiltrotor" : this.ac.blackbird ? "blackbird" : this.ac.biplane ? "stunt" : this.ac.kind;
   }
 
   /** The Osprey: a helicopter whose rotors tilt forward (tiltrotor.ts). */
   private get tilt(): boolean {
     return !!this.ac.tiltrotor;
+  }
+
+  /** The stunt biplane: its flying, stunts, airshow and smoke (stuntFlight.ts). */
+  stunt: StuntFlight | null = null;
+  /** A stunt flown by the player (main.ts pays for a first one); the airshow's card. */
+  onStunt: (d: StuntDone) => number = () => 0;
+  onShowOver: (r: ShowResult) => void = () => {};
+
+  private startStunts(): void {
+    if (!__TEST3__ || !this.ac.biplane) return;
+    this.stunt = new StuntFlight(this.d.world.engine, {
+      toast: (t, k) => this.d.hud.toast(t, k),
+      sfx: (n) => this.d.audio.sfx(n === "cheer" ? "hoop" : n),
+      done: (d) => {
+        const w = this.onStunt(d);
+        if (w > 0) setTimeout(() => !this.destroyed && this.d.hud.toast(`First ${figure(d.id).name.toLowerCase()}! +${w} Wings`, "good"), 1800);
+      },
+      showOver: (r) => this.onShowOver(r),
+    }, this.d.smokeColor ?? 0);
+  }
+
+  /** Where the airshow is: the runway close by, or the nearest airport's. */
+  private showCentre(): LatLon {
+    const n = this.runwayNear(this.s, 4000, 4000);
+    return n ? { lat: (n.r.end.lat + n.r.other.lat) / 2, lon: (n.r.end.lon + n.r.other.lon) / 2 } : this.s;
+  }
+
+  /** The stunt panel's choices. */
+  stuntAsk(what: { figure: FigureId } | { color: number } | "show" | "stop" | "smoke"): void {
+    const st = this.stunt;
+    if (!st || this.phase !== "free" || this.walker) return;
+    if (what === "smoke") st.toggleSmoke();
+    else if (what === "show") st.startShow(this.showCentre());
+    else if (what === "stop") st.endShow(st.clock?.begun ?? false);
+    else if ("color" in what) {
+      st.color = what.color;
+      st.smokeOn = true;
+    } else if (this.s.onGround) this.d.hud.toast("Take off first, then pick it again", "info");
+    else st.showMe(what.figure);
   }
 
   private updateFree(dt: number): void {
@@ -1849,7 +1896,7 @@ export class FlightSession {
       // Otherwise the lever is the real throttle: idle power and the plane slows, then glides down.
       this.freeFlightHints(agl);
       // Lined up with a runway and stick centred: help down the glide path (unless powering up to go around).
-      if (this.d.freeHelp && landingZone && near && Math.abs(pitch) < 0.08 && !ap && c.throttle < 0.8) {
+      if (this.d.freeHelp && landingZone && near && !(this.stunt && !this.calm()) && Math.abs(pitch) < 0.08 && !ap && c.throttle < 0.8) {
         this.sayOnce(`land-${near.r.airport.code}-${Math.floor(this.time / 60)}`, LINES.landingHelp);
         const dir = rwHdg === near.r.heading ? 1 : -1;
         const aim = aimAt(dir > 0 ? near.r.end : near.r.other);
@@ -1885,10 +1932,22 @@ export class FlightSession {
     this.spoilersOut = cmd.spoilers ?? 0;
     // The ground is always solid (ground.ts); what a touchdown means is decided below.
     const preAlt = s.alt;
-    const events = step(s, cmd, p, { groundHeight: ground, surface: overRunway || !s.onGround ? "runway" : "grass", real: !!this.d.realControls, realStall: !!this.d.realStalls && !p.protectedEnvelope, realism: !!this.d.realism, heavy: !!this.d.heavy }, dt);
+    let events: StuntEvent[];
+    if (this.stunt) {
+      // (The map's autopilot, the turn back at the map's edge and the landing help fly it by bank and climb.)
+      const held = !s.onGround && (!!ap || edgeErr !== null || !!g.glidePath);
+      events = this.stunt.step(s, { roll: c.roll, pitch: c.pitch, rudder: c.slide, throttle: held ? cmd.throttle : (throttle ?? cmd.throttle), brake: cmd.brake, hold: held ? { bank: cmd.targetBank, vs: cmd.targetVs } : null },
+        { groundHeight: ground, grass: s.onGround && !overRunway, stays: !!this.d.realControls, realism: !!this.d.realism, realStall: !!this.d.realStalls, guard: !crashes, groundHeading: g.groundHeading }, dt);
+    } else events = step(s, cmd, p, { groundHeight: ground, surface: overRunway || !s.onGround ? "runway" : "grass", real: !!this.d.realControls, realStall: !!this.d.realStalls && !p.protectedEnvelope, realism: !!this.d.realism, heavy: !!this.d.heavy }, dt);
     this.blowWind(dt);
 
     for (const e of events) {
+      if (this.stunt && (e.type === "stall" || e.type === "stall-recovered" || e.type === "stall-warning")) {
+        // (Part of the fun in this one: the shake of it, no alarm.)
+        if (e.type !== "stall-recovered") this.view.shake = Math.max(this.view.shake, 0.12);
+        continue;
+      }
+      if (e.type === "spin" && !this.stunt?.showing) this.d.hud.toast("Spin! Let go to stop it", "info");
       if (e.type === "stall-warning") {
         this.sayOnce(`stallWarn${Math.floor(this.time / 20)}`, LINES.stallWarning);
         this.view.shake = Math.max(this.view.shake, 0.25); // the stick shaker
@@ -2563,6 +2622,11 @@ export class FlightSession {
       return;
     }
     this.d.audio.sfx("click");
+    // The stunt biplane: no wheels to raise and no flaps, so those buttons are its smoke and its stunts (main.ts opens the list).
+    if (this.stunt) {
+      if (e === "gear") e = "smoke";
+      if (e === "flaps" || e === "flaps-up" || e === "stunts") return;
+    }
     switch (e) {
       case "gear":
         if (this.ac.shape.fixedGear) {
@@ -2615,8 +2679,11 @@ export class FlightSession {
         break;
       case "camera":
         // Chase → cockpit → passenger window → chase.
-        this.view.mode = this.view.mode === "chase" ? "cockpit" : this.view.mode === "cockpit" && this.ac.seats > 1 && !this.ac.blackbird ? "window" : "chase";
+        this.view.mode = this.view.mode === "chase" ? "cockpit" : this.view.mode === "cockpit" && this.ac.seats > 1 && !this.ac.blackbird && !this.ac.biplane ? "window" : "chase";
         this.view.resetLook();
+        break;
+      case "smoke":
+        if (this.stunt && !this.walker) this.stunt.toggleSmoke();
         break;
       case "help":
         this.onHelp();
@@ -2667,7 +2734,8 @@ export class FlightSession {
     // Bumps fade out close to the ground so the touchdown stays the pilot's.
     const near = clamp((s.alt - this.groundHeightAt(s)) / 30, 0, 1);
     s.alt += g.vs * near * dt;
-    s.bank += (g.roll - this.gustRoll) * near;
+    // (Not the biplane's: a push from outside would start its flying afresh.)
+    if (!this.stunt) s.bank += (g.roll - this.gustRoll) * near;
     this.gustRoll = g.roll;
   }
 
@@ -2685,12 +2753,12 @@ export class FlightSession {
    * wheels come up.
    */
   private get autoFlaps(): boolean {
-    return this.ac.kind === "fighter";
+    return this.ac.kind === "fighter" || !!this.ac.biplane; // (the biplane has none at all)
   }
 
   private autoFlapStep(): void {
     const s = this.s;
-    s.flaps = !this.ac.blackbird && s.gearDown && indicated(s.speed, s.alt) < 240 * KT ? 3 : 0;
+    s.flaps = !this.ac.blackbird && !this.ac.biplane && s.gearDown && indicated(s.speed, s.alt) < 240 * KT ? 3 : 0;
   }
 
   /** Flaps out while going much too fast: bring them up a notch (flap load relief). */
@@ -3558,12 +3626,19 @@ export class FlightSession {
     const pitchCmd = s.onGround ? (s.pitch > 1 ? 1 : c.pitch) : clamp((this.lastCmd.targetVs - s.vs) / 4, -1, 1);
     const yaw = (s.onGround ? c.roll : rollCmd * 0.2) + (this.d.realism && !this.heli && this.mission.kind === "sandbox" ? c.slide : 0);
     const ground = (this.phase === "cruise" && !this.fly) || this.phase === "toCruise" ? null : this.groundHeightAt(s);
+    const st = this.stunt?.shown;
+    if (st && !this.walker) {
+      this.view.update(s, dt, { roll: st.hold ? rollCmd : st.roll, pitch: st.hold ? pitchCmd * 0.3 : st.pitch, yaw: clamp(st.rudder + (s.onGround ? st.roll * 0.7 : 0), -1, 1) }, ground);
+      this.viewPlaced = true;
+      return;
+    }
     this.view.update(s, dt, { roll: rollCmd, pitch: pitchCmd, yaw, brake: Math.max(this.speedbrakeOut ? 1 : 0, this.spoilersOut) }, ground);
     this.viewPlaced = true;
   }
 
   private updateCamera(dt: number): void {
     const s = this.s;
+    this.stunt?.smoke.update(this.view.frame, this.stunt.smokeOn && !this.walker && this.phase === "free" ? this.stunt.color : -1, this.wind && !this.paused ? windVector(this.wind) : null, this.paused ? 0 : dt);
     // Past a landmark: look towards it (as far as the playne still belongs in the picture).
     const f = this.phase === "cruise" ? this.fly : null;
     const cam = this.view.updateCamera(s, dt, f && !f.waiting ? besidePlayne(angleDiff(bearing(s, f.lm), s.heading)) : 0);
@@ -3578,6 +3653,16 @@ export class FlightSession {
       const v = this.cruise.kt * KT * 1.3 * dt;
       this.clouds.update(cam, this.cruise.cloudTop, Math.sin(s.heading * DEG) * v, Math.cos(s.heading * DEG) * v);
     }
+  }
+
+  /** Its real nose: the biplane's model stands nose-up on its tail wheel, so level flight is not zero in its state. */
+  private nose(): { heading: number; pitch: number; bank: number } {
+    return this.stunt ? noseOf(this.s) : this.s;
+  }
+  /** Flying along the right way up, not in the middle of a figure. */
+  private calm(): boolean {
+    const n = this.nose();
+    return !this.stunt?.showing && Math.abs(n.bank) < 50 && Math.abs(this.s.gamma) < 20 && Math.abs(n.pitch) < 30;
   }
 
   /** What the altimeters read: feet above the sea (in a charter's fast-forwarded cruise, the height it is said to be at). */
@@ -3604,7 +3689,7 @@ export class FlightSession {
   }
 
   private screenData(): ScreenData {
-    const s = this.s, level = s.speed * Math.cos(s.gamma * DEG), over = groundVelocity(s.heading, level, s.onGround ? null : this.wind), t = performance.now();
+    const s = this.s, level = s.speed * Math.cos(s.gamma * DEG), over = groundVelocity(this.stunt ? trackOf(s) : s.heading, level, s.onGround ? null : this.wind), t = performance.now();
     const port = (a: Airport): Port => {
       const [e0, e1] = a.runway.ends, into = this.wind ? (e: { lat: number; lon: number }, o: { lat: number; lon: number }) => Math.cos((bearing(e, o) - this.wind!.fromDeg) * DEG) : null;
       // The end it lands on: into the wind, or the one used most.
@@ -3616,7 +3701,7 @@ export class FlightSession {
     return {
       id: this.ac.id, kt: indicated(s.speed, s.alt) / KT, tas: s.speed / KT, gs: over.speed / KT, mach,
       alt: this.shownAltFt(), agl: Math.max(0, (s.alt - this.groundHeightAt(s)) / FT), vs: s.onGround ? 0 : (s.vs / FT) * 60,
-      hdg: s.heading, trk: over.speed > 3 ? over.track : s.heading, pitch: s.pitch, bank: s.bank, gamma: s.gamma, load: s.onGround ? 1 : (s.load ?? 1),
+      hdg: this.nose().heading, trk: over.speed > 3 ? over.track : s.heading, pitch: this.nose().pitch, bank: this.nose().bank, gMax: s.air?.gMax ?? 1, gMin: s.air?.gMin ?? 1, gamma: s.gamma, load: s.onGround ? 1 : (s.load ?? 1),
       power: s.throttle, burner: s.throttle > (this.ac.blackbird ? BLACKBIRD_BURNER : this.ac.kind === "fighter" ? BURNER_LEVER : 9),
       gear: this.ac.shape.fixedGear ? 1 : this.view.gearOut, flaps: s.flaps, ground: s.onGround, nac: this.tilt ? nacelleOf(s) : 0,
       wind: this.wind ? { from: this.wind.fromDeg, kt: this.wind.speed / KT } : null, oat: airTempC(s.alt),
@@ -3680,7 +3765,7 @@ export class FlightSession {
     this.d.hud.setGetOut(this.getOutLabel());
     const s = this.s;
     this.d.world.setMotion?.(s.speed);
-    if (this.mission.kind === "sandbox") this.d.hud.updateMaps({ pos: s, heading: s.heading, target: this.navTarget, route: this.route ? this.route.points.slice(this.routeIndex + 1) : null, direct: this.heli, turns: this.routeTurns(), friends: this.friends?.positions() });
+    if (this.mission.kind === "sandbox") this.d.hud.updateMaps({ pos: s, heading: this.stunt ? trackOf(s) : s.heading, target: this.navTarget, route: this.route ? this.route.points.slice(this.routeIndex + 1) : null, direct: this.heli, turns: this.routeTurns(), friends: this.friends?.positions() });
     this.d.hud.update(this.hudData());
     this.updateShare();
   }
@@ -3698,16 +3783,18 @@ export class FlightSession {
     const showAgl = !s.onGround && !inCruise && this.phase !== "crashed" && aglFt < 2500;
     return {
       speedKt: indicated(s.speed, s.alt) / KT,
-      groundKt: groundVelocity(s.heading, s.speed * Math.cos(s.gamma * DEG), s.onGround ? null : this.wind).speed / KT,
+      groundKt: groundVelocity(this.stunt ? trackOf(s) : s.heading, s.speed * Math.cos(s.gamma * DEG), s.onGround ? null : this.wind).speed / KT,
       windText: this.mission.kind === "sandbox" ? this.windText() : null,
       mach: this.ac.blackbird && !s.onGround ? s.speed / speedOfSound(s.alt) : undefined,
       altFt: inCruise ? this.cruiseFt + this.cruise.altOffset / FT : altFt,
       aglFt: showAgl ? Math.max(0, aglFt) : null,
       // The map under the playne is still coarse: the figure is a guess (shown as "about").
       aglSure: gr.known,
-      heading: s.heading,
-      bank: s.bank,
-      pitch: s.pitch,
+      heading: this.stunt ? trackOf(s) : s.heading,
+      bank: this.nose().bank,
+      pitch: this.nose().pitch,
+      load: this.stunt ? (s.load ?? 1) : undefined,
+      stunt: this.stunt && !this.walker ? { smoke: this.stunt.smokeOn, color: this.stunt.color, showing: this.stunt.showing, clock: this.stunt.clock } : undefined,
       throttle: this.playerPower() || (this.tilt && !this.autopilot) ? this.d.controls.state.throttle : s.throttle,
       gearDown: s.gearDown,
       fixedGear: this.ac.shape.fixedGear,
@@ -3954,7 +4041,7 @@ export class FlightSession {
     this.d.hud.setSandbox(true);
     this.d.hud.setHeli(this.heli, this.tilt);
     this.d.hud.setAutoFlaps(this.autoFlaps);
-    this.d.hud.setRudder(!!this.d.realism && !this.heli);
+    this.d.hud.setRudder((!!this.d.realism || !!this.stunt) && !this.heli);
     // Back in your seat while a friend flies: their flight carries on, with the passenger view.
     if (this.copilot) this.d.hud.setRider(true);
     this.d.audio.sfx("thunk");
@@ -4061,7 +4148,8 @@ export class FlightSession {
     const c = this.d.controls.state;
     net.sendState({
       ac: this.ac.id, lat: s.lat, lon: s.lon, alt: s.alt, hd: s.heading, p: s.pitch, b: s.bank, spd: s.speed, thr: s.throttle, fl: s.flaps, gr: s.gearDown, og: s.onGround,
-      in: [clamp((this.lastCmd.targetBank - s.bank) / 12, -1, 1), s.onGround ? c.pitch : clamp((this.lastCmd.targetVs - s.vs) / 4, -1, 1), s.onGround ? c.roll : 0, Math.max(this.speedbrakeOut ? 1 : 0, this.spoilersOut)],
+      sm: this.stunt?.smokeOn && !w ? this.stunt.color + 1 : undefined,
+      in: this.stunt ? [this.stunt.shown.roll, this.stunt.shown.pitch, this.stunt.shown.rudder, 0] : [clamp((this.lastCmd.targetBank - s.bank) / 12, -1, 1), s.onGround ? c.pitch : clamp((this.lastCmd.targetVs - s.vs) / 4, -1, 1), s.onGround ? c.roll : 0, Math.max(this.speedbrakeOut ? 1 : 0, this.spoilersOut)],
       dr: this.view.door, away: !!w, w: ws, ap: this.landedAt ?? undefined, rd,
       dg: this.view.guestDoor || undefined, fg: body ? packBody(body) : undefined,
     });
@@ -4151,7 +4239,7 @@ export class FlightSession {
     Object.assign(this.d, set);
     this.autopilot = null;
     this.d.hud.setRider(true);
-    this.d.hud.setRudder(!!this.d.realism && !this.heli);
+    this.d.hud.setRudder((!!this.d.realism || !!this.stunt) && !this.heli);
     this.d.hud.toast(`${this.friendName(id)} is flying!`, "good");
     this.d.audio.sfx("chirp");
   }
@@ -4165,7 +4253,7 @@ export class FlightSession {
     this.d.controls.reset();
     this.d.controls.setThrottle(this.s.throttle, false);
     this.d.hud.setRider(false);
-    this.d.hud.setRudder(!!this.d.realism && !this.heli);
+    this.d.hud.setRudder((!!this.d.realism || !!this.stunt) && !this.heli);
     // Out of the pilot's seat (walking the cabin): the autopilot flies until you sit back down.
     if (this.walker && this.walker.inside && !this.s.onGround) {
       this.walkAutopilotOn();
@@ -4220,7 +4308,7 @@ export class FlightSession {
     const heli = !!st && isHelicopter(AIRCRAFT.find((a) => a.id === st.ac) ?? this.ac);
     hud.setHeli(heli, !!st && !!AIRCRAFT.find((a) => a.id === st.ac)?.tiltrotor);
     hud.setAutoFlaps(false);
-    hud.setRudder(!!this.d.realism && !heli);
+    hud.setRudder((!!this.d.realism || !!this.stunt) && !heli);
     this.d.controls.reset();
     this.d.controls.setThrottle(this.riderHud?.from === id ? this.riderHud.h.th : (st?.thr ?? 0), false);
     hud.toast(`You're flying ${this.friendName(id)}'s playne!`, "good");
@@ -4737,6 +4825,8 @@ export class FlightSession {
     this.d.audio.stopVoice();
     this.clearHoops();
     this.view.destroy();
+    this.stunt?.destroy();
+    this.d.hud.setStunts(false);
     this.d.hud.setSandbox(false);
     this.d.hud.onOpenMap = () => {};
     this.d.hud.onLook = () => {};

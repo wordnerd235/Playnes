@@ -26,6 +26,13 @@ export interface Progress {
   heliTourDone?: boolean;
   /** Seen the Osprey's tour. */
   tiltTourDone?: boolean;
+  /** Seen the stunt biplane's tour. */
+  stuntTourDone?: boolean;
+  /** Stunts flown: the most stars for each (src/sim/figures.ts). */
+  stunts?: Record<string, number>;
+  /** The best airshow score, and the medals won so far. */
+  showBest?: number;
+  medals?: string[];
   /** Charter routes completed ("TRI-CLT"). */
   chartersDone: string[];
   /** Airports actually landed at, by charter or in Free Flight: charters there are flown solo. */

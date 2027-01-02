@@ -3,6 +3,9 @@ import "./testCopy.ts";
 import "./cesium-base.ts";
 import "cesium/Build/Cesium/Widgets/widgets.css";
 import "./styles.css";
+import { FIRST_STUNT, MEDAL_WINGS, figure, type StuntDone } from "./game/stunts.ts";
+import type { ShowResult } from "./game/stuntFlight.ts";
+import { showCard, stuntPanel } from "./ui/stuntPanel.ts";
 import { Cartesian3, Math as CMath } from "cesium";
 import { aircraftById, isHelicopter } from "./data/aircraft.ts";
 import { AIRPORTS, ALL_AIRPORTS, airportByCode, isPlayable, nearestAirport, playableBounds, setPlayableArea, type Airport } from "./data/airports.ts";
@@ -20,7 +23,7 @@ import { destination, distance } from "./sim/geo.ts";
 import { Hud } from "./ui/hud.ts";
 import type { BigMap } from "./ui/maps.ts";
 import { ICONS } from "./ui/icons.ts";
-import { HELI_TOUR, TILT_TOUR, TOUR } from "./ui/tour.ts";
+import { HELI_TOUR, STUNT_TOUR, TILT_TOUR, TOUR } from "./ui/tour.ts";
 import { LESSONS, Screens, type RejoinInfo, type ScreenHost } from "./ui/screens.ts";
 import { createWorld, qualityLevel, setGraphicsRecoveredHandler, type World } from "./world/world.ts";
 import { cloudPrefs } from "./world/cloudPrefs.ts";
@@ -153,6 +156,7 @@ class Game implements ScreenHost {
     this.controls.on((e) => {
       if (e === "pause" && this.flight) this.togglePause();
       // (The controller's LT: the "Names" button.)
+      if (__TEST3__ && (e === "stunts" || e === "flaps" || e === "flaps-up") && this.flight?.stunt && !this.flight.paused && !this.flight.walking) this.openStunts();
       if (e === "names" && this.flight && !this.flight.paused) this.hud.onPlaceNames();
     });
     void this.audio.init();
@@ -650,7 +654,7 @@ class Game implements ScreenHost {
       this.saveProgress();
     }
     const flight = new FlightSession(
-      { world: this.world, audio: this.audio, controls: this.controls, hud: this.hud, aircraft: ac, assistLevel: st.assistLevel, crashes: st.crashes, autoSpeed: st.freeAutoSpeed, solo: m.kind === "charter" && st.soloCharters !== false && landedBefore(this.progress, m.to), firstLanding: (code) => !this.progress.freeLandedAt.includes(code), freeHelp: st.freeLandingHelp === true, realControls: st.realControls === true, realStalls: st.realStalls === true, realism: st.realism === true, heavy: st.heavy === true && m.kind !== "lesson", rotorAir: st.rotorAir === true, airTemp: m.kind === "sandbox" ? st.airTemp : "normal", wind: st.wind ?? "off", freeTips: st.freeTips === true, walkStart: m.kind === "sandbox" && !m.resume && !this.joiningFriend && st.walkStart === true, highStart: m.kind === "sandbox" && !m.resume && !this.joiningFriend && !this.speedTesting && st.highStart === true, net: m.kind === "sandbox" && !this.speedTesting ? this.net : null, spawnSlot: m.kind === "sandbox" && !this.speedTesting && this.net.status === "ready" ? this.net.slot : 0, announceWhere: !this.joiningFriend },
+      { world: this.world, audio: this.audio, controls: this.controls, hud: this.hud, aircraft: ac, smokeColor: st.smokeColor, assistLevel: st.assistLevel, crashes: st.crashes, autoSpeed: st.freeAutoSpeed, solo: m.kind === "charter" && st.soloCharters !== false && landedBefore(this.progress, m.to), firstLanding: (code) => !this.progress.freeLandedAt.includes(code), freeHelp: st.freeLandingHelp === true, realControls: st.realControls === true, realStalls: st.realStalls === true, realism: st.realism === true, heavy: st.heavy === true && m.kind !== "lesson", rotorAir: st.rotorAir === true, airTemp: m.kind === "sandbox" ? st.airTemp : "normal", wind: st.wind ?? "off", freeTips: st.freeTips === true, walkStart: m.kind === "sandbox" && !m.resume && !this.joiningFriend && st.walkStart === true, highStart: m.kind === "sandbox" && !m.resume && !this.joiningFriend && !this.speedTesting && st.highStart === true, net: m.kind === "sandbox" && !this.speedTesting ? this.net : null, spawnSlot: m.kind === "sandbox" && !this.speedTesting && this.net.status === "ready" ? this.net.slot : 0, announceWhere: !this.joiningFriend },
       m,
     );
     this.flight = flight;
@@ -661,6 +665,8 @@ class Game implements ScreenHost {
     flight.onArrived = (a) => this.showArrival(a);
     flight.onFieldStop = (a, earned) => this.showFieldStop(a, earned);
     flight.onCrashed = (a, why) => this.showCrashChoice(a, why);
+    flight.onStunt = (d) => this.stuntDone(d);
+    flight.onShowOver = (r) => this.showOver(r);
     flight.onHelp = () => void this.showHelp();
     // Town and city names (Google mode): the "Names" button, remembered between flights.
     const names = this.world?.placeNames ?? null;
@@ -689,6 +695,10 @@ class Game implements ScreenHost {
         }
         // First flight in the Chinook: how a helicopter flies.
         if (isHelicopter(ac) && !(ac.tiltrotor ? this.progress.tiltTourDone : this.progress.heliTourDone) && !(m.kind === "sandbox" && m.resume)) {
+          void this.showTour();
+          return;
+        }
+        if (ac.biplane && !this.progress.stuntTourDone && !this.speedTesting && !(m.kind === "sandbox" && m.resume)) {
           void this.showTour();
           return;
         }
@@ -1016,6 +1026,76 @@ class Game implements ScreenHost {
     this.pauseEl = el;
   }
 
+  /** The stunt biplane's list: figures, smoke and the airshow. The flight waits behind it. */
+  private openStunts(): void {
+    const flight = this.flight, st = flight?.stunt;
+    if (!flight || !st || this.pauseEl || this.touring) return;
+    flight.setPaused(true);
+    const close = () => {
+      this.audio.sfx("click");
+      this.hidePause();
+    };
+    const el = stuntPanel({
+      color: st.color, showing: !!st.clock, best: this.progress.stunts ?? {}, showBest: this.progress.showBest ?? 0,
+      onColor: (i) => {
+        this.audio.sfx("click");
+        flight.stuntAsk({ color: i });
+        this.settings.smokeColor = i;
+        saveSettings(this.settings);
+      },
+      onFigure: (id) => {
+        close();
+        flight.stuntAsk({ figure: id });
+      },
+      onShow: () => {
+        close();
+        flight.stuntAsk(st.clock ? "stop" : "show");
+      },
+      onClose: close,
+    });
+    app.append(el);
+    this.pauseEl = el;
+  }
+
+  /** A stunt flown: keep the best stars; Wings the first time. */
+  private stuntDone(d: StuntDone): number {
+    const p = this.progress, had = p.stunts?.[d.id] ?? 0, wings = had ? 0 : FIRST_STUNT;
+    if (d.stars <= had) return 0;
+    p.stunts = { ...p.stunts, [d.id]: d.stars };
+    if (wings) {
+      p.wings += wings;
+      this.flightBonuses.push({ label: `First ${figure(d.id).name.toLowerCase()}`, wings });
+    }
+    this.saveProgress();
+    return wings;
+  }
+
+  private showOver(r: ShowResult): void {
+    const flight = this.flight, p = this.progress;
+    if (!flight) return;
+    const best = r.score > (p.showBest ?? 0), won = r.medal && !(p.medals ?? []).includes(r.medal) ? MEDAL_WINGS[r.medal] : 0;
+    if (best) p.showBest = r.score;
+    if (r.medal && won) {
+      p.medals = [...(p.medals ?? []), r.medal];
+      p.wings += won;
+      this.flightBonuses.push({ label: `Airshow: ${r.medal} medal`, wings: won });
+    }
+    if (best || won) this.saveProgress();
+    if (r.landed || this.pauseEl) {
+      this.hud.toast(`Airshow over: ${r.score} points${r.medal ? `, ${r.medal}` : ""}${won ? `. +${won} Wings` : ""}`, "big");
+      return;
+    }
+    flight.setPaused(true);
+    this.pauseEl = showCard(r, best, won, {
+      go: () => this.hidePause(),
+      again: () => {
+        this.hidePause();
+        flight.stuntAsk("show");
+      },
+    });
+    app.append(this.pauseEl);
+  }
+
   /** The "?" button: with a game controller connected, the screen tour or the controller guide. */
   private async showHelp(): Promise<void> {
     const flight = this.flight;
@@ -1041,11 +1121,12 @@ class Game implements ScreenHost {
     this.audio.stopVoice();
     const heli = isHelicopter(aircraftById(this.flightPlane));
     // The first time ever, the general tour comes first; the Chinook's own tour after it.
-    const steps = aircraftById(this.flightPlane).tiltrotor ? TILT_TOUR : heli && this.progress.tourDone ? HELI_TOUR : heli ? [...TOUR.filter((st) => st.target !== ".yoke" && st.target !== ".lever" && st.line !== LINES.tourDone && st.line !== LINES.tourKeys), ...HELI_TOUR.slice(1)] : TOUR;
+    const steps = aircraftById(this.flightPlane).biplane ? STUNT_TOUR : aircraftById(this.flightPlane).tiltrotor ? TILT_TOUR : heli && this.progress.tourDone ? HELI_TOUR : heli ? [...TOUR.filter((st) => st.target !== ".yoke" && st.target !== ".lever" && st.line !== LINES.tourDone && st.line !== LINES.tourKeys), ...HELI_TOUR.slice(1)] : TOUR;
     // Seen once is enough: even if the flight is left mid-tour it won't pop up again
     // (the ? button brings it back any time; ✕ closes it).
     this.progress.tourDone = true;
-    if (aircraftById(this.flightPlane).tiltrotor) this.progress.tiltTourDone = true;
+    if (aircraftById(this.flightPlane).biplane) this.progress.stuntTourDone = true;
+    else if (aircraftById(this.flightPlane).tiltrotor) this.progress.tiltTourDone = true;
     else if (heli) this.progress.heliTourDone = true;
     this.saveProgress();
     await this.hud.runTour(steps, (line) => void this.audio.say(line, { interrupt: true }));

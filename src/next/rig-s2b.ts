@@ -49,7 +49,7 @@ export const S2B: Rig = {
     -1.845
   ],
   "fov": 78,
-  "eyePitch": 11.5,
+  "eyePitch": 3,
   "smoke": [
     [
       0.215,

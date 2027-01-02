@@ -41,6 +41,8 @@ export interface MiniStateData {
   heli: boolean;
   /** The Osprey: its rotors' angle (degrees up from straight ahead), shown in place of the flaps. */
   nacelle: number | null;
+  /** The stunt biplane has no flaps at all. */
+  noFlaps?: boolean;
 }
 
 export class MiniState {
@@ -90,7 +92,7 @@ export class MiniState {
     };
     p.power.classList.toggle("hover-mark", d.heli);
     const tilt = d.nacelle !== null;
-    hide(p.flaps, d.heli && !tilt);
+    hide(p.flaps, (d.heli && !tilt) || !!d.noFlaps);
     p.flaps.classList.toggle("rotors", tilt);
     if (tilt) setAttr(this.rotor, "transform", `rotate(${Math.round(d.nacelle!)} 22 21)`);
     else setAttr(this.flap, "transform", `rotate(${FLAP_DEG[d.flaps] ?? 0} 31 13.5)`);

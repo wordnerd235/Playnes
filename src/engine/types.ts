@@ -163,6 +163,16 @@ export interface CloudLayer {
   destroy(): void;
 }
 
+/** Smoke left hanging in the air behind a playne (three.js only: src/engine/three/smoke.ts). */
+export interface SmokeTrail {
+  /** One puff here, flown along `way` (a unit vector), this many metres from the one before, let out `ago` seconds ago. */
+  add(at: Cartesian3, way: Cartesian3, long: number, color: string, ago?: number): void;
+  /** `drift`: the wind, metres a second. */
+  update(dt: number, drift: Cartesian3): void;
+  clear(): void;
+  destroy(): void;
+}
+
 export interface EngineCamera {
   /** Put the camera at `eye`, looking along `dir` with `up` (all world, ECEF). */
   setView(eye: Cartesian3, dir: Cartesian3, up: Cartesian3): void;
@@ -188,6 +198,7 @@ export interface Engine {
   loadModel(url: string, o?: ModelOptions): Promise<EngineModel>;
   points(): PointSet;
   glowLine(color: Color, width: number): GlowLine;
+  smoke?(): SmokeTrail;
   labels(): LabelSet;
   /** Flat polygons (each a ring of world points) with one colour each, drawn `pull` times nearer
    *  the camera than terrain at the same spot (1 = asphalt; paint a touch more). */

@@ -25,5 +25,7 @@ export const ICONS = {
   touch: svg(`<path d="M19 27V11a3.5 3.5 0 0 1 7 0v11l9 2.2a4.5 4.5 0 0 1 3.5 5l-1.3 8A7 7 0 0 1 30.3 43h-6.5a7 7 0 0 1-5.5-2.7L10 29.8a3.3 3.3 0 0 1 4.9-4.4z" fill="currentColor" stroke-width="2"/><path d="M12.5 14a10 10 0 0 1 20 0"/>`),
   eye: svg(`<path d="M3 24c6-10 13-15 21-15s15 5 21 15c-6 10-13 15-21 15S9 34 3 24z"/><circle cx="24" cy="24" r="7" fill="currentColor"/>`),
   reset: svg(`<path d="M10 24a14 14 0 1 0 4-10"/><path d="M10 8v8h8"/>`),
+  loop: svg(`<path d="M5 39h14c13 0 20-7 20-16a13 13 0 0 0-26 0c0 9 7 16 20 16h6"/><path d="M35 33l8 6-8 6" fill="currentColor"/>`),
+  smoke: svg(`<path d="M43 9l-15 3 9 8z" fill="currentColor"/><circle cx="27" cy="24" r="4" fill="currentColor" stroke="none"/><circle cx="19" cy="30" r="6" fill="currentColor" stroke="none"/><circle cx="10" cy="37" r="7.5" fill="currentColor" stroke="none"/>`),
   check: svg(`<path d="M9 25l10 10 20-22" stroke-width="5"/>`),
 };

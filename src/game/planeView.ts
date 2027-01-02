@@ -1,6 +1,7 @@
 // The player's plane on screen: model, moving control surfaces, blinking lights, ground
 // shadow, and the camera (chase / cockpit, with drag-to-look offsets).
 
+import { noseOf, trackOf } from "../sim/biplane.ts";
 import { BLACKBIRD_BURNER, spikeSlide } from "../sim/blackbird.ts";
 import { nacelleOf } from "../sim/tiltrotor.ts";
 import { asset } from "../assets.ts";
@@ -79,7 +80,7 @@ export class PlaneView {
     const engine = this.world.engine;
     this.model = await engine.loadModel(asset(`models/${this.ac.id}.glb`), { minimumPixelSize: 48, maximumScale: 20000, ignoreForGround: true });
     this.model.onReady(() => {
-      for (const n of ["braceL", "braceR", "braceN", "braceRodL", "braceRodR", "braceRodN", "gear", "prop", "flapL", "flapR", "ailL", "ailR", "elevL", "elevR", "rudder", "beacon", "strobe", "rotorF", "rotorR", "nacelleL", "nacelleR", "proprotorL", "proprotorR", "bladeL0", "bladeL1", "bladeL2", "bladeR0", "bladeR1", "bladeR2", "rudderL", "rudderR", "gearL", "gearR", "gearN", "wheelL", "wheelR", "wheelN", "gearDoors", "brakeLU", "brakeLD", "brakeRU", "brakeRD", "spoilerL", "spoilerR", "slatL", "slatR", "burner", "burnerL", "burnerR", "spikeL", "spikeR", "chute", "pilot", "canopy", "needleIas", "needleAlt", "attBall", "attBall2", "attBall3", "attBall4", "propDisc", "door", "doorGlass", ...(RIGS[this.ac.id]?.cabin?.door.parts.map((p) => p.node) ?? []), ...(RIGS[this.ac.id]?.guestDoor?.parts.map((p) => p.node) ?? [])]) {
+      for (const n of ["braceL", "braceR", "braceN", "braceRodL", "braceRodR", "braceRodN", "gear", "prop", "flapL", "flapR", "ailL", "ailR", "elevL", "elevR", "rudder", "ailLU", "ailRU", "slaveL", "slaveR", "pedalL", "pedalR", "stick", "throttle", "beacon", "strobe", "rotorF", "rotorR", "nacelleL", "nacelleR", "proprotorL", "proprotorR", "bladeL0", "bladeL1", "bladeL2", "bladeR0", "bladeR1", "bladeR2", "rudderL", "rudderR", "gearL", "gearR", "gearN", "wheelL", "wheelR", "wheelN", "gearDoors", "brakeLU", "brakeLD", "brakeRU", "brakeRD", "spoilerL", "spoilerR", "slatL", "slatR", "burner", "burnerL", "burnerR", "spikeL", "spikeR", "chute", "pilot", "canopy", "needleIas", "needleAlt", "attBall", "attBall2", "attBall3", "attBall4", "propDisc", "door", "doorGlass", ...(RIGS[this.ac.id]?.cabin?.door.parts.map((p) => p.node) ?? []), ...(RIGS[this.ac.id]?.guestDoor?.parts.map((p) => p.node) ?? [])]) {
         const node = this.model!.getNode(n) ?? null;
         this.nodes[n] = node;
         if (node) this.originals[n] = Matrix4.clone(node.originalMatrix);
@@ -356,7 +357,9 @@ export class PlaneView {
     this.updateRig(s, dt, input);
     if (n.prop) {
       this.propAngle += dt * (10 + s.throttle * 55);
-      n.prop.matrix = Matrix4.multiply(Matrix4.fromTranslation(this.propT), Matrix4.fromRotation(Matrix3.fromRotationZ(this.propAngle)), new Matrix4());
+      // (The biplane's leans back with its nose as it stands: it turns about its own shaft.)
+      const shaft = RIGS[this.ac.id]?.sit ? this.originals.prop! : Matrix4.fromTranslation(this.propT);
+      n.prop.matrix = Matrix4.multiply(shaft, Matrix4.fromRotation(Matrix3.fromRotationZ(this.propAngle)), new Matrix4());
       // Once it's turning fast, show the blur disc; from the pilot's seat the blades vanish into it
       // (a single still frame of a 2,400 rpm propeller would otherwise look like a frozen blade).
       if (n.propDisc) {
@@ -523,6 +526,7 @@ export class PlaneView {
       this.hinge(`brake${side}D`, -this.brakeT * 50);
     }
     if (this.ac.blackbird) this.updateBlackbird(s, dt);
+    if (this.ac.biplane) this.updateBiplane(s, rig.slave?.arm ?? 0);
     // Afterburner: lights in the last tenth of the lever, flickering a little.
     if (n.burner && this.originals.burner) {
       const on = s.throttle > BURNER_LEVER;
@@ -532,6 +536,43 @@ export class PlaneView {
         n.burner.matrix = Matrix4.multiply(this.originals.burner, Matrix4.fromScale(new Cartesian3(1, 1, k)), new Matrix4());
       }
     }
+  }
+
+  /** The stunt biplane: four ailerons, the lower ones pushing the upper ones by a rod each side; stick, pedals and throttle. */
+  private updateBiplane(s: FlightState, arm: number): void {
+    const move = (name: string, at: Cartesian3) => {
+      const node = this.nodes[name], orig = this.originals[name];
+      if (node && orig) node.matrix = Matrix4.multiply(Matrix4.fromTranslation(at), orig, new Matrix4());
+    };
+    this.hinge("ailLU", -this.ail);
+    this.hinge("ailRU", this.ail);
+    // (The rods stand on the ailerons, a hand behind their hinges: they go up and down with them.)
+    const lift = Math.sin(this.ail * DEG) * arm;
+    move("slaveL", new Cartesian3(0, -lift, 0));
+    move("slaveR", new Cartesian3(0, lift, 0));
+    for (const [side, d] of [["L", -1], ["R", 1]] as const) this.hinge(`pedal${side}`, d * this.rud * 0.6);
+    const stick = this.nodes.stick, orig = this.originals.stick;
+    if (stick && orig) {
+      // Back to climb, and over to the side it rolls to (+x is left).
+      const back = -(this.elev / 16) * 13 * DEG, side = (this.ail / 18) * 11 * DEG;
+      stick.matrix = Matrix4.multiply(orig, Matrix4.fromRotation(Matrix3.multiply(Matrix3.fromRotationZ(side), Matrix3.fromRotationX(back), new Matrix3())), new Matrix4());
+    }
+    this.hinge("throttle", (s.throttle - 0.5) * 50);
+  }
+
+  /** Which way the chase camera looks from behind a stunt playne: where it is going, and it waits while a figure is flown. */
+  private chase = { calm: 0, back: 0, hold: false };
+  private stuntHeading(s: FlightState, dt: number): number {
+    const c = this.chase, n = noseOf(s), to = trackOf(s), off = Math.abs(angleDiff(to, this.camHeading));
+    const level = Math.abs(s.gamma) < 35 && !s.air?.auto, upright = level && Math.abs(n.bank) < 70, over = level && Math.abs(n.bank) > 110;
+    c.calm = upright ? c.calm + dt : 0;
+    c.back = over ? c.back + dt : 0;
+    if (dt === 0 || s.onGround) return to;
+    if (Math.abs(s.gamma) > 60) c.hold = true;
+    else if (off < 70 && level) c.hold = false;
+    // Going the other way now (over the top of a loop, out of a hammerhead): round it comes once the figure is done.
+    if (off >= 70) c.hold = !(c.calm > 1.2 || c.back > 3.5);
+    return c.hold ? this.camHeading : to;
   }
 
   private lit = [0, 0];
@@ -612,7 +653,7 @@ export class PlaneView {
     const cam = this.world.engine.camera;
     const L = this.ac.shape.length;
     const k = dt === 0 ? 1 : 1 - Math.exp(-dt * 2.5);
-    this.camHeading += angleDiff(s.heading, this.camHeading) * k;
+    this.camHeading += angleDiff(this.ac.biplane ? this.stuntHeading(s, dt) : s.heading, this.camHeading) * k;
     if (this.lookEase) {
       // A slow frame advances the swing by at most 1/20 s, so it slows down rather than jumps.
       const e = this.lookEase;
@@ -655,8 +696,9 @@ export class PlaneView {
 
     if (this.mode === "cockpit") {
       this.neck();
-      const base = frameVectors(s, s.alt + this.susY, s.heading, s.pitch, s.bank);
-      const f = headFrame(base, this.lookYaw + turn, this.lookPitch - (RIGS[this.ac.id]?.eyePitch ?? 0));
+      const base = frameVectors(s, s.alt + this.susY, s.heading, s.pitch, s.bank), sit = RIGS[this.ac.id]?.sit;
+      // (The biplane's model stands nose-up on its tail wheel: in flight its pilot looks along its real nose.)
+      const f = headFrame(sit ? headFrame(base, 0, sit) : base, this.lookYaw + turn, this.lookPitch - (RIGS[this.ac.id]?.eyePitch ?? 0));
       // A 3D cockpit has a real seat to look out from; the others use a spot above the nose.
       const at = RIGS[this.ac.id]?.eye;
       const ahead = at ? at[2] : L * 0.36;

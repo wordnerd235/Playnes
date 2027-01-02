@@ -114,6 +114,15 @@ export const LINES = {
   ospreyTilt: c("Nice and high! Now tilt the rotors forward to fly like a playne."),
   ospreyPlayne: c("Rotors forward. Now it flies like a playne!"),
   ospreyWater: c("The Osprey can't float. Let's find some flat ground."),
+  // The stunt biplane and its tour.
+  stuntFreeOnly: c("The stunt biplane flies only in Free Flight, so we'll take a playne for this charter."),
+  stuntIntro: c("This is the stunt biplane! It loops, rolls and spins, and it's strong enough for all of it."),
+  stuntYoke: c("Push the stick partway to the side to turn, and all the way to roll right round. Get fast, then hold it back for a loop."),
+  stuntRudder: c("These are the rudder pedals. Stick all the way back and full rudder together make it spin. Let go of everything to stop."),
+  stuntList: c("Here's the list of stunts. Tap Show me and I'll fly one for you. You can start an airshow here, too."),
+  stuntSmoke: c("And this turns the smoke on and off."),
+  stuntKeys: c("On a computer, the biplane flies with the keyboard, too. Here are the keys."),
+  stuntDone: c("Climb to two thousand feet before your first stunt. Let's go!"),
   // The Blackbird (SR-71).
   blackbirdFreeOnly: c("The Blackbird flies only in Free Flight, so we'll take a playne for this charter."),
   blackbirdLevel: c("Level off here and keep both afterburners lit. That's how we push through the sound barrier."),

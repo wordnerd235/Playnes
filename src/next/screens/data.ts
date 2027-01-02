@@ -28,6 +28,9 @@ export interface ScreenData {
   bank: number;
   gamma: number;
   load: number;
+  /** The most and least g since take-off (the stunt biplane's meter keeps a needle on each). */
+  gMax?: number;
+  gMin?: number;
   /** 0..1: the engines' power now. */
   power: number;
   burner: boolean;

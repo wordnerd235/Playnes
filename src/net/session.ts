@@ -8,6 +8,7 @@
 // they move smoothly between updates.
 
 import { lerpBody, readBody } from "./body.ts";
+import { anglesOf, axesOf, between } from "../sim/axes.ts";
 import type { AvatarLook } from "../avatar/look.ts";
 import { cleanLook } from "../avatar/look.ts";
 
@@ -108,6 +109,8 @@ export interface NetState {
   fg?: number[];
   /** The passengers' own door, 0..1 (playnes that have one). */
   dg?: number;
+  /** The stunt biplane's smoke: 0 or left out = off, else its colour (src/game/smoke.ts SMOKES, from 1). */
+  sm?: number;
 }
 
 /** Sharing the controls (see NetSession.onCtl). */
@@ -669,6 +672,7 @@ export function readState(m: Record<string, unknown>): NetState | null {
     rd: readRide(m.rd),
     fg: readBody(m.fg),
     dg: num(m.dg, 0, 1) ?? undefined,
+    sm: Math.round(num(m.sm, 0, 20) ?? 0) || undefined,
   };
 }
 
@@ -750,6 +754,14 @@ function round(s: Omit<NetState, "t">): Omit<NetState, "t"> {
 
 const angLerp = (a: number, b: number, t: number) => a + ((((b - a) % 360) + 540) % 360 - 180) * t;
 
+/** Between two attitudes. Near straight up or down (the stunt biplane's loops) the three angles jump about: there the nose and the wings are turned instead. */
+function lerpAngles(a: NetState, b: NetState, t: number): { hd: number; p: number; b: number } {
+  const flat = Math.abs(a.p) < 50 && Math.abs(b.p) < 50 && Math.abs(angLerp(a.hd, b.hd, 1) - a.hd) < 100;
+  if (flat) return { hd: ((angLerp(a.hd, b.hd, t) % 360) + 360) % 360, p: angLerp(a.p, b.p, t), b: angLerp(a.b, b.b, t) };
+  const q = between(axesOf(a.hd, a.p, a.b), axesOf(b.hd, b.p, b.b), t), e = anglesOf(q);
+  return { hd: e.heading, p: e.pitch, b: e.bank };
+}
+
 export function lerpState(a: NetState, b: NetState, t: number): NetState {
   const l = (x: number, y: number) => x + (y - x) * t;
   const near = t < 0.5 ? a : b;
@@ -757,7 +769,7 @@ export function lerpState(a: NetState, b: NetState, t: number): NetState {
     ...near,
     t: l(a.t, b.t),
     lat: l(a.lat, b.lat), lon: l(a.lon, b.lon), alt: l(a.alt, b.alt),
-    hd: ((angLerp(a.hd, b.hd, t) % 360) + 360) % 360, p: angLerp(a.p, b.p, t), b: angLerp(a.b, b.b, t),
+    ...lerpAngles(a, b, t),
     spd: l(a.spd, b.spd), thr: l(a.thr, b.thr), dr: l(a.dr, b.dr),
     in: a.in.map((v, i) => l(v, b.in[i])) as NetState["in"],
     w: a.w && b.w ? { lat: l(a.w.lat, b.w.lat), lon: l(a.w.lon, b.w.lon), h: l(a.w.h, b.w.h), hd: ((angLerp(a.w.hd, b.w.hd, t) % 360) + 360) % 360, sp: l(a.w.sp, b.w.sp) } : near.w,

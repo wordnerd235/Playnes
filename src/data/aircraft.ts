@@ -426,7 +426,7 @@ export const CHINOOK_PERF = { maxSpeed: 160 * 0.514444, climb: 7.6, accel: 2.6, 
 
 /** Fighters have one seat, and the Chinook flies from anywhere (no runway routines): Free Flight only. */
 export function carriesPassengers(ac: AircraftDef): boolean {
-  return ac.kind !== "fighter" && ac.kind !== "helicopter";
+  return ac.kind !== "fighter" && ac.kind !== "helicopter" && !ac.biplane;
 }
 
 export function isHelicopter(ac: AircraftDef): boolean {

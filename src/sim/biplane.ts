@@ -13,7 +13,9 @@
 // FlightState's heading, pitch and bank are the MODEL's, and the model is built sitting on its tail wheel (so parked it is
 // level, like every other playne's). Flying level it therefore has a pitch of about -11: noseOf() gives the real one.
 
+import { anglesOf, axesOf, cross, dot, mix, turn, unit, type Axes, type V3 } from "./axes.ts";
 import { DEG, KT, approach, clamp, metersPerDegree, wrap360 } from "./geo.ts";
+
 import { G, densityRatio, type FlightEvent, type FlightState } from "./physics.ts";
 
 /** Nose-up angle on the ground, standing on the tail wheel (degrees). */
@@ -34,35 +36,6 @@ const V_STALL = 50; // one pilot aboard
 const V_LIFTOFF = 58;
 const TURN_TIME = 3.2; // seconds a turn in a spin
 
-export type V3 = [number, number, number];
-const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const mix = (a: V3, x: number, b: V3, y: number): V3 => [a[0] * x + b[0] * y, a[1] * x + b[1] * y, a[2] * x + b[2] * y];
-const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (a: V3): V3 => {
-  const l = Math.hypot(a[0], a[1], a[2]) || 1;
-  return [a[0] / l, a[1] / l, a[2] / l];
-};
-/** Turn v round the unit vector k by `a` radians. */
-function turn(v: V3, k: V3, a: number): V3 {
-  const c = Math.cos(a), s = Math.sin(a), d = dot(k, v) * (1 - c), x = cross(k, v);
-  return [v[0] * c + x[0] * s + k[0] * d, v[1] * c + x[1] * s + k[1] * d, v[2] * c + x[2] * s + k[2] * d];
-}
-
-/** The way it points: nose, right wing and up, each as [east, north, up]. */
-export interface Axes {
-  f: V3;
-  r: V3;
-  u: V3;
-}
-export function axesOf(heading: number, pitch: number, bank: number): Axes {
-  const h = heading * DEG, th = pitch * DEG, ph = bank * DEG;
-  const f: V3 = [Math.sin(h) * Math.cos(th), Math.cos(h) * Math.cos(th), Math.sin(th)], r0: V3 = [Math.cos(h), -Math.sin(h), 0], u0 = cross(r0, f);
-  return { f, r: mix(r0, Math.cos(ph), u0, -Math.sin(ph)), u: mix(u0, Math.cos(ph), r0, Math.sin(ph)) };
-}
-export function anglesOf(a: Axes): { heading: number; pitch: number; bank: number } {
-  const h = Math.atan2(a.f[0], a.f[1]), r0: V3 = [Math.cos(h), -Math.sin(h), 0], u0 = cross(r0, a.f);
-  return { heading: wrap360(h / DEG), pitch: Math.asin(clamp(a.f[2], -1, 1)) / DEG, bank: Math.atan2(-dot(a.r, u0), dot(a.r, r0)) / DEG };
-}
 /** Pitch the axes up by `deg` (the model's to the real nose: SIT). */
 function pitched(a: Axes, deg: number): Axes {
   const c = Math.cos(deg * DEG), s = Math.sin(deg * DEG);
@@ -315,12 +288,12 @@ function flying(s: FlightState, air: AirState, inp: StuntInput, env: StuntEnv, d
     // (Pulling while upside down starts from no lift at all, not from holding itself up there: a loop goes on round.)
     const held = trim(), n0 = stick > 0 && held < 0 ? held * (1 - clamp(stick / 0.15, 0, 1)) : held;
     wantN = stick >= 0 ? n0 + (BIPLANE_G.up - 0.2 - n0) * feelPull(stick) : n0 + (BIPLANE_G.down - 0.2 + n0) * -feelPull(-stick);
-    // Low down and slow (just after takeoff, say), however hard the stick is pulled: no steeper than it can climb at. A loop
-    // starts at 110 knots or more, or with the height to fall out of it. (Real controls: the pilot's own job.)
+    // Held back to climb, it goes up no steeper than it can keep up (first thing anyone tries: full power, stick back, wait).
+    // A loop is a hard pull with some speed: 95 knots or more, 110 close to the ground. (Real controls: the pilot's own job.)
     const agl = s.alt - env.groundHeight;
-    if (!env.stays && stick > 0 && !air.auto && agl < 300 && kt < 110 && up > 0.5) {
-      const most = clamp((kt - 64) * 0.75, 0, 18) + Math.max(0, kt - 88) * 0.4;
-      if (gamma < most + 12) wantN = Math.min(wantN, Math.max(level(most, 12), 0.4));
+    if (!env.stays && stick > 0 && !air.auto && up > 0.5 && gamma < 60) {
+      const most = clamp((kt - 64) * 0.75, 0, 18) + Math.max(0, kt - 88) * 0.4, easy = stick < 0.5;
+      if (easy || (kt < (agl < 300 ? 110 : 95) && gamma < most + 12)) wantN = Math.min(wantN, Math.max(level(most, 12), easy ? 0.2 : 0.4));
     }
     // Coming in to land (power off, close to the ground): the stick sets how fast it sinks, a smooth flare; all the way back
     // it floats along just above the runway until the wings give up: a three-point landing.

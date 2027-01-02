@@ -66,6 +66,33 @@ export const HELI_TOUR: TourStep[] = [
   { target: null, line: LINES.heliDone },
 ];
 
+/** Keyboard keys for the stunt biplane. */
+export const STUNT_KEYS: [string, string][] = [
+  ["← → or A D", "Roll left / right"],
+  ["↓ or S", "Pull: climb, and round a loop"],
+  ["↑ or W", "Push"],
+  ["Q / E", "Rudder left / right"],
+  ["Shift or +", "More power (hold)"],
+  ["Ctrl or −", "Less power (hold)"],
+  ["G", "Smoke on / off"],
+  ["F", "Stunts and airshow"],
+  ["Space", "Wheel brakes (hold)"],
+  ["C", "Change camera"],
+  ["P or Esc", "Pause"],
+  ["H or ?", "This help"],
+];
+
+/** The stunt biplane's tour. */
+export const STUNT_TOUR: TourStep[] = [
+  { target: null, line: LINES.stuntIntro },
+  { target: ".yoke", line: LINES.stuntYoke },
+  { target: "#hud-slide", line: LINES.stuntRudder },
+  { target: "#hud-stunts", line: LINES.stuntList },
+  { target: "#hud-smoke", line: LINES.stuntSmoke },
+  { target: null, line: LINES.stuntKeys, keys: STUNT_KEYS, desktopOnly: true },
+  { target: null, line: LINES.stuntDone },
+];
+
 /** Keyboard keys for the Osprey. */
 export const TILT_KEYS: [string, string][] = [
   ["V / F", "Rotors forward / up, one step"],

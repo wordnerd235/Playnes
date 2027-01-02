@@ -14,6 +14,7 @@ import { MOVES } from "../avatar/moves.ts";
 import { unpackBody } from "./body.ts";
 import { bodySize } from "../avatar/look.ts";
 import { localMatrix, seatMatrix, seatPose } from "../avatar/cabin.ts";
+import { SmokeMaker } from "../game/smoke.ts";
 import { createState } from "../sim/physics.ts";
 import type { Audio, RemoteEngine } from "../audio/audio.ts";
 import type { NetSession, Friend, NetState } from "./session.ts";
@@ -29,6 +30,8 @@ interface Shown {
   lookKey: string;
   engine: RemoteEngine | null;
   engineKind: string;
+  /** A stunt biplane's smoke. */
+  smoke: SmokeMaker | null;
   /** A quick message showing under the name until then (performance.now ms). */
   said: string;
   saidUntil: number;
@@ -112,6 +115,7 @@ export class FriendsView {
           lookKey: "",
           engine: null,
           engineKind: "",
+          smoke: null,
           said: "",
           saidUntil: 0,
           label: this.labels.add({
@@ -145,6 +149,8 @@ export class FriendsView {
         v.setGuestDoor((s.dg ?? 0) > 0.5);
         v.setPilotAway(s.away);
         v.update(st, dt, { roll: s.in[0], pitch: s.in[1], yaw: s.in[2], brake: s.in[3] }, s.og ? s.alt : null);
+        if (s.sm && !sh.smoke) sh.smoke = new SmokeMaker(this.world.engine, RIGS[s.ac]?.smoke ?? [[0, 1, 0]]);
+        sh.smoke?.update(v.frame, s.sm ? s.sm - 1 : -1, null, dt);
         // Their pilot: their own look, once we know it.
         const key = f.look ? JSON.stringify(f.look) : "";
         if (key && key !== sh.lookKey) {
@@ -186,7 +192,7 @@ export class FriendsView {
 
   /** Their engine, heard from where you are: louder close by, gone a few kilometres away. */
   private updateEngine(sh: Shown, s: NetState, dist: number): void {
-    const ac = AIRCRAFT.find((a) => a.id === s.ac), kind = ac?.blackbird ? "blackbird" : ac?.kind ?? "";
+    const ac = AIRCRAFT.find((a) => a.id === s.ac), kind = ac?.blackbird ? "blackbird" : ac?.biplane ? "stunt" : ac?.kind ?? "";
     const on = !s.away && dist < 4000 && !!this.audio;
     if (sh.engine && (!on || sh.engineKind !== kind)) {
       sh.engine.stop();
@@ -303,6 +309,7 @@ export class FriendsView {
     sh.view?.destroy(false);
     sh.walker?.destroy();
     sh.engine?.stop();
+    sh.smoke?.destroy();
     this.labels.remove(sh.label);
     this.shown.delete(id);
   }

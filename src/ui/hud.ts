@@ -35,6 +35,9 @@ export interface HudData {
   groundKt: number;
   /** The Blackbird: how many times the speed of sound (shown beside the ground speed). */
   mach?: number;
+  /** The stunt biplane: the g felt now (shown in place of the ground speed while flying), its smoke and its airshow. */
+  load?: number;
+  stunt?: { smoke: boolean; color: number; showing: string | null; clock: { left: number; score: number; begun: boolean } | null };
   /** Free Flight wind, e.g. "wind 15 kt from W" (null = calm). */
   windText?: string | null;
   altFt: number;
@@ -221,6 +224,7 @@ export class Hud {
       this.button("gear", ICONS.gear, "Wheels"),
       this.button("brake", ICONS.brake, "Brakes"),
       this.button("camera", ICONS.camera, "Camera"),
+      ...(__TEST3__ ? [this.button("stunts", ICONS.loop, "Stunts"), this.button("smoke", ICONS.smoke, "Smoke")] : []),
     );
     const flaps = this.buildFlapLever();
     this.lever = el("div", "lever");
@@ -345,6 +349,8 @@ export class Hud {
       this.onShare();
     });
     this.root.append(top, this.caption, this.yoke, rightCtl, look, this.getOutBtn, this.shareBtn, this.minimap.el, this.namesBtn, this.groupBtn, this.sayBtn, this.toastEl, this.warpEl, this.hoopsEl, this.hintEl, this.miniState.el);
+    this.showClock.hidden = true;
+    this.root.append(this.showClock);
     parent.append(this.root, this.whiteEl);
   }
 
@@ -637,6 +643,13 @@ export class Hud {
     this.root.classList.toggle("autoflaps", on);
   }
 
+  private showClock = el("div", "show-clock");
+  /** The stunt biplane: smoke and stunts in place of the wheels and the radio. */
+  setStunts(on: boolean): void {
+    this.root.classList.toggle("stunts", on);
+    if (!on) this.showClock.hidden = true;
+  }
+
   /** "Realistic details" in a playne: the side buttons work the rudder. */
   setRudder(on: boolean): void {
     this.root.classList.toggle("rudder", on);
@@ -847,7 +860,7 @@ export class Hud {
   update(d: HudData): void {
     // Only changed values are written (see dom.ts): this runs every frame.
     setText(this.speed, String(Math.round(d.speedKt)));
-    setText(this.groundSpeed, d.mach !== undefined && d.mach >= 0.8 ? `Mach ${d.mach.toFixed(2)}` : `ground ${Math.round(d.groundKt)}`);
+    setText(this.groundSpeed, d.mach !== undefined && d.mach >= 0.8 ? `Mach ${d.mach.toFixed(2)}` : d.load !== undefined && !d.onGround ? `${d.load.toFixed(1).replace("-", "−")} g` : `ground ${Math.round(d.groundKt)}`);
     const wt = d.windText ?? "";
     setText(this.windLine, wt.replace(" from ", "\nfrom ")); // (always two lines: the box never changes height)
     if (this.windLine.hidden !== !wt) this.windLine.hidden = !wt;
@@ -895,6 +908,7 @@ export class Hud {
       use: d.padUse,
       heli: this.asHeli,
       nacelle: d.nacelle ?? null,
+      noFlaps: !!d.stunt,
     });
     this.buttons.gear.classList.toggle("on", d.gearDown);
     this.buttons.gear.classList.toggle("fixed", d.fixedGear);
@@ -921,6 +935,15 @@ export class Hud {
     }
     this.buttons.brake.classList.toggle("gone", air && d.airbrake === null);
     this.buttons.brake.classList.toggle("on", air && d.airbrake === true);
+    if (d.stunt) {
+      this.buttons.smoke?.classList.toggle("on", d.stunt.smoke);
+      const q = d.stunt.clock;
+      if (this.showClock.hidden === !!q) this.showClock.hidden = !q;
+      if (q) {
+        const left = Math.ceil(q.left);
+        setText(this.showClock, q.begun ? `Airshow ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} · ${q.score}` : "Airshow: climb to 500 ft");
+      }
+    }
     this.warpEl.hidden = !d.warp;
     if (d.hoopsLeft !== null && d.hoopsLeft > 0) {
       this.hoopsEl.hidden = false;
