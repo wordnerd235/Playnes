@@ -25,7 +25,7 @@ import { AvatarActor } from "./actor.ts";
 import { EYE_HEIGHT, EYE_IN_HEAD } from "./rig.ts";
 import { blendPose, headTop, standPose, type Pose, type V3 } from "./pose.ts";
 import { localMatrix, seatFit, seatMatrix, seatPose, seatRoot, seatedEye, toModel } from "./cabin.ts";
-import type { Wing } from "./footprint.ts";
+import type { LowWing, Wing } from "./footprint.ts";
 import { MOVES, backwards, type Figure, type Script } from "./moves.ts";
 
 export interface WalkInput {
@@ -53,6 +53,8 @@ export interface ParkedPlayne {
   door: { x: number; z: number };
   /** A high wing overhead (the Cessna): the camera stays under it. */
   wing?: Wing;
+  /** Wings too low to walk under. */
+  low?: LowWing;
 }
 
 /** The playne you can get into: where it is now, its cabin, and its door. */
@@ -1485,6 +1487,13 @@ export class Walker {
     // The Chinook's lowered ramp: its tail end is open, so you can walk up to the ramp's foot.
     const ramp = p === this.playne ? this.link?.cabin?.ramp : undefined;
     if (ramp && this.link!.door() > 0.97 && q.z < p.zMin && q.x >= ramp.x[0] - 0.3 && q.x <= ramp.x[1] + 0.3) return { lat, lon };
+    const w = p.low, own = 0.24 * this.scale;
+    if (w && Math.abs(q.x) < w.half + own && q.z > w.z0 - own && q.z < w.z1 + own) {
+      // Out the nearest way: behind them, ahead of them, or past the tip.
+      const back = q.z - (w.z0 - own), front = w.z1 + own - q.z, tip = w.half + own - Math.abs(q.x);
+      if (tip <= back && tip <= front) return this.fromPlayne(Math.sign(q.x) * (w.half + own), q.z, p);
+      return this.fromPlayne(q.x, back < front ? w.z0 - own : w.z1 + own, p);
+    }
     const z = clamp(q.z, p.zMin, p.zMax);
     const r = p.radius + 0.28 * this.scale;
     const d = Math.hypot(q.x, q.z - z);

@@ -139,7 +139,7 @@ export class StuntFlight {
       if (s.onGround || agl < 500) return;
       q.begun = true;
       q.centre = { lat: s.lat, lon: s.lon };
-      this.hooks.toast("Showtime! Three minutes", "big");
+      this.hooks.toast("Showtime!", "big");
       this.hooks.sfx("cheer");
       return;
     }

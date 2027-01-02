@@ -16,6 +16,13 @@ export interface Footprint {
   door: { x: number; z: number };
   /** A high wing over your head (the Cessna): its underside height and where it is (playne frame). */
   wing?: Wing;
+  /** Wings too low to walk under (the stunt biplane): solid out to `half` each side, between z0 and z1 along the playne. */
+  low?: LowWing;
+}
+export interface LowWing {
+  half: number;
+  z0: number;
+  z1: number;
 }
 
 export interface Wing {
@@ -91,5 +98,8 @@ export async function playneFootprint(ac: AircraftDef): Promise<Footprint> {
   if (ac.kind === "helicopter") return { zMin, zMax, radius, door: { x: 0, z: ext.zMin - 0.9 } };
   const doorZ = eye ? eye[2] - (ac.kind === "piston" ? 0.1 : 0.6) : zMax - L * 0.2;
   const wing = ac.shape.wing === "high" && ext.wing ? { ...ext.wing, half: ac.shape.span / 2 } : undefined;
-  return { zMin, zMax, radius, door: { x: radius + 0.75, z: doorZ }, wing };
+  // Two wings, the lower one knee-high and the upper one at head height: you walk round them, and climb in from behind.
+  // (Starting outside, the pilot stood in the middle of them, head through the upper one. 2 Jan 2027.)
+  const step = RIGS[ac.id]?.cabin?.door.wing, low = step ? { half: ac.shape.span / 2 + 0.02, z0: step.edge[2] - 0.02, z1: 0.16 } : undefined;
+  return { zMin, zMax, radius, door: { x: radius + 0.75, z: doorZ }, wing, low };
 }

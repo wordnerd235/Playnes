@@ -8,9 +8,9 @@ import { Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeome
 import type { Cartesian3 } from "cesium";
 import type { SmokeTrail } from "../types.ts";
 
-const MOST = 900;
+const MOST = 1100;
 /** Seconds until a puff is gone. */
-export const SMOKE_LIFE = 16;
+export const SMOKE_LIFE = 24;
 
 const VERT = /* glsl */ `
 attribute vec3 aPos, aWay;
@@ -27,7 +27,7 @@ void main() {
   vSeed = fract(aLook.w * 7.13);
   if (k < 0.0 || k >= 1.0) { gl_Position = vec4(0.0, 0.0, -2.0, 1.0); vCol = vec4(0.0); return; }
   // Out of the pipe a hand wide, half a metre within a moment, then slowly wider.
-  float wide = 0.22 + 0.75 * (1.0 - exp(-age * 2.4)) + 0.27 * age;
+  float wide = 0.25 + 0.95 * (1.0 - exp(-age * 2.0)) + 0.24 * age;
   vec3 c = (modelViewMatrix * vec4(aPos + uDrift * age, 1.0)).xyz;
   vec3 way = (modelViewMatrix * vec4(aWay, 0.0)).xyz;
   float flatness = length(way.xy);
@@ -36,8 +36,8 @@ void main() {
   c.xy += along * position.x * 2.0 * half_ + vec2(-along.y, along.x) * position.y * 2.0 * wide;
   float d = length(c);
   // Thin where there is a lot of it to look through (along the trail), gone right at the eye and far off.
-  float a = 0.62 * exp(-age * 0.13) * (1.0 - smoothstep(0.7, 1.0, k)) * smoothstep(3.0, 22.0, d) * (1.0 - smoothstep(800.0, 1000.0, d));
-  vCol = vec4(aLook.rgb, a * (0.55 + 0.45 * flatness));
+  float a = 0.95 * exp(-age * 0.07) * (1.0 - smoothstep(0.6, 1.0, k)) * smoothstep(2.0, 16.0, d) * (1.0 - smoothstep(800.0, 1000.0, d));
+  vCol = vec4(aLook.rgb, a * (0.6 + 0.4 * flatness));
   gl_Position = projectionMatrix * vec4(c, 1.0);
 }
 `;
@@ -51,7 +51,7 @@ void main() {
   if (r >= 1.0 || vCol.a < 0.004) discard;
   // Lumpy, not a smooth ball.
   float lumps = 0.86 + 0.14 * sin(vUv.x * 7.0 + vSeed * 40.0) * sin(vUv.y * 6.0 + vSeed * 23.0);
-  float soft = (1.0 - r) * (1.0 - r) * lumps;
+  float soft = smoothstep(0.0, 0.85, 1.0 - r) * lumps;
   gl_FragColor = vec4(vCol.rgb * uLight * (0.72 + 0.16 * vUv.y), vCol.a * soft);
 }
 `;

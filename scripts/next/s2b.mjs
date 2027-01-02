@@ -447,7 +447,7 @@ export function buildS2B(ac, kit) {
   }
   const g3 = (v) => v.clone().applyMatrix4(level).toArray().map((x) => +x.toFixed(3));
   rig.seat = { hip: g3(marks.hip), rec: +(RECL + SIT * rad).toFixed(3), hands: [g3(marks.handL), g3(marks.handR)], feet: [g3(marks.footL), g3(marks.footR)] };
-  rig.eye = g3(marks.eye); rig.fov = 78; rig.eyePitch = SIT; rig.smoke = PIPES.map((p) => g3(p)); rig.sit = SIT;
+  rig.eye = g3(marks.eye); rig.fov = 78; rig.eyePitch = 3; /* a little down from its nose: over the panel */ rig.smoke = PIPES.map((p) => g3(p)); rig.sit = SIT;
   const pad0 = V(0.5, LOWER.at(0.5, -1.05, true), -1.05).applyMatrix4(level), te = V(0.56, LOWER.at(0.56, LOWER.te(0.56), true), LOWER.te(0.56)).applyMatrix4(level), sill = V(REAR.w + 0.02, bodyY(REAR.w, -1.35), -1.35).applyMatrix4(level), hold = V(0.17, UPPER.y0 - 0.055, UPPER.te(0.1) + 0.018).applyMatrix4(level), r3 = (v) => v.map((x) => +x.toFixed(3));
   rig.cabin = { door: { kind: "car", parts: [], outside: r3([0.95, te.z - 0.5]), wing: { pad: r3(pad0.toArray()), edge: r3(te.toArray()), sill: r3(sill.toArray()), hold: r3(hold.toArray()), seat: g3(V(0, HIPY - 0.09, HZR + 0.1)) }, path: [r3([0.95, 0, te.z - 0.5, 0]), r3([0.5, pad0.y, pad0.z, 0]), r3([0.3, pad0.y + 0.2, pad0.z - 0.1, 0.2]), r3([0.05, marks.hip.clone().applyMatrix4(level).y - 0.5, marks.hip.clone().applyMatrix4(level).z, 0.6])] }, seats: [{ kind: "pilot", hip: rig.seat.hip, facing: 0, rec: rig.seat.rec }] };
   if (process.env.OUT_DIR) writeFileSync(join(process.env.OUT_DIR, "s2b.json"), JSON.stringify({ id: "s2b", OUT, IN, SPOTS, IN_SPOTS, livery: ac.livery, GAUGES, panel: { k: PK, top: PTOP, h: PH, w: PW }, HC, ail: { U: UPPER.ail, L: LOWER.ail }, U: wingLines(UPPER), L: wingLines(LOWER) }));

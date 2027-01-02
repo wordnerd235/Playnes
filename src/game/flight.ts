@@ -245,10 +245,12 @@ const FLYBY_SPEED = 85;
  * looking at it: right at the door you started with your nose against it, where its steps come
  * down (owner, 22 Dec 2026). Further from a big playne, so you can see it.
  */
-export function standOff(door: readonly number[], length: number): { x: number; z: number; turn: number } {
+export function standOff(door: readonly number[], length: number, behind = false): { x: number; z: number; turn: number } {
   const [x, z] = door, out = clamp(2 + length * 0.12, 3.2, 6);
   // A door at the back (the Chinook's ramp): behind it, looking up the ramp.
   if (Math.abs(x) < 0.5) return { x, z: z - out - 1, turn: 0 };
+  // Two wings in front of the door (the stunt biplane): behind them, looking at the cockpit.
+  if (behind) return { x: x + 1.9, z: z - 2.1, turn: 42 };
   // At the side: out from it and towards the nose (clear of the wing), turned to the door.
   const side = Math.sign(x), ahead = out * 0.44;
   return { x: x + side * out, z: z + ahead, turn: side * (90 + Math.atan2(ahead, out) / DEG) };
@@ -3892,7 +3894,7 @@ export class FlightSession {
       // A friend flying your playne carries on; otherwise the autopilot takes over.
       if (!this.copilot) this.walkAutopilotOn();
       const walker = new Walker(this.d.world, loadLook(), { lat: s.lat, lon: s.lon, h: s.alt, heading: s.heading }, (p) => this.walkGround(p), {
-        lat: s.lat, lon: s.lon, alt: s.alt, heading: s.heading, zMin: fp.zMin, zMax: fp.zMax, radius: fp.radius, door: fp.door, wing: fp.wing,
+        lat: s.lat, lon: s.lon, alt: s.alt, heading: s.heading, zMin: fp.zMin, zMax: fp.zMax, radius: fp.radius, door: fp.door, wing: fp.wing, low: fp.low,
       }, undefined, link);
       const pilot = link.cabin!.seats.find((x) => x.kind === "pilot")!;
       walker.enterSeat(pilot);
@@ -3933,10 +3935,10 @@ export class FlightSession {
         s.throttle = 0;
         s.speed = 0;
         const door = link.cabin!.door;
-        const spot = outside ? standOff(door.outside, fp.zMax - fp.zMin) : { x: door.outside[0], z: door.outside[1], turn: 90 };
+        const spot = outside ? standOff(door.outside, fp.zMax - fp.zMin, !!door.wing) : { x: door.outside[0], z: door.outside[1], turn: 90 };
         const at = this.besidePlayne(spot.x, spot.z);
         const walker = new Walker(this.d.world, loadLook(), { ...at, h: this.d.world.kind === "google" ? s.alt : (this.walkGround(at) ?? s.alt), heading: (s.heading + spot.turn + 360) % 360 }, (p) => this.walkGround(p), {
-          lat: s.lat, lon: s.lon, alt: s.alt, heading: s.heading, zMin: fp.zMin, zMax: fp.zMax, radius: fp.radius, door: fp.door, wing: fp.wing,
+          lat: s.lat, lon: s.lon, alt: s.alt, heading: s.heading, zMin: fp.zMin, zMax: fp.zMax, radius: fp.radius, door: fp.door, wing: fp.wing, low: fp.low,
         }, this.d.world.kind === "google" ? (p) => this.d.world.groundHeightDetailed(p) : undefined, link);
         const pilot = link.cabin!.seats.find((x) => x.kind === "pilot")!;
         if (!outside) walker.enterSeat(pilot);
@@ -3970,7 +3972,7 @@ export class FlightSession {
       s.throttle = 0;
       s.speed = 0;
       const walker = new Walker(this.d.world, loadLook(), { ...at, h: g ?? s.alt, heading: facing }, (p) => this.walkGround(p), {
-        lat: s.lat, lon: s.lon, alt: s.alt, heading: s.heading, zMin: fp.zMin, zMax: fp.zMax, radius: fp.radius, door: fp.door, wing: fp.wing,
+        lat: s.lat, lon: s.lon, alt: s.alt, heading: s.heading, zMin: fp.zMin, zMax: fp.zMax, radius: fp.radius, door: fp.door, wing: fp.wing, low: fp.low,
       }, this.d.world.kind === "google" ? (p) => this.d.world.groundHeightDetailed(p) : undefined);
       await walker.load();
       if (this.destroyed) {
@@ -4612,7 +4614,7 @@ export class FlightSession {
       }
       let e = this.friendPark.get(f.id);
       if (!e || e.ac !== st.ac) {
-        e = { ac: st.ac, pk: { lat: st.lat, lon: st.lon, alt: st.alt, heading: st.hd, zMin: fp.zMin, zMax: fp.zMax, radius: fp.radius, door: fp.door, wing: fp.wing } };
+        e = { ac: st.ac, pk: { lat: st.lat, lon: st.lon, alt: st.alt, heading: st.hd, zMin: fp.zMin, zMax: fp.zMax, radius: fp.radius, door: fp.door, wing: fp.wing, low: fp.low } };
         this.friendPark.set(f.id, e);
       }
       Object.assign(e.pk, { lat: st.lat, lon: st.lon, alt: st.alt, heading: st.hd });

@@ -552,6 +552,54 @@
   "speak": "The Osprey can't float. Let's find some flat ground."
  },
  {
+  "id": "3f95763d",
+  "who": "copilot",
+  "text": "The stunt biplane flies only in Free Flight, so we'll take a playne for this charter.",
+  "speak": "The stunt biplane flies only in Free Flight, so we'll take a plane for this charter."
+ },
+ {
+  "id": "a72b1d4d",
+  "who": "copilot",
+  "text": "This is the stunt biplane! It loops, rolls and spins, and it's strong enough for all of it.",
+  "speak": "This is the stunt biplane! It loops, rolls and spins, and it's strong enough for all of it."
+ },
+ {
+  "id": "bb26e477",
+  "who": "copilot",
+  "text": "Push the stick partway to the side to turn, and all the way to roll right round. Get fast, then hold it back for a loop.",
+  "speak": "Push the stick partway to the side to turn, and all the way to roll right round. Get fast, then hold it back for a loop."
+ },
+ {
+  "id": "404cc84b",
+  "who": "copilot",
+  "text": "These are the rudder pedals. Stick all the way back and full rudder together make it spin. Let go of everything to stop.",
+  "speak": "These are the rudder pedals. Stick all the way back and full rudder together make it spin. Let go of everything to stop."
+ },
+ {
+  "id": "512051eb",
+  "who": "copilot",
+  "text": "Here's the list of stunts. Tap Show me and I'll fly one for you. You can start an airshow here, too.",
+  "speak": "Here's the list of stunts. Tap Show me and I'll fly one for you. You can start an airshow here, too."
+ },
+ {
+  "id": "9a74fd3d",
+  "who": "copilot",
+  "text": "And this turns the smoke on and off.",
+  "speak": "And this turns the smoke on and off."
+ },
+ {
+  "id": "b40c0a68",
+  "who": "copilot",
+  "text": "On a computer, the biplane flies with the keyboard, too. Here are the keys.",
+  "speak": "On a computer, the biplane flies with the keyboard, too. Here are the keys."
+ },
+ {
+  "id": "807d6341",
+  "who": "copilot",
+  "text": "Climb to two thousand feet before your first stunt. Let's go!",
+  "speak": "Climb to two thousand feet before your first stunt. Let's go!"
+ },
+ {
   "id": "d03ea4a8",
   "who": "copilot",
   "text": "The Blackbird flies only in Free Flight, so we'll take a playne for this charter.",
@@ -46606,5 +46654,17 @@
   "who": "copilot",
   "text": "The Blackbird is the fastest jet ever flown: more than three times the speed of sound, so high up that the sky turns black.",
   "speak": "The Blackbird is the fastest jet ever flown: more than three times the speed of sound, so high up that the sky turns black."
+ },
+ {
+  "id": "515f550c",
+  "who": "copilot",
+  "text": "This is the stunt biplane!",
+  "speak": "This is the stunt biplane!"
+ },
+ {
+  "id": "c9098f1a",
+  "who": "copilot",
+  "text": "The stunt biplane can loop, roll, spin and even fly upside down. Airshow pilots draw in the sky with its smoke.",
+  "speak": "The stunt biplane can loop, roll, spin and even fly upside down. Airshow pilots draw in the sky with its smoke."
  }
 ]

@@ -19,7 +19,7 @@ export const SMOKES: SmokeColor[] = [
   { name: "Red, white and blue", colors: ["#e8262c", "#f7f9fb", "#2b6df0"] },
 ];
 /** Metres between puffs, and seconds of each colour when they take turns. */
-const GAP = 1.9, TURN = 1.1;
+const GAP = 2.2, TURN = 1.1;
 
 export class SmokeMaker {
   private trail: SmokeTrail | null;
