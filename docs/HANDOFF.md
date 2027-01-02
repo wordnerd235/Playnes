@@ -1364,8 +1364,6 @@ and the model section of `docs/SETUP.md`.
         tap last?
   - [ ] You, on the iPhone: the hangar's 3D views (big enough now?), the Blackbird from behind and its landing gear, the Osprey's nose, walking up its ramp, and the
         engine sound when you start outside.
-  - [ ] You: the new Osprey: straight up, tilt the rotors forward (ROTORS lever), fly, tilt back, hover and land. Fun, and easy to understand? Walk in over
-        the ramp and look round the cabin and cockpit too: anything wrong?
   - [ ] You: the 1 m test area again (buildings, trees off the roads, detail further ahead and stutters fixed since you tried it): Grown-up settings >
         map "Real photos (test)", then Free Flight from Mobile Regional (MOB). Sharp and lifelike enough? Smooth in the Bombardier?
   - [ ] You: two or three charters in Google mode, one far from home: do the landings feel right, are the trips on offer interesting, and is the low
@@ -1379,17 +1377,14 @@ and the model section of `docs/SETUP.md`.
         screens and switches?
   - [ ] You: up and down a jet's steps in third person: do the arms and hands look natural on the rails now?
   - [ ] You: walk the aisles, narrow (Phenom 100, HondaJet, PC-12) and wide: no holding on any more, a sidestep where it is tight. Natural?
-  - [ ] You: Free Flight at "Night" (new) and at "Now" after dark: do you see the Moon? Right size and brightness?
   - [ ] You: from the captain's seat of the Global 8000, Falcon 8X and a Gulfstream, look back at the door and round the windows: nothing through anything?
   - [ ] You: the wheels' place under the wings, and the engine mounts, on a few jets: right now?
-  - [ ] You: the big map: zoom and move. Is the flicker gone?
   - [ ] You: the iPhone over Tri-Cities, photo map: sharper, and do the hangars look like hangars?
   - [ ] You: first person, sitting: look round as far as it goes. No bit of your own head or hair any more?
   - [ ] You: a walk round the models: wheels, their legs and doors (all; PC-12 first), tails (PC-12, Falcon 8X, Praetor, Latitude), HondaJet engine
         mounts, stairs folded (no bar through the floor), the F-16's canopy edge and wheel doors, the Chinook's side sensors and ceiling panel.
   - [ ] You: climb into and out of the Cessna in third person (new way in, foot on the step): natural?
   - [ ] You: the PC-12's sound and its propeller from the cockpit; the Chinook's ramp, open, shut and moving.
-  - [ ] You: look around, and up and down, under the clouds: are the smear and the streaks gone?
   - [ ] You: the pink path: does it show every time you pick an airport on the small map, go away behind you, and
         get drawn again when you fly off it? (The last two fixed 27 Dec.)
   - [ ] You: the new flight physics: a big jet's takeoff and landing (longer), Denver or Aspen, the F-16's afterburner and hard
@@ -1415,8 +1410,6 @@ and the model section of `docs/SETUP.md`.
   - [ ] You: Test3 on the iPad, on Wi-Fi: Grown-up settings > "Save for offline play" (about 90 MB). When it says "All set!", close the game, turn on airplane mode with
         Wi-Fi off, open it again: does it start, fly over the cartoon map, and talk?
   *Test2 on the iPad (Google mode unless said):*
-  - [ ] You: Home Screen app (Test2 or Test3): is the top strip sharp now? If not, does the full screen button on
-        the home screen (top right) get rid of it?
   - [ ] You: Grown-up settings > Progress: "Save to a file" (Save to Files), then "Load a save
         file" in the other one (Safari and the Home Screen app keep separate progress): Wings,
         playnes, your pilot and your settings come across (make a new save file first).
@@ -1438,7 +1431,6 @@ and the model section of `docs/SETUP.md`.
   - [ ] Test2 Phase 2 remainder: home screen and hangar on the three.js engine, lighter haze over
         the photo map, screenshot set, speed test on the iPad.
   - [ ] Invite codes, daily flight counter, "resting" message (after the sharing decision).
-  - [ ] UI touch-up (owner to point out the worst spots).
   - [ ] Photo map for all 48 states, with terrain and offline downloads by region (later, on your laptop); then retire the cartoon map as a place to fly.
   - [ ] Pilots inside the playnes, what is left: short touches, mostly the tallest pilot in the tightest
         cabins (usually 5 to 10 cm, at worst 19 cm for a moment).
@@ -1625,6 +1617,9 @@ and the model section of `docs/SETUP.md`.
         crashes register; no map blackouts; shadows right (no blotches, playne-shaped);
         clouds don't pulse; Day and Sunset look good; menus good (home screen, Near you, Time
         of day, hangar paging, voice stopping); recorded voices and 3D clouds good.
+  - Ticked by the owner, 2 Jan 2027: the new Osprey (flying, cabin, cockpit); the Moon at "Night" and "Now"; the big map without flicker; no smear or streaks
+        under the clouds; the strip at the top of the Home Screen app ("corrected, but only because of an iOS update that fixed it. It's possible older iPads
+        could still see it"); UI touch-up. Note on the jets' steps (still open): "Shaking by the door is gone."
 - **Multiplayer M1 (12 Dec 2026): "Fly with friends".**
   - *Relay* (`worker/`, Cloudflare Worker `relay` + Durable Object `Room` per code, SQLite
     class, free plan): https://relay.playnes-relay.workers.dev. `/room/<CODE>?mode=host|join
