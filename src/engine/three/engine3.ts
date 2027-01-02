@@ -162,6 +162,10 @@ interface Placed {
   maxScale: number;
   matrix: Matrix4;
   near: boolean;
+  /** Its shaders for the close pass and for the world's are there, or being made. */
+  builtNear?: boolean;
+  builtFar?: boolean;
+  building?: boolean;
   /** Made for this one use (an avatar): its shapes and pictures are freed with it. */
   oneOff: boolean;
   /** The cabin and its screens, left out from far away (Test3's playnes: a third to a half of their triangles). */
@@ -1186,6 +1190,13 @@ export class ThreeEngine implements Engine {
     await this.sky.init(false);
     if (this.sky.tables) {
       this.reflections.setTables(this.sky.tables);
+      // On from the start (made again for the real place at the first picture): a playne with reflections has other shaders
+      // than one without. Switched on by the first picture, they threw away every shader made behind the loading
+      // screen: the playne, its lights, the pilot and the HUD were all built again with the pilot already flying
+      // (tools/smoke-budget.cjs, 2 Jan 2027).
+      this.reflections.update(this.cam.position, this.sky.sunDirection, 0);
+      this.reflections.forceRebuild();
+      this.nearScene.environment = this.reflections.texture;
       // In the background: until the textures arrive, the painted clouds show.
       this.cloudLook();
       this.volumetric?.load(this.sky.tables, (p) => this.prebuildPass(p as Pass, false)).catch((e) => console.warn("3D clouds didn't load", e));
@@ -1488,7 +1499,9 @@ export class ThreeEngine implements Engine {
       o.matrixWorldNeedsUpdate = true;
       if (p.inside.length && p.inside[0].visible !== d < INSIDE_M * k) for (const c of p.inside) c.visible = d < INSIDE_M * k;
       const near = d - p.radius * k < NEAR_PASS_M * (p.near ? 1.1 : 0.9);
-      if (near !== p.near) {
+      // (The two passes have different lights, so different shaders. It changes over once those are there: a friend's playne
+      // coming near had all of its shaders built again in that one picture, tools/smoke-budget.cjs, 2 Jan 2027.)
+      if (near !== p.near && this.builtFor(p, near)) {
         p.near = near;
         (near ? this.nearScene : this.scene).add(o);
       }
@@ -1630,9 +1643,55 @@ export class ThreeEngine implements Engine {
     const obj = m.placed.obj;
     obj.visible = false;
     await this.prebuild(obj);
+    await this.sendPictures(obj);
     this.drawOnce(obj);
+    // (Made for the close pass, so it starts there, also when it is far away: see builtFor.)
+    m.placed.builtNear = m.placed.near = true;
+    if (this.placed.has(m.placed)) this.nearScene.add(obj);
     obj.visible = true;
     return m;
+  }
+
+  /** Its pictures to the chip, one at a time with a frame in between: all together (26 MB) they held up the frame a friend's playne came in. */
+  private async sendPictures(obj: Object3D): Promise<void> {
+    const pics = new Set<Texture>();
+    obj.traverse((o) => {
+      const m = (o as Mesh).material;
+      for (const mat of m ? (Array.isArray(m) ? m : [m]) : []) for (const v of Object.values(mat)) if ((v as Texture | null)?.isTexture && (v as Texture).image) pics.add(v as Texture);
+    });
+    for (const t of pics) {
+      if (this.destroyed || this.renderer.getContext().isContextLost()) return;
+      if ((this.renderer.properties.get(t) as { __webglTexture?: unknown }).__webglTexture) continue;
+      this.renderer.initTexture(t);
+      await new Promise((q) => setTimeout(q, 20)); // (not a frame callback: a page in the background gets none)
+    }
+  }
+
+  /** Whether the shaders for the close pass (or the world's) are there; if not, they are made, and it's true a moment later. */
+  private builtFor(p: Placed, near: boolean): boolean {
+    const has = near ? "builtNear" : "builtFar";
+    if (p[has]) return true;
+    // (Hidden, or still loading: nothing is drawn with them yet.)
+    if (!p.obj.visible) return true;
+    if (!p.building) {
+      p.building = true;
+      const scene = near ? this.nearScene : this.scene;
+      // (What no light falls on, like the cockpit's screens, keeps its one shader in both passes. Given a second, three.js
+      // would use that one at once, without looking: first drawn in a picture that is shown.)
+      const unlit: [Mesh, Mesh["material"]][] = [];
+      p.obj.traverse((o) => {
+        const m = o as Mesh;
+        if (m.isMesh && (m.material as MeshBasicMaterial).isMeshBasicMaterial) unlit.push([m, m.material]), ((m as { material?: unknown }).material = undefined);
+      });
+      const done = this.prebuild(p.obj, scene); // (it looks at the materials before it returns)
+      for (const [m, mat] of unlit) m.material = mat;
+      void done.then(() => {
+        p.building = false;
+        p[has] = true;
+        if (this.placed.has(p)) this.drawOnce(p.obj, scene);
+      });
+    }
+    return false;
   }
 
   /**
@@ -1640,12 +1699,15 @@ export class ThreeEngine implements Engine {
    * its chip finishes the job at the first picture drawn with it, for that very mix of shader, shape, blending and target,
    * and everything waits. So the pilot and the smoke get that first picture behind the loading screen.
    */
-  private drawOnce(obj: Object3D): void {
+  private drawOnce(obj: Object3D, scene: Scene = this.nearScene): void {
     const r = this.renderer;
     if (this.destroyed || r.getContext().isContextLost()) return;
-    const own = 30, t = this.composer.inputBuffer, was = r.getRenderTarget(), clear = r.autoClear, mask = this.nearCam.layers.mask, seen = obj.visible;
-    const on: Object3D[] = [];
+    const cam = scene === this.scene ? this.cam : this.nearCam, home = obj.parent;
+    const own = 30, t = this.composer.inputBuffer, was = r.getRenderTarget(), clear = r.autoClear, mask = cam.layers.mask, seen = obj.visible, moves = scene !== home && (home === this.scene || home === this.nearScene);
+    const on: Object3D[] = [], hidden: Object3D[] = [];
     const add = (c: Object3D): void => {
+      // (What is hidden now, like the cabin from far away, is drawn for the first time some day too.)
+      if (!c.visible) (c.visible = true), hidden.push(c);
       if (c.layers.isEnabled(own)) return;
       c.layers.enable(own);
       on.push(c);
@@ -1653,17 +1715,20 @@ export class ThreeEngine implements Engine {
     try {
       obj.traverse(add);
       // (The same lights, or it would be another shader.)
-      this.nearScene.traverse((c) => (c as { isLight?: boolean }).isLight && add(c));
-      this.nearCam.layers.set(own);
+      scene.traverse((c) => (c as { isLight?: boolean }).isLight && add(c));
+      if (moves) scene.add(obj);
+      cam.layers.set(own);
       obj.visible = true;
       t.scissor.set(0, 0, 1, 1);
       t.scissorTest = true;
       r.autoClear = false;
       r.setRenderTarget(t);
-      r.render(this.nearScene, this.nearCam);
+      r.render(scene, cam);
     } finally {
       for (const c of on) c.layers.disable(own);
-      this.nearCam.layers.mask = mask;
+      for (const c of hidden) c.visible = false;
+      if (moves) home!.add(obj);
+      cam.layers.mask = mask;
       obj.visible = seen;
       t.scissorTest = false;
       t.scissor.set(0, 0, t.width, t.height);
