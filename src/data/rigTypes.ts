@@ -70,6 +70,9 @@ export interface CabinRig {
     ladder?: { rungs: number[][]; z: number; rail: number[]; bar?: { bend: number; from: number[]; to: number[]; dz: number } };
     /** "car" without one: where the near foot stands, the sill, the cabin floor, a step on the way up, and what the hands hold. */
     entry?: { foot: number[]; sill: number; floor: number; step: number[]; post: number[]; rear: number[]; behind: number[] };
+    /** No door: up on the lower wing from behind, and over the edge of the open cockpit (the stunt biplane). Where the
+     *  feet stand on the wing, its back edge, the cockpit's edge, the handle on the top wing, and the top of the seat. */
+    wing?: { pad: number[]; edge: number[]; sill: number[]; hold: number[]; seat: number[] };
     /** On the playne's right side (the numbers above are then for the right side too). */
     right?: boolean;
   };

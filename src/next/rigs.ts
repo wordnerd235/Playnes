@@ -19,6 +19,7 @@ import { PC24 } from "./rig-pc24.ts";
 import { PHENOM100 } from "./rig-phenom100.ts";
 import { PHENOM300 } from "./rig-phenom300.ts";
 import { PRAETOR600 } from "./rig-praetor600.ts";
+import { S2B } from "./rig-s2b.ts";
 import { SR71 } from "./rig-sr71.ts";
 import { V22 } from "./rig-v22.ts";
 
@@ -57,6 +58,7 @@ export const RIGS: Record<string, Rig> = {
   phenom100: withRoom(PHENOM100, phenom100Room),
   phenom300: withRoom(PHENOM300, phenom300Room),
   praetor600: withRoom(PRAETOR600, praetor600Room),
+  s2b: S2B,
   sr71: SR71,
   v22: withRoom(V22, v22Room),
 };

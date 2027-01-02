@@ -6,6 +6,12 @@ import type { CabinRig, SeatRig } from "./rigTypes.ts";
 export interface Rig {
   retractDeg: Record<string, number>;
   wheelRadius: Record<string, number>;
+  /** The stunt biplane: where its smoke comes out (the exhaust pipes), and how far behind the ailerons' hinges the rods
+   *  between the wings are joined (metres). */
+  smoke?: number[][];
+  slave?: { arm: number };
+  /** Degrees nose-up it stands on the ground: level flight is this much nose-down of it. */
+  sit?: number;
   /** The Blackbird's inlet spikes: which way they slide back (in the model's frame) and how far, metres. */
   spike?: { axis: number[]; travel: number };
   /** How far a leg's hinge slides while it folds, metres in the model's frame (the wheels then lie deep in the body). */

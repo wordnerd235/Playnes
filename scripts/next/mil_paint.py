@@ -59,6 +59,8 @@ def gltf(g, out, inn, src, extra, screen=.55):
     t = [g.image(jpg(im, q), "image/jpeg") for im, q in ((c, 88), (o, 80), (ci, 90), (oi, 78))]
     solid = lambda a, b: dict(doubleSided=True, pbrMetallicRoughness=dict(baseColorTexture=dict(index=a), metallicRoughnessTexture=dict(index=b), metallicFactor=1, roughnessFactor=1))
     lamp = lambda c: dict(pbrMetallicRoughness=dict(baseColorFactor=[*c, 1], metallicFactor=0, roughnessFactor=.4), emissiveFactor=list(c))
-    J, B = read(src); v = J["bufferViews"][J["images"][0]["bufferView"]]; i = g.image(B[v.get("byteOffset", 0):v.get("byteOffset", 0) + v["byteLength"]], "image/png")
+    J, B = read(src)
+    if not J.get("images"): J = dict(J, images=[dict(bufferView=0)]); B = b""   # (no stuck-on callsign: painted on instead)
+    v = J["bufferViews"][J["images"][0]["bufferView"]]; i = g.image(B[v.get("byteOffset", 0):v.get("byteOffset", 0) + v["byteLength"]], "image/png") if B else 0
     return {"playne": solid(t[0], t[1]), "cabin": solid(t[2], t[3]), "display": dict(doubleSided=True, extensions={"KHR_materials_unlit": {}}, pbrMetallicRoughness=dict(baseColorTexture=dict(index=t[2]), baseColorFactor=[screen, screen, screen, 1], metallicFactor=0, roughnessFactor=1)),
             "navRed": lamp((1, .05, .05)), "navGreen": lamp((.1, 1, .3)), "white": lamp((1, 1, 1)), "callsign": dict(alphaMode="BLEND", doubleSided=False, pbrMetallicRoughness=dict(baseColorTexture=dict(index=i), metallicFactor=.1, roughnessFactor=.5)), **extra}

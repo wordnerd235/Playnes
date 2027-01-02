@@ -431,6 +431,7 @@ export class Walker {
     const cabin = this.link?.cabin;
     if (!cabin || this.where === "move") return this.where === "ground" && this.doorDistance() < 2.2 && !cabin ? "Climb in" : null;
     const open = this.link!.doorTarget() > 0.5;
+    if (this.where === "ground" && !cabin.door.parts.length) return this.doorDistance() > ACT_DIST + 0.6 || this.link!.guest ? null : "Climb in"; // (an open cockpit)
     if (this.where === "ground") {
       if (this.doorDistance() > ACT_DIST + 0.6) return null;
       if (!open) return "Open door";
@@ -618,7 +619,7 @@ export class Walker {
     if (!MOVES || !cabin) return undefined;
     const m = { cabin, seat, pilot: seat.kind === "pilot" ? (this.link?.seat ?? undefined) : undefined, scale: this.scale, hat: this.look.hat, from, yaw };
     if (cabin.floors?.length) return MOVES.sit(m);
-    return cabin.door.ladder || cabin.door.entry ? MOVES.climb(m) : undefined;
+    return cabin.door.ladder || cabin.door.entry || cabin.door.wing ? MOVES.climb(m) : undefined;
   }
 
   private climbedOut = false;

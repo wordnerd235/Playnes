@@ -818,6 +818,7 @@ function climb(m: SeatMove): Script {
     keys.push({ t: 0.945, hip: [0, seat[1] + 0.3 * k, seat[2] - 0.02], yaw: 0, lean: 0.35, l: mix3(S(1, 0.3), end.l, 0.85), r: mix3(S(-1, 0.3), end.r, 0.85), hl: rl(0.1), hr: rr(0.1), sit: 0.3, lift: 0.02 });
     return play([...keys, end], 7.6, m, (h) => (h[0] < 0.5 ? mix(3.5, 3.2, clamp((h[0] - 0.12) / 0.2, 0, 1)) : mix(3.2, 3.9, clamp((h[0] - 1.0) / 0.25, 0, 1))));
   }
+  if (m.cabin.door.wing) return overWing(m, end);
   // The Cessna, the way pilots do it: walk up beside the seat, the near foot in over the sill, duck and push off
   // the other leg, bottom down on the seat, and the outside leg follows. (Out: the same the other way.)
   // (Until 25 Dec 2026 the feet slid to the door, he stood on one bent leg with the other in the air, then floated
@@ -878,6 +879,41 @@ function climb(m: SeatMove): Script {
     keys.push({ ...end, t: (t += 0.8), lift: 0.12 });
   } else keys.push({ ...end, t: (t += 0.5) });
   return play(timed(keys), t, m, roof, true);
+}
+
+/**
+ * Into the stunt biplane, as its pilots do it: from behind the left lower wing, left foot up on the black walkway, push
+ * off the ground, stand on the wing holding the handle under the top one, the right leg over the cockpit's edge and its foot
+ * on the seat, the left one after it; then, a hand on each side, down into the seat, legs out ahead. ("Step onto the
+ * left wing, grab the handhold in the center of the top wing, and swing your right leg over the canopy rail... Stand in
+ * the seat with both feet and lower yourself down": AOPA Pilot on getting into a Pitts.)
+ */
+function overWing(m: SeatMove, end: Key): Script {
+  const k = m.scale, A = ANKLE * k, H = (HIP_Y - 0.02) * k, w = m.cabin.door.wing!, { pad, edge, sill, hold, seat } = w, tilt = (pad[1] - edge[1]) / (pad[2] - edge[2]);
+  const on = (x: number, z: number): V3 => [x, pad[1] + (z - pad[2]) * tilt + A, z], rail = (sd: number, z: number): V3 => [sd * sill[0], sill[1] + 0.03, z], rim = (sd: number, z: number): V3 => [sd * (sill[0] - 0.05), sill[1] + 0.055, z], open = () => 9;
+  const gx = pad[0] + 0.07, gz = edge[2] - 0.27 * k, zs = pad[2] - 0.12, top = on(0, zs)[1] - A, pan = seat[1] - 0.02, S = (x: number, z: number): V3 => [x, pan + A, z], handle: V3 = [hold[0], hold[1] - 0.01, hold[2]];
+  const keys = walkUp(m, [gx, 0, gz], 4, 9, m.from[2] > edge[2] - 0.1 ? [[Math.max(m.from[0], 1.1), 0, gz - 0.1]] : []), g = keys[keys.length - 1], L = on(pad[0] + 0.07, zs - 0.02), R = on(pad[0] - 0.07, zs + 0.03);
+  const ground = (toe: number): V3 => [g.r[0], A + TOE * Math.sin(toe) * k, g.r[2] + TOE * (1 - Math.cos(toe)) * k], up = top + H, over = sill[1] + 0.07 + A, sz = seat[2] + 0.03, high = Math.max(pan + H, sill[1] + 0.34 * k);
+  let t = g.t;
+  const at = (dt: number, hip: V3, yaw: number, lean: number, l: V3, r: V3, more: Partial<Key> = {}): void => { t += dt; keys.push({ t, hip, yaw, lean, l, r, ...more }); };
+  at(0.5, [gx + 0.01, H, gz + 0.04], 6, 0.16, L, g.r, { lift: 0.13, hr: rail(1, gz + 0.3) });
+  at(0.4, [gx, H + 0.07, gz + 0.16], 8, 0.42, L, ground(0.75), { hr: rail(1, gz + 0.38), toeR: 0.75 });
+  at(0.42, [pad[0] + 0.05, mix(H, up, 0.72), zs - 0.06], 10, 0.34, L, [pad[0] - 0.05, mix(A, R[1], 0.72), zs - 0.24], { hr: rail(1, zs + 0.08), toeR: 0.5 });
+  at(0.4, [pad[0], up - 0.01, zs], 16, 0.1, L, R, { hr: rail(1, zs + 0.02), hl: handle, lift: 0.05 });
+  // The right leg over the edge: knee up, foot over it, and down on the seat.
+  at(0.5, [pad[0] + 0.03, up + 0.01, zs - 0.03], 36, 0.02, L, [sill[0] + 0.1, over, zs - 0.06], { hr: rail(1, zs - 0.28), hl: handle, lift: 0.1, toeR: 0.25 });
+  at(0.42, [pad[0] - 0.06, up, zs - 0.05], 38, 0.08, L, [sill[0] - 0.14, over, sz + 0.02], { hr: rail(1, zs - 0.3), hl: handle, toeR: 0.2 });
+  at(0.42, [0.26, Math.max(up, high) - 0.02, mix(zs, sz, 0.5)], 30, 0.2, L, S(-0.07, sz + 0.03), { hr: rail(1, zs - 0.3), hl: handle });
+  at(0.45, [0.05, high + 0.02, sz - 0.03], 20, 0.24, [sill[0] + 0.05, over + 0.02, sz - 0.02], S(-0.07, sz + 0.03), { hr: rail(-1, sz - 0.04), hl: handle, lift: 0.16, toeL: 0.3 });
+  at(0.45, [0.01, high - 0.03, sz - 0.05], 6, 0.3, S(0.1, sz + 0.03), S(-0.07, sz + 0.03), { hr: rail(-1, sz - 0.06), hl: rail(1, sz - 0.02), lift: 0.14 });
+  // Down between the two hands, feet sliding out ahead.
+  const e: V3 = end.hip, mid = (a: V3, b: V3, u: number): V3 => [mix(a[0], b[0], u), mix(a[1], b[1], u) + 0.03, mix(a[2], b[2], u)];
+  at(0.55, [0, mix(high, e[1], 0.52), e[2] + 0.01], 0, 0.14, mid(S(0.1, sz + 0.1), end.l, 0.4), mid(S(-0.1, sz + 0.1), end.r, 0.34), { hr: rim(-1, sz - 0.1), hl: rim(1, sz - 0.1), sit: 0.2 });
+  at(0.5, [0, e[1] + 0.06, e[2] + 0.01], 0, mix(0.1, end.lean, 0.5), mid(S(0.1, sz + 0.1), end.l, 0.9), mid(S(-0.1, sz + 0.1), end.r, 0.86), { hr: [-0.18, sill[1] + 0.06, sz - 0.04], hl: [0.16, sill[1] + 0.06, sz - 0.06], sit: 0.6 });
+  // (The hands come in off the edges before they go down to the stick and the throttle: straight there, the left one went through the side.)
+  at(0.35, [0, e[1] + 0.01, e[2]], 0, mix(0.12, end.lean, 0.8), end.l, end.r, { hr: [-0.12, sill[1] + 0.06, sz + 0.06], hl: [0.1, sill[1] - 0.02, sz - 0.02], sit: 0.85 });
+  keys.push({ ...end, t: (t += 0.6) });
+  return play(timed(keys), t, m, open, true);
 }
 
 /** Keys with their times in seconds, as fractions of the whole. */
