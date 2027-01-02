@@ -4,7 +4,7 @@ Written at the end of the first stage of the "make the graphics excellent" work.
 first, then `docs/AUDIT.md` (what is and isn't realistic in the game, with a suggested order)
 and the model section of `docs/SETUP.md`.
 
-## Start here (state on 29 Dec 2026)
+## Start here (state on 2 Jan 2027)
 
 - **Roadmap** (owner, 26 Dec 2026): Stage 1 core game (models, flying, features, offline maps, performance), Stage 2 gameplay (modes, leveling and unlocking, new ideas),
   Stage 3 release. The full plan is a private document of the owner's, "Playnes roadmap" (https://claude.ai/artifact/A5gU1uZisPt31yostVtARW); keep its release details out of this public repo.
@@ -13,6 +13,12 @@ and the model section of `docs/SETUP.md`.
   fees** (R2 holds 7.6 GB of the free 10). The owner wants it built later on their laptop, output on a portable drive. The builders (`scripts/world/photo_*.py`) take an output folder, can be stopped
   and go on, and `tools/serve-maps.mjs` + `?photomaps=` shows the result on that computer without uploading. First step there: one airport, to measure download, time and space. It is a Windows laptop: steps for the owner and for Claude there are in `docs/LAPTOP-MAP.md`.
 - **Live on /test/, /test2/, /test3/**: f28c1d1 (31 Dec 2026 UTC: iPhone long flight, page restarts itself), with 1bec9e1 (30 Dec: the crash card says why), 9d9ca34 (29 Dec 2026, evening: live cockpit screens, F-16 landing, Blackbird climb, clouds), with 341d532 (the iPhone findings), with 82f3833 (Osprey and Blackbird in Test3), with 04c0b5a (scraps helper, sharpness by the chip's own time), with 92de288 (60 fps rule for computers, step well), f43d602 (solid step edges, lighter scraps search), cb2aef5 (menu picture, haze C, second scraps rule, steady shadows), all of (4) below, the 27 Dec fixes, the jets' instrument panels, Google's map on Windows computers, saving for offline play quieter swaps of the map's pieces, and steady far hills. Main game still built from `.stable-ref`.
+- **1-2 Jan 2027, NOT on the test copies yet (the owner is asked first)**:
+  - *All 17 playnes tried the way people try them* (`tests/firstTries.test.ts`: full power and nothing else, stick held back, held hard over, no flare, a gentle landing) and flown long as an iPhone; approaches over high ground start higher
+    (SAN, MHT, SBP); PC-12 wheels stay under the wing skin while folding; the tallest pilot brushes about half as much in the four tightest cabins; the Names button clear of the throttle on small windows. Branson "through a hill" is a false
+    alarm: the height data is older than the airport (opened 2009).
+  - *The stunt biplane (`s2b`), Test3 only*: see "Stunt biplane" below. Its 10 new spoken lines have no recordings yet (the generator sends the game's web address to Google: waits for the owner's answer, see below), so the device's voice says them;
+    `tests/game.test.ts` lets exactly those through: take that exception out once they are recorded.
 - **29 Dec 2026 (evening), live since 9d9ca34**:
   - *Live cockpit screens, Test3* (owner: "make every single cockpit screen be fed live data if it is available"): `src/next/screens/` (`index.ts` runs them, `jets.ts`, `military.ts`, `c172.ts` draw them in the painters' own places,
     `data.ts` works out the figures; `jets.json` comes from `scripts/next/live-layout.mjs`: run it again after a cockpit changes). Each screen has a small canvas; only that piece of the cabin's picture goes to the graphics chip (`ThreeModel.paint`), round
@@ -1334,11 +1340,12 @@ and the model section of `docs/SETUP.md`.
   drifted after a chat summary, 22 Dec 2026). Details for each are in
   the dated entries above.
   *Test3 on the iPad (new models):*
+  - [ ] You: the new stunt biplane (Free Flight, pick it in the hangar): take off, pull a loop, roll it, then Stunts > "Show me" for the spin and the others. Does it feel right, and is it easy enough?
+  - [ ] You: the biplane's smoke in a few colors (Stunts > Smoke), and an airshow over the airport: fun? Long enough, too strict, too easy?
+  - [ ] You: the biplane up close: walk round it, climb in and out in third person, look round the cockpit. Anything wrong, or through anything?
   - [ ] You: the long flight from Tri-Cities to the Biltmore House on the iPhone again: does it get there? If it stops, does the game come back by itself, with your flight saved?
-  - [ ] You: land the F-16 gently, on a runway and in an open field, with some power still on: is it a landing now, not a crash?
   - [ ] You: the cockpit screens, dials, clocks and compasses now show your real flight, in all 17: look round a few cockpits (LB / RB or pinch to zoom in). Anything wrong, hard to read, or
         slower than before?
-  - [ ] You: the F-16 coming in to land (about 150 knots over the runway's edge, power 15 to 25%): does it keep its speed in small turns now?
   - [ ] You: the Blackbird with the stick held back at full power: does it keep climbing, and lower its nose when you let go? Does the landing card come every time?
   - [ ] You: the clouds: has the hopping stopped (same spot as in your film)?
   - [ ] You: the Osprey's power lever: does it stay where you put it while the rotors tilt? And do the speed and height boxes at the top hold still?
@@ -1348,8 +1355,6 @@ and the model section of `docs/SETUP.md`.
         engine sound when you start outside.
   - [ ] You: the new Osprey: straight up, tilt the rotors forward (ROTORS lever), fly, tilt back, hover and land. Fun, and easy to understand? Walk in over
         the ramp and look round the cabin and cockpit too: anything wrong?
-  - [ ] You: the new Blackbird: a takeoff from a runway, then Free Flight with "Start: At Mach 3". Do the dark sky, the flames and the sound feel right, does Google's
-        map keep up, and does the parachute come out when you land? Climb in and out in third person too.
   - [ ] You: the 1 m test area again (buildings, trees off the roads, detail further ahead and stutters fixed since you tried it): Grown-up settings >
         map "Real photos (test)", then Free Flight from Mobile Regional (MOB). Sharp and lifelike enough? Smooth in the Bombardier?
   - [ ] You: two or three charters in Google mode, one far from home: do the landings feel right, are the trips on offer interesting, and is the low
@@ -1365,7 +1370,6 @@ and the model section of `docs/SETUP.md`.
   - [ ] You: walk the aisles, narrow (Phenom 100, HondaJet, PC-12) and wide: no holding on any more, a sidestep where it is tight. Natural?
   - [ ] You: Free Flight at "Night" (new) and at "Now" after dark: do you see the Moon? Right size and brightness?
   - [ ] You: from the captain's seat of the Global 8000, Falcon 8X and a Gulfstream, look back at the door and round the windows: nothing through anything?
-  - [ ] You: the parking brake (small red handle on the centre pedestal): fine now?
   - [ ] You: the wheels' place under the wings, and the engine mounts, on a few jets: right now?
   - [ ] You: the big map: zoom and move. Is the flicker gone?
   - [ ] You: the iPhone over Tri-Cities, photo map: sharper, and do the hangars look like hangars?
@@ -2100,6 +2104,22 @@ section (and any single part over 3,000) and stops. The kit jets now range from 
   frames, and the scan drifts 1.3 m from the published slope along the runway.
 - **Clouds, trees and buildings** are billboards with `alignedAxis` set to the local up, so
   they tilt with the horizon when the playne banks (they used to stay level with the screen).
+
+## Stunt biplane (`s2b`, Test3, Jan 2027)
+
+Modelled on the Pitts S-2B flown alone from the rear seat, with open cockpits and a color scheme of our own (no maker's or team's marks).
+
+- **Files**: model `scripts/next/s2b.mjs` and its painter; rig `src/next/rig-s2b.ts`; flying `src/sim/biplane.ts` (its own model: real angles of attack, stall, spin, 3 directions instead of heading/pitch/bank, `axes.ts`);
+  the co-pilot's demonstrations `src/sim/figures.ts`; recognising and scoring stunts, and the airshow `src/game/stunts.ts`; the game's side `src/game/stuntFlight.ts`; smoke `src/game/smoke.ts` + `src/engine/three/smoke.ts`; the list `src/ui/stuntPanel.ts`;
+  live dials `src/next/screens/s2b.ts`.
+- **Mind the angles**: the model stands nose-up on its tail wheel (SIT, 11.5 degrees), so level flight is a model pitch of about -11.5. Show `noseOf(s)` (its real nose) and `trackOf(s)` (the way it goes), never `s.pitch` / `s.heading`.
+- **Real figures used**: span 6.10 m (lower wing 5.79), length 5.71, propeller 1.93, wheelbase 4.14; empty 1,175 lb, most 1,700; 260 hp; stall 53 kt, cruise 140, never above 184, climb 2,700 ft a minute, +6/-3 g; takeoff run 554 ft at full weight; roll 240
+  degrees a second; approach 100/90/85 mph. Measured here (one pilot, light): takeoff run 319 ft, climb 2,390, top speed level 162 kt, stall 53 by design. From: aviataircraft.com, all-aero.com, skytamer.com, skybrary.aero (2757.pdf), two AOPA pilot reports,
+  the AAIB's G-ODDS report, planeandpilotmag.com.
+- **Easy controls**: half stick is an ordinary turn or climb, the whole stick rolls or loops; let go and it levels itself; it pulls out of any dive at the ground unless the nose is pushed down with Crashes on; it rounds out by itself for landing. **Real controls**: nothing is
+  done for the pilot; a spin needs opposite pedal. Keyboard: arrows are half stick, X with them the whole stick (`controls.ctx.gentle`).
+- **Checks**: `tests/biplane.test.ts`, `firstTries`, `liveScreens`; `tools/smoke-biplane.cjs` (`SIZE=phone`, `VIEW=cockpit`), `tools/smoke-biplaneways.cjs` (keyboard, controller, map opened upside down, crash).
+- `loops` from below 95 kt (110 kt when low) only climb: it would fall out of the top. No spins started below 200 m with easy controls.
 
 ## Pitfalls already hit (so you don't hit them again)
 
