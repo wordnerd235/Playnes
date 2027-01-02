@@ -288,7 +288,7 @@ export class FlightSession {
   get freeReady(): boolean {
     return this.phase === "free";
   }
-  private time = 0;
+  time = 0;
   private view: PlaneView;
   private cockpit: Cockpit;
   private hudGlass: HudGlass;

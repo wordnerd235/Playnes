@@ -11,6 +11,7 @@
 import { Smoke } from "./smoke.ts";
 import { stage } from "../stage.ts";
 import { ModelStore, sendOnce } from "./modelStore.ts";
+import { note } from "../../game/freezes.ts";
 import { noteGlLost, readGlLost } from "./glCare.ts";
 import {
   AmbientLight,
@@ -753,7 +754,7 @@ export class ThreeEngine implements Engine {
     // composites them). Phones keep the painted ones and never pay for the textures.
     const startTier = this.pickStartTier(opts.quality);
     if (startTier !== "low") {
-      this.volumetric = new VolumetricClouds(this.cam, this.sky.aerial, startTier === "high" ? "medium" : "low");
+      this.volumetric = new VolumetricClouds(this.renderer, this.cam, this.sky.aerial, startTier === "high" ? "medium" : "low");
       const cp = new CloudPass(this.cam, this.volumetric.effect);
       cp.enabled = false;
       this.volumetric.pass = cp;
@@ -1012,8 +1013,12 @@ export class ThreeEngine implements Engine {
     if (!this.volumetric) return;
     const k = this.volumetric.light ? CLOUD_POINT_SCALE_LIGHT : CLOUD_POINT_SCALE;
     const perPoint = this.pixelRatio / this.pageZoom;
+    // (At one pixel per point or more the same size whatever the map's own resolution: see VolumetricClouds.points.)
+    const share = Math.min(1, perPoint) * k, { w, h } = this.realSize;
+    this.volumetric.points = [Math.max(1, Math.round(w * share)), Math.max(1, Math.round(h * share))];
     const cloudScale = Math.round((perPoint > 1 ? 1 / perPoint : 1) * k * 100) / 100;
     if (this.volumetric.effect.resolutionScale !== cloudScale) this.volumetric.effect.resolutionScale = cloudScale;
+    else this.volumetric.sized();
   }
 
   /** True while the real 3D clouds are drawing (the painted ones step aside). */
@@ -1048,6 +1053,7 @@ export class ThreeEngine implements Engine {
 
   private applyTier(): void {
     const t = this._tier;
+    note(`look ${t}`);
     this.shadow.setTier(t);
     // The playne's shadow on itself: medium and high only (the catcher under it keeps its own).
     this.nearScene.traverse((c) => {
@@ -1301,6 +1307,11 @@ export class ThreeEngine implements Engine {
   private resK = 1;
   private resWanted = 1;
   private resAt = -1e9;
+  /** Counts for the freeze lines of the performance numbers (game/freezes.ts). */
+  freezeCounts(): Record<string, number> {
+    const i = this.renderer.info;
+    return { shaders: i.programs?.length ?? 0, pictures: i.memory.textures, shapes: i.memory.geometries };
+  }
   /** How many times the drawing resolution changed (shown with the performance numbers). */
   resChanges = 0;
   private baseDprCap = 1;
@@ -1360,6 +1371,7 @@ export class ThreeEngine implements Engine {
     // screen (phones flashed black when the speed governor changed the resolution).
     if (this.resizeWanted) {
       this.resizeWanted = false;
+      note("picture size");
       this.resize();
     }
     const now = performance.now();
@@ -1505,6 +1517,7 @@ export class ThreeEngine implements Engine {
     this.shadow.update(focus, focusR, this.sky.sunDirection);
     // Sky reflections for the close pass (they replace its sky-light probe).
     if (this.sky.ready && this.reflections.update(cam.position, this.sky.sunDirection, performance.now() / 1000)) {
+      note("sky light");
       this.nearScene.environment = this.reflections.texture;
     }
     this.nearProbe.intensity = this.nearScene.environment ? 0 : this.sky.skyLight.intensity;
@@ -1617,8 +1630,47 @@ export class ThreeEngine implements Engine {
     const obj = m.placed.obj;
     obj.visible = false;
     await this.prebuild(obj);
+    this.drawOnce(obj);
     obj.visible = true;
     return m;
+  }
+
+  /**
+   * Draws `obj` for real, into one dot of the picture that is wiped anyway. A shader that is ready isn't all an iPad needs:
+   * its chip finishes the job at the first picture drawn with it, for that very mix of shader, shape, blending and target,
+   * and everything waits. So the pilot and the smoke get that first picture behind the loading screen.
+   */
+  private drawOnce(obj: Object3D): void {
+    const r = this.renderer;
+    if (this.destroyed || r.getContext().isContextLost()) return;
+    const own = 30, t = this.composer.inputBuffer, was = r.getRenderTarget(), clear = r.autoClear, mask = this.nearCam.layers.mask, seen = obj.visible;
+    const on: Object3D[] = [];
+    const add = (c: Object3D): void => {
+      if (c.layers.isEnabled(own)) return;
+      c.layers.enable(own);
+      on.push(c);
+    };
+    try {
+      obj.traverse(add);
+      // (The same lights, or it would be another shader.)
+      this.nearScene.traverse((c) => (c as { isLight?: boolean }).isLight && add(c));
+      this.nearCam.layers.set(own);
+      obj.visible = true;
+      t.scissor.set(0, 0, 1, 1);
+      t.scissorTest = true;
+      r.autoClear = false;
+      r.setRenderTarget(t);
+      r.render(this.nearScene, this.nearCam);
+    } finally {
+      for (const c of on) c.layers.disable(own);
+      this.nearCam.layers.mask = mask;
+      obj.visible = seen;
+      t.scissorTest = false;
+      t.scissor.set(0, 0, t.width, t.height);
+      r.autoClear = clear;
+      r.setRenderTarget(was);
+      r.shadowMap.needsUpdate = true; // (that was the shadow of this one thing)
+    }
   }
 
   private place(obj: Object3D, url: string, from: Placed["from"], o: ModelOptions): ThreeModel {
@@ -1789,7 +1841,7 @@ export class ThreeEngine implements Engine {
   }
 
   smoke(): SmokeTrail {
-    return new Smoke(this.nearScene, this.bright, (mesh) => this.prebuild(mesh));
+    return new Smoke(this.nearScene, this.bright, (mesh) => this.prebuild(mesh).then(() => this.drawOnce(mesh)));
   }
 
   labels(): LabelSet {

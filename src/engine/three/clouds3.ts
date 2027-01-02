@@ -382,6 +382,7 @@ export class VolumetricClouds {
   wanted = true;
 
   constructor(
+    private renderer: WebGLRenderer,
     private camera: PerspectiveCamera,
     private aerial: AerialPerspectiveEffect,
     preset: "low" | "medium" | "high",
@@ -451,10 +452,52 @@ export class VolumetricClouds {
     };
     const cloudSize = cp.setSize.bind(cp);
     cp.setSize = (w, h) => {
-      // (A new size empties the memory.)
-      if (w !== cp.width || h !== cp.height) this.since.value = 0;
+      // (Our own size: see `points`.)
+      if (this.points) [w, h] = this.points;
+      if (w === cp.width && h === cp.height) return;
+      if (!this.keepPicture(w, h)) this.since.value = 0;
       cloudSize(w, h);
     };
+  }
+
+  /**
+   * The size to draw the clouds' picture at. Before, it was a share of the map's own resolution, rounded to a hundredth, so
+   * every step of the automatic resolution (Sharper and Sharpest) made it a few points bigger or smaller, and a new
+   * size emptied the clouds' memory: they jumped a point or two and crept back over the next 15 frames, every few seconds
+   * while frames were slow (owner, 29 Dec 2026 and again on 2 Jan 2027: "the clouds are still bouncing").
+   */
+  points: [number, number] | null = null;
+
+  /** `points` changed. */
+  sized(): void {
+    if (this.points) (this.effect.cloudsPass as unknown as { setSize(w: number, h: number): void }).setSize(...this.points);
+  }
+
+  /** The clouds' picture so far, carried over to a new size (the chip's own stretched copy: no shader to build). */
+  private keepPicture(w: number, h: number): boolean {
+    const r = this.renderer, cp = this.effect.cloudsPass as unknown as { historyRenderTarget: WebGLRenderTarget; resolveMaterial: { uniforms: { colorHistoryBuffer: { value: unknown } } } };
+    const old = cp.historyRenderTarget;
+    if (this.since.value < 16 || old.width < 2 || old.textures.length !== 1) return false;
+    const buffer = (rt: WebGLRenderTarget) => (r.properties.get(rt) as { __webglFramebuffer?: WebGLFramebuffer }).__webglFramebuffer;
+    const from = buffer(old);
+    if (!from) return false;
+    const next = Object.assign(old.clone(), { shadowLength: null, depthVelocity: null });
+    next.setSize(w, h);
+    r.initRenderTarget(next);
+    const to = buffer(next), gl = r.getContext() as WebGL2RenderingContext, before = r.getRenderTarget();
+    if (!to) return next.dispose(), false;
+    gl.disable(gl.SCISSOR_TEST);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to);
+    gl.blitFramebuffer(0, 0, old.width, old.height, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+    r.resetState();
+    r.setRenderTarget(before);
+    old.dispose();
+    cp.historyRenderTarget = next;
+    cp.resolveMaterial.uniforms.colorHistoryBuffer.value = next.texture;
+    return true;
   }
 
   /** Frames drawn since the clouds' memory was emptied. */

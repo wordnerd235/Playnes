@@ -4,6 +4,7 @@
 // (groundIndex.ts, the one place the ground is read); runway heights measured on purpose
 // (a small camera over each point); Google's credits; and the place names and landmark stars.
 
+import { RecentAnswers } from "./recentAnswers.ts";
 import { geoid } from "../../data/geoid.ts";
 import { landmarkTop } from "../../data/landmarks.ts";
 import { Vector3 } from "three";
@@ -59,21 +60,18 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
   let ground: TileGround | null = null;
   // The physics, the camera and the shadow ask about nearly the same spots many times a
   // second: answers are shared for a moment.
-  const memo: { lat: number; lon: number; f: GroundFix | undefined; t: number }[] = Array.from({ length: 6 }, () => ({ lat: 0, lon: 0, f: undefined, t: -1e9 }));
-  let memoNext = 0;
+  const memo = new RecentAnswers<GroundFix | undefined>();
   const fixAt = (lat: number, lon: number, precise = false): GroundFix | undefined => {
     if (!ground) return undefined;
-    const near = precise ? 3e-6 : 6e-5;
-    const now = performance.now();
-    for (const m of memo) if (now - m.t < 150 && Math.abs(m.lat - lat) < near && Math.abs(m.lon - lon) < near) return m.f;
+    const now = performance.now(), known = memo.find(lat, lon, now, precise);
+    if (known) return known.f;
     let f = ground.fix(lat, lon);
     // Out at sea the map is the sea bed: the ground is the water's surface (seaBack.ts).
     if (f && f.h < seaLevelMost && nearSea(lat, lon)) {
       const top = seaTop(lat, lon);
       if (f.h < top) f = { ...f, h: top };
     }
-    memo[memoNext] = { lat, lon, f, t: now };
-    memoNext = (memoNext + 1) % memo.length;
+    memo.add(lat, lon, f, now);
     return f;
   };
   let lastGood = 0;
@@ -339,7 +337,8 @@ export async function createGoogleWorld3(container: HTMLElement, opts: WorldOpti
     },
     drawnGround: null,
     groundHeight: (p, precise) => (groundShown ? fixAt(p.lat, p.lon, precise)?.h : undefined),
-    groundFix: (p) => (groundShown ? fixAt(p.lat, p.lon) : undefined),
+    // (What the wheels stand on: the very spot, never the shadow's answer from a few metres away. See recentAnswers.ts.)
+    groundFix: (p) => (groundShown ? fixAt(p.lat, p.lon, true) : undefined),
     groundHeightDetailed: async (p) => (groundShown ? fixAt(p.lat, p.lon, true)?.h : undefined),
     sampleHeights,
     setGroundVisible(v: boolean) {

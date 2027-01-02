@@ -9,11 +9,14 @@ const path = require("path");
 (async () => {
   const [base, out] = process.argv.slice(2);
   // The site as GitHub serves it: this copy in a folder, the voices next door. `up` = false: no internet.
-  let up = true;
+  // `blink`: the page itself can't be fetched this many times; `newer`: a newer version is out, this one's files are gone.
+  let up = true, blink = 0, newer = false;
   const lost = [];
   const site = http.createServer(async (req, res) => {
     const p = new URL(req.url, "http://x").pathname;
     if (!up) return lost.push(p), void req.socket.destroy();
+    if (p === "/copy/" && blink > 0) return blink--, void req.socket.destroy();
+    if (newer && p.startsWith("/copy/assets/")) return void res.writeHead(404).end();
     const to = p.startsWith("/copy/audio/") ? null : p.startsWith("/copy/") ? p.slice(6) : p.startsWith("/test/audio/") ? p.slice(6) : null;
     const r = to === null ? null : await fetch(base + to).catch(() => null);
     if (!r?.ok) return void res.writeHead(404).end();
@@ -90,6 +93,16 @@ const path = require("path");
   const missing = await page.evaluate(async (ps) => { const c = await caches.open((await caches.keys()).find((k) => /-saved$|^playnes-v/.test(k))), out = []; for (const p of new Set(ps)) if (!/sw\.js$/.test(p) && !(await c.match(p))) out.push(p); return out; }, lost);
   const own = missing.filter((p) => p !== "/copy/audio/voice/manifest.json" && p !== "/favicon.ico" && !/\/tiles\//.test(p));
   check(!own.length, `nothing it needed was missing${own.length ? ": " + own.join(" ") : ""}`);
+  // The device stopped the game and opens it again, with the connection only just coming back (owner's iPad, 2 Jan 2027: a white page).
+  up = true;
+  for (const [b, n, what] of [[2, false, "the connection is back after a moment: the newest page"], [9, true, "only the saved, older page can be had: it starts with its own saved files"]]) {
+    blink = b, newer = n;
+    await page.goto("about:blank");
+    await page.goto(url);
+    const ok = await page.waitForSelector(".big-go", { timeout: 30000 }).then(() => true, () => false);
+    check(ok && (b > 2 || blink === 0), `${what}`);
+    if (b > 2 && !ok) await page.screenshot({ path: path.join(out, "offline-3-white.png") });
+  }
   console.log(`map tiles asked for outside the saved map: ${missing.filter((p) => /\/tiles\//.test(p)).length}`);
   console.log(errors.length ? `page errors: ${errors.join(" | ")}` : "no page errors");
   await browser.close();

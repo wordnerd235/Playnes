@@ -2,6 +2,7 @@
 // and a synthesized engine that follows the throttle. Web Audio needs a tap to start on iPad,
 // so `unlock()` is called from the "Tap to fly" button.
 
+import { note } from "../game/freezes.ts";
 import { findVoiceList } from "./voiceList.ts";
 import { lineKey, speakable, type Line } from "../data/lines.ts";
 import { deviceClass } from "../world/device.ts";
@@ -193,6 +194,7 @@ export class Audio {
       return;
     }
     this.speaking = true;
+    note("voice");
     this.onCaption(item.line);
     const gen = this.voiceGen;
     // A voice file that never arrives (or never decodes) mustn't hold up the co-pilot.
@@ -250,6 +252,7 @@ export class Audio {
 
   private speakDevice(line: Line): Promise<void> {
     this.deviceSpoke = true;
+    note("device voice");
     return new Promise((resolve) => {
       try {
         const u = new SpeechSynthesisUtterance(speakable(line.text));
@@ -369,6 +372,7 @@ export class Audio {
   }
 
   sfx(name: "ding" | "hoop" | "thunk" | "chirp" | "star" | "click" | "cash" | "whoosh" | "crash" | "boom"): void {
+    note(`sound ${name}`);
     switch (name) {
       case "ding":
         this.tone(880, 0, 0.6, "sine", 0.18);

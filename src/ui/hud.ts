@@ -1,6 +1,7 @@
 // In-flight heads-up display and touch controls: yoke pad, throttle lever, big buttons,
 // kid-readable instruments, co-pilot caption, prompts and the cloud "whiteout".
 
+import { note } from "../game/freezes.ts";
 import { ROTOR_WORDS } from "../sim/tiltrotor.ts";
 import type { Line } from "../data/lines.ts";
 import type { Controls } from "../input/controls.ts";
@@ -174,7 +175,9 @@ export class Hud {
     this.toLabel = el("div", "route-code");
     const track = el("div", "route-track");
     this.progressBar = el("div", "route-fill");
-    this.progressPlane = el("div", "route-plane", ICONS.plane);
+    // (A layer as wide as the track slides along it, with the playne at its left end: see styles.css.)
+    this.progressPlane = el("div", "route-go");
+    this.progressPlane.append(el("div", "route-plane", ICONS.plane));
     track.append(this.progressBar, this.progressPlane);
     center.append(this.fromLabel, track, this.toLabel);
 
@@ -884,7 +887,7 @@ export class Hud {
     if (d.progress !== null) {
       const pct = (Math.max(0, Math.min(1, d.progress)) * 100).toFixed(1);
       setStyle(this.progressBar, "width", `${pct}%`);
-      setStyle(this.progressPlane, "left", `${pct}%`);
+      setStyle(this.progressPlane, "transform", `translate3d(${pct}%, 0, 0)`);
     }
     const thr = ((this.leverDragging ? this.controls.state.throttle : d.throttle) * 100).toFixed(1);
     setStyle(this.leverHandle, "bottom", `calc(var(--end) + (100% - 2 * var(--end) - var(--knob)) * ${(Number(thr) / 100).toFixed(3)})`);
@@ -954,6 +957,7 @@ export class Hud {
   toast(text: string, kind: "big" | "good" | "info" = "good"): void {
     // (Shown in the next frame: asking the page for its layout at once made the whole screen's be worked
     // out in the middle of the game's own frame.)
+    note(`"${text.slice(0, 24)}"`);
     this.toastEl.textContent = text;
     this.toastEl.className = `toast ${kind}`;
     const el = this.toastEl;

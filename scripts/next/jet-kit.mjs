@@ -1128,13 +1128,13 @@ export function buildJet(ac, kit, S) {
       nacelle(EX, E.y, E.zi, E.len, E.r);
       if (E.mount === "wing") {
         // Over-the-wing pylon (HondaJet): from the wing's top surface up to the nacelle.
-        // It is bolted to the wing's main box: its foot starts well ahead of the flap, sunk into the
-        // wing, runs back just clear of the flap (which moves down away from it), and it leans aft
-        // up into the nacelle. (Standing on the flap's edge it looked ready to snap; owner, 25 Dec.)
-        const hingeZ = leAt(E.x) - FCUT * chordAt(E.x), wingTE = leAt(E.x) - chordAt(E.x), z0 = hingeZ + 0.75;
-        const rc = z0 - wingTE - 0.12, zt = E.zi - 0.22;
-        const wing = (x, z) => (wingSec(Math.abs(x), z)?.hi ?? wingY(E.x)) + lerp(0.014, -0.03, clamp((z - hingeZ - 0.01) / 0.05, 0, 1)); // (sunk into the wing, just clear of the flap)
-        mount(E, { half: 0.085, fillet: 0.16, lead: [z0, zt], trail: [z0 - rc, zt - E.len * 0.56], ends: (h, z0, z1) => { const a = V(EX + h, wing(EX + h, z0), z0), R = cowl(E, z1) - 0.02; return [a, V(EX + h, E.y - Math.sqrt(Math.max(0, R * R - h * h)), z1)]; }, out: V(1, 0, 0) });
+        // It is bolted to the wing's main box, and all of its foot stands there, ahead of the flap. Its back edge climbs
+        // away from the wing over the flap, which is free to go down. (Standing on the flap's edge it looked ready to snap;
+        // owner, 25 Dec. Then its foot ran on 40 cm over the flap, close above it: with the flap down that end hung in
+        // the air, the flap tucked under it; owner's photo, 2 Jan 2027: "Do real ones conflict with the flaps like that?")
+        const hingeZ = leAt(E.x) - FCUT * chordAt(E.x), z0 = hingeZ + 1.02, zb = hingeZ + 0.05, zt = E.zi - 0.16;
+        const wing = (x, z) => (wingSec(Math.abs(x), z)?.hi ?? wingY(E.x)) - 0.03; // (sunk into the wing)
+        mount(E, { half: 0.085, fillet: 0.16, lead: [z0, zt], trail: [zb, zt - E.len * 0.6], ends: (h, z0, z1) => { const a = V(EX + h, wing(EX + h, z0), z0), R = cowl(E, z1) - 0.02; return [a, V(EX + h, E.y - Math.sqrt(Math.max(0, R * R - h * h)), z1)]; }, out: V(1, 0, 0) });
       } else {
         // From well up the body's side out to the cowling, most of its length; where the engine stands above the body's
         // widest part, the mount climbs to it.

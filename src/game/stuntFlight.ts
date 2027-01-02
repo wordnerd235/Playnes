@@ -1,5 +1,6 @@
 // The stunt biplane in Free Flight: its own flying, "Show me", naming and counting the stunts, the airshow and the smoke.
 // flight.ts hands it the controls each step and gets the flight's events back; everything else a playne does stays there.
+import { note } from "./freezes.ts";
 import type { Engine } from "../engine/types.ts";
 import { RIGS } from "../data/rigs.ts";
 import { stepBiplane, type StuntEnv, type StuntEvent, type StuntInput } from "../sim/biplane.ts";
@@ -81,6 +82,7 @@ export class StuntFlight {
 
   toggleSmoke(): void {
     this.smokeOn = !this.smokeOn;
+    note(`smoke ${this.smokeOn ? "on" : "off"}`);
   }
 
   /** One step of flying. `inp.hold`: the map's autopilot, the turn back at the map's edge or the landing help has it. */

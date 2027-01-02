@@ -75,7 +75,8 @@ export class Smoke implements SmokeTrail {
     this.geo.index = quad.index;
     this.geo.setAttribute("position", quad.getAttribute("position"));
     for (const [n, a] of [["aPos", this.pos], ["aWay", this.way], ["aLook", this.look], ["aLong", this.long]] as const) this.geo.setAttribute(n, a.setUsage(DynamicDrawUsage));
-    this.geo.instanceCount = 0;
+    // (One puff that is never seen, so drawing it once behind the loading screen does draw something.)
+    this.geo.instanceCount = 1;
     this.mat = new ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: NormalBlending,
       uniforms: { uNow: { value: 0 }, uDrift: { value: new Vector3() }, uLight: { value: new Vector3(1, 1, 1) } },

@@ -449,7 +449,9 @@ export function buildCabin(K) {
     // One built-in unit (owner's photo, 26 Dec 2026: "Almost like they are floating": it was three loose boxes against
     // a curved wall): two side panels from the floor to the ceiling, cut to the wall's curve; between them a recessed
     // plinth, the drawers, a worktop with a lit niche over it, and cupboards that run up into the ceiling.
-    const nearCrew = CB.galleyZ > CK.panelZ - 3, g1 = nearCrew ? Math.min(CB.galleyZ + 0.315, CK.panelZ - 1.3) : CB.galleyZ + 0.315, low = roofY(CB.galleyZ, 0.36) - LEDGE < 1.42, g0 = CB.galleyZ - (low ? 0.3 : 0.335), gz = (g0 + g1) / 2, GL = g1 - g0, side = 0.024;
+    // (Never narrower than 28 cm: the HondaJet's, held back from the co-pilot's seat, was left with 5, two panels side by
+    // side with the coffee pot and a cup balanced on their edges; owner's photo, 2 Jan 2027.)
+    const nearCrew = CB.galleyZ > CK.panelZ - 3, g1 = nearCrew ? Math.min(CB.galleyZ + 0.315, CK.panelZ - 1.3) : CB.galleyZ + 0.315, low = roofY(CB.galleyZ, 0.36) - LEDGE < 1.42, g0 = Math.min(CB.galleyZ - (low ? 0.3 : 0.335), g1 - 0.28), gz = (g0 + g1) / 2, GL = g1 - g0, side = 0.024;
     const ends = [g0 + side / 2, gz, g1 - side / 2], wl = Math.min(...ends.map((z) => wallAt(z)), ...ends.map((z) => wallAt(z, 0))), gw = Math.min(0.34, wl - aisleHalf - 0.03), gx = -(wl - gw / 2 - 0.02), front = -(gx + gw / 2);
     // (How far out the wall is, at a height over the ledge; where the ceiling comes in to `x`.)
     const topAt = (zs, x) => { let y = 1; while (y < 2.4 && zs.every((z) => LEDGE + y < roofY(z, x) - 0.004 && wallAt(z, y) > x + 0.004)) y += 0.01; return y; };
@@ -480,10 +482,11 @@ export function buildCabin(K) {
       lamp(box((ow - upFront) * 0.4, 0.008, IL - 0.08, 0, 0, 0), at(-(ow + upFront) / 2, LEDGE + y0 - 0.004, gz), "#fff0d0");
     }
     // A tap over the sink, a coffee pot, cups and two flutes.
-    const yT = LEDGE + 0.87, back = gx - gw * 0.32;
-    plain(cylinderBetween(V(back, yT, gz + GL * 0.05), V(back, yT + 0.2, gz + GL * 0.05), 0.008, 8), "accent"); plain(cylinderBetween(V(back, yT + 0.196, gz + GL * 0.05), V(back + 0.11, yT + 0.18, gz + GL * 0.05), 0.007, 8), "accent");
-    add("body", part(new THREE.CylinderGeometry(0.045, 0.055, 0.17, 14).applyMatrix4(T(gx - 0.02, yT + 0.085, gz - GL * 0.27)), MAT.metal, C("#d5d8dc"), INSIDE));
-    cupSet(gx + 0.02, yT, gz + GL * 0.2); glassOf(gx, yT, gz + GL * 0.36, true); glassOf(gx - 0.07, yT, gz + GL * 0.33, true);
+    const yT = LEDGE + 0.87, back = gx - gw * 0.32; const slim = IL < 0.3;
+    if (!slim) { plain(cylinderBetween(V(back, yT, gz + GL * 0.05), V(back, yT + 0.2, gz + GL * 0.05), 0.008, 8), "accent"); plain(cylinderBetween(V(back, yT + 0.196, gz + GL * 0.05), V(back + 0.11, yT + 0.18, gz + GL * 0.05), 0.007, 8), "accent"); }
+    add("body", part(new THREE.CylinderGeometry(0.045, 0.055, 0.17, 14).applyMatrix4(T(slim ? gx - 0.07 : gx - 0.02, yT + 0.085, slim ? gz : gz - GL * 0.27)), MAT.metal, C("#d5d8dc"), INSIDE));
+    if (slim) cupSet(gx + 0.075, yT, gz); // (no room for a sink: the pot, a cup in front of it)
+    else { cupSet(gx + 0.02, yT, gz + GL * 0.2); glassOf(gx, yT, gz + GL * 0.36, true); glassOf(gx - 0.07, yT, gz + GL * 0.33, true); }
   }
   return { SX, SW, TUCK, freeHalf, freeAt, pax, lounge, wallAt, zones };
 }

@@ -1,4 +1,5 @@
 // Playnes entry point: boots the world, menus, flights and saving.
+import { FreezeLog } from "./game/freezes.ts";
 import "./testCopy.ts";
 import "./cesium-base.ts";
 import "cesium/Build/Cesium/Widgets/widgets.css";
@@ -10,7 +11,7 @@ import { Cartesian3, Math as CMath } from "cesium";
 import { aircraftById, isHelicopter } from "./data/aircraft.ts";
 import { AIRPORTS, ALL_AIRPORTS, airportByCode, isPlayable, nearestAirport, playableBounds, setPlayableArea, type Airport } from "./data/airports.ts";
 import { LINES, type Line } from "./data/lines.ts";
-import { fillStandaloneScreen } from "./ui/fullHeight.ts";
+import { fillStandaloneScreen, screenSizes } from "./ui/fullHeight.ts";
 import { applyPageSize } from "./ui/pageSize.ts";
 import { Audio } from "./audio/audio.ts";
 import { FlightSession, type FlightResult, type FreeLanding, type FreeSnapshot, type Mission } from "./game/flight.ts";
@@ -170,7 +171,10 @@ class Game implements ScreenHost {
     // (The map gets ready behind the title already: less waiting, or none, after "Tap to fly!".)
     if (__TEST3__) (this.worldReady = this.loadWorld()).catch(() => {});
     window.addEventListener("pagehide", flightOver);
+    // (Goes on while only the screen waits, stands still when the page does.)
+    setInterval(() => this.ticks++, 100);
     document.addEventListener("visibilitychange", () => {
+      this.wasHidden = true;
       if (document.hidden) flightOver();
       if (document.hidden && this.flight && !this.flight.paused) this.togglePause();
       // iPadOS lets go of the screen wake lock when the game is hidden: ask again on return.
@@ -393,7 +397,8 @@ class Game implements ScreenHost {
     // Processor time per frame (game + map work, up to handing the picture to the graphics
     // chip). Much less than the frame time means the graphics chip is the bottleneck.
     this.world.engine.onPostRender(() => {
-      if (this.settings.perfStats && this.cpuStart) this.perfCpu.push([performance.now() - this.cpuStart, this.gameMs]);
+      this.frameMs = performance.now() - this.cpuStart;
+      if (this.settings.perfStats && this.cpuStart) this.perfCpu.push([this.frameMs, this.gameMs]);
     });
   }
 
@@ -407,6 +412,18 @@ class Game implements ScreenHost {
   private perfCpu: [number, number][] = [];
   private cpuStart = 0;
   private gameMs = 0;
+  /** All of the last frame: game and drawing. */
+  private frameMs = 0;
+  private freezes = new FreezeLog();
+  private ticks = 0;
+  private wasHidden = false;
+  /** Every stop of the picture while flying, with what held it up: see freezes.ts. */
+  private watchFreezes(now: number, gap: number): void {
+    const e = this.world?.engine as { freezeCounts?(): Record<string, number> } | undefined;
+    const s = Math.floor((now - this.perfStart) / 1000);
+    if (e?.freezeCounts) this.freezes.frame({ now, gap, game: this.gameMs, draw: Math.max(0, this.frameMs - this.gameMs), ticks: this.ticks, counts: e.freezeCounts() }, `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`, this.wasHidden || !(this.flight && this.flight.time > 1));
+    this.ticks = 0;
+  }
 
   private updatePerf(now: number, frameMs: number): void {
     if (!this.settings.perfStats || this.speedTesting || !this.world) {
@@ -414,8 +431,11 @@ class Game implements ScreenHost {
       this.perfEl = null;
       return;
     }
+    this.watchFreezes(now, frameMs);
     this.perfFrames.push(frameMs);
-    this.perfRecent.push({ t: now, ms: frameMs });
+    // (A hidden page or a menu isn't a slow frame.)
+    if (!this.wasHidden) this.perfRecent.push({ t: now, ms: frameMs });
+    this.wasHidden = false;
     while (this.perfRecent.length && now - this.perfRecent[0].t > 10_000) this.perfRecent.shift();
     if (now - this.perfAt < 1000) return;
     this.perfAt = now;
@@ -428,9 +448,9 @@ class Game implements ScreenHost {
     const f = this.perfFrames.sort((a, b) => a - b);
     this.perfFrames = [];
     const avg = f.length ? f.reduce((a, b) => a + b, 0) / f.length : 0;
-    // Lowest frame rate = the single slowest frame in the last 10 s (a menu or a hidden tab
-    // over a second doesn't count); hitches = frames slower than 50 ms (a visible stutter).
-    const recent = this.perfRecent.filter((r) => r.ms < 1000);
+    // Lowest frame rate = the single slowest frame in the last 10 s; hitches = frames slower than 50 ms (a visible
+    // stutter). Until 2 Jan 2027 a frame over a second was left out as "a hidden tab", and so was the owner's freeze.
+    const recent = this.perfRecent;
     const slowest = recent.reduce((m, r) => Math.max(m, r.ms), 0);
     const hitches = recent.filter((r) => r.ms > 50).length;
     const cpu = this.perfCpu.splice(0);
@@ -444,6 +464,10 @@ class Game implements ScreenHost {
       `${avg ? Math.round(1000 / avg) : 0} fps  low ${slowest ? Math.round(1000 / slowest) : 0} fps  hitches ${hitches} (10 s)  ${mins}:${String(secs).padStart(2, "0")}  ${this.world.kind}`,
       `frame ${avg.toFixed(0)} ms  slowest ${Math.round(slowest)}  cpu ${cpuAvg.toFixed(0)} (max ${Math.round(cpuMax)}, game ${gameAvg.toFixed(0)})`,
       ...(this.world.perfStats ? [this.world.perfStats()] : []),
+      this.freezes.summary(),
+      screenSizes(),
+      ...(this.freezes.total > this.freezes.lines.length ? [`${this.freezes.total} freezes, the last ${this.freezes.lines.length}:`] : []),
+      ...this.freezes.lines,
       ...(heap ? [`js ${Math.round(heap / 1048576)} MB`] : []),
       // Google mode: the ground under the playne (known or "about") and the last touchdown.
       ...(this.flight?.groundDiag() ? [this.flight.groundDiag()!] : []),
@@ -682,6 +706,8 @@ class Game implements ScreenHost {
     };
     this.flightPlane = ac.id;
     this.flightBonuses = [];
+    this.wasHidden = true; // (the time since the last flight isn't a freeze)
+    this.freezes.restart();
     flight
       .start()
       .then(() => flight.settleGround())

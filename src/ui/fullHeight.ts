@@ -30,6 +30,16 @@ export function fillStandaloneScreen(): void {
   apply();
   addEventListener("resize", apply);
   addEventListener("orientationchange", () => setTimeout(apply, 300));
+  // (iPadOS doesn't always say so when it makes the page shorter, after a reload or coming back from another app: the
+  // blue band was back on 2 Jan 2027.)
+  addEventListener("pageshow", apply);
+  document.addEventListener("visibilitychange", () => setTimeout(apply, 300));
+  setInterval(() => !document.hidden && apply(), 1000);
+}
+
+/** For the performance numbers: the page's size, the screen's, and the height drawn instead (Home Screen app only). */
+export function screenSizes(): string {
+  return `page ${innerWidth}x${innerHeight} of screen ${screen.width}x${screen.height}, drawn ${document.documentElement.style.getPropertyValue("--app-h") || "as is"}`;
 }
 
 /**

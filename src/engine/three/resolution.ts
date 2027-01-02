@@ -35,6 +35,11 @@ const AIM_MS = 15;
 const CHIP_MOST = 12.5, CHIP_AIM = 11, CHIP_FREE = 10;
 /** Tries at more sharpness on a computer: after this many calm windows (30 s) at first, 10 minutes at most. */
 const UP_COMPUTER = 15, UP_COMPUTER_MOST = 300;
+/**
+ * The same on iPads and phones: 16 s at first, five minutes at most. (It was 8 s, doubling up to two minutes. Every change makes all the
+ * picture buffers anew, a hitch of its own: the owner's numbers at Sharpest, 2 Jan 2027, "changed 8" and "tons of hitches".)
+ */
+const UP_TOUCH = 8, UP_TOUCH_MOST = 150;
 
 /** How far it may drop on a computer: to the screen's own points (1 to 1), at any map detail setting. Laptops draw 1.25 to 2 times as many each way. */
 export function computerFloor(level: number, full: number): number {
@@ -69,7 +74,7 @@ export class ResolutionGovernor {
 
   /** `computer`: see SLOW_MS_COMPUTER. It gets there in one step, because every change shows. */
   constructor(private readonly computer = false) {
-    this.upWait = computer ? UP_COMPUTER : 4;
+    this.upWait = computer ? UP_COMPUTER : UP_TOUCH;
   }
 
   /** Change how far it may go. */
@@ -85,7 +90,7 @@ export class ResolutionGovernor {
     this.blockedUntil = 0;
     this.blockMs = 60_000;
     this.raisedAt = -1e9;
-    this.upWait = this.computer ? UP_COMPUTER : 4;
+    this.upWait = this.computer ? UP_COMPUTER : UP_TOUCH;
     this.checked = false;
     this.restart(0);
   }
@@ -144,7 +149,7 @@ export class ResolutionGovernor {
         const to = soon ? this.scale - 0.1 : Math.min(this.scale - 0.1, Math.floor(this.scale * Math.sqrt(AIM_MS / avg) * 10 + 0.3) / 10);
         return this.to(Math.max(this.floor, to), now);
       }
-      this.upWait = soon ? Math.min(60, this.upWait * 2) : 4;
+      this.upWait = soon ? Math.min(UP_TOUCH_MOST, this.upWait * 4) : UP_TOUCH;
       return this.to(Math.max(this.floor, this.scale - 0.1), now);
     }
     this.slow = 0;
